@@ -65,6 +65,16 @@
   #endif
 #endif
 
+#if XNN_ARCH_LOONGARCH
+  #include <sys/auxv.h>
+  #ifndef HWCAP_LOONGARCH_LSX
+    #define HWCAP_LOONGARCH_LSX (1 << 4)
+  #endif
+  #ifndef HWCAP_LOONGARCH_LASX
+    #define HWCAP_LOONGARCH_LASX (1 << 5)
+  #endif
+#endif
+
 #if XNN_ARCH_WASM || XNN_ARCH_WASMSIMD || XNN_ARCH_WASMRELAXEDSIMD
 #include <math.h>
 #endif
@@ -628,6 +638,13 @@ static void init_hardware_config(void) {
       set_arch_flag(xnn_arch_riscv_vector_fp16_arith, false);
     #endif  // XNN_ENABLE_RISCV_VECTOR
   #endif  // XNN_ARCH_RISCV
+
+  #if XNN_ARCH_LOONGARCH
+    const unsigned long loong_hwcap = getauxval(AT_HWCAP);
+    xnn_log_debug("getauxval(AT_HWCAP) = %08lX", loong_hwcap);
+    set_arch_flag(xnn_arch_loongarch_sx, (loong_hwcap & HWCAP_LOONGARCH_LSX) != 0);
+    set_arch_flag(xnn_arch_loongarch_asx, (loong_hwcap & HWCAP_LOONGARCH_LASX) != 0);
+  #endif
 
   #if XNN_ARCH_PPC64
     #if defined(__FreeBSD__)
