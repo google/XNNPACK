@@ -117,7 +117,7 @@ deps = {
     'url': Var('chromium_url') + '/chromium/src/third_party/abseil-cpp' + '@' + '0ae72b8d8f558a4e711d087951c107033ddfcc45',
   },
   'third_party/kleidiai/src': {
-    'url': 'https://gitlab.arm.com/kleidi/kleidiai@v1.30.0',
+    'url': 'https://gitlab.arm.com/kleidi/kleidiai@v1.31.0',
     'condition': 'checkout_kleidiai'
   },
   'third_party/libc++/src':
