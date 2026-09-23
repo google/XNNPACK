@@ -133,6 +133,16 @@ static enum xnn_status reshape_reduce_operator(
   const size_t old_workspace_size = opdata->workspace_size;
   enum xnn_status status = xnn_status_invalid_state;
 
+  const size_t num_input_elements =
+      xnn_shape_multiply_all_dims(&input_value->shape);
+  if (num_input_elements == SIZE_MAX) {
+    xnn_log_error(
+        "failed to reshape %s operator with input ID #%" PRIu32
+        ": input shape overflows size_t",
+        xnn_node_type_to_string(opdata->type), input_id);
+    return xnn_status_invalid_parameter;
+  }
+
   size_t num_reduction_axes = opdata->num_reduction_axes;
   size_t input_num_dims = input_value->shape.num_dims;
 
@@ -222,12 +232,19 @@ static enum xnn_status reshape_reduce_operator(
     output_value->shape.num_dims = input_num_dims - num_skip_axis;
   }
   const size_t new_size = xnn_runtime_tensor_get_size(output_value);
+  if (new_size == SIZE_MAX) {
+    xnn_log_error(
+        "failed to reshape %s operator with output ID #%" PRIu32
+        ": output tensor size overflows size_t",
+        xnn_node_type_to_string(opdata->type), output_id);
+    return xnn_status_out_of_memory;
+  }
   if (new_size > output_value->size ||
       opdata->workspace_size > old_workspace_size) {
     output_value->size = new_size;
     return xnn_status_reallocation_required;
   }
-  return status;
+  return xnn_status_success;
 }
 
 static enum xnn_status setup_reduce_operator(
