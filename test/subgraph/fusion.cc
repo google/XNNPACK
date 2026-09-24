@@ -18,6 +18,7 @@
 #include "src/xnnpack/hardware-config.h"
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/node-type.h"
+#include "src/xnnpack/operator.h"
 #include "src/xnnpack/params.h"
 #include "src/xnnpack/subgraph.h"
 #include "test/subgraph/runtime-tester.h"
@@ -2046,6 +2047,14 @@ TEST(SEPARABLE_MAX_POOLING_2D, global_skipped_and_dynamic_spatial_decomposed) {
               xnn_status_success);
     EXPECT_EQ(tester.Subgraph()->num_nodes, 2);
   }
+}
+
+TEST(OperatorLifecycleTest, NullOperatorHandling) {
+  EXPECT_EQ(xnn_status_invalid_parameter, xnn_delete_operator(nullptr));
+  EXPECT_EQ(xnn_status_invalid_parameter,
+            xnn_run_operator(nullptr, nullptr));
+  EXPECT_EQ(xnn_status_invalid_parameter,
+            xnn_run_operator_with_index(nullptr, 0, 0, nullptr));
 }
 
 }  // namespace xnnpack
