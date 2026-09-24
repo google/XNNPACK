@@ -7,11 +7,13 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
+#include "src/xnnpack/allocator.h"
 #include "src/xnnpack/buffer.h"
 #include "src/xnnpack/datatype.h"
 #include "src/xnnpack/math.h"
@@ -123,6 +125,41 @@ TEST(Copy, DefineRejectsMismatchingDatatypesAsInvalid) {
             xnn_status_invalid_parameter);
   EXPECT_EQ(xnn_define_copy(subgraph.Subgraph(), 1, 2, /*flags=*/0),
             xnn_status_invalid_parameter);
+}
+
+TEST(InitAndAllocatorTest, CustomAllocatorMissingPointers) {
+  struct xnn_allocator bad_allocator;
+  memset(&bad_allocator, 0, sizeof(bad_allocator));
+
+  EXPECT_EQ(xnn_status_invalid_parameter, xnn_initialize(&bad_allocator));
+
+  bad_allocator.allocate = [](void*, size_t s) -> void* { return malloc(s); };
+  EXPECT_EQ(xnn_status_invalid_parameter, xnn_initialize(&bad_allocator));
+
+  bad_allocator.deallocate = [](void*, void* p) { free(p); };
+  EXPECT_EQ(xnn_status_invalid_parameter, xnn_initialize(&bad_allocator));
+
+  bad_allocator.aligned_allocate = [](void*, size_t, size_t s) -> void* {
+    return malloc(s);
+  };
+  EXPECT_EQ(xnn_status_invalid_parameter, xnn_initialize(&bad_allocator));
+}
+
+TEST(InitAndAllocatorTest, AlignedAllocationInvalidAlignment) {
+  EXPECT_EQ(nullptr,
+            xnn_default_allocator.aligned_allocate(nullptr, 0, 64));
+  EXPECT_EQ(nullptr,
+            xnn_default_allocator.aligned_allocate(nullptr, 3, 64));
+  EXPECT_EQ(nullptr,
+            xnn_default_allocator.aligned_allocate(nullptr, 7, 64));
+  EXPECT_EQ(nullptr,
+            xnn_default_allocator.aligned_allocate(
+                nullptr, sizeof(void*) - 1, 64));
+
+  void* ptr = xnn_default_allocator.aligned_allocate(nullptr, 64, 128);
+  EXPECT_NE(nullptr, ptr);
+  EXPECT_EQ(0, reinterpret_cast<uintptr_t>(ptr) % 64);
+  xnn_default_allocator.aligned_deallocate(nullptr, ptr);
 }
 #endif  // XNNPACK_USE_YNNPACK
 
