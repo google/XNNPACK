@@ -27,6 +27,12 @@ bool safe_round_up(size_t n, size_t q, size_t* result) {
 
 size_t xnn_pack_lh_fx_qd8_packed_size(size_t m, size_t k, size_t mr_packed,
                                       size_t kr, size_t sr) {
+  if (mr_packed == 0 || kr == 0 || sr == 0) {
+    return 0;
+  }
+  if (kr > SIZE_MAX / sr) {
+    return 0;
+  }
   // Each packed row starts with the `mr_packed` quantization params, followed
   // by the `mr_packed` rows of quantized data.
   size_t kr_sr;
@@ -51,6 +57,12 @@ size_t xnn_pack_lh_fx_qd8_packed_size(size_t m, size_t k, size_t mr_packed,
 size_t xnn_pack_lh_fx_qd8_row_sums_packed_size(size_t m, size_t k,
                                                size_t mr_packed,
                                                size_t kr, size_t sr) {
+  if (mr_packed == 0 || kr == 0 || sr == 0) {
+    return 0;
+  }
+  if (kr > SIZE_MAX / sr) {
+    return 0;
+  }
   // Each packed row starts with the `mr_packed` quantization params,
   // followed by the `mr_packed` row_sums followed by the `mr_packed` rows of
   // quantized data.
@@ -75,6 +87,12 @@ size_t xnn_pack_lh_fx_qd8_row_sums_packed_size(size_t m, size_t k,
 
 size_t xnn_pack_lh_fx_qd8_packed_offset(size_t m, size_t k, size_t mr_packed,
                                         size_t kr, size_t sr) {
+  if (mr_packed == 0 || kr == 0 || sr == 0) {
+    return 0;
+  }
+  if (kr > SIZE_MAX / sr) {
+    return 0;
+  }
   // Each packed row starts with the `mr_packed` quantization params, followed
   // by the `mr_packed` rows of quantized data.
   assert(m % mr_packed == 0);
@@ -88,6 +106,12 @@ size_t xnn_pack_lh_fx_qd8_packed_offset(size_t m, size_t k, size_t mr_packed,
 size_t xnn_pack_lh_fx_qd8_qc2w_packed_offset(size_t m, size_t k,
                                              size_t mr_packed, size_t kr,
                                              size_t sr) {
+  if (mr_packed == 0 || kr == 0 || sr == 0) {
+    return 0;
+  }
+  if (kr > SIZE_MAX / sr) {
+    return 0;
+  }
   // Each packed row starts with the `mr_packed` quantization params, followed
   // by the `mr_packed` row_sums, followed by the `mr_packed` rows of quantized
   // data.
@@ -115,6 +139,15 @@ static void pack_lh_fx_qd(size_t m, size_t k, size_t mr_packed, size_t kr,
                           xnn_reduce_ukernel_fn minmax_ukernel,
                           xnn_reduce_ukernel_fn rsum_ukernel) {
   assert(m_idx_start == 0);
+  if (m == 0 || k == 0 || lhs == nullptr || lhs_packed == nullptr) {
+    return;
+  }
+  if (mr_packed == 0 || kr == 0 || sr == 0) {
+    return;
+  }
+  if (convert_ukernel == nullptr || minmax_ukernel == nullptr) {
+    return;
+  }
 
   struct xnn_f32_default_params minmax_params;
   qs8_cvt_params_t convert_params;
