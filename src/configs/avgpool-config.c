@@ -164,7 +164,9 @@ static void init_f32_avgpool_config(void) {
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
-    if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
+    if (hardware_config != NULL &&
+        (hardware_config->arch_flags & xnn_arch_riscv_vector) &&
+        hardware_config->vlenb >= sizeof(float)) {
       f32_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_f32_avgpool_minmax_ukernel_9p__rvv_u2v);
       f32_avgpool_config.init.f32 = xnn_init_f32_scaleminmax_scalar_params;
       f32_avgpool_config.primary_tile = 9;
