@@ -136,6 +136,14 @@ static enum xnn_status resize_copy_output_tensor(
   }
 
   const size_t new_size = xnn_runtime_tensor_get_size(output);
+  if (new_size == SIZE_MAX) {
+    xnn_log_error(
+        "failed to reshape %s operator with output ID #%" PRIu32
+        ": output tensor size overflows size_t",
+        xnn_node_type_to_string(xnn_node_type_static_reshape),
+        output_id);
+    return xnn_status_out_of_memory;
+  }
   if (new_size > output->size || old_workspace_size < opdata->workspace_size) {
     output->size = new_size;
     return xnn_status_reallocation_required;
@@ -194,6 +202,14 @@ static enum xnn_status resize_expand_dims_output_tensor(
   }
 
   const size_t new_size = xnn_runtime_tensor_get_size(output);
+  if (new_size == SIZE_MAX) {
+    xnn_log_error(
+        "failed to expand dims in %s operator with output ID #%" PRIu32
+        ": output tensor size overflows size_t",
+        xnn_node_type_to_string(xnn_node_type_static_expand_dims),
+        output_id);
+    return xnn_status_out_of_memory;
+  }
   if (new_size > output->size || old_workspace_size < opdata->workspace_size) {
     output->size = new_size;
     return xnn_status_reallocation_required;
@@ -249,6 +265,14 @@ static enum xnn_status resize_fuse_dims_output_tensor(
   output_shape->num_dims = input_shape->num_dims - num_dims + 1;
 
   const size_t new_size = xnn_runtime_tensor_get_size(output);
+  if (new_size == SIZE_MAX) {
+    xnn_log_error(
+        "failed to fuse dims in %s operator with output ID #%" PRIu32
+        ": output tensor size overflows size_t",
+        xnn_node_type_to_string(xnn_node_type_fuse_dims),
+        output_id);
+    return xnn_status_out_of_memory;
+  }
   if (new_size > output->size || old_workspace_size < opdata->workspace_size) {
     output->size = new_size;
     return xnn_status_reallocation_required;
@@ -347,6 +371,14 @@ static enum xnn_status resize_split_dims_output_tensor(
   output_shape->num_dims = input_shape->num_dims + num_dims - 1;
 
   const size_t new_size = xnn_runtime_tensor_get_size(output);
+  if (new_size == SIZE_MAX) {
+    xnn_log_error(
+        "failed to split dims in %s operator with output ID #%" PRIu32
+        ": output tensor size overflows size_t",
+        xnn_node_type_to_string(xnn_node_type_split_dims),
+        output_id);
+    return xnn_status_out_of_memory;
+  }
   if (new_size > output->size || old_workspace_size < opdata->workspace_size) {
     output->size = new_size;
     return xnn_status_reallocation_required;
