@@ -3625,11 +3625,12 @@ TEST(DECONVOLUTION_NHWC_F32, reshape_batch_size_zero) {
       xnn_status_success,
       xnn_reshape_deconvolution2d_nhwc_f32(
           deconvolution_op, 0, 5, 5, 0, 0,
-          &output_height, &output_width, nullptr));
+          &output_height, &output_width, /*workspace_size=*/nullptr, nullptr));
   EXPECT_EQ(5, output_height);
   EXPECT_EQ(5, output_width);
   EXPECT_EQ(
       xnn_status_success,
-      xnn_setup_deconvolution2d_nhwc_f32(deconvolution_op, nullptr, nullptr));
+      xnn_setup_deconvolution2d_nhwc_f32(
+          deconvolution_op, nullptr, nullptr, /*workspace=*/nullptr));
   EXPECT_EQ(xnn_status_success, xnn_run_operator(deconvolution_op, nullptr));
 }
