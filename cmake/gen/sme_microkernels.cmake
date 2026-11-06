@@ -10,7 +10,8 @@
 
 
 SET(PROD_SME_MICROKERNEL_SRCS
-  src/f32-dwconv/f32-dwconv-9p4xvc-minmax-sme.c)
+  src/f32-dwconv/f32-dwconv-9p4xvc-minmax-sme.c
+  src/pqd8-f32-qc8w-igemm/pqd8-f32-qc8w-igemm-32x32c4-minmax-sme.c)
 
 SET(NON_PROD_SME_MICROKERNEL_SRCS
   src/f32-dwconv/f32-dwconv-9p1vc-minmax-sme.c

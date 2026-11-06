@@ -3102,6 +3102,19 @@ DECLARE_PF16_F16_PACKED_IGEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pf16_f16_igemm_minmax_fp16_ukernel_32x32c2__neonsme)
 #endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_KLEIDIAI
 
+#define DECLARE_PQD8_F32_QC8W_PACKED_IGEMM_MINMAX_UKERNEL_FUNCTION(fn_name)    \
+  XNN_INTERNAL size_t fn_name##_get_mr(void);                                  \
+  XNN_INTERNAL size_t fn_name##_get_nr(void);                                  \
+  XNN_INTERNAL void fn_name(                                                   \
+      size_t mr, size_t nc, size_t kc, size_t ks, const void* packed_lhs,      \
+      const void* w, void* c, size_t cm_stride, const void* params,            \
+      const struct xnn_qd8_quantization_params* quantization_params);
+
+DECLARE_PQD8_F32_QC8W_PACKED_IGEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_pqd8_f32_qc8w_igemm_minmax_ukernel_32x32c4__sme)
+DECLARE_PQD8_F32_QC8W_PACKED_IGEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_pqd8_f32_qc8w_igemm_minmax_ukernel_32x32c4__sme2)
+
 #ifdef __cplusplus
 }  // extern "C"
 #endif
