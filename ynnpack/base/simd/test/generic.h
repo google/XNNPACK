@@ -1300,6 +1300,120 @@ void test_binary(F f, Ref ref, float epsilons,
         epsilons);                                                             \
   }
 
+// Test that op(+0) is +0 and op(-0) is -0. `test_unary` compares values, so it
+// cannot see the sign of a zero result.
+template <typename scalar, size_t N, typename F>
+void test_keeps_signed_zero(F f) {
+  using vector = vec<scalar, N>;
+
+  for (scalar input : {static_cast<scalar>(0.0), static_cast<scalar>(-0.0)}) {
+    scalar a[vector::N];
+    std::fill_n(a, vector::N, input);
+
+    scalar result[vector::N];
+    {
+      scoped_flush_to_zero ftz;
+      store(result, f(load(a, vector::N)));
+    }
+    for (size_t i = 0; i < vector::N; ++i) {
+      ASSERT_EQ(result[i], static_cast<scalar>(0.0)) << input;
+      ASSERT_EQ(std::signbit(result[i]), std::signbit(input)) << input;
+    }
+  }
+}
+
+#define TEST_KEEPS_SIGNED_ZERO(test_class, op, type, N)                    \
+  TEST_F(test_class, op##_signed_zero_##type##x##N) {                      \
+    test_keeps_signed_zero<type, N>([](vec<type, N> x) { return op(x); }); \
+  }
+
+// Test a float or double op against a higher-precision reference, on every
+// `stride`th value in [min_val, max_val] (both with the same sign).
+// `test_unary` compares with the reference rounded to `scalar`, so it accepts
+// errors of up to 1.5 ULP (float) or ~2 ULP (double via epsilon * |expected|).
+template <typename scalar, size_t N, typename F, typename Ref>
+void test_ulp_error(F f, Ref ref, scalar min_val, scalar max_val,
+                    uint64_t stride, double max_ulps) {
+  static_assert(std::is_same_v<scalar, float> ||
+                std::is_same_v<scalar, double>);
+  using vector = vec<scalar, N>;
+  using bits_t = std::conditional_t<std::is_same_v<scalar, float>, uint32_t,
+                                    uint64_t>;
+  using ref_t =
+      std::conditional_t<std::is_same_v<scalar, float>, double, long double>;
+
+  ASSERT_EQ(std::signbit(min_val), std::signbit(max_val));
+  bits_t bits;
+  bits_t end;
+  std::memcpy(&bits, &min_val, sizeof(bits));
+  std::memcpy(&end, &max_val, sizeof(end));
+  if (bits > end) {
+    std::swap(bits, end);
+  }
+  const bits_t step = static_cast<bits_t>(stride);
+  // If ref_t has the same precision as scalar (e.g. 64-bit long double on
+  // Windows/macOS/ARM32), the reference itself has up to 0.5 ULP rounding
+  // error, so a <1 ULP implementation can differ from it by up to 1 ULP.
+  const double effective_max_ulps =
+      std::numeric_limits<ref_t>::digits > std::numeric_limits<scalar>::digits
+          ? max_ulps
+          : std::max(max_ulps, 1.0);
+
+  bool done = false;
+  while (!done) {
+    scalar a[vector::N];
+    for (size_t i = 0; i < vector::N; ++i) {
+      std::memcpy(&a[i], &bits, sizeof(a[i]));
+      if (bits == end) {
+        done = true;
+      } else {
+        bits = (end - bits > step) ? bits + step : end;
+      }
+    }
+
+    scalar result[vector::N];
+    {
+      scoped_flush_to_zero ftz;
+      store(result, f(load(a, vector::N)));
+    }
+    for (size_t i = 0; i < vector::N; ++i) {
+      const ref_t expected = ref(static_cast<ref_t>(a[i]));
+      const ref_t ulp =
+          std::ldexp(static_cast<ref_t>(1.0),
+                     std::ilogb(static_cast<scalar>(expected)) -
+                         std::numeric_limits<scalar>::digits + 1);
+      ASSERT_LE(std::abs(static_cast<ref_t>(result[i]) - expected),
+                static_cast<ref_t>(effective_max_ulps) * ulp)
+          << a[i];
+    }
+  }
+}
+
+template <typename scalar, size_t N, typename F>
+void test_expm1_ulp_error(F f) {
+  if constexpr (std::is_same_v<scalar, float>) {
+    auto ref = [](double x) { return std::expm1(x); };
+    test_ulp_error<float, N>(f, ref, 0.3465f, 0.45f, 61, 0.85);
+    test_ulp_error<float, N>(f, ref, -0.45f, -0.3465f, 61, 0.85);
+    test_ulp_error<float, N>(f, ref, 16.9f, 17.4f, 7, 0.85);
+    test_ulp_error<float, N>(f, ref, -17.4f, -16.9f, 7, 0.85);
+  } else {
+    auto ref = [](long double x) { return std::expm1(x); };
+    test_ulp_error<double, N>(f, ref, 0.3465, 0.45, 37000000003ull, 0.85);
+    test_ulp_error<double, N>(f, ref, -0.45, -0.3465, 37000000003ull, 0.85);
+    test_ulp_error<double, N>(f, ref, 36.7, 37.5, 2251799813ull, 0.85);
+    test_ulp_error<double, N>(f, ref, -37.5, -36.7, 2251799813ull, 0.85);
+  }
+}
+
+// expm1 is least accurate where 2^b - 1 and 2^b*r nearly cancel (|b| = 1),
+// and where 2^b - 1 is not exact (|b| around 24 for f32, 53 for f64).
+#define TEST_EXPM1_ULP_ERROR(test_class, type, N)    \
+  TEST_F(test_class, expm1_ulp_error_##type##x##N) { \
+    test_expm1_ulp_error<type, N>(                   \
+        [](vec<type, N> x) { return expm1(x); });    \
+  }
+
 }  // namespace simd
 
 }  // namespace ynn
