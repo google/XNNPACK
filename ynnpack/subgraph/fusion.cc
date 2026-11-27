@@ -2265,6 +2265,12 @@ bool rewrite_pack_b_gather(ynn_subgraph& subgraph, ynn_node& node,
 
   uint32_t packed_b_id = node.outputs[0];
   const ynn_value& packed_b = subgraph.value(packed_b_id);
+  if (type_size_bits(packed_b.type) >= type_size_bits(w.type) * 2) {
+    // Widening `pack_b` (e.g. bf16 -> fp32) is not constant-folded (output is
+    // >= 2x input size), so hoisting it above `gather` would widen the entire
+    // table on every call instead of only the gathered slice.
+    return false;
+  }
 
   YNN_LOG_DEBUG()
       << "Rewriting pack_b(gather(w, index)) to gather(pack_b(w), index)";
@@ -2278,7 +2284,7 @@ bool rewrite_pack_b_gather(ynn_subgraph& subgraph, ynn_node& node,
 
   // 2. Create a new value for packed_w
   ynn_value& packed_w = subgraph.new_internal_value();
-  packed_w.type = w.type;
+  packed_w.type = packed_b.type;
   assert(packed_b.rank() >= 4);
   packed_w.extents = {packed_b.extents[0], packed_b.extents[1],
                       packed_b.extents[2], packed_b.extents[3]};
