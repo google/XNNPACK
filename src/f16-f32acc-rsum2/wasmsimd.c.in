@@ -1,0 +1,76 @@
+// Copyright 2027 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+$assert BATCH_TILE >= 8 and BATCH_TILE & (BATCH_TILE - 1) == 0
+$ACCUMULATORS = BATCH_TILE // 8
+$ACC_SUFFIX = "" if ACCUMULATORS == 1 else "_acc%d" % ACCUMULATORS
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/math.h"
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/reduce.h"
+#include "src/xnnpack/simd/f32-wasmsimd.h"
+
+static XNN_INLINE xnn_simd_f32_t accumulate_f16x8(
+    xnn_simd_f32_t acc, const xnn_float16* input) {
+  // As in f16-f32-vcvt, but squaring lets us discard the sign bits.
+  const v128_t vh = wasm_v128_and(wasm_v128_load(input), wasm_u16x8_const_splat(0x7FFF));
+  const v128_t vlo = wasm_i16x8_shl(vh, 13);
+  const v128_t vhi = wasm_i16x8_add(wasm_u16x8_shr(vh, 3), wasm_u16x8_const_splat(0x7000));
+  const v128_t vmagic = wasm_u16x8_const_splat(0x3F00);
+  const v128_t vmask = wasm_i16x8_gt(vh, wasm_u16x8_const_splat(0x03FF));
+  $for HALF, LANES in (("lo", "0, 8, 1, 9, 2, 10, 3, 11"), ("hi", "4, 12, 5, 13, 6, 14, 7, 15")):
+    const v128_t vnorm_${HALF} = wasm_f32x4_mul(
+        wasm_i16x8_shuffle(vlo, vhi, ${LANES}), wasm_f32x4_const_splat(0x1.0p-112f));
+    const v128_t vdenorm_${HALF} = wasm_f32x4_sub(
+        wasm_i16x8_shuffle(vh, vmagic, ${LANES}), wasm_f32x4_const_splat(0.5f));
+    const v128_t vmask_${HALF} = wasm_i16x8_shuffle(vmask, vmask, ${LANES});
+    const v128_t vf_${HALF} = wasm_v128_bitselect(vnorm_${HALF}, vdenorm_${HALF}, vmask_${HALF});
+  acc = xnn_fmadd_f32(vf_lo, vf_lo, acc);
+  return xnn_fmadd_f32(vf_hi, vf_hi, acc);
+}
+
+void xnn_f16_f32acc_rsum2_ukernel__wasmsimd_u${BATCH_TILE}${ACC_SUFFIX}(
+    size_t batch,
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params =
+      (const struct xnn_f16_f32acc_scale_params*) params_ptr;
+  assert(batch != 0);
+  assert(batch % sizeof(xnn_float16) == 0);
+  assert(input != NULL);
+  assert(output != NULL);
+
+  $for A in range(ACCUMULATORS):
+    xnn_simd_f32_t vacc${A} = xnn_zero_f32();
+  for (; batch >= ${BATCH_TILE} * sizeof(xnn_float16);
+       batch -= ${BATCH_TILE} * sizeof(xnn_float16)) {
+    $for A in range(ACCUMULATORS):
+      vacc${A} = accumulate_f16x8(vacc${A}, input + ${A * 8});
+    input += ${BATCH_TILE};
+  }
+  $REDUCE_ACC = ACCUMULATORS // 2
+  $while REDUCE_ACC > 0:
+    $for A in range(REDUCE_ACC):
+      vacc${A} = xnn_add_f32(vacc${A}, vacc${A + REDUCE_ACC});
+    $REDUCE_ACC //= 2
+  $if BATCH_TILE > 8:
+    for (; batch >= 8 * sizeof(xnn_float16); batch -= 8 * sizeof(xnn_float16)) {
+      vacc0 = accumulate_f16x8(vacc0, input);
+      input += 8;
+    }
+  float total = xnn_reduce_add_f32(vacc0);
+  for (; batch != 0; batch -= sizeof(xnn_float16)) {
+    const float x = xnn_float16_to_float(*input++);
+    total += x * x;
+  }
+  *output += total * params->scalar.scale;
+}

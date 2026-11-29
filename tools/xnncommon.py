@@ -45,6 +45,7 @@ _ARCH_TO_MACRO_MAP = {
 _ISA_TO_MACRO_MAP = {
     "fp16arith": "XNN_ENABLE_ARM_FP16_SCALAR",
     "neonfp16arith": "XNN_ENABLE_ARM_FP16_VECTOR",
+    "neonfp16fmlal": "XNN_ENABLE_ARM_FP16_FMLAL",
     "neonbf16": "XNN_ENABLE_ARM_BF16",
     "neondot": "XNN_ENABLE_ARM_DOTPROD",
     "neondotfp16arith": "XNN_ENABLE_ARM_DOTPROD && XNN_ENABLE_ARM_FP16_VECTOR",
@@ -80,6 +81,7 @@ _ISA_TO_MACRO_MAP = {
     "ace": "XNN_ENABLE_ACE",
     "avx512fp16": "XNN_ENABLE_AVX512FP16",
     "avx512bf16": "XNN_ENABLE_AVX512BF16",
+    "avx10_2": "XNN_ENABLE_AVX10_2",
     "hvx": "XNN_ENABLE_HVX",
     "hmx": "XNN_ENABLE_HMX",
 }
@@ -92,6 +94,7 @@ _ISA_TO_ARCH_MAP = {
     "neonfma": ["aarch32", "aarch64"],
     "neonv8": ["aarch32", "aarch64"],
     "neonfp16arith": ["aarch32", "aarch64"],
+    "neonfp16fmlal": ["aarch64"],
     "neonbf16": ["aarch32", "aarch64"],
     "neondot": ["aarch32", "aarch64"],
     "neondotfp16arith": ["aarch32", "aarch64"],
@@ -120,6 +123,7 @@ _ISA_TO_ARCH_MAP = {
     "ace": ["x86-64"],
     "avx512fp16": ["x86-32", "x86-64"],
     "avx512bf16": ["x86-32", "x86-64"],
+    "avx10_2": ["x86-64"],
     "avxvnni": ["x86-32", "x86-64"],
     "avxvnniint8": ["x86-32", "x86-64"],
     "avx256skx": ["x86-32", "x86-64"],
@@ -149,6 +153,7 @@ _ISA_TO_ARCH_FLAGS_MAP = {
     "neonfma": "xnn_arch_arm_neon_fma",
     "neonv8": "xnn_arch_arm_neon_v8",
     "neonfp16arith": "xnn_arch_arm_neon_fp16_arith",
+    "neonfp16fmlal": "xnn_arch_arm_neon_fp16_fmlal",
     "neonbf16": "xnn_arch_arm_neon_bf16",
     "neondot": "xnn_arch_arm_neon_dot",
     "neondotfp16arith": "xnn_arch_arm_neon_dot | xnn_arch_arm_neon_fp16_arith",
@@ -177,6 +182,7 @@ _ISA_TO_ARCH_FLAGS_MAP = {
     "ace": "xnn_arch_x86_ace",
     "avx512fp16": "xnn_arch_x86_avx512fp16",
     "avx512bf16": "xnn_arch_x86_avx512bf16",
+    "avx10_2": "xnn_arch_x86_avx10_2",
     "avxvnni": "xnn_arch_x86_avxvnni",
     "avxvnniint8": "xnn_arch_x86_avxvnniint8",
     "avx256skx": "xnn_arch_x86_avx256skx",
@@ -201,7 +207,17 @@ def parse_target_name(target_name):
   arch = list()
   isa = None
   assembly = False
-  for target_part in target_name.split("_"):
+  parts = target_name.split("_")
+  i = 0
+  while i < len(parts):
+    if (
+        i + 1 < len(parts)
+        and f"{parts[i]}_{parts[i + 1]}" in _ISA_TO_ARCH_MAP
+    ):
+      isa = f"{parts[i]}_{parts[i + 1]}"
+      i += 2
+      continue
+    target_part = parts[i]
     if target_part in _ARCH_TO_MACRO_MAP:
       if target_part in _ISA_TO_ARCH_MAP:
         arch = _ISA_TO_ARCH_MAP[target_part]
@@ -212,6 +228,7 @@ def parse_target_name(target_name):
       isa = target_part
     elif target_part == "asm":
       assembly = True
+    i += 1
   if isa and not arch:
     arch = _ISA_TO_ARCH_MAP[isa]
 
@@ -274,12 +291,14 @@ _ISA_HIERARCHY = [
     "avx512vnnigfni",
     "avx512fp16",
     "avx512bf16",
+    "avx10_2",
     "avx512amx",
     "avx512amxfp16",
     "ace",
     "armsimd32",
     "neon",
     "neonv8",
+    "neonfp16fmlal",
     "neondot",
     "neondotfp16",
     "neoni8mm",

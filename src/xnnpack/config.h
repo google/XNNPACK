@@ -251,6 +251,8 @@ xnn_init_u8_clamp_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_xx_copy_config();
 
+XNN_INTERNAL const struct xnn_reduce_config*
+xnn_init_bf16_f32acc_rsum2_config(uint32_t flags);
 XNN_INTERNAL const struct xnn_reduce_config* xnn_init_bf16_rmax_config();
 XNN_INTERNAL const struct xnn_reduce_config* xnn_init_bf16_rminmax_config();
 XNN_INTERNAL const struct xnn_reduce_config* xnn_init_bf16_rmin_config();

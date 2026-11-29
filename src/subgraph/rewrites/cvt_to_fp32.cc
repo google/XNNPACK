@@ -75,6 +75,8 @@ bool IsValid(const Config* config) {
       return config && config->ukernel &&
              (xnn_is_f16_supported_natively(xnn_init_hardware_config()) ||
               config->element_tile > 1);
+    } else if constexpr (std::is_same_v<Config, xnn_reduce_config>) {
+      return config && config->ukernel && !config->is_scalar;
     }
     return config && config->ukernel;
   } else if constexpr (std::is_same_v<Config, xnn_dwconv_config>) {
@@ -408,7 +410,7 @@ bool IsNativeBf16FullyConnected(const xnn_subgraph_t subgraph,
 // binary elementwise operators, and selected unary operators, which are kept
 // native when their configs are available.
 OpAction GetOpActionBf16(const xnn_subgraph_t subgraph, const xnn_node& node,
-                         uint32_t /*flags*/) {
+                         uint32_t flags) {
   switch (node.type) {
     case xnn_node_type_convolution_2d:
     case xnn_node_type_depthwise_convolution_2d:
@@ -570,6 +572,14 @@ OpAction GetOpActionBf16(const xnn_subgraph_t subgraph, const xnn_node& node,
       }
       break;
     }
+    case xnn_node_type_static_mean_squared:
+    case xnn_node_type_static_sum_squared:
+      if (IsValid(xnn_init_bf16_f32acc_rsum2_config(flags)) &&
+          (subgraph->values[node.outputs[0]].datatype == xnn_datatype_fp32 ||
+           IsValid(xnn_init_f32_to_bf16_cvt_config()))) {
+        return OpAction::kTransparent;
+      }
+      break;
     case xnn_node_type_static_reduce_max:
       if (IsValid(xnn_init_bf16_rmax_config())) {
         return OpAction::kTransparent;

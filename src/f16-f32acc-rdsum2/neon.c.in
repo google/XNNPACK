@@ -13,11 +13,13 @@
 #include "src/xnnpack/microparams.h"
 #include "src/xnnpack/reduce.h"
 
-$CHANNELS_BATCHES = tuple(int(cb) for cb in CHANNELS_BATCHES.split(","))
+$CHANNELS_BATCHES = tuple(int(cb) for cb in str(CHANNELS_BATCHES).split(","))
+$assert ARCH in ("neonfp16arith", "neonfp16")
+$MAC = "vmlaq_f32" if ARCH == "neonfp16" else "vfmaq_f32"
 $for CHANNELS_BATCH in CHANNELS_BATCHES:
   $UNROLL = CHANNELS_BATCH >> 2
 
-  void xnn_f16_f32acc_rdsum2_ukernel_${ACCUMULATORS}p${ACCUMULATORS}x__neonfp16arith_u${CHANNELS_BATCH}(
+  void xnn_f16_f32acc_rdsum2_ukernel_${ACCUMULATORS}p${ACCUMULATORS}x__${ARCH}_u${CHANNELS_BATCH}(
       size_t channels,
       size_t k1,
       size_t k2,
@@ -74,7 +76,7 @@ $for CHANNELS_BATCH in CHANNELS_BATCHES:
               $for c in range(UNROLL):
                 vin${c} = vcvt_f32_f16(vreinterpret_f16_u16(vld1_u16(&i${j}[${c*4}])));
               $for c in range(UNROLL):
-                vacc${c} = vfmaq_f32(vacc${c}, vin${c}, vin${c});
+                vacc${c} = ${MAC}(vacc${c}, vin${c}, vin${c});
             $for N in range(0, ACCUMULATORS):
               i${N} = (const uint16_t*) ((uintptr_t) i${N} + input_increment);
           }
@@ -114,7 +116,7 @@ $for CHANNELS_BATCH in CHANNELS_BATCHES:
               $for c in range(ACCUMULATORS):
                 float32x4_t vin${c} = vcvt_f32_f16(vreinterpret_f16_u16(vld1_u16(&i${c}[i*4])));
               $for c in range(ACCUMULATORS):
-                vacc[i] = vfmaq_f32(vacc[i], vin${c}, vin${c});
+                vacc[i] = ${MAC}(vacc[i], vin${c}, vin${c});
             }
             $for N in range(ACCUMULATORS):
               i${N} = (const uint16_t*) ((uintptr_t) i${N} + input_increment);

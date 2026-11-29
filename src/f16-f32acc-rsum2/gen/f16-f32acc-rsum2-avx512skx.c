@@ -35,12 +35,10 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u16(
   const uint16_t* i = (const uint16_t*) input;
   __m512 vacc0 = _mm512_setzero_ps();
   for (; batch >= 16 * sizeof(uint16_t); batch -= 16 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
   }
   if XNN_UNLIKELY(batch != 0) {
     assert(batch >= 1 * sizeof(uint16_t));
@@ -51,11 +49,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u16(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -85,22 +81,18 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32_acc2(
   __m512 vacc0 = _mm512_setzero_ps();
   __m512 vacc1 = _mm512_setzero_ps();
   for (; batch >= 32 * sizeof(uint16_t); batch -= 32 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
     i += 32;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc1 = _mm512_add_ps(vacc1, vt1);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt1, vt1, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   vacc0 = _mm512_add_ps(vacc0, vacc1);
   if XNN_UNLIKELY(batch != 0) {
@@ -112,11 +104,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32_acc2(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -145,22 +135,18 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32(
   const uint16_t* i = (const uint16_t*) input;
   __m512 vacc0 = _mm512_setzero_ps();
   for (; batch >= 32 * sizeof(uint16_t); batch -= 32 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
     i += 32;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc0 = _mm512_add_ps(vacc0, vt1);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt1, vt1, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if XNN_UNLIKELY(batch != 0) {
     assert(batch >= 1 * sizeof(uint16_t));
@@ -171,11 +157,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -206,32 +190,26 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u48_acc3(
   __m512 vacc1 = _mm512_setzero_ps();
   __m512 vacc2 = _mm512_setzero_ps();
   for (; batch >= 48 * sizeof(uint16_t); batch -= 48 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
-    __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
     i += 48;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-    vt2 = _mm512_mul_ps(vt2, vt2);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc1 = _mm512_add_ps(vacc1, vt1);
-    vacc2 = _mm512_add_ps(vacc2, vt2);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt1, vt1, vacc1);
+    vacc2 = _mm512_fmadd_ps(vt2, vt2, vacc2);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc1 = _mm512_add_ps(vacc1, vt);
+    vacc1 = _mm512_fmadd_ps(vt, vt, vacc1);
   }
   vacc0 = _mm512_add_ps(vacc0, vacc2);
   vacc0 = _mm512_add_ps(vacc0, vacc1);
@@ -244,11 +222,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u48_acc3(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -277,32 +253,26 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u48(
   const uint16_t* i = (const uint16_t*) input;
   __m512 vacc0 = _mm512_setzero_ps();
   for (; batch >= 48 * sizeof(uint16_t); batch -= 48 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
-    __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
     i += 48;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-    vt2 = _mm512_mul_ps(vt2, vt2);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc0 = _mm512_add_ps(vacc0, vt1);
-    vacc0 = _mm512_add_ps(vacc0, vt2);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt1, vt1, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt2, vt2, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if XNN_UNLIKELY(batch != 0) {
     assert(batch >= 1 * sizeof(uint16_t));
@@ -313,11 +283,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u48(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -349,42 +317,34 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64_acc4(
   __m512 vacc2 = _mm512_setzero_ps();
   __m512 vacc3 = _mm512_setzero_ps();
   for (; batch >= 64 * sizeof(uint16_t); batch -= 64 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
-    __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
-    __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
+    const __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
     i += 64;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-    vt2 = _mm512_mul_ps(vt2, vt2);
-    vt3 = _mm512_mul_ps(vt3, vt3);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc1 = _mm512_add_ps(vacc1, vt1);
-    vacc2 = _mm512_add_ps(vacc2, vt2);
-    vacc3 = _mm512_add_ps(vacc3, vt3);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt1, vt1, vacc1);
+    vacc2 = _mm512_fmadd_ps(vt2, vt2, vacc2);
+    vacc3 = _mm512_fmadd_ps(vt3, vt3, vacc3);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc1 = _mm512_add_ps(vacc1, vt);
+    vacc1 = _mm512_fmadd_ps(vt, vt, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc2 = _mm512_add_ps(vacc2, vt);
+    vacc2 = _mm512_fmadd_ps(vt, vt, vacc2);
   }
   vacc0 = _mm512_add_ps(vacc0, vacc2);
   vacc1 = _mm512_add_ps(vacc1, vacc3);
@@ -398,11 +358,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64_acc4(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -432,42 +390,34 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64_acc2(
   __m512 vacc0 = _mm512_setzero_ps();
   __m512 vacc1 = _mm512_setzero_ps();
   for (; batch >= 64 * sizeof(uint16_t); batch -= 64 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
-    __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
-    __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
+    const __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
     i += 64;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-    vt2 = _mm512_mul_ps(vt2, vt2);
-    vt3 = _mm512_mul_ps(vt3, vt3);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc1 = _mm512_add_ps(vacc1, vt1);
-    vacc0 = _mm512_add_ps(vacc0, vt2);
-    vacc1 = _mm512_add_ps(vacc1, vt3);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt1, vt1, vacc1);
+    vacc0 = _mm512_fmadd_ps(vt2, vt2, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt3, vt3, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc1 = _mm512_add_ps(vacc1, vt);
+    vacc1 = _mm512_fmadd_ps(vt, vt, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   vacc0 = _mm512_add_ps(vacc0, vacc1);
   if XNN_UNLIKELY(batch != 0) {
@@ -479,11 +429,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64_acc2(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -512,42 +460,34 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64(
   const uint16_t* i = (const uint16_t*) input;
   __m512 vacc0 = _mm512_setzero_ps();
   for (; batch >= 64 * sizeof(uint16_t); batch -= 64 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
-    __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
-    __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
+    const __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
     i += 64;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-    vt2 = _mm512_mul_ps(vt2, vt2);
-    vt3 = _mm512_mul_ps(vt3, vt3);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc0 = _mm512_add_ps(vacc0, vt1);
-    vacc0 = _mm512_add_ps(vacc0, vt2);
-    vacc0 = _mm512_add_ps(vacc0, vt3);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt1, vt1, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt2, vt2, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt3, vt3, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if XNN_UNLIKELY(batch != 0) {
     assert(batch >= 1 * sizeof(uint16_t));
@@ -558,11 +498,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -598,82 +536,66 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc8(
   __m512 vacc6 = _mm512_setzero_ps();
   __m512 vacc7 = _mm512_setzero_ps();
   for (; batch >= 128 * sizeof(uint16_t); batch -= 128 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
-    __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
-    __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
-    __m512 vt4 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 64)));
-    __m512 vt5 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 80)));
-    __m512 vt6 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 96)));
-    __m512 vt7 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 112)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
+    const __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
+    const __m512 vt4 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 64)));
+    const __m512 vt5 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 80)));
+    const __m512 vt6 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 96)));
+    const __m512 vt7 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 112)));
     i += 128;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-    vt2 = _mm512_mul_ps(vt2, vt2);
-    vt3 = _mm512_mul_ps(vt3, vt3);
-    vt4 = _mm512_mul_ps(vt4, vt4);
-    vt5 = _mm512_mul_ps(vt5, vt5);
-    vt6 = _mm512_mul_ps(vt6, vt6);
-    vt7 = _mm512_mul_ps(vt7, vt7);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc1 = _mm512_add_ps(vacc1, vt1);
-    vacc2 = _mm512_add_ps(vacc2, vt2);
-    vacc3 = _mm512_add_ps(vacc3, vt3);
-    vacc4 = _mm512_add_ps(vacc4, vt4);
-    vacc5 = _mm512_add_ps(vacc5, vt5);
-    vacc6 = _mm512_add_ps(vacc6, vt6);
-    vacc7 = _mm512_add_ps(vacc7, vt7);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt1, vt1, vacc1);
+    vacc2 = _mm512_fmadd_ps(vt2, vt2, vacc2);
+    vacc3 = _mm512_fmadd_ps(vt3, vt3, vacc3);
+    vacc4 = _mm512_fmadd_ps(vt4, vt4, vacc4);
+    vacc5 = _mm512_fmadd_ps(vt5, vt5, vacc5);
+    vacc6 = _mm512_fmadd_ps(vt6, vt6, vacc6);
+    vacc7 = _mm512_fmadd_ps(vt7, vt7, vacc7);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc1 = _mm512_add_ps(vacc1, vt);
+    vacc1 = _mm512_fmadd_ps(vt, vt, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc2 = _mm512_add_ps(vacc2, vt);
+    vacc2 = _mm512_fmadd_ps(vt, vt, vacc2);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc3 = _mm512_add_ps(vacc3, vt);
+    vacc3 = _mm512_fmadd_ps(vt, vt, vacc3);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc4 = _mm512_add_ps(vacc4, vt);
+    vacc4 = _mm512_fmadd_ps(vt, vt, vacc4);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc5 = _mm512_add_ps(vacc5, vt);
+    vacc5 = _mm512_fmadd_ps(vt, vt, vacc5);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc6 = _mm512_add_ps(vacc6, vt);
+    vacc6 = _mm512_fmadd_ps(vt, vt, vacc6);
   }
   vacc0 = _mm512_add_ps(vacc0, vacc4);
   vacc1 = _mm512_add_ps(vacc1, vacc5);
@@ -691,11 +613,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc8(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -727,82 +647,66 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc4(
   __m512 vacc2 = _mm512_setzero_ps();
   __m512 vacc3 = _mm512_setzero_ps();
   for (; batch >= 128 * sizeof(uint16_t); batch -= 128 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
-    __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
-    __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
-    __m512 vt4 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 64)));
-    __m512 vt5 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 80)));
-    __m512 vt6 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 96)));
-    __m512 vt7 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 112)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
+    const __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
+    const __m512 vt4 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 64)));
+    const __m512 vt5 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 80)));
+    const __m512 vt6 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 96)));
+    const __m512 vt7 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 112)));
     i += 128;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-    vt2 = _mm512_mul_ps(vt2, vt2);
-    vt3 = _mm512_mul_ps(vt3, vt3);
-    vt4 = _mm512_mul_ps(vt4, vt4);
-    vt5 = _mm512_mul_ps(vt5, vt5);
-    vt6 = _mm512_mul_ps(vt6, vt6);
-    vt7 = _mm512_mul_ps(vt7, vt7);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc1 = _mm512_add_ps(vacc1, vt1);
-    vacc2 = _mm512_add_ps(vacc2, vt2);
-    vacc3 = _mm512_add_ps(vacc3, vt3);
-    vacc0 = _mm512_add_ps(vacc0, vt4);
-    vacc1 = _mm512_add_ps(vacc1, vt5);
-    vacc2 = _mm512_add_ps(vacc2, vt6);
-    vacc3 = _mm512_add_ps(vacc3, vt7);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt1, vt1, vacc1);
+    vacc2 = _mm512_fmadd_ps(vt2, vt2, vacc2);
+    vacc3 = _mm512_fmadd_ps(vt3, vt3, vacc3);
+    vacc0 = _mm512_fmadd_ps(vt4, vt4, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt5, vt5, vacc1);
+    vacc2 = _mm512_fmadd_ps(vt6, vt6, vacc2);
+    vacc3 = _mm512_fmadd_ps(vt7, vt7, vacc3);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc1 = _mm512_add_ps(vacc1, vt);
+    vacc1 = _mm512_fmadd_ps(vt, vt, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc2 = _mm512_add_ps(vacc2, vt);
+    vacc2 = _mm512_fmadd_ps(vt, vt, vacc2);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc3 = _mm512_add_ps(vacc3, vt);
+    vacc3 = _mm512_fmadd_ps(vt, vt, vacc3);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc1 = _mm512_add_ps(vacc1, vt);
+    vacc1 = _mm512_fmadd_ps(vt, vt, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc2 = _mm512_add_ps(vacc2, vt);
+    vacc2 = _mm512_fmadd_ps(vt, vt, vacc2);
   }
   vacc0 = _mm512_add_ps(vacc0, vacc2);
   vacc1 = _mm512_add_ps(vacc1, vacc3);
@@ -816,11 +720,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc4(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -850,82 +752,66 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc2(
   __m512 vacc0 = _mm512_setzero_ps();
   __m512 vacc1 = _mm512_setzero_ps();
   for (; batch >= 128 * sizeof(uint16_t); batch -= 128 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
-    __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
-    __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
-    __m512 vt4 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 64)));
-    __m512 vt5 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 80)));
-    __m512 vt6 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 96)));
-    __m512 vt7 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 112)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
+    const __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
+    const __m512 vt4 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 64)));
+    const __m512 vt5 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 80)));
+    const __m512 vt6 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 96)));
+    const __m512 vt7 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 112)));
     i += 128;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-    vt2 = _mm512_mul_ps(vt2, vt2);
-    vt3 = _mm512_mul_ps(vt3, vt3);
-    vt4 = _mm512_mul_ps(vt4, vt4);
-    vt5 = _mm512_mul_ps(vt5, vt5);
-    vt6 = _mm512_mul_ps(vt6, vt6);
-    vt7 = _mm512_mul_ps(vt7, vt7);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc1 = _mm512_add_ps(vacc1, vt1);
-    vacc0 = _mm512_add_ps(vacc0, vt2);
-    vacc1 = _mm512_add_ps(vacc1, vt3);
-    vacc0 = _mm512_add_ps(vacc0, vt4);
-    vacc1 = _mm512_add_ps(vacc1, vt5);
-    vacc0 = _mm512_add_ps(vacc0, vt6);
-    vacc1 = _mm512_add_ps(vacc1, vt7);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt1, vt1, vacc1);
+    vacc0 = _mm512_fmadd_ps(vt2, vt2, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt3, vt3, vacc1);
+    vacc0 = _mm512_fmadd_ps(vt4, vt4, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt5, vt5, vacc1);
+    vacc0 = _mm512_fmadd_ps(vt6, vt6, vacc0);
+    vacc1 = _mm512_fmadd_ps(vt7, vt7, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc1 = _mm512_add_ps(vacc1, vt);
+    vacc1 = _mm512_fmadd_ps(vt, vt, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc1 = _mm512_add_ps(vacc1, vt);
+    vacc1 = _mm512_fmadd_ps(vt, vt, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc1 = _mm512_add_ps(vacc1, vt);
+    vacc1 = _mm512_fmadd_ps(vt, vt, vacc1);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   vacc0 = _mm512_add_ps(vacc0, vacc1);
   if XNN_UNLIKELY(batch != 0) {
@@ -937,11 +823,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc2(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),
@@ -970,82 +854,66 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128(
   const uint16_t* i = (const uint16_t*) input;
   __m512 vacc0 = _mm512_setzero_ps();
   for (; batch >= 128 * sizeof(uint16_t); batch -= 128 * sizeof(uint16_t)) {
-    __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
-    __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
-    __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
-    __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
-    __m512 vt4 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 64)));
-    __m512 vt5 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 80)));
-    __m512 vt6 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 96)));
-    __m512 vt7 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 112)));
+    const __m512 vt0 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt1 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 16)));
+    const __m512 vt2 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 32)));
+    const __m512 vt3 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 48)));
+    const __m512 vt4 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 64)));
+    const __m512 vt5 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 80)));
+    const __m512 vt6 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 96)));
+    const __m512 vt7 = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) (i + 112)));
     i += 128;
 
-    vt0 = _mm512_mul_ps(vt0, vt0);
-    vt1 = _mm512_mul_ps(vt1, vt1);
-    vt2 = _mm512_mul_ps(vt2, vt2);
-    vt3 = _mm512_mul_ps(vt3, vt3);
-    vt4 = _mm512_mul_ps(vt4, vt4);
-    vt5 = _mm512_mul_ps(vt5, vt5);
-    vt6 = _mm512_mul_ps(vt6, vt6);
-    vt7 = _mm512_mul_ps(vt7, vt7);
-
-    vacc0 = _mm512_add_ps(vacc0, vt0);
-    vacc0 = _mm512_add_ps(vacc0, vt1);
-    vacc0 = _mm512_add_ps(vacc0, vt2);
-    vacc0 = _mm512_add_ps(vacc0, vt3);
-    vacc0 = _mm512_add_ps(vacc0, vt4);
-    vacc0 = _mm512_add_ps(vacc0, vt5);
-    vacc0 = _mm512_add_ps(vacc0, vt6);
-    vacc0 = _mm512_add_ps(vacc0, vt7);
+    vacc0 = _mm512_fmadd_ps(vt0, vt0, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt1, vt1, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt2, vt2, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt3, vt3, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt4, vt4, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt5, vt5, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt6, vt6, vacc0);
+    vacc0 = _mm512_fmadd_ps(vt7, vt7, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if (batch >= 16 * sizeof(uint16_t)) {
-    __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_loadu_si256((const __m256i*) i));
     i += 16;
     batch -= 16 * sizeof(uint16_t);
-    vt = _mm512_mul_ps(vt, vt);
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   if XNN_UNLIKELY(batch != 0) {
     assert(batch >= 1 * sizeof(uint16_t));
@@ -1056,11 +924,9 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128(
     const __mmask16 vmask =
         _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
-    __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
+    const __m512 vt = _mm512_cvtph_ps(_mm256_maskz_loadu_epi16(vmask, i));
 
-    vt = _mm512_mul_ps(vt, vt);
-
-    vacc0 = _mm512_add_ps(vacc0, vt);
+    vacc0 = _mm512_fmadd_ps(vt, vt, vacc0);
   }
   const __m256 vacc256 = _mm256_add_ps(
     _mm512_castps512_ps256(vacc0),

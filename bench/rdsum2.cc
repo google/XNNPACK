@@ -3,6 +3,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -22,8 +23,8 @@ static void reduce(benchmark::State& state, uint64_t arch_flags,
     return;
   }
 
-  const size_t channels = state.range(0);
-  const size_t rows = state.range(1);
+  const size_t rows = state.range(0);
+  const size_t channels = state.range(1);
 
   xnnpack::ReplicableRandomDevice rng;
 
@@ -31,11 +32,12 @@ static void reduce(benchmark::State& state, uint64_t arch_flags,
       channels * rows, xnnpack::XnnExtraBytes);
   xnnpack::Buffer<Input, XNN_ALLOCATION_ALIGNMENT> zero(channels, 0,
                                                         xnnpack::XnnExtraBytes);
-  xnnpack::fill_uniform_random_bits(input.data(), input.size(), rng);
-  xnnpack::Buffer<Output, XNN_ALLOCATION_ALIGNMENT> output(channels);
+  xnnpack::DatatypeGenerator<Input> generate(-1.0f, 1.0f);
+  std::generate_n(input.data(), input.size(), [&]() { return generate(rng); });
+  xnnpack::Buffer<Output, XNN_ALLOCATION_ALIGNMENT> output(channels, 0.0f);
 
-  UKernelParams params;
-  memset(&params, 0, sizeof(params));
+  UKernelParams params{};
+  params.scalar.scale = 1.0f / static_cast<float>(rows);
 
   for (auto _ : state) {
     ukernel(channels, rows, 1, 1, input.data(), channels * sizeof(Input), 0, 0,
@@ -65,8 +67,9 @@ static void reduce(benchmark::State& state, uint64_t arch_flags,
                         ukernel)                                              \
       ->Apply(benchmark::utils::ReduceDiscontiguousParameters<datatype_in>)   \
       ->UseRealTime();
-#include "src/f16-f32acc-rdsum/f16-f32acc-rdsum.inc"
-#include "src/f32-rdsum/f32-rdsum.inc"
+#include "src/bf16-f32acc-rdsum2/bf16-f32acc-rdsum2.inc"
+#include "src/f16-f32acc-rdsum2/f16-f32acc-rdsum2.inc"
+#include "src/f32-rdsum2/f32-rdsum2.inc"
 #undef XNN_UKERNEL
 
 #ifndef XNNPACK_BENCHMARK_NO_MAIN

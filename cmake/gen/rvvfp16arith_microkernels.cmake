@@ -20,6 +20,7 @@ SET(PROD_RVVFP16ARITH_MICROKERNEL_SRCS
   src/f16-f32acc-rdsum2/gen/f16-f32acc-rdsum2-7p7x-minmax-rvvfp16arith-u4v.c
   src/f16-f32acc-rsum/gen/f16-f32acc-rsum-rvvfp16arith-u4v.c
   src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-rvvfp16arith-u4v.c
+  src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-rvvfp16arith-unordered-u4v.c
   src/f16-gemm/gen/f16-gemm-1x4v-minmax-rvvfp16arith.c
   src/f16-gemm/gen/f16-gemm-7x4v-minmax-rvvfp16arith.c
   src/f16-igemm/gen/f16-igemm-1x4v-minmax-rvvfp16arith.c

@@ -43,6 +43,7 @@ import("gen/neonfma_microkernels.bzl")
 import("gen/neonfp16_microkernels.bzl")
 import("gen/neonfp16arith_aarch64_microkernels.bzl")
 import("gen/neonfp16arith_microkernels.bzl")
+import("gen/neonfp16fmlal_microkernels.bzl")
 import("gen/neoni8mm_microkernels.bzl")
 import("gen/neoni8mmbf16_microkernels.bzl")
 import("gen/neonsme2_microkernels.bzl")
@@ -142,6 +143,9 @@ declare_args() {
   # Enables Armv8.6-A 8-bit integer matrix multiply accumulate (I8MM) extension
   xnnpack_enable_arm_i8mm = current_cpu == "arm64"
 
+  # Enables Armv8.2-A FP16 widening multiply-accumulate (FMLAL) extension
+  xnnpack_enable_arm_fp16_fmlal = current_cpu == "arm64" && !is_win
+
   # Builds the non-production microkernels as well as the production ones.
   # Production microkernels are the ones that src/configs/*-config.c can
   # dispatch to. The microkernel tests and benchmarks need all of them.
@@ -154,6 +158,8 @@ declare_args() {
 }
 
 if (current_cpu == "arm64") {
+  assert(!xnnpack_enable_arm_fp16_fmlal || !is_win,
+         "xnnpack_enable_arm_fp16_fmlal requires !is_win")
   assert(!xnnpack_enable_arm_sme2 || xnnpack_enable_arm_sme,
          "xnnpack_enable_arm_sme2 requires xnnpack_enable_arm_sme")
   assert(!xnnpack_enable_arm_sme_acle || !is_win,
@@ -206,6 +212,7 @@ if (xnnpack_build_all_microkernels) {
   BUILT_NEONFP16ARITH_MICROKERNEL_SRCS = ALL_NEONFP16ARITH_MICROKERNEL_SRCS
   BUILT_NEONFP16ARITH_AARCH64_MICROKERNEL_SRCS =
       ALL_NEONFP16ARITH_AARCH64_MICROKERNEL_SRCS
+  BUILT_NEONFP16FMLAL_MICROKERNEL_SRCS = ALL_NEONFP16FMLAL_MICROKERNEL_SRCS
   BUILT_NEONI8MM_MICROKERNEL_SRCS = ALL_NEONI8MM_MICROKERNEL_SRCS
   BUILT_NEONI8MMBF16_MICROKERNEL_SRCS = ALL_NEONI8MMBF16_MICROKERNEL_SRCS
   BUILT_NEONSME_MICROKERNEL_SRCS = ALL_NEONSME_MICROKERNEL_SRCS
@@ -257,6 +264,7 @@ if (xnnpack_build_all_microkernels) {
   BUILT_NEONFP16ARITH_MICROKERNEL_SRCS = PROD_NEONFP16ARITH_MICROKERNEL_SRCS
   BUILT_NEONFP16ARITH_AARCH64_MICROKERNEL_SRCS =
       PROD_NEONFP16ARITH_AARCH64_MICROKERNEL_SRCS
+  BUILT_NEONFP16FMLAL_MICROKERNEL_SRCS = PROD_NEONFP16FMLAL_MICROKERNEL_SRCS
   BUILT_NEONI8MM_MICROKERNEL_SRCS = PROD_NEONI8MM_MICROKERNEL_SRCS
   BUILT_NEONI8MMBF16_MICROKERNEL_SRCS = PROD_NEONI8MMBF16_MICROKERNEL_SRCS
   BUILT_NEONSME_MICROKERNEL_SRCS = PROD_NEONSME_MICROKERNEL_SRCS
@@ -323,6 +331,11 @@ config("xnnpack_private_config") {
       "XNN_ENABLE_ARM_FP16_SCALAR=1",
       "XNN_ENABLE_ARM_SVE2=0",
     ]
+    if (xnnpack_enable_arm_fp16_fmlal) {
+      defines += [ "XNN_ENABLE_ARM_FP16_FMLAL=1" ]
+    } else {
+      defines += [ "XNN_ENABLE_ARM_FP16_FMLAL=0" ]
+    }
     if (xnnpack_enable_arm_i8mm) {
       defines += [ "XNN_ENABLE_ARM_I8MM=1" ]
     } else {
@@ -358,6 +371,7 @@ config("xnnpack_private_config") {
       "XNN_ENABLE_ARM_BF16=1",
       "XNN_ENABLE_ARM_I8MM=0",
       "XNN_ENABLE_ARM_DOTPROD=1",
+      "XNN_ENABLE_ARM_FP16_FMLAL=0",
       "XNN_ENABLE_ARM_FP16_SCALAR=1",
       "XNN_ENABLE_ARM_FP16_VECTOR=1",
     ]
@@ -454,6 +468,7 @@ config("xnnpack_private_config") {
     } else {
       defines += [ "XNN_ENABLE_ACE=0" ]
     }
+    defines += [ "XNN_ENABLE_AVX10_2=0" ]
   }
 
   # Define some logging if enabled in DEBUG or DCHECK mode.
@@ -694,6 +709,28 @@ if (current_cpu == "arm64") {
       "-Xclang",
       "+fullfp16",
     ]
+  }
+
+  if (xnnpack_enable_arm_fp16_fmlal) {
+    xnnpack_source_set("neon_fp16fmlal_microkernels") {
+      deps = [
+        ":microkernel_defs",
+        ":microkernel_headers",
+        ":xnnpack_headers",
+      ]
+      sources = BUILT_NEONFP16FMLAL_MICROKERNEL_SRCS
+
+      cflags = [
+        "-Xclang",
+        "-target-feature",
+        "-Xclang",
+        "+fullfp16",
+        "-Xclang",
+        "-target-feature",
+        "-Xclang",
+        "+fp16fml",
+      ]
+    }
   }
 
   xnnpack_source_set("neon_i8mm_microkernels") {
@@ -1434,6 +1471,9 @@ xnnpack_source_set("xnnpack_core") {
       ":neon_bf16_microkernels",
       ":neon_fullfp16_microkernels",
     ]
+    if (xnnpack_enable_arm_fp16_fmlal) {
+      deps += [ ":neon_fp16fmlal_microkernels" ]
+    }
     if (xnnpack_enable_assembly) {
       deps += [ ":neon_asm_microkernels" ]
     }

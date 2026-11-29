@@ -191,6 +191,9 @@ TEST(HardwareConfigResetTest, ArmArchFlagsRespectCompileTimeEnableMacros) {
   EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_neon_dot, 0u);
 #endif
 #if XNN_ARCH_ARM64
+#if !XNN_ENABLE_ARM_FP16_FMLAL || XNN_PLATFORM_WINDOWS
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_neon_fp16_fmlal, 0u);
+#endif
 #if !XNN_ENABLE_ARM_I8MM
   EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_neon_i8mm, 0u);
 #endif

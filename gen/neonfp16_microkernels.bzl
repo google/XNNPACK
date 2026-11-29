@@ -7,6 +7,8 @@
 
 PROD_NEONFP16_MICROKERNEL_SRCS = [
     "src/f16-f32-vcvt/gen/f16-f32-vcvt-neonfp16-u16.c",
+    "src/f16-f32acc-rdsum2/gen/f16-f32acc-rdsum2-7p7x-neonfp16.c",
+    "src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-neonfp16.c",
     "src/f16-vapproxgelu/gen/f16-f32acc-vapproxgelu-neonfp16-rational-6-4-div.c",
     "src/f16-vcos/gen/f16-f32acc-vcos-neonfp16-poly-3.c",
     "src/f16-vexp/gen/f16-f32acc-vexp-neonfp16-poly-3.c",

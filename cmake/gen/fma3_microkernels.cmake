@@ -18,6 +18,7 @@ SET(PROD_FMA3_MICROKERNEL_SRCS
   src/f16-f32acc-gemm/gen/f16-f32acc-gemm-4x16-minmax-fma3-broadcast.c
   src/f16-f32acc-igemm/gen/f16-f32acc-igemm-1x16-minmax-fma3-broadcast.c
   src/f16-f32acc-igemm/gen/f16-f32acc-igemm-4x16-minmax-fma3-broadcast.c
+  src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-fma3.c
   src/f16-ibilinear/gen/f16-ibilinear-fma3-u8.c
   src/f16-vmulcaddc/gen/f16-vmulcaddc-c8-minmax-fma3-2x.c
   src/f32-dwconv/gen/f32-dwconv-3p16c-minmax-fma3.c

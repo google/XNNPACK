@@ -4,6 +4,9 @@
 // LICENSE file in the root directory of this source tree.
 
 $assert LMUL in [1, 2, 4]
+$assert ORDERED in [0, 1]
+$ACC_LMUL = LMUL * 2
+$SUFFIX = "" if ORDERED else "_unordered"
 
 #include <assert.h>
 #include <riscv_vector.h>
@@ -11,7 +14,7 @@ $assert LMUL in [1, 2, 4]
 #include "src/xnnpack/reduce.h"
 
 
-void xnn_f16_f32acc_rsum2_ukernel__rvvfp16arith_u${LMUL}v(
+void xnn_f16_f32acc_rsum2_ukernel__rvvfp16arith${SUFFIX}_u${LMUL}v(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
@@ -26,20 +29,75 @@ void xnn_f16_f32acc_rsum2_ukernel__rvvfp16arith_u${LMUL}v(
   assert(output != NULL);
 
   batch >>= XNN_LOG2_SIZEOF_FLOAT16;
-  vfloat32m1_t vzero = __riscv_vfmv_v_f_f32m1(0.f, __riscv_vsetvlmax_e32m1());
-  size_t vlmax = __riscv_vsetvl_e32m${LMUL*2}(batch);
-  vfloat32m${LMUL*2}_t vsum2 = __riscv_vfmv_v_f_f32m${LMUL*2}(0.f, vlmax);
+  $if ORDERED:
+    vfloat32m1_t vzero = __riscv_vfmv_v_f_f32m1(0.f, __riscv_vsetvlmax_e32m1());
+    size_t vlmax = __riscv_vsetvl_e32m${ACC_LMUL}(batch);
+    vfloat32m${ACC_LMUL}_t vsum2 = __riscv_vfmv_v_f_f32m${ACC_LMUL}(0.f, vlmax);
 
-  do {
-    size_t vl = __riscv_vsetvl_e16m${LMUL}(batch); batch -= vl;
+    do {
+      size_t vl = __riscv_vsetvl_e16m${LMUL}(batch); batch -= vl;
 
-    vfloat16m${LMUL}_t vinput = __riscv_vle16_v_f16m${LMUL}(input, vl); input += vl;
+      vfloat16m${LMUL}_t vinput = __riscv_vle16_v_f16m${LMUL}(input, vl); input += vl;
 
-    vsum2 = __riscv_vfwmacc_vv_f32m${LMUL*2}_tu(vsum2, vinput, vinput, vl);
+      vsum2 = __riscv_vfwmacc_vv_f32m${ACC_LMUL}_tu(vsum2, vinput, vinput, vl);
 
-  } while (batch > 0);
+    } while (batch > 0);
 
-  vfloat32m1_t vred = __riscv_vfredosum(vsum2, vzero, vlmax);
+    vfloat32m1_t vred = __riscv_vfredosum(vsum2, vzero, vlmax);
+  $else:
+    const size_t vlmax = __riscv_vsetvlmax_e16m${LMUL}();
+    vfloat32m1_t vred;
+    if (XNN_LIKELY(batch >= vlmax)) {
+      const vfloat16m${LMUL}_t vinput0 = __riscv_vle16_v_f16m${LMUL}(input, vlmax);
+      input += vlmax;
+      vfloat32m${ACC_LMUL}_t vacc0 = __riscv_vfwmul_vv_f32m${ACC_LMUL}(vinput0, vinput0, vlmax);
+      batch -= vlmax;
+      for (; batch >= vlmax; batch -= vlmax) {
+        const vfloat16m${LMUL}_t vinput = __riscv_vle16_v_f16m${LMUL}(input, vlmax);
+        input += vlmax;
+        vacc0 = __riscv_vfwmacc_vv_f32m${ACC_LMUL}(vacc0, vinput, vinput, vlmax);
+      }
+      if (XNN_UNLIKELY(batch > 0)) {
+        const size_t vl = __riscv_vsetvl_e16m${LMUL}(batch);
+        const vfloat16m${LMUL}_t vinput = __riscv_vle16_v_f16m${LMUL}(input, vl);
+        vacc0 = __riscv_vfwmacc_vv_f32m${ACC_LMUL}_tu(vacc0, vinput, vinput, vl);
+      }
+      $if ACC_LMUL == 8:
+        const size_t vl_m4 = __riscv_vsetvlmax_e32m4();
+        vfloat32m4_t vsum_m4 = __riscv_vfadd_vv_f32m4(
+            __riscv_vget_v_f32m8_f32m4(vacc0, 0),
+            __riscv_vget_v_f32m8_f32m4(vacc0, 1), vl_m4);
+        const size_t vl_m2 = __riscv_vsetvlmax_e32m2();
+        vfloat32m2_t vsum_m2 = __riscv_vfadd_vv_f32m2(
+            __riscv_vget_v_f32m4_f32m2(vsum_m4, 0),
+            __riscv_vget_v_f32m4_f32m2(vsum_m4, 1), vl_m2);
+        const size_t vl_m1 = __riscv_vsetvlmax_e32m1();
+        vfloat32m1_t vsum_m1 = __riscv_vfadd_vv_f32m1(
+            __riscv_vget_v_f32m2_f32m1(vsum_m2, 0),
+            __riscv_vget_v_f32m2_f32m1(vsum_m2, 1), vl_m1);
+      $elif ACC_LMUL == 4:
+        const size_t vl_m2 = __riscv_vsetvlmax_e32m2();
+        vfloat32m2_t vsum_m2 = __riscv_vfadd_vv_f32m2(
+            __riscv_vget_v_f32m4_f32m2(vacc0, 0),
+            __riscv_vget_v_f32m4_f32m2(vacc0, 1), vl_m2);
+        const size_t vl_m1 = __riscv_vsetvlmax_e32m1();
+        vfloat32m1_t vsum_m1 = __riscv_vfadd_vv_f32m1(
+            __riscv_vget_v_f32m2_f32m1(vsum_m2, 0),
+            __riscv_vget_v_f32m2_f32m1(vsum_m2, 1), vl_m1);
+      $else:
+        const size_t vl_m1 = __riscv_vsetvlmax_e32m1();
+        vfloat32m1_t vsum_m1 = __riscv_vfadd_vv_f32m1(
+            __riscv_vget_v_f32m2_f32m1(vacc0, 0),
+            __riscv_vget_v_f32m2_f32m1(vacc0, 1), vl_m1);
+      const vfloat32m1_t vzero = __riscv_vfmv_s_f_f32m1(0.0f, vl_m1);
+      vred = __riscv_vfredusum_vs_f32m1_f32m1(vsum_m1, vzero, vl_m1);
+    } else {
+      const size_t vl = __riscv_vsetvl_e16m${LMUL}(batch);
+      const vfloat16m${LMUL}_t vinput = __riscv_vle16_v_f16m${LMUL}(input, vl);
+      const vfloat32m${ACC_LMUL}_t vsum2 = __riscv_vfwmul_vv_f32m${ACC_LMUL}(vinput, vinput, vl);
+      const vfloat32m1_t vzero = __riscv_vfmv_s_f_f32m1(0.0f, 1);
+      vred = __riscv_vfredusum_vs_f32m${ACC_LMUL}_f32m1(vsum2, vzero, vl);
+    }
   const float vscale = params->scalar.scale;
   *output += __riscv_vfmv_f_s_f32m1_f32(vred) * vscale;
 }

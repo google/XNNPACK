@@ -18,6 +18,7 @@ SET(PROD_NEONBF16_MICROKERNEL_SRCS
   src/bf16-f32-gemm/gen/bf16-f32-gemm-6x8c2-minmax-neonbf16-bfdot-lane-ld128.c
   src/bf16-f32-igemm/gen/bf16-f32-igemm-1x8c2-minmax-neonbf16-bfdot-lane-ld128.c
   src/bf16-f32-igemm/gen/bf16-f32-igemm-6x8c2-minmax-neonbf16-bfdot-lane-ld128.c
+  src/bf16-f32acc-rsum2/gen/bf16-f32acc-rsum2-neonbf16.c
   src/bf16-vbinary/gen/bf16-vadd-neonbf16-u16.c
   src/bf16-vbinary/gen/bf16-vaddc-neonbf16-u16.c
   src/bf16-vbinary/gen/bf16-vdiv-neonbf16-u16.c

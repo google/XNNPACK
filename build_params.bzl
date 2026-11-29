@@ -80,16 +80,8 @@ def xnnpack_cc_library_for_arch(arch, name, deps = None, **kwargs):
         else:
             kwargs[key] = val
 
-    xnnpack_cc_library(
-        name = name,
-        target_compatible_with = xnnpack_select_if(
-            cond = params.cond,
-            val_false = ["@platforms//:incompatible"],
-            val_true = [],
-        ),
-        deps = deps,
-        **kwargs
-    )
+    compatible = xnnpack_target_compatible_with_for_arch(arch)
+    xnnpack_cc_library(name = name, target_compatible_with = compatible, deps = deps, **kwargs)
 
 register_extension_info(
     extension = xnnpack_cc_library_for_arch,
@@ -356,6 +348,13 @@ XNNPACK_PARAMS_FOR_ARCH = {
     "neonfp16arith_aarch64": _create_params(
         cond = "//:arm_aarch64_fp16_vector_enabled",
         copts = ["-march=armv8.2-a+fp16"],
+    ),
+    "neonfp16fmlal": _create_params(
+        cond = "//:arm_fp16_fmlal_enabled",
+        copts = select({
+            "//build_config:windows_arm64": [],
+            "//conditions:default": ["-march=armv8.2-a+fp16+fp16fml"],
+        }),
     ),
     "neonbf16": _create_params(
         cond = "//:arm_bf16_enabled",
@@ -842,6 +841,13 @@ XNNPACK_PARAMS_FOR_ARCH = {
         ],
         msvc_x86_32_copts = ["/arch:AVX512"],
         msvc_x86_64_copts = ["/arch:AVX512"],
+        mingw_copts = ["-fno-asynchronous-unwind-tables"],
+        msys_copts = ["-fno-asynchronous-unwind-tables"],
+    ),
+    "avx10_2": _create_params(
+        cond = "//:avx10_2_enabled",
+        copts = _x86_align_stack(64),
+        gcc_x86_copts = ["-mavx10.2"],
         mingw_copts = ["-fno-asynchronous-unwind-tables"],
         msys_copts = ["-fno-asynchronous-unwind-tables"],
     ),
