@@ -68,6 +68,10 @@ def xnnpack_configurable_defines():
         ["XNN_ENABLE_ARM_SVE2=1"],
         ["XNN_ENABLE_ARM_SVE2=0"],
     ) + xnnpack_select_if(
+        "//:arm_sve2p1_enabled",
+        ["XNN_ENABLE_ARM_SVE2P1=1"],
+        ["XNN_ENABLE_ARM_SVE2P1=0"],
+    ) + xnnpack_select_if(
         "//:riscv_vector_enabled",
         ["XNN_ENABLE_RISCV_VECTOR=1"],
         ["XNN_ENABLE_RISCV_VECTOR=0"],
@@ -171,6 +175,10 @@ def xnnpack_configurable_defines():
         "//:avx512bf16_enabled",
         ["XNN_ENABLE_AVX512BF16=1"],
         ["XNN_ENABLE_AVX512BF16=0"],
+    ) + xnnpack_select_if(
+        "//:avx10_2_enabled",
+        ["XNN_ENABLE_AVX10_2=1"],
+        ["XNN_ENABLE_AVX10_2=0"],
     ) + xnnpack_select_if(
         "//:hvx_enabled",
         ["XNN_ENABLE_HVX=1"],

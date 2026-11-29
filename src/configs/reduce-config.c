@@ -19,6 +19,7 @@
 #include "src/xnnpack/microparams-init.h"
 #include "src/xnnpack/reduce.h"
 
+static struct xnn_reduce_config bf16_f32acc_rsum2_config = {0};
 static struct xnn_reduce_config bf16_rmax_config = {0};
 static struct xnn_reduce_config bf16_rminmax_config = {0};
 static struct xnn_reduce_config bf16_rmin_config = {0};
@@ -41,6 +42,7 @@ static struct xnn_reduce_config u8_rminmax_config = {0};
 static struct xnn_reduce_config u8_rmin_config = {0};
 static struct xnn_reduce_config qu8_rsum_config = {0};
 
+XNN_INIT_ONCE_GUARD(bf16_f32acc_rsum2);
 XNN_INIT_ONCE_GUARD(bf16_rmax);
 XNN_INIT_ONCE_GUARD(bf16_rminmax);
 XNN_INIT_ONCE_GUARD(bf16_rmin);
@@ -709,20 +711,114 @@ static void init_f16_f32acc_rsum_config(void) {
   f16_f32acc_rsum_config.update = xnn_update_f32_reduce_scalar_params;
 }
 
-static void init_f16_f32acc_rsum2_config(void) {
-  #if XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
+static void init_bf16_f32acc_rsum2_config(void) {
+  #if XNN_ARCH_ARM || XNN_ARCH_ARM64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
-    if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
-      f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__neonfp16arith_u32_acc4);
-      f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__neonfp16arith_u16);
-      f16_f32acc_rsum2_config.rd_width = 16;
+    #if XNN_ENABLE_ARM_BF16
+      if (hardware_config->arch_flags & xnn_arch_arm_neon_bf16) {
+        bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__neonbf16_u32_acc4);
+      } else
+    #endif
+    if (hardware_config->arch_flags & xnn_arch_arm_neon) {
+      bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__neon_u32_acc4);
+    } else {
+      bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__scalar_u4_acc4);
+    }
+  #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    (void) hardware_config;  // May be unused.
+    #if XNN_ENABLE_AVX512BF16
+      if (hardware_config->arch_flags & xnn_arch_x86_avx512bf16) {
+        bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__avx512bf16_u128_acc4);
+      } else
+    #endif
+    #if XNN_ENABLE_AVX512F
+      if (hardware_config->arch_flags & xnn_arch_x86_avx512f) {
+        bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__avx512f_u64_acc4);
+      } else
+    #endif
+    #if XNN_ENABLE_AVX2
+      if (hardware_config->arch_flags & xnn_arch_x86_avx2) {
+        bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__avx2_u32_acc4);
+      } else
+    #endif
+    #if XNN_ENABLE_SSE2
+      if (hardware_config->arch_flags & xnn_arch_x86_sse2) {
+        bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__sse2_u32_acc4);
+      } else
+    #endif
+    {
+      bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__scalar_u4_acc4);
+    }
+  #elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    if (hardware_config->arch_flags & xnn_arch_hvx) {
+      bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__hvx_u128_acc2);
+    } else {
+      bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__scalar_u4_acc4);
+    }
+  #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
+      bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__rvv_u4v);
+    } else {
+      bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__scalar_u4_acc4);
+    }
+  #elif XNN_ARCH_WASMSIMD || XNN_ARCH_WASMRELAXEDSIMD
+    bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__wasmsimd_u32_acc4);
+  #else
+    bf16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_bf16_f32acc_rsum2_ukernel__scalar_u4_acc4);
+  #endif
+
+  bf16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_bf16_f32acc_rdsum2_ukernel_7p7x__scalar_u4);
+  bf16_f32acc_rsum2_config.rd_width = 4;
+  bf16_f32acc_rsum2_config.identity_value = 0;
+  bf16_f32acc_rsum2_config.init.reduce = NULL;
+  bf16_f32acc_rsum2_config.update = xnn_update_f32_reduce_scalar_params;
+}
+
+static void init_f16_f32acc_rsum2_config(void) {
+  #if XNN_ARCH_ARM || XNN_ARCH_ARM64
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    (void) hardware_config;  // May be unused.
+    #if XNN_ENABLE_ARM_SVE2P1 && XNN_ARCH_ARM64
+      if (hardware_config->arch_flags & xnn_arch_arm_sve2p1) {
+        f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__sve2p1_u2v);
+      } else
+    #endif
+    #if XNN_ENABLE_ARM_FP16_VECTOR
+      if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
+        f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__neonfp16arith_u32_acc4);
+      } else
+    #endif
+    {
+      f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__scalar_u4_acc4);
+    }
+    #if XNN_ENABLE_ARM_FP16_VECTOR
+      if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
+        f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__neonfp16arith_u16);
+        f16_f32acc_rsum2_config.rd_width = 16;
+      } else
+    #endif
+    {
+      f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__scalar_u4);
+      f16_f32acc_rsum2_config.rd_width = 4;
     }
   #elif (XNN_ARCH_X86 || XNN_ARCH_X86_64)
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
+    #if XNN_ENABLE_AVX10_2
+      if (hardware_config->arch_flags & xnn_arch_x86_avx10_2) {
+        f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__avx10_2_u128_acc4);
+      } else
+    #endif
     #if XNN_ENABLE_AVX512SKX
       if (hardware_config->arch_flags & xnn_arch_x86_avx512skx) {
         // We use a kernel with the same unroll factor as avx, because that
@@ -734,8 +830,11 @@ static void init_f16_f32acc_rsum2_config(void) {
     #if XNN_ENABLE_F16C
       if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
         f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__f16c_u24_acc3);
-      }
+      } else
     #endif
+    {
+      f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__scalar_u4_acc4);
+    }
     #if XNN_ENABLE_AVX512SKX
       if (hardware_config->arch_flags & xnn_arch_x86_avx512skx) {
         f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__avx512skx_u64);
@@ -746,8 +845,22 @@ static void init_f16_f32acc_rsum2_config(void) {
       if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
         f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__f16c_u32);
         f16_f32acc_rsum2_config.rd_width = 32;
-      }
+      } else
     #endif
+    {
+      f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__scalar_u4);
+      f16_f32acc_rsum2_config.rd_width = 4;
+    }
+  #elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    if (hardware_config->arch_flags & xnn_arch_hvx) {
+      f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__hvx_u128_acc2);
+    } else {
+      f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__scalar_u4_acc4);
+    }
+    f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__scalar_u4);
+    f16_f32acc_rsum2_config.rd_width = 4;
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_FP16_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
@@ -755,7 +868,15 @@ static void init_f16_f32acc_rsum2_config(void) {
       f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__rvvfp16arith_u4v);
       f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__rvvfp16arith_u4v);
       f16_f32acc_rsum2_config.rd_width = 4 * hardware_config->vlenb / sizeof(xnn_float16);
+    } else {
+      f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__scalar_u4_acc4);
+      f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__scalar_u4);
+      f16_f32acc_rsum2_config.rd_width = 4;
     }
+  #else
+    f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__scalar_u4_acc4);
+    f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__scalar_u4);
+    f16_f32acc_rsum2_config.rd_width = 4;
   #endif
 
   f16_f32acc_rsum2_config.identity_value = 0;
@@ -1346,7 +1467,11 @@ static void init_f32_rsum2_config(void) {
         f32_rsum2_config.rd_width = 16;
       } else
     #endif
-    ;  // todo scalar kernel
+    {
+      f32_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f32_rsum2_ukernel__scalar_u4_acc4);
+      f32_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f32_rdsum2_ukernel_7p7x__scalar_u4);
+      f32_rsum2_config.rd_width = 4;
+    }
   #elif XNN_ARCH_WASMSIMD || XNN_ARCH_WASMRELAXEDSIMD
     f32_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f32_rsum2_ukernel__wasmsimd_u16_acc4);
     f32_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f32_rdsum2_ukernel_7p7x__wasmsimd_u16);
@@ -1385,9 +1510,18 @@ const struct xnn_reduce_config* xnn_init_f16_f32acc_rsum_config() {
   return &f16_f32acc_rsum_config;
 }
 
+const struct xnn_reduce_config* xnn_init_bf16_f32acc_rsum2_config() {
+  const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+  if (hardware_config == NULL) {
+    return NULL;
+  }
+  XNN_INIT_ONCE(bf16_f32acc_rsum2);
+  return &bf16_f32acc_rsum2_config;
+}
+
 const struct xnn_reduce_config* xnn_init_f16_f32acc_rsum2_config() {
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
-  if (hardware_config == NULL || !xnn_is_f16_compatible_config(hardware_config)) {
+  if (hardware_config == NULL) {
     return NULL;
   }
   XNN_INIT_ONCE(f16_f32acc_rsum2);

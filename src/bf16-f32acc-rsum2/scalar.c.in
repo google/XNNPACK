@@ -1,0 +1,65 @@
+// Copyright 2026 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/math.h"
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/reduce.h"
+
+$BATCH_TILES = tuple(int(bt) for bt in BATCH_TILES.split(","))
+$for BATCH_TILE in BATCH_TILES:
+  $ACCUMULATORS = BATCH_TILE
+  $ACC_SUFFIX = "" if ACCUMULATORS == 1 else "_acc%d" % ACCUMULATORS
+  $CHUNK_ELEMENTS = 1024 * BATCH_TILE
+
+  void xnn_bf16_f32acc_rsum2_ukernel__scalar_u${BATCH_TILE}${ACC_SUFFIX}(
+      size_t batch,
+      const xnn_bfloat16* input,
+      float* output,
+      const struct xnn_f32_scale_params* restrict params) {
+    assert(batch != 0);
+    assert(batch % sizeof(xnn_bfloat16) == 0);
+    assert(input != NULL);
+    assert(output != NULL);
+
+    double total = 0.0;
+    const size_t chunk_bytes = ${CHUNK_ELEMENTS} * sizeof(xnn_bfloat16);
+    while (batch >= ${BATCH_TILE} * sizeof(xnn_bfloat16)) {
+      size_t chunk = batch < chunk_bytes ? batch : chunk_bytes;
+      chunk -= chunk % (${BATCH_TILE} * sizeof(xnn_bfloat16));
+      batch -= chunk;
+
+      $for A in range(ACCUMULATORS):
+        float vacc${A} = 0.0f;
+      for (; chunk != 0; chunk -= ${BATCH_TILE} * sizeof(xnn_bfloat16)) {
+        $for N in range(BATCH_TILE):
+          const float vt${N} = xnn_bfloat16_to_float(input[${N}]);
+        input += ${BATCH_TILE};
+        $for N in range(BATCH_TILE):
+          vacc${N} += vt${N} * vt${N};
+      }
+      $REDUCE_ACC = (ACCUMULATORS + 1) // 2
+      $while REDUCE_ACC > 0:
+        $for A in range(0, REDUCE_ACC):
+          $if A + REDUCE_ACC < ACCUMULATORS:
+            vacc${A} += vacc${A + REDUCE_ACC};
+        $REDUCE_ACC //= 2
+      total += (double) vacc0;
+    }
+    if XNN_UNLIKELY(batch != 0) {
+      float vacc = 0.0f;
+      do {
+        const float vt = xnn_bfloat16_to_float(*input++);
+        vacc += vt * vt;
+        batch -= sizeof(xnn_bfloat16);
+      } while (batch != 0);
+      total += (double) vacc;
+    }
+    *output += (float) (total * (double) params->scalar.scale);
+  }

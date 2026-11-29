@@ -473,10 +473,17 @@ XNN_NO_SANITIZE_FUNCTION enum xnn_status xnn_create_reduce_nd_v2(
 
   const bool is_minmax = (operator_type == xnn_operator_type_reduce_max_nd ||
                           operator_type == xnn_operator_type_reduce_min_nd);
+  const bool is_sum_squared =
+      (operator_type == xnn_operator_type_sum_squared_nd ||
+       operator_type == xnn_operator_type_mean_squared_nd);
   const bool is_fp16_to_fp32 = input_datatype == xnn_datatype_fp16 &&
                                output_datatype == xnn_datatype_fp32 &&
                                !is_minmax;
-  if (input_datatype != output_datatype && !is_fp16_to_fp32) {
+  const bool is_bf16_to_fp32 = input_datatype == xnn_datatype_bf16 &&
+                               output_datatype == xnn_datatype_fp32 &&
+                               is_sum_squared;
+  if (input_datatype != output_datatype && !is_fp16_to_fp32 &&
+      !is_bf16_to_fp32) {
     xnn_log_error(
         "failed to create %s operator: unsupported input (%s) to output (%s) "
         "data type combination",
@@ -494,6 +501,23 @@ XNN_NO_SANITIZE_FUNCTION enum xnn_status xnn_create_reduce_nd_v2(
   uint32_t log2_data_element_size = xnn_datatype_log2_size_bytes(input_datatype);
   uint32_t log2_accumulator_element_size;
   switch (input_datatype) {
+    case xnn_datatype_bf16: {
+      if (!is_sum_squared) {
+        xnn_log_error(
+            "failed to create %s operator: unsupported data type: %s",
+            xnn_operator_type_to_string(operator_type),
+            xnn_datatype_to_string(input_datatype));
+        return xnn_status_invalid_parameter;
+      }
+      reduce_config = xnn_init_bf16_f32acc_rsum2_config();
+      log2_accumulator_element_size = 2;
+      if (output_datatype == xnn_datatype_fp32) {
+        cvt_config = cvt_unused;
+      } else {
+        cvt_config = xnn_init_f32_to_bf16_cvt_config();
+      }
+      break;
+    }
     case xnn_datatype_fp16: {
       switch (operator_type) {
         case xnn_operator_type_sum_nd:
@@ -648,7 +672,9 @@ XNN_NO_SANITIZE_FUNCTION enum xnn_status xnn_create_reduce_nd_v2(
     return status;
   }
 
-  if ((input_datatype == xnn_datatype_fp16 || input_datatype == xnn_datatype_fp32) &&
+  if ((input_datatype == xnn_datatype_bf16 ||
+       input_datatype == xnn_datatype_fp16 ||
+       input_datatype == xnn_datatype_fp32) &&
       (reduce_operator_type == xnn_reduce_sum ||
        reduce_operator_type == xnn_reduce_sum_squared ||
        reduce_operator_type == xnn_reduce_mean ||

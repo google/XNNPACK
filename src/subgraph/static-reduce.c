@@ -318,6 +318,18 @@ enum xnn_status xnn_define_static_reduce_v2(
   }
 
   switch (input_value->datatype) {
+    case xnn_datatype_bf16:
+      if (reduce_operator != xnn_reduce_sum_squared &&
+          reduce_operator != xnn_reduce_mean_squared) {
+        xnn_log_error(
+            "failed to define %s operator with the first input ID #%" PRIu32
+            ": unsupported Value datatype %s (%d)",
+            xnn_node_type_to_string(node_type), input_id,
+            xnn_datatype_to_string(input_value->datatype),
+            input_value->datatype);
+        return xnn_status_unsupported_parameter;
+      }
+      break;
     case xnn_datatype_fp16:
     case xnn_datatype_fp32:
       break;
@@ -358,7 +370,13 @@ enum xnn_status xnn_define_static_reduce_v2(
   const bool is_fp16_to_fp32 = input_value->datatype == xnn_datatype_fp16 &&
                                output_value->datatype == xnn_datatype_fp32 &&
                                !is_minmax;
-  if (input_value->datatype != output_value->datatype && !is_fp16_to_fp32) {
+  const bool is_bf16_to_fp32 =
+      input_value->datatype == xnn_datatype_bf16 &&
+      output_value->datatype == xnn_datatype_fp32 &&
+      (reduce_operator == xnn_reduce_sum_squared ||
+       reduce_operator == xnn_reduce_mean_squared);
+  if (input_value->datatype != output_value->datatype && !is_fp16_to_fp32 &&
+      !is_bf16_to_fp32) {
     xnn_log_error(
         "failed to define %s operator with input ID #%" PRIu32
         " and output ID #%" PRIu32

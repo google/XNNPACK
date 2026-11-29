@@ -894,6 +894,181 @@ TEST(StaticReduce, DefineRejectsQuantizedMinMaxRequantization) {
     }
   }
 }
+
+TEST(StaticReduce, DefineRejectsUnsupportedBf16Ops) {
+  const int64_t reduction_axes[1] = {1};
+  for (xnn_reduce_operator op :
+       {xnn_reduce_sum, xnn_reduce_mean, xnn_reduce_min, xnn_reduce_max}) {
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(2, xnn_datatype_bf16, 0)
+        .AddOutputTensor(2, xnn_datatype_bf16, 1);
+    EXPECT_EQ(xnn_define_static_reduce_v2(subgraph.Subgraph(), op,
+                                          /*num_reduction_axes=*/1,
+                                          reduction_axes, /*input_id=*/0,
+                                          /*output_id=*/1, /*flags=*/0),
+              xnn_status_unsupported_parameter);
+  }
+}
+
+TEST(StaticReduce, Bf16AndFp16SumSquaredToFp32) {
+  const std::vector<size_t> shape = {2, 4099};
+  const std::vector<size_t> out_shape = {2, 1};
+  xnnpack::ReplicableRandomDevice rng;
+  std::uniform_real_distribution<float> dist(-10.0f, 10.0f);
+
+  auto run_case = [&](auto tag, xnn_datatype input_dt, xnn_datatype output_dt,
+                      xnn_reduce_operator op, double rel_tol) {
+    using InT = decltype(tag);
+    Tensor<InT> input(shape, xnnpack::XnnExtraBytes);
+    std::generate_n(input.base(), input.size(), [&]() { return InT(dist(rng)); });
+
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(shape, input_dt, 0)
+        .AddOutputTensor(out_shape.size(), output_dt, 1)
+        .AddReduce(op, {1}, 0, 1, XNN_FLAG_KEEP_DIMS);
+
+    const xnn_status status = subgraph.CreateRuntime(
+        /*threadpool=*/nullptr, xnn_test_runtime_flags());
+    if (status == xnn_status_unsupported_hardware) {
+      GTEST_SKIP();
+    }
+    ASSERT_EQ(status, xnn_status_success);
+
+    const double scale =
+        op == xnn_reduce_mean_squared ? (1.0 / static_cast<double>(shape[1])) : 1.0;
+    std::vector<double> expected(shape[0], 0.0);
+    for (size_t r = 0; r < shape[0]; ++r) {
+      double acc = 0.0;
+      for (size_t c = 0; c < shape[1]; ++c) {
+        const double x = static_cast<float>(input(r, c));
+        acc += x * x;
+      }
+      expected[r] = acc * scale;
+    }
+
+    if (output_dt == xnn_datatype_fp32) {
+      Tensor<float> output(out_shape, xnnpack::XnnExtraBytes);
+      subgraph.ReshapeExternalTensor(shape, input.data(), 0)
+          .ReshapeRuntime()
+          .SetupExternalTensor(output.base(), 1)
+          .SetupRuntime()
+          .InvokeRuntime();
+      for (size_t r = 0; r < shape[0]; ++r) {
+        EXPECT_NEAR(static_cast<double>(output(r, 0)), expected[r],
+                    rel_tol * std::abs(expected[r]));
+      }
+    } else {
+      Tensor<InT> output(out_shape, xnnpack::XnnExtraBytes);
+      subgraph.ReshapeExternalTensor(shape, input.data(), 0)
+          .ReshapeRuntime()
+          .SetupExternalTensor(output.base(), 1)
+          .SetupRuntime()
+          .InvokeRuntime();
+      for (size_t r = 0; r < shape[0]; ++r) {
+        EXPECT_NEAR(static_cast<double>(static_cast<float>(output(r, 0))),
+                    expected[r], rel_tol * std::abs(expected[r]));
+      }
+    }
+  };
+
+  for (xnn_reduce_operator op :
+       {xnn_reduce_sum_squared, xnn_reduce_mean_squared}) {
+    run_case(xnn_bfloat16(0.0f), xnn_datatype_bf16, xnn_datatype_fp32, op, 1e-4);
+    run_case(xnn_bfloat16(0.0f), xnn_datatype_bf16, xnn_datatype_bf16, op, 2e-2);
+    run_case(xnn_float16(0.0f), xnn_datatype_fp16, xnn_datatype_fp32, op, 1e-4);
+  }
+}
+
+TEST(StaticReduce, Fp16AndBf16ToFp32LargeSumSquaredAccuracy) {
+  const std::vector<size_t> shape = {1, 65537};
+  const std::vector<size_t> out_shape = {1, 1};
+  xnnpack::ReplicableRandomDevice rng;
+  std::uniform_real_distribution<float> dist(-20.0f, 20.0f);
+
+  // FP16 -> FP32 (sum ~8.7e6 >> fp16 max 65504, so fp16 output would overflow).
+  {
+    Tensor<xnn_float16> input(shape, xnnpack::XnnExtraBytes);
+    double expected = 0.0;
+    for (size_t i = 0; i < shape[1]; ++i) {
+      input(0, i) = xnn_float16(dist(rng));
+      const double x = static_cast<float>(input(0, i));
+      expected += x * x;
+    }
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(shape, xnn_datatype_fp16, 0)
+        .AddOutputTensor(out_shape.size(), xnn_datatype_fp32, 1)
+        .AddReduce(xnn_reduce_sum_squared, {1}, 0, 1, XNN_FLAG_KEEP_DIMS);
+    ASSERT_EQ(subgraph.CreateRuntime(/*threadpool=*/nullptr,
+                                     xnn_test_runtime_flags()),
+              xnn_status_success);
+    Tensor<float> output(out_shape, xnnpack::XnnExtraBytes);
+    subgraph.ReshapeExternalTensor(shape, input.data(), 0)
+        .ReshapeRuntime()
+        .SetupExternalTensor(output.base(), 1)
+        .SetupRuntime()
+        .InvokeRuntime();
+    EXPECT_NEAR(static_cast<double>(output(0, 0)), expected,
+                1e-4 * std::abs(expected));
+  }
+
+  // BF16 -> FP32 (discontiguous axis-0 reduction and contiguous axis-1).
+  {
+    Tensor<xnn_bfloat16> input(shape, xnnpack::XnnExtraBytes);
+    double expected = 0.0;
+    for (size_t i = 0; i < shape[1]; ++i) {
+      input(0, i) = xnn_bfloat16(dist(rng));
+      const double x = static_cast<float>(input(0, i));
+      expected += x * x;
+    }
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(shape, xnn_datatype_bf16, 0)
+        .AddOutputTensor(out_shape.size(), xnn_datatype_fp32, 1)
+        .AddReduce(xnn_reduce_sum_squared, {1}, 0, 1, XNN_FLAG_KEEP_DIMS);
+    ASSERT_EQ(subgraph.CreateRuntime(/*threadpool=*/nullptr,
+                                     xnn_test_runtime_flags()),
+              xnn_status_success);
+    Tensor<float> output(out_shape, xnnpack::XnnExtraBytes);
+    subgraph.ReshapeExternalTensor(shape, input.data(), 0)
+        .ReshapeRuntime()
+        .SetupExternalTensor(output.base(), 1)
+        .SetupRuntime()
+        .InvokeRuntime();
+    EXPECT_NEAR(static_cast<double>(output(0, 0)), expected,
+                1e-5 * std::abs(expected));
+  }
+
+  // BF16 -> FP32 discontiguous (axis 0).
+  {
+    const std::vector<size_t> dshape = {17, 13};
+    const std::vector<size_t> dout_shape = {1, 13};
+    Tensor<xnn_bfloat16> input(dshape, xnnpack::XnnExtraBytes);
+    std::vector<double> expected(dshape[1], 0.0);
+    for (size_t r = 0; r < dshape[0]; ++r) {
+      for (size_t c = 0; c < dshape[1]; ++c) {
+        input(r, c) = xnn_bfloat16(dist(rng));
+        const double x = static_cast<float>(input(r, c));
+        expected[c] += x * x;
+      }
+    }
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(dshape, xnn_datatype_bf16, 0)
+        .AddOutputTensor(dout_shape.size(), xnn_datatype_fp32, 1)
+        .AddReduce(xnn_reduce_sum_squared, {0}, 0, 1, XNN_FLAG_KEEP_DIMS);
+    ASSERT_EQ(subgraph.CreateRuntime(/*threadpool=*/nullptr,
+                                     xnn_test_runtime_flags()),
+              xnn_status_success);
+    Tensor<float> output(dout_shape, xnnpack::XnnExtraBytes);
+    subgraph.ReshapeExternalTensor(dshape, input.data(), 0)
+        .ReshapeRuntime()
+        .SetupExternalTensor(output.base(), 1)
+        .SetupRuntime()
+        .InvokeRuntime();
+    for (size_t c = 0; c < dshape[1]; ++c) {
+      EXPECT_NEAR(static_cast<double>(output(0, c)), expected[c],
+                  1e-5 * std::abs(expected[c]));
+    }
+  }
+}
 #endif  // XNNPACK_USE_YNNPACK
 
 }  // namespace xnnpack

@@ -1,0 +1,85 @@
+// Copyright 2026 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/math.h"
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/reduce.h"
+
+void xnn_bf16_f32acc_rdsum2_ukernel_${ACCUMULATORS}p${ACCUMULATORS}x__scalar_u${CHANNELS}(
+    size_t channels,
+    size_t k1,
+    size_t k2,
+    size_t k3,
+    const xnn_bfloat16* input,
+    size_t input_stride1,
+    size_t input_stride2,
+    size_t input_stride3,
+    const xnn_bfloat16* zero,
+    float* output,
+    const struct xnn_f32_scale_params* restrict params) {
+  assert(k1 != 0);
+  assert(channels != 0);
+  assert(input != NULL);
+  assert(output != NULL);
+
+  const double vscale = (double) params->scalar.scale;
+  float* const original_output = output;
+  const size_t original_channels = channels;
+  const size_t input_increment = ${ACCUMULATORS} * input_stride1;
+
+  for (size_t k = 0; k < k3; ++k) {
+    for (size_t j = 0; j < k2; ++j) {
+      const xnn_bfloat16* input_row =
+          (const xnn_bfloat16*) ((uintptr_t) input + j * input_stride2 +
+                                 k * input_stride3);
+      output = original_output;
+      channels = original_channels;
+
+      for (; channels >= ${CHANNELS}; channels -= ${CHANNELS}) {
+        const xnn_bfloat16* i0 = input_row;
+        $for R in range(1, ACCUMULATORS):
+          const xnn_bfloat16* i${R} =
+              (const xnn_bfloat16*) ((uintptr_t) input_row + ${R} * input_stride1);
+
+        $for C in range(CHANNELS):
+          double vacc${C} = 0.0;
+
+        for (size_t r = k1; r > 0;) {
+          $for R in range(1, ACCUMULATORS):
+            if XNN_UNPREDICTABLE(r <= ${R}) {
+              i${R} = zero;
+            }
+          $for R in range(ACCUMULATORS):
+            $for C in range(CHANNELS):
+              const float vt${R}_${C} = xnn_bfloat16_to_float(i${R}[${C}]);
+              vacc${C} += (double) (vt${R}_${C} * vt${R}_${C});
+          $for R in range(ACCUMULATORS):
+            i${R} = (const xnn_bfloat16*) ((uintptr_t) i${R} + input_increment);
+          r = r > ${ACCUMULATORS} ? r - ${ACCUMULATORS} : 0;
+        }
+        $for C in range(CHANNELS):
+          output[${C}] += (float) (vacc${C} * vscale);
+        output += ${CHANNELS};
+        input_row += ${CHANNELS};
+      }
+      for (; channels != 0; --channels) {
+        const xnn_bfloat16* i0 = input_row;
+        double vacc = 0.0;
+        for (size_t r = k1; r != 0; --r) {
+          const float vt = xnn_bfloat16_to_float(*i0);
+          vacc += (double) (vt * vt);
+          i0 = (const xnn_bfloat16*) ((uintptr_t) i0 + input_stride1);
+        }
+        *output++ += (float) (vacc * vscale);
+        input_row += 1;
+      }
+    }
+  }
+}

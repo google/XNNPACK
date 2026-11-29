@@ -66,6 +66,7 @@ static void reduce(benchmark::State& state, uint64_t arch_flags,
   BENCHMARK_CAPTURE(reduce, ukernel, arch_flags, ukernel)                      \
       ->Apply(benchmark::utils::ReduceParameters<datatype_in>)                 \
       ->UseRealTime();
+#include "src/bf16-f32acc-rsum2/bf16-f32acc-rsum2.inc"
 #include "src/f16-f32acc-rsum2/f16-f32acc-rsum2.inc"
 #include "src/f32-rsum2/f32-rsum2.inc"
 #undef XNN_UKERNEL

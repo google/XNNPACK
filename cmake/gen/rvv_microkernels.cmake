@@ -10,6 +10,7 @@
 
 
 SET(PROD_RVV_MICROKERNEL_SRCS
+  src/bf16-f32acc-rsum2/gen/bf16-f32acc-rsum2-rvv-u4v.c
   src/f16-vunary/gen/f16-vabs-rvv-u8v.c
   src/f32-argmaxpool/f32-argmaxpool-9p8x-rvv-u1v.c
   src/f32-avgpool/gen/f32-avgpool-9p-minmax-rvv-u2v.c
@@ -156,6 +157,7 @@ SET(PROD_RVV_MICROKERNEL_SRCS
   src/xx-pad/xx-pad-rvv-u4v.c)
 
 SET(NON_PROD_RVV_MICROKERNEL_SRCS
+  src/bf16-f32acc-rsum2/gen/bf16-f32acc-rsum2-rvv-u2v.c
   src/f16-vunary/gen/f16-vabs-rvv-u1v.c
   src/f16-vunary/gen/f16-vabs-rvv-u2v.c
   src/f16-vunary/gen/f16-vabs-rvv-u4v.c
