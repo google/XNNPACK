@@ -3,6 +3,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <cstdint>
@@ -13,6 +14,8 @@
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
 #include "src/xnnpack/buffer.h"
+#include "src/xnnpack/config.h"
+#include "src/xnnpack/math.h"
 #include "src/xnnpack/node-type.h"
 #include "src/xnnpack/subgraph.h"
 #include "test/subgraph/runtime-tester.h"
@@ -38,6 +41,49 @@ TEST(FP32_SILU, fuse_both_multiply_orders) {
 #else
   GTEST_SKIP() << "The FP32 SiLU fusion requires an optimized kernel.";
 #endif
+}
+
+TEST(FP16_SILU, fuse_both_multiply_orders) {
+  // Include every binary16 encoding, including signed zeros and NaNs.
+  constexpr size_t count = 1 << 16;
+  xnnpack::Buffer<xnn_float16> input(count +
+                                     XNN_EXTRA_BYTES / sizeof(xnn_float16));
+  for (size_t i = 0; i < count; ++i) {
+    input[i] = xnn_float16_from_bits(static_cast<uint16_t>(i));
+  }
+  for (bool swap : {false, true}) {
+    auto define_graph = [&](RuntimeTester& tester) {
+      tester.AddInputTensor({count}, input.data(), 0)
+          .AddDynamicTensor({count}, 1, xnn_datatype_fp16)
+          .AddOutputTensor({count}, xnn_datatype_fp16, 2)
+          .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
+          .AddMultiply(swap ? 1 : 0, swap ? 0 : 1, 2);
+    };
+    // Runtime creation rewrites the graph, including precision fallback.
+    RuntimeTester control(3), candidate(3);
+    define_graph(control);
+    define_graph(candidate);
+    const auto expected = control.RunWithoutFusion<uint16_t>();
+    const auto actual = candidate.RunWithFusion<uint16_t>();
+    if (xnn_init_f16_silu_config() == nullptr) {
+      EXPECT_EQ(candidate.NumOperators(), control.NumOperators());
+    } else {
+      ASSERT_EQ(control.NumOperators(), 2);
+      ASSERT_EQ(candidate.NumOperators(), 1);
+      EXPECT_EQ(candidate.Node(0)->unary_operator, xnn_unary_silu);
+    }
+    for (size_t i = 0; i < count; ++i) {
+      if (std::isnan(
+              xnn_float16_to_float(xnn_float16_from_bits(expected[i])))) {
+        // Multiplication may propagate either operand's NaN sign and payload.
+        ASSERT_TRUE(
+            std::isnan(xnn_float16_to_float(xnn_float16_from_bits(actual[i]))))
+            << i;
+      } else {
+        ASSERT_EQ(actual[i], expected[i]) << i;
+      }
+    }
+  }
 }
 
 TEST(FP32_SILU, keep_shared_sigmoid) {

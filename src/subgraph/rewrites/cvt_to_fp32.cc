@@ -141,6 +141,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
         XNN_OP_ACTION_CASE(unary, log);
         XNN_OP_ACTION_CASE(unary, negate, neg);
         XNN_OP_ACTION_CASE(unary, sigmoid);
+        XNN_OP_ACTION_CASE(unary, silu);
         XNN_OP_ACTION_CASE(unary, sine);
         XNN_OP_ACTION_CASE(unary, square, sqr);
         XNN_OP_ACTION_CASE(unary, square_root, sqrt);

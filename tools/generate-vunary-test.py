@@ -135,6 +135,7 @@ SPECIAL_VALUES_BY_OP_TYPE_F32 = types.MappingProxyType({
 
 
 SPECIAL_VALUES_BY_OP_TYPE_F16 = types.MappingProxyType({
+    "SiLU": SPECIAL_VALUES_BY_OP_TYPE_F32["SiLU"],
     "Log": SpecialValues(
         num_elements=4,
         inputs="{1.0f, -1.0f, 0.0f, -0.0f}",

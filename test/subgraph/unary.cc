@@ -453,7 +453,7 @@ INSTANTIATE_TEST_SUITE_P(UnaryTest, RealOps,
 #ifndef XNNPACK_USE_YNNPACK
 INSTANTIATE_TEST_SUITE_P(SiLU, RealOps,
                          testing::ConvertGenerator<Param::TupleT>(Combine(
-                             testing::Values(xnn_datatype_fp32),
+                             testing::Values(xnn_datatype_fp16, xnn_datatype_fp32),
                              testing::Values(xnn_unary_silu), all_ranks)),
                          [](const auto& info) { return info.param.Name(); });
 #endif
@@ -519,7 +519,7 @@ TEST(UnaryDefine, MismatchingDatatypes) {
             xnn_status_invalid_parameter);
 }
 
-TEST(UnaryDefine, PreserveFP32SiLUWithFP16Hint) {
+TEST(UnaryDefine, SiLUWithFP16Hint) {
   SubgraphTester tester(2);
   tester.AddInputTensorF32({19}, 0).AddOutputTensorF32({19}, 1).AddUnary(
       xnn_unary_silu, nullptr, 0, 1);

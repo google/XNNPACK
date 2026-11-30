@@ -429,6 +429,7 @@ SET(MICROKERNEL_VUNARY_TESTS
     f16-vrndz
     f16-vrsqrt
     f16-vsigmoid
+    f16-vsilu
     f16-vsin
     f16-vsqr
     f16-vsqrt

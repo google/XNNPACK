@@ -1121,11 +1121,7 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
       case xnn_node_type_static_sum:
       case xnn_node_type_static_sum_squared:
       case xnn_node_type_static_transpose:
-        break;
       case xnn_node_type_unary_elementwise:
-        if (node->unary_operator == xnn_unary_silu) {
-          return false;
-        }
         break;
       case xnn_node_type_pack_lh:
         if (xnn_init_x16_pack_lh_config() != NULL) {
@@ -2638,9 +2634,12 @@ static enum xnn_status optimize_common_subgraphs_silu(xnn_subgraph_t subgraph,
                                                       size_t* changes) {
   const struct xnn_node* mul = &subgraph->nodes[node_id];
   if (mul->type != xnn_node_type_binary_elementwise ||
-      mul->binary_operator != xnn_binary_multiply || mul->flags != 0 ||
-      subgraph->values[mul->outputs[0]].datatype != xnn_datatype_fp32 ||
-      xnn_init_f32_silu_config() == NULL) {
+      mul->binary_operator != xnn_binary_multiply || mul->flags != 0) {
+    return xnn_status_success;
+  }
+  const enum xnn_datatype datatype = subgraph->values[mul->outputs[0]].datatype;
+  if (!((datatype == xnn_datatype_fp16 && xnn_init_f16_silu_config() != NULL) ||
+        (datatype == xnn_datatype_fp32 && xnn_init_f32_silu_config() != NULL))) {
     return xnn_status_success;
   }
   for (size_t i = 0; i < 2; i++) {

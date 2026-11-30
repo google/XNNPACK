@@ -149,6 +149,8 @@ xnn_init_f16_rsqrt_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f16_sigmoid_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
+xnn_init_f16_silu_config(void);
+XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f16_sine_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f16_sqr_config();

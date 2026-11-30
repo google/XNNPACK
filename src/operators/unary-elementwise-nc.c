@@ -198,6 +198,8 @@ static const struct xnn_unary_elementwise_config* get_config(
         return xnn_init_f16_rsqrt_config();
       case xnn_unary_sigmoid:
         return xnn_init_f16_sigmoid_config();
+      case xnn_unary_silu:
+        return xnn_init_f16_silu_config();
       case xnn_unary_sine:
         return xnn_init_f16_sine_config();
       case xnn_unary_square_root:

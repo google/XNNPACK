@@ -71,6 +71,7 @@ extern "C" {
 #include "src/f16-vrnd/f16-vrndz.inc"
 #include "src/f16-vrsqrt/f16-vrsqrt.inc"
 #include "src/f16-vsigmoid/f16-vsigmoid.inc"
+#include "src/f16-vsilu/f16-vsilu.inc"
 #include "src/f16-vsin/f16-vsin.inc"
 #include "src/f16-vsqr/f16-vsqr.inc"
 #include "src/f16-vsqrt/f16-vsqrt.inc"

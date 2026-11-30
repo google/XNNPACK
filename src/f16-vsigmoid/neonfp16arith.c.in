@@ -3,6 +3,8 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+$OP = globals().get("OP", "SIGMOID")
+$assert OP in ("SIGMOID", "SILU")
 $assert BATCH_TILE % 8 == 0
 $assert BATCH_TILE >= 8
 $SIMD_TILE = BATCH_TILE // 8
@@ -20,7 +22,7 @@ $ABC = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 
 $ISA = "aarch64_neonfp16arith" if DIV_ALGO == "DIV" else "neonfp16arith"
-void xnn_f16_vsigmoid_ukernel__${ISA}_rr2_p2_${DIV_ALGO.lower()}_u${BATCH_TILE}(
+void xnn_f16_v${OP.lower()}_ukernel__${ISA}_rr2_p2_${DIV_ALGO.lower()}_u${BATCH_TILE}(
     size_t batch,
     const xnn_float16* input,
     xnn_float16* output,
@@ -117,6 +119,8 @@ void xnn_f16_vsigmoid_ukernel__${ISA}_rr2_p2_${DIV_ALGO.lower()}_u${BATCH_TILE}(
 
       $for N in range(SIMD_TILE):
         vf${ABC[N]} = vbslq_f16(vm${ABC[N]}, vf${ABC[N]}, vsubq_f16(vone, vf${ABC[N]}));
+        $if OP == "SILU":
+          vf${ABC[N]} = vmulq_f16(vx${ABC[N]}, vf${ABC[N]});
 
       $for N in range(SIMD_TILE):
         vst1q_u16(o, vreinterpretq_u16_f16(vf${ABC[N]})); o += 8;
@@ -153,6 +157,8 @@ void xnn_f16_vsigmoid_ukernel__${ISA}_rr2_p2_${DIV_ALGO.lower()}_u${BATCH_TILE}(
     vf = vreinterpretq_f16_u16(vbicq_u16(vreinterpretq_u16_f16(vf), vcagtq_f16(vx, vdenorm_cutoff)));
     const uint16x8_t vm = vcltq_f16(vx, vreinterpretq_f16_u16(vmovq_n_u16(0)));
     vf = vbslq_f16(vm, vf, vsubq_f16(vone, vf));
+    $if OP == "SILU":
+      vf = vmulq_f16(vx, vf);
 
     vst1q_u16(o, vreinterpretq_u16_f16(vf)); o += 8;
   }
@@ -188,6 +194,8 @@ void xnn_f16_vsigmoid_ukernel__${ISA}_rr2_p2_${DIV_ALGO.lower()}_u${BATCH_TILE}(
     vf = vreinterpretq_f16_u16(vbicq_u16(vreinterpretq_u16_f16(vf), vcagtq_f16(vx, vdenorm_cutoff)));
     const uint16x8_t vm = vcltq_f16(vx, vreinterpretq_f16_u16(vmovq_n_u16(0)));
     vf = vbslq_f16(vm, vf, vsubq_f16(vone, vf));
+    $if OP == "SILU":
+      vf = vmulq_f16(vx, vf);
 
     float16x4_t vf_lo = vget_low_f16(vf);
     if (batch & (4 * sizeof(uint16_t))) {

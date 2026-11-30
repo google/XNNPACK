@@ -147,6 +147,7 @@ xnnpack_cxx_library(
     "f16_vrndz",
     "f16_vrsqrt",
     "f16_vsigmoid",
+    "f16_vsilu",
     "f16_vsin",
     "f16_vsqr",
     "f16_vsqrt",
