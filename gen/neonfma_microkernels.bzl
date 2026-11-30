@@ -24,6 +24,7 @@ PROD_NEONFMA_MICROKERNEL_SRCS = [
     "src/f32-velu/gen/f32-velu-neonfma-rr1-p6-u8.c",
     "src/f32-vmulcaddc/gen/f32-vmulcaddc-c4-minmax-neonfma-2x.c",
     "src/f32-vsigmoid/gen/f32-vsigmoid-neonfma-rr1-lut64-p2-nr2recps-u16.c",
+    "src/f32-vsilu/gen/f32-vsilu-neonfma-rr1-lut64-p2-nr2recps-u16.c",
 ]
 
 NON_PROD_NEONFMA_MICROKERNEL_SRCS = [

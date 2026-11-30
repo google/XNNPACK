@@ -358,6 +358,17 @@ struct RoundDown : public UnaryOpInfo {
 
 };
 
+struct SiLU : public UnaryOpInfo {
+  float ReferenceImpl(float x, const xnn_unary_params&) const override {
+    return x / (1.0 + std::exp(-static_cast<double>(x)));
+  }
+  float Tolerance(float y, xnn_datatype datatype) const override {
+    return TolMixed(y, 4 * xnnpack::epsilon(datatype),
+                    xnnpack::epsilon(datatype));
+  }
+  Interval Domain(xnn_datatype) const override { return {-100.0f, 100.0f}; }
+};
+
 struct Sigmoid : public UnaryOpInfo {
   float ReferenceImpl(float x, const xnn_unary_params&) const override {
     return 1.0 / (1.0 + std::exp(static_cast<double>(-x)));

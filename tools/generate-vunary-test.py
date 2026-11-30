@@ -59,6 +59,7 @@ OP_TYPES = {
     "vrndz": "RoundTowardsZero",
     "vrsqrt": "ReciprocalSquareRoot",
     "vsigmoid": "Sigmoid",
+    "vsilu": "SiLU",
     "vsin": "Sine",
     "vsqr": "Square",
     "vsqrt": "SquareRoot",
@@ -68,6 +69,12 @@ OP_TYPES = {
 PARAMS_TYPES = ["Clamp", "ELU", "LeakyReLU"]
 
 SPECIAL_VALUES_BY_OP_TYPE_F32 = types.MappingProxyType({
+    "SiLU": SpecialValues(
+        num_elements=7,
+        inputs="{0.0f, -0.0f, 100.0f, -100.0f, INFINITY, -INFINITY, NAN}",
+        expected_outputs="{0.0f, -0.0f, 100.0f, -0.0f, INFINITY, NAN, NAN}",
+        tolerance_ulp=0,
+    ),
     "SquareRoot": SpecialValues(
         num_elements=7,
         inputs="{0.0f, -0.0f, 1.0f, -1.0f, INFINITY, -INFINITY, NAN}",

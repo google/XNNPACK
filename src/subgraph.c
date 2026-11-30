@@ -1121,7 +1121,11 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
       case xnn_node_type_static_sum:
       case xnn_node_type_static_sum_squared:
       case xnn_node_type_static_transpose:
+        break;
       case xnn_node_type_unary_elementwise:
+        if (node->unary_operator == xnn_unary_silu) {
+          return false;
+        }
         break;
       case xnn_node_type_pack_lh:
         if (xnn_init_x16_pack_lh_config() != NULL) {
@@ -3444,6 +3448,7 @@ static void propagate_constants(xnn_subgraph_t subgraph, uint32_t node_id) {
           break;
 
         // The following ops preserve only zeros.
+        case xnn_unary_silu:
         case xnn_unary_hardswish:
         case xnn_unary_negate:
         case xnn_unary_sine:
