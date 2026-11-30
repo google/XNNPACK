@@ -6,6 +6,7 @@
 #
 
 PROD_NEONBF16_MICROKERNEL_SRCS = [
+    "src/bf16-f32acc-rsum2/gen/bf16-f32acc-rsum2-neonbf16.c",
     "src/bf16-vbinary/gen/bf16-vadd-neonbf16-u16.c",
     "src/bf16-vbinary/gen/bf16-vaddc-neonbf16-u16.c",
     "src/bf16-vbinary/gen/bf16-vdiv-neonbf16-u16.c",

@@ -1,0 +1,99 @@
+// Copyright 2026 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+#include <assert.h>
+#include <emmintrin.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/reduce.h"
+
+static XNN_INLINE float reduce_add_f32x4(__m128 v) {
+  v = _mm_add_ps(v, _mm_movehl_ps(v, v));
+  v = _mm_add_ss(v, _mm_shuffle_ps(v, v, _MM_SHUFFLE(1, 1, 1, 1)));
+  return _mm_cvtss_f32(v);
+}
+
+$BATCH_TILES = tuple(int(bt) for bt in BATCH_TILES.split(","))
+$for BATCH_TILE in BATCH_TILES:
+  $assert BATCH_TILE % 8 == 0
+  $assert BATCH_TILE >= 8
+  $SIMD_TILE = BATCH_TILE // 8
+  $ACCUMULATORS = SIMD_TILE
+  $ACC_SUFFIX = "" if ACCUMULATORS == 1 else "_acc%d" % ACCUMULATORS
+  $CHUNK_BYTES = 256 * BATCH_TILE * 2
+
+  void xnn_bf16_f32acc_rsum2_ukernel__sse2_u${BATCH_TILE}${ACC_SUFFIX}(
+      size_t batch,
+      const xnn_bfloat16* input,
+      float* output,
+      const struct xnn_f32_scale_params* restrict params) {
+    assert(batch != 0);
+    assert(batch % sizeof(uint16_t) == 0);
+    assert(input != NULL);
+    assert(output != NULL);
+
+    const uint16_t* i = (const uint16_t*) input;
+    const __m128i vzero = _mm_setzero_si128();
+    double total = 0.0;
+    const size_t chunk_bytes = ${CHUNK_BYTES};
+    while (batch >= ${BATCH_TILE} * sizeof(uint16_t)) {
+      size_t chunk = batch < chunk_bytes ? batch : chunk_bytes;
+      chunk -= chunk % (${BATCH_TILE} * sizeof(uint16_t));
+      batch -= chunk;
+
+      $for A in range(ACCUMULATORS):
+        __m128 vacc${A} = _mm_setzero_ps();
+      for (; chunk != 0; chunk -= ${BATCH_TILE} * sizeof(uint16_t)) {
+        $for N in range(SIMD_TILE):
+          const __m128i vb${N} = _mm_loadu_si128((const __m128i*) (i + ${N * 8}));
+        i += ${BATCH_TILE};
+
+        $for N in range(SIMD_TILE):
+          const __m128 vlo${N} = _mm_castsi128_ps(_mm_unpacklo_epi16(vzero, vb${N}));
+          const __m128 vhi${N} = _mm_castsi128_ps(_mm_unpackhi_epi16(vzero, vb${N}));
+          vacc${N} = _mm_add_ps(vacc${N}, _mm_mul_ps(vlo${N}, vlo${N}));
+          vacc${N} = _mm_add_ps(vacc${N}, _mm_mul_ps(vhi${N}, vhi${N}));
+      }
+      $REDUCE_ACC = (ACCUMULATORS + 1) // 2
+      $while REDUCE_ACC > 0:
+        $for A in range(0, REDUCE_ACC):
+          $if A + REDUCE_ACC < ACCUMULATORS:
+            vacc${A} = _mm_add_ps(vacc${A}, vacc${A + REDUCE_ACC});
+        $REDUCE_ACC //= 2
+      total += (double) reduce_add_f32x4(vacc0);
+    }
+
+    if (batch != 0) {
+      __m128 vacc = _mm_setzero_ps();
+      $for N in range(0, SIMD_TILE - 1):
+        if (batch >= 8 * sizeof(uint16_t)) {
+          const __m128i vb = _mm_loadu_si128((const __m128i*) i);
+          i += 8;
+          batch -= 8 * sizeof(uint16_t);
+          const __m128 vlo = _mm_castsi128_ps(_mm_unpacklo_epi16(vzero, vb));
+          const __m128 vhi = _mm_castsi128_ps(_mm_unpackhi_epi16(vzero, vb));
+          vacc = _mm_add_ps(vacc, _mm_mul_ps(vlo, vlo));
+          vacc = _mm_add_ps(vacc, _mm_mul_ps(vhi, vhi));
+        }
+      if XNN_UNLIKELY(batch != 0) {
+        assert(batch >= 1 * sizeof(uint16_t));
+        assert(batch <= 7 * sizeof(uint16_t));
+        uint16_t tail[8] = {0};
+        memcpy(tail, i, batch);
+        const __m128i vb = _mm_loadu_si128((const __m128i*) tail);
+        const __m128 vlo = _mm_castsi128_ps(_mm_unpacklo_epi16(vzero, vb));
+        const __m128 vhi = _mm_castsi128_ps(_mm_unpackhi_epi16(vzero, vb));
+        vacc = _mm_add_ps(vacc, _mm_mul_ps(vlo, vlo));
+        vacc = _mm_add_ps(vacc, _mm_mul_ps(vhi, vhi));
+      }
+      total += (double) reduce_add_f32x4(vacc);
+    }
+
+    *output += (float) (total * (double) params->scalar.scale);
+  }

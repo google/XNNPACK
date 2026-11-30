@@ -165,6 +165,28 @@ class ReduceOperatorTester {
     }
   };
 
+  struct BF16Config {
+    using StorageType = xnn_bfloat16;
+    using AccumulatorType = double;
+
+    static double GetTolerance() { return 5e-2; }
+    static xnn_datatype GetXNNDatatype() { return xnn_datatype_bf16; }
+
+    static constexpr AccumulatorType Max =
+        std::numeric_limits<AccumulatorType>::max();
+    static constexpr AccumulatorType Min = -Max;
+
+    static std::uniform_real_distribution<float> BuildRngDistribution() {
+      return std::uniform_real_distribution<float>(0.01, 1.0);
+    }
+
+    static QuantizationConfig GenerateQuantization(
+        xnnpack::ReplicableRandomDevice& rng,
+        std::uniform_real_distribution<float>& dist) {
+      return QuantizationConfig::Invalid();
+    }
+  };
+
   struct F16Config {
     using StorageType = xnn_float16;
     using AccumulatorType = float;
@@ -426,6 +448,10 @@ constexpr ReduceOperatorTester::QU8Config::StorageType
     ReduceOperatorTester::QU8Config::Max;
 constexpr ReduceOperatorTester::QU8Config::StorageType
     ReduceOperatorTester::QU8Config::Min;
+constexpr ReduceOperatorTester::BF16Config::AccumulatorType
+    ReduceOperatorTester::BF16Config::Max;
+constexpr ReduceOperatorTester::BF16Config::AccumulatorType
+    ReduceOperatorTester::BF16Config::Min;
 constexpr ReduceOperatorTester::F16Config::AccumulatorType
     ReduceOperatorTester::F16Config::Max;
 constexpr ReduceOperatorTester::F16Config::AccumulatorType
@@ -571,6 +597,9 @@ TEST_P(ReduceNDTest, reduce) {
       .reduction_axes(reduction_axes)
       .threadpool(param.multithreaded ? ReduceNDTest::threadpool() : nullptr);
   switch (param.datatype) {
+    case xnn_datatype_bf16:
+      tester.Test<ReduceOperatorTester::BF16Config>();
+      break;
     case xnn_datatype_fp16:
       tester.Test<ReduceOperatorTester::F16Config>();
       break;
@@ -594,8 +623,13 @@ std::vector<TestParam> GenerateTests() {
        {xnn_reduce_sum, xnn_reduce_sum_squared, xnn_reduce_mean,
         xnn_reduce_mean_squared, xnn_reduce_max, xnn_reduce_min}) {
     for (enum xnn_datatype datatype :
-         {xnn_datatype_fp16, xnn_datatype_fp32, xnn_datatype_qint8,
-          xnn_datatype_quint8}) {
+         {xnn_datatype_bf16, xnn_datatype_fp16, xnn_datatype_fp32,
+          xnn_datatype_qint8, xnn_datatype_quint8}) {
+      if (datatype == xnn_datatype_bf16 &&
+          operation != xnn_reduce_sum_squared &&
+          operation != xnn_reduce_mean_squared) {
+        continue;
+      }
       if ((datatype == xnn_datatype_qint8 || datatype == xnn_datatype_quint8) &&
           (operation == xnn_reduce_sum_squared ||
            operation == xnn_reduce_mean_squared)) {

@@ -11,6 +11,8 @@
 
 SET(PROD_SCALAR_MICROKERNEL_SRCS
   src/bf16-f32-vcvt/gen/bf16-f32-vcvt-scalar-u2.c
+  src/bf16-f32acc-rdsum2/gen/bf16-f32acc-rdsum2-7p7x-scalar-u4.c
+  src/bf16-f32acc-rsum2/gen/bf16-f32acc-rsum2-scalar.c
   src/bf16-qs8-vcvt/gen/bf16-qs8-vcvt-scalar-imagic-u4.c
   src/bf16-qu8-vcvt/gen/bf16-qu8-vcvt-scalar-imagic-u4.c
   src/bf16-rminmax/gen/bf16-rmax-scalar-u2-acc2.c
@@ -24,6 +26,8 @@ SET(PROD_SCALAR_MICROKERNEL_SRCS
   src/f16-dwconv/gen/f16-f32acc-dwconv-25p2c-minmax-scalar-acc2.c
   src/f16-f32-vcvt/gen/f16-f32-vcvt-scalar-u4.c
   src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-scalar-rr1-p2-u1.c
+  src/f16-f32acc-rdsum2/gen/f16-f32acc-rdsum2-7p7x-scalar-u4.c
+  src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-scalar.c
   src/f16-qs8-vcvt/gen/f16-qs8-vcvt-scalar-imagic-u4.c
   src/f16-qu8-vcvt/gen/f16-qu8-vcvt-scalar-imagic-u4.c
   src/f16-raddstoreexpminusmax/gen/f16-raddstoreexpminusmax-scalar-rr2-p2-u1.c

@@ -1145,6 +1145,18 @@ config_setting(
     define_values = {"xnn_enable_arm_sve2": "false"},
 )
 
+# Enables usage of ARM SVE2.1 kernels.
+config_setting(
+    name = "xnn_enable_arm_sve2p1_explicit_true",
+    define_values = {"xnn_enable_arm_sve2p1": "true"},
+)
+
+# Disables usage of ARM SVE2.1 kernels.
+config_setting(
+    name = "xnn_enable_arm_sve2p1_explicit_false",
+    define_values = {"xnn_enable_arm_sve2p1": "false"},
+)
+
 # Enables usage of RNDNU16 kernels.
 config_setting(
     name = "xnn_enable_rndnu16_explicit_true",
@@ -1276,6 +1288,18 @@ config_setting(
 config_setting(
     name = "xnn_enable_avx512fp16_explicit_false",
     define_values = {"xnn_enable_avx512fp16": "false"},
+)
+
+# Enables usage of Intel AVX10.2 kernels.
+config_setting(
+    name = "xnn_enable_avx10_2_explicit_true",
+    define_values = {"xnn_enable_avx10_2": "true"},
+)
+
+# Disables usage of Intel AVX10.2 kernels.
+config_setting(
+    name = "xnn_enable_avx10_2_explicit_false",
+    define_values = {"xnn_enable_avx10_2": "false"},
 )
 
 # Enables usage of WebAssembly Relaxed SIMD FP16 (fp16 arithmetic) kernels.
@@ -1814,6 +1838,26 @@ alias(
     }),
 )
 
+alias(
+    name = "arm_sve2p1_flag_enabled",
+    actual = select({
+        ":xnn_enable_arm_sve2p1_explicit_true": ":xnn_enable_arm_sve2p1_explicit_true",
+        ":xnn_enable_arm_sve2p1_explicit_false": ":xnn_enable_arm_sve2p1_explicit_true",
+        "//build_config:windows_arm64": ":xnn_enable_arm_sve2p1_explicit_true",
+        "//build_config:macos": ":xnn_enable_arm_sve2p1_explicit_true",
+        "//build_config:ios": ":xnn_enable_arm_sve2p1_explicit_true",
+        "//conditions:default": "//build_config:arm_sve2p1_default_enabled",
+    }),
+)
+
+selects.config_setting_group(
+    name = "arm_sve2p1_enabled",
+    match_all = [
+        "//build_config:aarch64",
+        ":arm_sve2p1_flag_enabled",
+    ],
+)
+
 selects.config_setting_group(
     name = "arm_sme_enabled_by_default",
     match_any = [
@@ -2044,6 +2088,23 @@ alias(
         ":xnn_enable_avx512fp16_explicit_false": ":xnn_enable_avx512fp16_explicit_true",
         "//conditions:default": ":avx512fp16_enabled_by_default",
     }),
+)
+
+alias(
+    name = "avx10_2_flag_enabled",
+    actual = select({
+        ":xnn_enable_avx10_2_explicit_true": ":xnn_enable_avx10_2_explicit_true",
+        ":xnn_enable_avx10_2_explicit_false": ":xnn_enable_avx10_2_explicit_true",
+        "//conditions:default": "//build_config:avx10_2_default_enabled",
+    }),
+)
+
+selects.config_setting_group(
+    name = "avx10_2_enabled",
+    match_all = [
+        "//build_config:x86",
+        ":avx10_2_flag_enabled",
+    ],
 )
 
 selects.config_setting_group(

@@ -34,9 +34,10 @@ enum xnn_arch_flags {
   xnn_arch_arm_neon_i8mm = 1 << 11,
   xnn_arch_arm_sve = 1 << 12,
   xnn_arch_arm_sve2 = 1 << 13,
-  xnn_arch_arm_sme = 1 << 14,
-  xnn_arch_arm_sme2 = 1 << 15,
-  xnn_arch_arm_sme2p1 = 1 << 16,
+  xnn_arch_arm_sve2p1 = 1 << 14,
+  xnn_arch_arm_sme = 1 << 15,
+  xnn_arch_arm_sme2 = 1 << 16,
+  xnn_arch_arm_sme2p1 = 1 << 17,
 #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
   xnn_arch_x86_sse = 1 << 0,
   xnn_arch_x86_sse2 = 1 << 1,
@@ -61,6 +62,7 @@ enum xnn_arch_flags {
   xnn_arch_x86_avx512amx = 1 << 20,
   xnn_arch_x86_avx512amxfp16 = 1 << 21,
   xnn_arch_x86_ace = 1 << 22,
+  xnn_arch_x86_avx10_2 = 1 << 23,
 #elif XNN_ARCH_RISCV
   xnn_arch_riscv_vector = 1 << 0,
   xnn_arch_riscv_vector_fp16_arith = 1 << 1,

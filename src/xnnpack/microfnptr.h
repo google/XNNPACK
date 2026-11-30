@@ -878,6 +878,12 @@ typedef void (*xnn_qu8_rdsum_ukernel_fn)(
 
 // RDSUM2: Discontiguous Reduce-Sum squared
 
+typedef void (*xnn_bf16_f32acc_rdsum2_ukernel_fn)(
+    size_t channels, size_t k1, size_t k2, size_t k3, const xnn_bfloat16* input,
+    size_t input_stride1, size_t input_stride2, size_t input_stride3,
+    const xnn_bfloat16* zero, float* output,
+    const struct xnn_f32_scale_params* params);
+
 typedef void (*xnn_f16_f32acc_rdsum2_ukernel_fn)(
     size_t channels, size_t k1, size_t k2, size_t k3, const xnn_float16* input,
     size_t input_stride1, size_t input_stride2, size_t input_stride3,
@@ -916,6 +922,10 @@ typedef void (*xnn_qu8_rsum_ukernel_fn)(
 
 typedef void (*xnn_rsum2_ukernel_fn)(size_t batch, const void* input,
                                      void* output, const void* params);
+
+typedef void (*xnn_bf16_f32acc_rsum2_ukernel_fn)(
+    size_t batch, const xnn_bfloat16* input, float* output,
+    const struct xnn_f32_scale_params* params);
 
 typedef void (*xnn_f16_f32acc_rsum2_ukernel_fn)(
     size_t batch, const xnn_float16* input, float* output,

@@ -7,9 +7,11 @@
 
 PROD_HVX_MICROKERNEL_SRCS = [
     "src/bf16-f32-vcvt/gen/bf16-f32-vcvt-hvx-u128.c",
+    "src/bf16-f32acc-rsum2/gen/bf16-f32acc-rsum2-hvx.c",
     "src/bf16-qs8-vcvt/gen/bf16-qs8-vcvt-hvx-u128.c",
     "src/bf16-qu8-vcvt/gen/bf16-qu8-vcvt-hvx-u128.c",
     "src/f16-f32-vcvt/gen/f16-f32-vcvt-hvx-u128.c",
+    "src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-hvx.c",
     "src/f16-qs8-vcvt/gen/f16-qs8-vcvt-hvx-u128.c",
     "src/f16-qu8-vcvt/gen/f16-qu8-vcvt-hvx-u128.c",
     "src/f16-vapproxgelu/gen/f16-f32acc-vapproxgelu-hvx-rational-6-4-div.c",

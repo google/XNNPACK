@@ -340,6 +340,7 @@ config("xnnpack_private_config") {
     } else {
       defines += [ "XNN_ENABLE_ARM_SME_ACLE=0" ]
     }
+    defines += [ "XNN_ENABLE_ARM_SVE2P1=0" ]
   } else if (current_cpu == "arm") {
     defines += [
       "XNN_ENABLE_ARM_BF16=1",
@@ -432,6 +433,7 @@ config("xnnpack_private_config") {
     } else {
       defines += [ "XNN_ENABLE_ACE=0" ]
     }
+    defines += [ "XNN_ENABLE_AVX10_2=0" ]
   }
 
   # Define some logging if we're in DEBUG or DCHECK mode.

@@ -39,6 +39,13 @@
 #include "HAP_power.h"  // NOLINT - part of the hexagon SDK
 #endif
 
+#if XNN_ARCH_ARM64 && defined(__linux__)
+#include <sys/auxv.h>
+#ifndef HWCAP2_SVE2P1
+#define HWCAP2_SVE2P1 (UINT64_C(1) << 36)
+#endif
+#endif
+
 #if XNN_ARCH_RISCV
 #include <inttypes.h>
 #include <sys/auxv.h>
@@ -404,6 +411,11 @@ static void init_hardware_config(void) {
   // msan (understandably) does not support SVE/SME (b/494230133).
   set_arch_flag(xnn_arch_arm_sve, cpuinfo_has_arm_sve());
   set_arch_flag(xnn_arch_arm_sve2, cpuinfo_has_arm_sve2());
+#if defined(__linux__)
+  set_arch_flag(xnn_arch_arm_sve2p1,
+                XNN_ENABLE_ARM_SVE2P1 && cpuinfo_has_arm_sve2() &&
+                    (getauxval(AT_HWCAP2) & HWCAP2_SVE2P1) != 0);
+#endif
   // TODO(b/581442477): Remove once
   // https://github.com/pytorch/cpuinfo/issues/442 is fixed and smelen is
   // implemented for Windows ARM.
@@ -448,6 +460,7 @@ static void init_hardware_config(void) {
   set_arch_flag(xnn_arch_x86_avx512vnnigfni, use_x86_avx512vnnigfni);
   set_arch_flag(xnn_arch_x86_avx512fp16, XNN_ENABLE_AVX512FP16 && cpuinfo_has_x86_avx512fp16());
   set_arch_flag(xnn_arch_x86_avx512bf16, XNN_ENABLE_AVX512BF16 && cpuinfo_has_x86_avx512bf16());
+  set_arch_flag(xnn_arch_x86_avx10_2, XNN_ENABLE_AVX10_2 && use_x86_avx512skx && cpuinfo_has_x86_avx10_2());
   set_arch_flag(xnn_arch_x86_avx512amx, use_x86_avx512amx);
   set_arch_flag(xnn_arch_x86_avx512amxfp16, use_x86_avx512amxfp16);
   set_arch_flag(xnn_arch_x86_ace, use_x86_ace);

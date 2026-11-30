@@ -49,3 +49,31 @@ XNN_UKERNEL(xnn_arch_x86_avx512skx, xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128
 XNN_UKERNEL(xnn_arch_riscv_vector_fp16_arith, xnn_f16_f32acc_rsum2_ukernel__rvvfp16arith_u2v, 2, true, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
 XNN_UKERNEL(xnn_arch_riscv_vector_fp16_arith, xnn_f16_f32acc_rsum2_ukernel__rvvfp16arith_u4v, 4, true, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
 #endif  // XNN_ARCH_RISCV && XNN_ENABLE_RISCV_FP16_VECTOR
+
+#if XNN_ENABLE_ARM_SVE2P1 && XNN_ARCH_ARM64
+XNN_UKERNEL(xnn_arch_arm_sve2p1, xnn_f16_f32acc_rsum2_ukernel__sve2p1_u1v, 16, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+XNN_UKERNEL(xnn_arch_arm_sve2p1, xnn_f16_f32acc_rsum2_ukernel__sve2p1_u2v, 32, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+XNN_UKERNEL(xnn_arch_arm_sve2p1, xnn_f16_f32acc_rsum2_ukernel__sve2p1_u4v, 64, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+#endif  // XNN_ENABLE_ARM_SVE2P1 && XNN_ARCH_ARM64
+
+#if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
+XNN_UKERNEL(xnn_arch_arm_sme2, xnn_f16_f32acc_rsum2_ukernel__sme2_u1v, 32, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+XNN_UKERNEL(xnn_arch_arm_sme2, xnn_f16_f32acc_rsum2_ukernel__sme2_u2v, 64, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+XNN_UKERNEL(xnn_arch_arm_sme2, xnn_f16_f32acc_rsum2_ukernel__sme2_u4v, 128, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+#endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
+
+#if XNN_ENABLE_AVX10_2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+XNN_UKERNEL(xnn_arch_x86_avx10_2, xnn_f16_f32acc_rsum2_ukernel__avx10_2_u32, 32, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+XNN_UKERNEL(xnn_arch_x86_avx10_2, xnn_f16_f32acc_rsum2_ukernel__avx10_2_u64_acc2, 64, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+XNN_UKERNEL(xnn_arch_x86_avx10_2, xnn_f16_f32acc_rsum2_ukernel__avx10_2_u128_acc4, 128, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+#endif  // XNN_ENABLE_AVX10_2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+
+#if XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+XNN_UKERNEL(xnn_arch_hvx, xnn_f16_f32acc_rsum2_ukernel__hvx_u64, 64, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+XNN_UKERNEL(xnn_arch_hvx, xnn_f16_f32acc_rsum2_ukernel__hvx_u128_acc2, 128, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+XNN_UKERNEL(xnn_arch_hvx, xnn_f16_f32acc_rsum2_ukernel__hvx_u256_acc4, 256, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+#endif  // XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+
+XNN_UKERNEL(xnn_arch_none, xnn_f16_f32acc_rsum2_ukernel__scalar_u1, 1, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+XNN_UKERNEL(xnn_arch_none, xnn_f16_f32acc_rsum2_ukernel__scalar_u2_acc2, 2, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+XNN_UKERNEL(xnn_arch_none, xnn_f16_f32acc_rsum2_ukernel__scalar_u4_acc4, 4, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)

@@ -1,0 +1,102 @@
+// Copyright 2026 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+#include <assert.h>
+#include <immintrin.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/math.h"
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/reduce.h"
+
+static XNN_INLINE float reduce_add_f32x16(__m512 v) {
+  const __m256 v256 = _mm256_add_ps(
+      _mm512_castps512_ps256(v),
+      _mm256_castpd_ps(_mm512_extractf64x4_pd(_mm512_castps_pd(v), 1)));
+  __m128 v128 = _mm_add_ps(_mm256_castps256_ps128(v256),
+                           _mm256_extractf128_ps(v256, 1));
+  v128 = _mm_add_ps(v128, _mm_movehl_ps(v128, v128));
+  v128 = _mm_add_ss(v128, _mm_movehdup_ps(v128));
+  return _mm_cvtss_f32(v128);
+}
+
+$BATCH_TILES = tuple(int(bt) for bt in BATCH_TILES.split(","))
+$for BATCH_TILE in BATCH_TILES:
+  $assert BATCH_TILE % 16 == 0
+  $assert BATCH_TILE >= 16
+  $SIMD_TILE = BATCH_TILE // 16
+  $ACCUMULATORS = SIMD_TILE
+  $ACC_SUFFIX = "" if ACCUMULATORS == 1 else "_acc%d" % ACCUMULATORS
+  $CHUNK_BYTES = 256 * BATCH_TILE * 2
+
+  void xnn_bf16_f32acc_rsum2_ukernel__avx512f_u${BATCH_TILE}${ACC_SUFFIX}(
+      size_t batch,
+      const xnn_bfloat16* input,
+      float* output,
+      const struct xnn_f32_scale_params* restrict params) {
+    assert(batch != 0);
+    assert(batch % sizeof(uint16_t) == 0);
+    assert(input != NULL);
+    assert(output != NULL);
+
+    const uint16_t* i = (const uint16_t*) input;
+    double total = 0.0;
+    const size_t chunk_bytes = ${CHUNK_BYTES};
+    while (batch >= ${BATCH_TILE} * sizeof(uint16_t)) {
+      size_t chunk = batch < chunk_bytes ? batch : chunk_bytes;
+      chunk -= chunk % (${BATCH_TILE} * sizeof(uint16_t));
+      batch -= chunk;
+
+      $for A in range(ACCUMULATORS):
+        __m512 vacc${A} = _mm512_setzero_ps();
+      for (; chunk != 0; chunk -= ${BATCH_TILE} * sizeof(uint16_t)) {
+        $for N in range(SIMD_TILE):
+          const __m512i vu${N} = _mm512_cvtepu16_epi32(
+              _mm256_loadu_si256((const __m256i*) (i + ${N * 16})));
+        i += ${BATCH_TILE};
+
+        $for N in range(SIMD_TILE):
+          const __m512 vf${N} = _mm512_castsi512_ps(_mm512_slli_epi32(vu${N}, 16));
+          vacc${N} = _mm512_fmadd_ps(vf${N}, vf${N}, vacc${N});
+      }
+      $REDUCE_ACC = (ACCUMULATORS + 1) // 2
+      $while REDUCE_ACC > 0:
+        $for A in range(0, REDUCE_ACC):
+          $if A + REDUCE_ACC < ACCUMULATORS:
+            vacc${A} = _mm512_add_ps(vacc${A}, vacc${A + REDUCE_ACC});
+        $REDUCE_ACC //= 2
+      total += (double) reduce_add_f32x16(vacc0);
+    }
+
+    $if SIMD_TILE > 1:
+      if (batch >= 16 * sizeof(uint16_t)) {
+        __m512 vacc = _mm512_setzero_ps();
+        $for N in range(0, SIMD_TILE - 1):
+          if (batch >= 16 * sizeof(uint16_t)) {
+            const __m512i vu =
+                _mm512_cvtepu16_epi32(_mm256_loadu_si256((const __m256i*) i));
+            i += 16;
+            batch -= 16 * sizeof(uint16_t);
+            const __m512 vf = _mm512_castsi512_ps(_mm512_slli_epi32(vu, 16));
+            vacc = _mm512_fmadd_ps(vf, vf, vacc);
+          }
+        total += (double) reduce_add_f32x16(vacc);
+      }
+    if XNN_UNLIKELY(batch != 0) {
+      assert(batch >= 1 * sizeof(uint16_t));
+      assert(batch <= 15 * sizeof(uint16_t));
+      float tail_acc = 0.0f;
+      do {
+        const float x = uint32_as_float((uint32_t) (*i++) << 16);
+        tail_acc += x * x;
+        batch -= sizeof(uint16_t);
+      } while (batch != 0);
+      total += (double) tail_acc;
+    }
+
+    *output += (float) (total * (double) params->scalar.scale);
+  }

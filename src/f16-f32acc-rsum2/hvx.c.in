@@ -1,0 +1,108 @@
+// Copyright 2026 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/reduce.h"
+#include "src/xnnpack/simd/f32-hvx.h"
+
+// Uses Q6_Wqf32_vmpy_VhfVhf + qf32 accumulation instead of
+// Q6_Vsf_vdmpyacc_VsfVhfVhf: hexagon-tools v88 emits raw vdmpy.sf.hf which
+// writes zero on physical DSP hardware, while v19.0 expands it to
+// Q6_Wqf32_vmpy_VhfVhf with an extra qf32->sf conversion per vector.
+// Accumulators are initialized from the first qf32 product (not Q6_V_vzero)
+// to avoid a hexagon-clang 19.0 sf/qf32 PHI miscompilation.
+static XNN_INLINE HVX_Vector square_pair_qf32(HVX_Vector vh) {
+  const HVX_VectorPair vp = Q6_Wqf32_vmpy_VhfVhf(vh, vh);
+  return Q6_Vqf32_vadd_Vqf32Vqf32(Q6_V_lo_W(vp), Q6_V_hi_W(vp));
+}
+
+$BATCH_TILES = tuple(int(bt) for bt in BATCH_TILES.split(","))
+$for BATCH_TILE in BATCH_TILES:
+  $assert BATCH_TILE % 64 == 0
+  $assert BATCH_TILE >= 64
+  $SIMD_TILE = BATCH_TILE // 64
+  $ACCUMULATORS = SIMD_TILE
+  $ACC_SUFFIX = "" if ACCUMULATORS == 1 else "_acc%d" % ACCUMULATORS
+  $CHUNK_BYTES = 256 * BATCH_TILE * 2
+
+  void xnn_f16_f32acc_rsum2_ukernel__hvx_u${BATCH_TILE}${ACC_SUFFIX}(
+      size_t batch,
+      const xnn_float16* input,
+      float* output,
+      const struct xnn_f16_f32acc_scale_params* restrict params) {
+    assert(batch != 0);
+    assert(batch % sizeof(xnn_float16) == 0);
+    assert(input != NULL);
+    assert(output != NULL);
+
+    double total = 0.0;
+    const size_t alignment_size = -(size_t) input & 127;
+    if XNN_UNLIKELY(alignment_size != 0) {
+      const size_t head_size = alignment_size > batch ? batch : alignment_size;
+      const HVX_Vector vh =
+          xnn_load_tail_f16(input, head_size >> XNN_LOG2_SIZEOF_FLOAT16);
+      total += (double) xnn_reduce_add_f32(
+          Q6_Vsf_equals_Vqf32(square_pair_qf32(vh)));
+      batch -= head_size;
+      input = (const xnn_float16*) ((uintptr_t) input + head_size);
+    }
+
+    const size_t chunk_bytes = ${CHUNK_BYTES};
+    while (batch >= ${BATCH_TILE} * sizeof(xnn_float16)) {
+      size_t chunk = batch < chunk_bytes ? batch : chunk_bytes;
+      chunk -= chunk % (${BATCH_TILE} * sizeof(xnn_float16));
+      batch -= chunk;
+
+      $for N in range(SIMD_TILE):
+        const HVX_Vector vh_init${N} = *(const HVX_Vector*) (input + ${N * 64});
+      input += ${BATCH_TILE};
+      chunk -= ${BATCH_TILE} * sizeof(xnn_float16);
+      $for N in range(SIMD_TILE):
+        HVX_Vector vacc${N} = square_pair_qf32(vh_init${N});
+
+      for (; chunk != 0; chunk -= ${BATCH_TILE} * sizeof(xnn_float16)) {
+        $for N in range(SIMD_TILE):
+          const HVX_Vector vh${N} = *(const HVX_Vector*) (input + ${N * 64});
+        input += ${BATCH_TILE};
+
+        $for N in range(SIMD_TILE):
+          vacc${N} = Q6_Vqf32_vadd_Vqf32Vqf32(vacc${N}, square_pair_qf32(vh${N}));
+      }
+      $ACC_SLICE = (ACCUMULATORS + 1) // 2
+      $while ACC_SLICE > 0:
+        $for A in range(0, ACC_SLICE):
+          $if A + ACC_SLICE < ACCUMULATORS:
+            vacc${A} = Q6_Vqf32_vadd_Vqf32Vqf32(vacc${A}, vacc${A + ACC_SLICE});
+        $ACC_SLICE //= 2
+      total += (double) xnn_reduce_add_f32(Q6_Vsf_equals_Vqf32(vacc0));
+    }
+
+    if (batch >= 64 * sizeof(xnn_float16)) {
+      const HVX_Vector vh0 = *(const HVX_Vector*) input;
+      input += 64;
+      batch -= 64 * sizeof(xnn_float16);
+      HVX_Vector vacc = square_pair_qf32(vh0);
+      for (; batch >= 64 * sizeof(xnn_float16); batch -= 64 * sizeof(xnn_float16)) {
+        const HVX_Vector vh = *(const HVX_Vector*) input;
+        input += 64;
+        vacc = Q6_Vqf32_vadd_Vqf32Vqf32(vacc, square_pair_qf32(vh));
+      }
+      total += (double) xnn_reduce_add_f32(Q6_Vsf_equals_Vqf32(vacc));
+    }
+
+    if XNN_UNLIKELY(batch != 0) {
+      const HVX_Vector vh =
+          xnn_load_tail_f16(input, batch >> XNN_LOG2_SIZEOF_FLOAT16);
+      total += (double) xnn_reduce_add_f32(
+          Q6_Vsf_equals_Vqf32(square_pair_qf32(vh)));
+    }
+
+    *output += (float) (total * (double) params->scalar.scale);
+  }

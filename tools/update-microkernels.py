@@ -38,6 +38,7 @@ _ISA_LIST = frozenset({
     'armsimd32',
     'avx',
     'avx2',
+    'avx10_2',
     'avx512bf16',
     'avx512f',
     'avx512skx',
@@ -81,6 +82,7 @@ _ISA_LIST = frozenset({
     'sse41',
     'ssse3',
     'sve2',
+    'sve2p1',
     'wasmblendvps',
     'wasmrelaxedsimd',
     'wasmrelaxedsimdfp16',
@@ -397,7 +399,7 @@ def main(args):
 #
 ''' + (
             f'\n"""Microkernel filenames lists for {key}."""\n'
-            if key in ('hmx', 'sve2')
+            if key in ('avx10_2', 'hmx', 'sve2', 'sve2p1')
             else '\n# buildifier: disable=module-docstring'
             if key in ('ace', 'neonsme', 'neonsme2', 'sme', 'sme2')
             else ''

@@ -1,0 +1,79 @@
+// Copyright 2026 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+#include "src/xnnpack/common.h"
+
+#if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SVE2P1
+#include <arm_sve.h>
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/reduce.h"
+
+$VECS_LIST = tuple(int(v) for v in VECS_LIST.split(","))
+$for VECS in VECS_LIST:
+  void xnn_f16_f32acc_rsum2_ukernel__sve2p1_u${VECS}v(
+      size_t batch,
+      const xnn_float16* input,
+      float* output,
+      const struct xnn_f16_f32acc_scale_params* restrict params) {
+    assert(batch != 0);
+    assert(batch % sizeof(xnn_float16) == 0);
+    assert(input != NULL);
+    assert(output != NULL);
+
+    const float16_t* i = (const float16_t*) input;
+    size_t n = batch >> XNN_LOG2_SIZEOF_FLOAT16;
+    const size_t vl = svcnth();
+    const size_t step = ${VECS} * vl;
+    const size_t chunk_elems = 256 * step;
+    const svbool_t ptrue16 = svptrue_b16();
+    const svbool_t ptrue32 = svptrue_b32();
+    double total = 0.0;
+
+    while (n >= step) {
+      size_t chunk = n < chunk_elems ? n : chunk_elems;
+      chunk -= chunk % step;
+      n -= chunk;
+
+      $for A in range(VECS):
+        svfloat32_t vacc${A} = svdup_n_f32(0.0f);
+      for (; chunk != 0; chunk -= step) {
+        $for A in range(VECS):
+          const svfloat16_t vh${A} = svld1_f16(ptrue16, i + ${A} * vl);
+        i += step;
+        $for A in range(VECS):
+          vacc${A} = svdot_f32_f16(vacc${A}, vh${A}, vh${A});
+      }
+      $REDUCE_ACC = (VECS + 1) // 2
+      $while REDUCE_ACC > 0:
+        $for A in range(0, REDUCE_ACC):
+          $if A + REDUCE_ACC < VECS:
+            vacc${A} = svadd_f32_x(ptrue32, vacc${A}, vacc${A + REDUCE_ACC});
+        $REDUCE_ACC //= 2
+      total += (double) svaddv_f32(ptrue32, vacc0);
+    }
+
+    if (n != 0) {
+      svfloat32_t vacc = svdup_n_f32(0.0f);
+      $if VECS > 1:
+        for (; n >= vl; n -= vl) {
+          const svfloat16_t vh = svld1_f16(ptrue16, i);
+          i += vl;
+          vacc = svdot_f32_f16(vacc, vh, vh);
+        }
+      if XNN_UNLIKELY(n != 0) {
+        const svbool_t pg = svwhilelt_b16_u64(0, n);
+        const svfloat16_t vh = svld1_f16(pg, i);
+        vacc = svdot_f32_f16(vacc, vh, vh);
+      }
+      total += (double) svaddv_f32(ptrue32, vacc);
+    }
+
+    *output += (float) (total * (double) params->scalar.scale);
+  }
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SVE2P1

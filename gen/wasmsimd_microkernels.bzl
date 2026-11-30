@@ -6,6 +6,7 @@
 #
 
 PROD_WASMSIMD_MICROKERNEL_SRCS = [
+    "src/bf16-f32acc-rsum2/gen/bf16-f32acc-rsum2-wasmsimd.c",
     "src/f16-f32-vcvt/gen/f16-f32-vcvt-wasmsimd-int16-u16.c",
     "src/f16-vunary/gen/f16-vabs-wasmsimd-u16.c",
     "src/f32-argmaxpool/f32-argmaxpool-9p8x-wasmsimd-c4.c",

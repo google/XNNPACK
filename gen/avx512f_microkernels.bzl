@@ -6,6 +6,7 @@
 #
 
 PROD_AVX512F_MICROKERNEL_SRCS = [
+    "src/bf16-f32acc-rsum2/gen/bf16-f32acc-rsum2-avx512f.c",
     "src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-avx512f-rr1-p2-u16.c",
     "src/f16-vapproxgelu/gen/f16-f32acc-vapproxgelu-avx512f-rational-6-4-div.c",
     "src/f16-vcos/gen/f16-f32acc-vcos-avx512f-poly-3.c",
