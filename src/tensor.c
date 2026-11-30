@@ -205,12 +205,14 @@ enum xnn_status xnn_define_tensor_value(
       return xnn_status_unsupported_parameter;
   }
 
-  struct xnn_value* value = subgraph->values + external_id;
+  struct xnn_value* value;
   if (external_id == XNN_INVALID_VALUE_ID) {
     value = xnn_subgraph_new_internal_value(subgraph);
     if (value == NULL) {
       return xnn_status_out_of_memory;
     }
+  } else {
+    value = subgraph->values + external_id;
   }
   value->type = xnn_value_type_dense_tensor;
   value->datatype = datatype;
@@ -263,12 +265,14 @@ enum xnn_status xnn_define_quantized_tensor_value(
   if (status != xnn_status_success) {
     return status;
   }
-  struct xnn_value* value = subgraph->values + external_id;
+  struct xnn_value* value;
   if (external_id == XNN_INVALID_VALUE_ID) {
     value = xnn_subgraph_new_internal_value(subgraph);
     if (value == NULL) {
       return xnn_status_out_of_memory;
     }
+  } else {
+    value = subgraph->values + external_id;
   }
   value->type = xnn_value_type_dense_tensor;
   value->datatype = datatype;
@@ -359,12 +363,14 @@ enum xnn_status xnn_define_dynamically_quantized_tensor_value(
     return xnn_status_unsupported_parameter;
   }
 
-  struct xnn_value* value = subgraph->values + external_id;
+  struct xnn_value* value;
   if (external_id == XNN_INVALID_VALUE_ID) {
     value = xnn_subgraph_new_internal_value(subgraph);
     if (value == NULL) {
       return xnn_status_out_of_memory;
     }
+  } else {
+    value = subgraph->values + external_id;
   }
   value->type = xnn_value_type_dense_tensor;
   value->datatype = datatype;
@@ -559,12 +565,14 @@ enum xnn_status xnn_define_channelwise_quantized_tensor_value_v3(
     return status;
   }
 
-  struct xnn_value* value = subgraph->values + external_id;
+  struct xnn_value* value;
   if (external_id == XNN_INVALID_VALUE_ID) {
     value = xnn_subgraph_new_internal_value(subgraph);
     if (value == NULL) {
       return xnn_status_out_of_memory;
     }
+  } else {
+    value = subgraph->values + external_id;
   }
   value->type = xnn_value_type_dense_tensor;
   value->datatype = datatype;
@@ -720,12 +728,14 @@ enum xnn_status xnn_define_blockwise_quantized_tensor_value_v2(
     }
   }
 
-  struct xnn_value* value = subgraph->values + external_id;
+  struct xnn_value* value;
   if (external_id == XNN_INVALID_VALUE_ID) {
     value = xnn_subgraph_new_internal_value(subgraph);
     if (value == NULL) {
       return xnn_status_out_of_memory;
     }
+  } else {
+    value = subgraph->values + external_id;
   }
   value->type = xnn_value_type_dense_tensor;
   value->datatype = datatype;
