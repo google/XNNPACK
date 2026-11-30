@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/packq.h"
@@ -38,9 +39,11 @@ static XNN_INLINE int8_t* store_packq_s8x8_neon(int8_t* dst_ptr, int8x8_t vq,
   }
   if (k_block_len == 4) {
     const size_t step = mr * 4;
-    vst1_lane_s32((int32_t*)dst_ptr, vreinterpret_s32_s8(vq), 0);
+    const uint32_t v0 = vget_lane_u32(vreinterpret_u32_s8(vq), 0);
+    const uint32_t v1 = vget_lane_u32(vreinterpret_u32_s8(vq), 1);
+    memcpy(dst_ptr, &v0, sizeof(v0));
     dst_ptr += step;
-    vst1_lane_s32((int32_t*)dst_ptr, vreinterpret_s32_s8(vq), 1);
+    memcpy(dst_ptr, &v1, sizeof(v1));
     return dst_ptr + step;
   }
   if (k_block_len == 8) {
@@ -49,13 +52,18 @@ static XNN_INLINE int8_t* store_packq_s8x8_neon(int8_t* dst_ptr, int8x8_t vq,
   }
   if (k_block_len == 2) {
     const size_t step = mr * 2;
-    vst1_lane_s16((int16_t*)dst_ptr, vreinterpret_s16_s8(vq), 0);
+    const uint16x4_t vq16 = vreinterpret_u16_s8(vq);
+    const uint16_t v0 = vget_lane_u16(vq16, 0);
+    const uint16_t v1 = vget_lane_u16(vq16, 1);
+    const uint16_t v2 = vget_lane_u16(vq16, 2);
+    const uint16_t v3 = vget_lane_u16(vq16, 3);
+    memcpy(dst_ptr, &v0, sizeof(v0));
     dst_ptr += step;
-    vst1_lane_s16((int16_t*)dst_ptr, vreinterpret_s16_s8(vq), 1);
+    memcpy(dst_ptr, &v1, sizeof(v1));
     dst_ptr += step;
-    vst1_lane_s16((int16_t*)dst_ptr, vreinterpret_s16_s8(vq), 2);
+    memcpy(dst_ptr, &v2, sizeof(v2));
     dst_ptr += step;
-    vst1_lane_s16((int16_t*)dst_ptr, vreinterpret_s16_s8(vq), 3);
+    memcpy(dst_ptr, &v3, sizeof(v3));
     return dst_ptr + step;
   }
   if (k_block_len == 1) {
@@ -167,13 +175,17 @@ static void packq_f32qp8_neon(size_t m, size_t k, size_t mr, size_t kr,
         const int8x8_t vq1 = quantize_f32x8_neon(
             vld1q_f32(src_row + k_idx + 8), vld1q_f32(src_row + k_idx + 12),
             vscale, vzp);
-        vst1_lane_s32((int32_t*)dst_ptr, vreinterpret_s32_s8(vq0), 0);
+        const uint32_t w0 = vget_lane_u32(vreinterpret_u32_s8(vq0), 0);
+        const uint32_t w1 = vget_lane_u32(vreinterpret_u32_s8(vq0), 1);
+        const uint32_t w2 = vget_lane_u32(vreinterpret_u32_s8(vq1), 0);
+        const uint32_t w3 = vget_lane_u32(vreinterpret_u32_s8(vq1), 1);
+        memcpy(dst_ptr, &w0, sizeof(w0));
         dst_ptr += step;
-        vst1_lane_s32((int32_t*)dst_ptr, vreinterpret_s32_s8(vq0), 1);
+        memcpy(dst_ptr, &w1, sizeof(w1));
         dst_ptr += step;
-        vst1_lane_s32((int32_t*)dst_ptr, vreinterpret_s32_s8(vq1), 0);
+        memcpy(dst_ptr, &w2, sizeof(w2));
         dst_ptr += step;
-        vst1_lane_s32((int32_t*)dst_ptr, vreinterpret_s32_s8(vq1), 1);
+        memcpy(dst_ptr, &w3, sizeof(w3));
         dst_ptr += step;
       }
     }
@@ -205,10 +217,11 @@ static void packq_f32qp8_neon(size_t m, size_t k, size_t mr, size_t kr,
       }
     }
 
-    int32_t* zp_ptr =
-        (int32_t*)((int8_t*)lhs_packed + mr * k_internal) + dst_x;
-    *zp_ptr = -nudged_zero_point0;
-    *((float*)(zp_ptr + mr)) = recip_scale0;
+    const int32_t neg_zero_point0 = -nudged_zero_point0;
+    int8_t* zp_ptr =
+        (int8_t*)lhs_packed + mr * k_internal + dst_x * sizeof(int32_t);
+    memcpy(zp_ptr, &neg_zero_point0, sizeof(neg_zero_point0));
+    memcpy(zp_ptr + mr * sizeof(int32_t), &recip_scale0, sizeof(recip_scale0));
 
     if (((row_idx + 1 + m_idx_start) % mr) == 0) {
       lhs_packed = (void*)((uint8_t*)lhs_packed + dst_stride);
@@ -225,6 +238,7 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
   assert(mr <= XNN_SME_PACKQ_MAX_MR);
   const size_t k_internal = (k + 31) & ~(size_t)31;
   const size_t dst_stride = mr * (k_internal + sizeof(int32_t) + sizeof(float));
+  const svbool_t pg_8_all = svptrue_b8();
   const svbool_t pg_32_all = svptrue_b32();
 
   float min_vals[XNN_SME_PACKQ_MAX_MR];
@@ -241,8 +255,8 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
         (const float*)((uintptr_t)lhs + mr_blk_idx * lhs_stride);
     int8_t* lhs_packed_blk =
         (int8_t*)lhs_packed + (mr_blk_idx / mr) * dst_stride;
-    int32_t* zp_ptr = (int32_t*)(lhs_packed_blk + mr * k_internal);
-    float* recip_scale_ptr = (float*)(zp_ptr + mr);
+    int8_t* zp_ptr = lhs_packed_blk + mr * k_internal;
+    int8_t* recip_scale_ptr = zp_ptr + mr * sizeof(int32_t);
 
     for (size_t r = 0; r < valid_rows; ++r) {
       const float* src_row =
@@ -295,8 +309,8 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
     }
     for (size_t h = 0; h < mr; h += svl_w) {
       if (h >= valid_rows) {
-        svst1_s32(pg_32_all, zp_ptr + h, svdup_n_s32(0));
-        svst1_f32(pg_32_all, recip_scale_ptr + h, svdup_n_f32(0.0f));
+        svst1_s8(pg_8_all, zp_ptr + h * sizeof(int32_t), svdup_n_s8(0));
+        svst1_s8(pg_8_all, recip_scale_ptr + h * sizeof(float), svdup_n_s8(0));
         continue;
       }
       const svbool_t pg_valid = svwhilelt_b32_u64(h, valid_rows);
@@ -325,8 +339,10 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
       const svint32_t vnudged_zp =
           svcvt_s32_f32_z(pg_valid, svrintn_f32_z(pg_valid, vzp));
 
-      svst1_s32(pg_32_all, zp_ptr + h, svneg_s32_z(pg_valid, vnudged_zp));
-      svst1_f32(pg_32_all, recip_scale_ptr + h, vrecip_scale);
+      svst1_s8(pg_8_all, zp_ptr + h * sizeof(int32_t),
+               svreinterpret_s8_s32(svneg_s32_z(pg_valid, vnudged_zp)));
+      svst1_s8(pg_8_all, recip_scale_ptr + h * sizeof(float),
+               svreinterpret_s8_f32(vrecip_scale));
       svst1_f32(pg_valid, scales + h, vscale);
       svst1_s32(pg_valid, zps + h, vnudged_zp);
 
@@ -334,7 +350,7 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
       svint32_t vlast_q = svcvt_s32_f32_x(
           pg_valid,
           svrinta_f32_x(pg_valid, svmul_f32_x(pg_valid, vlast, vscale)));
-      vlast_q = svadd_s32_x(pg_valid, vlast_q, vnudged_zp);
+      vlast_q = svqadd_s32(vlast_q, vnudged_zp);
       vlast_q = svmax_n_s32_x(pg_valid, vlast_q, INT8_MIN);
       vlast_q = svmin_n_s32_x(pg_valid, vlast_q, INT8_MAX);
       svst1_s32(pg_valid, last_quants + h, vlast_q);
@@ -360,29 +376,25 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
           const svfloat32_t vf2 = svld1_f32(pg_32_all, src_row + 2 * svl_w);
           const svfloat32_t vf3 = svld1_f32(pg_32_all, src_row + 3 * svl_w);
 
-          const svint32_t vi0 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi0 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
                                 svmul_f32_x(pg_32_all, vf0, vscale))),
               vzp);
-          const svint32_t vi1 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi1 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
                                 svmul_f32_x(pg_32_all, vf1, vscale))),
               vzp);
-          const svint32_t vi2 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi2 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
                                 svmul_f32_x(pg_32_all, vf2, vscale))),
               vzp);
-          const svint32_t vi3 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi3 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
@@ -407,29 +419,25 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
           const svfloat32_t vf2 = svld1_f32(pg_32_all, src_row + 2 * svl_w);
           const svfloat32_t vf3 = svld1_f32(pg_32_all, src_row + 3 * svl_w);
 
-          const svint32_t vi0 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi0 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
                                 svmul_f32_x(pg_32_all, vf0, vscale))),
               vzp);
-          const svint32_t vi1 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi1 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
                                 svmul_f32_x(pg_32_all, vf1, vscale))),
               vzp);
-          const svint32_t vi2 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi2 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
                                 svmul_f32_x(pg_32_all, vf2, vscale))),
               vzp);
-          const svint32_t vi3 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi3 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
@@ -459,29 +467,25 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
           const svfloat32_t vf2 = svld1_f32(pg_f2, src_row + 2 * svl_w);
           const svfloat32_t vf3 = svld1_f32(pg_f3, src_row + 3 * svl_w);
 
-          const svint32_t vi0 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi0 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
                                 svmul_f32_x(pg_32_all, vf0, vscale))),
               vzp);
-          const svint32_t vi1 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi1 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
                                 svmul_f32_x(pg_32_all, vf1, vscale))),
               vzp);
-          const svint32_t vi2 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi2 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
                                 svmul_f32_x(pg_32_all, vf2, vscale))),
               vzp);
-          const svint32_t vi3 = svadd_s32_x(
-              pg_32_all,
+          const svint32_t vi3 = svqadd_s32(
               svcvt_s32_f32_x(
                   pg_32_all,
                   svrinta_f32_x(pg_32_all,
@@ -508,7 +512,7 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
         for (size_t s = 0; s < num_s; ++s) {
           const svint32_t vcol0 =
               svread_ver_za32_s32_m(vzero, pg_rows0, 0, s);
-          svst1_s32(pg_32_all, (int32_t*)dst_ptr, vcol0);
+          svst1_s8(pg_8_all, dst_ptr, svreinterpret_s8_s32(vcol0));
           dst_ptr += svl_b;
         }
       } else if (valid_rows <= svl_w) {
@@ -516,8 +520,8 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
         for (size_t s = 0; s < num_s; ++s) {
           const svint32_t vcol0 =
               svread_ver_za32_s32_m(vzero, pg_rows0, 0, s);
-          svst1_s32(pg_32_all, (int32_t*)dst_ptr, vcol0);
-          svst1_s32(pg_32_all, (int32_t*)(dst_ptr + svl_b), vzero);
+          svst1_s8(pg_8_all, dst_ptr, svreinterpret_s8_s32(vcol0));
+          svst1_s8(pg_8_all, dst_ptr + svl_b, svreinterpret_s8_s32(vzero));
           dst_ptr += 2 * svl_b;
         }
       } else if (valid_rows < mr) {
@@ -527,8 +531,8 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
               svread_ver_za32_s32_m(svundef_s32(), pg_32_all, 0, s);
           const svint32_t vcol1 =
               svread_ver_za32_s32_m(vzero, pg_rows1, 1, s);
-          svst1_s32(pg_32_all, (int32_t*)dst_ptr, vcol0);
-          svst1_s32(pg_32_all, (int32_t*)(dst_ptr + svl_b), vcol1);
+          svst1_s8(pg_8_all, dst_ptr, svreinterpret_s8_s32(vcol0));
+          svst1_s8(pg_8_all, dst_ptr + svl_b, svreinterpret_s8_s32(vcol1));
           dst_ptr += 2 * svl_b;
         }
       } else {
@@ -537,8 +541,8 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme2(
               svread_ver_za32_s32_m(svundef_s32(), pg_32_all, 0, s);
           const svint32_t vcol1 =
               svread_ver_za32_s32_m(svundef_s32(), pg_32_all, 1, s);
-          svst1_s32(pg_32_all, (int32_t*)dst_ptr, vcol0);
-          svst1_s32(pg_32_all, (int32_t*)(dst_ptr + svl_b), vcol1);
+          svst1_s8(pg_8_all, dst_ptr, svreinterpret_s8_s32(vcol0));
+          svst1_s8(pg_8_all, dst_ptr + svl_b, svreinterpret_s8_s32(vcol1));
           dst_ptr += 2 * svl_b;
         }
       }
@@ -557,12 +561,12 @@ void xnn_x8_packq_f32qp8_ukernel__sme2(size_t m, size_t k, size_t mr, size_t kr,
                                        const float* XNN_RESTRICT lhs,
                                        size_t lhs_stride,
                                        void* XNN_RESTRICT lhs_packed) {
-  if (m == 0) {
+  if (m == 0 || k == 0) {
     return;
   }
-  if (kr == 4 * sr && m_idx_start == 0 && m > 16) {
+  if (kr == 4 * sr && m > 16) {
     const size_t svl_w = svcntsw();
-    if (mr == svl_w || mr == 2 * svl_w) {
+    if ((mr == svl_w || mr == 2 * svl_w) && (m_idx_start % mr) == 0) {
       packq_f32qp8_mr_sme2(m, k, mr, lhs, lhs_stride, lhs_packed);
       return;
     }
