@@ -1078,8 +1078,8 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
     auto sched =
         runtime.make_schedule(dims, output.physical_extents(),
                               output.buffer->elem_size(), given_splits);
-    sched.loop_splits[0].step_is_required = true;
-    sched.loop_splits[1].step_is_required = true;
+    sched.loop_splits[0].priority = ynn::step_priority::required;
+    sched.loop_splits[1].priority = ynn::step_priority::required;
 
     // The real bounds of the input's n dimension are blocks of size block_n
     // indexed by `no`, which breaks the scheduler's source region inference.
@@ -2465,13 +2465,17 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
     auto sched = runtime.make_schedule(
         all_dims, all_extents, output.buffer->elem_size(), splits, loop_order);
 
-    // We want to use exactly these loop splits for two innermost dot loops.
+    // Set loop split priorities for the two innermost dot loops.
     for (size_t dim_idx = 0; dim_idx < std::min<size_t>(output_dims.size(), 2);
          ++dim_idx) {
+      const ynn::step_priority priority =
+          (dim_idx == 0 ? pack_b : (transpose_a && tile_m > 1))
+              ? ynn::step_priority::required
+              : ynn::step_priority::preferred;
       slinky::var sym = output_dims[dim_idx];
       for (size_t i = 0; i < sched.loop_splits.size(); ++i) {
         if (sched.loop_splits[i].var == sym) {
-          sched.loop_splits[i].step_is_required = true;
+          sched.loop_splits[i].priority = priority;
           break;
         }
       }
