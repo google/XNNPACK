@@ -135,25 +135,25 @@ void xnn_bf16_f32_igemm_minmax_ukernel_7x16c2__avx512bf16_broadcast(
         const __m512i vb0 = _mm512_loadu_si512((const uint16_t*) w + 0);
         w = (const uint16_t*) w + 32;
 
-        const __m512i va0 = _mm512_set1_epi32((int) unaligned_load_u32(a0));
+        const __m512i va0 = _mm512_broadcastd_epi32(_mm_loadu_si32(a0));
         a0 += 2;
         vacc0x0 = _mm512_dpbf16_ps(vacc0x0, (__m512bh) va0, (__m512bh) vb0);
-        const __m512i va1 = _mm512_set1_epi32((int) unaligned_load_u32(a1));
+        const __m512i va1 = _mm512_broadcastd_epi32(_mm_loadu_si32(a1));
         a1 += 2;
         vacc1x0 = _mm512_dpbf16_ps(vacc1x0, (__m512bh) va1, (__m512bh) vb0);
-        const __m512i va2 = _mm512_set1_epi32((int) unaligned_load_u32(a2));
+        const __m512i va2 = _mm512_broadcastd_epi32(_mm_loadu_si32(a2));
         a2 += 2;
         vacc2x0 = _mm512_dpbf16_ps(vacc2x0, (__m512bh) va2, (__m512bh) vb0);
-        const __m512i va3 = _mm512_set1_epi32((int) unaligned_load_u32(a3));
+        const __m512i va3 = _mm512_broadcastd_epi32(_mm_loadu_si32(a3));
         a3 += 2;
         vacc3x0 = _mm512_dpbf16_ps(vacc3x0, (__m512bh) va3, (__m512bh) vb0);
-        const __m512i va4 = _mm512_set1_epi32((int) unaligned_load_u32(a4));
+        const __m512i va4 = _mm512_broadcastd_epi32(_mm_loadu_si32(a4));
         a4 += 2;
         vacc4x0 = _mm512_dpbf16_ps(vacc4x0, (__m512bh) va4, (__m512bh) vb0);
-        const __m512i va5 = _mm512_set1_epi32((int) unaligned_load_u32(a5));
+        const __m512i va5 = _mm512_broadcastd_epi32(_mm_loadu_si32(a5));
         a5 += 2;
         vacc5x0 = _mm512_dpbf16_ps(vacc5x0, (__m512bh) va5, (__m512bh) vb0);
-        const __m512i va6 = _mm512_set1_epi32((int) unaligned_load_u32(a6));
+        const __m512i va6 = _mm512_broadcastd_epi32(_mm_loadu_si32(a6));
         a6 += 2;
         vacc6x0 = _mm512_dpbf16_ps(vacc6x0, (__m512bh) va6, (__m512bh) vb0);
       }
@@ -163,19 +163,19 @@ void xnn_bf16_f32_igemm_minmax_ukernel_7x16c2__avx512bf16_broadcast(
         const __m512i vb0 = _mm512_loadu_si512((const uint16_t*) w + 0);
         w = (const uint16_t*) w + 32;
 
-        const __m512i va0 = _mm512_set1_epi32((int) (uint32_t) a0[0]);
+        const __m512i va0 = _mm512_broadcastd_epi32(_mm_loadu_si16(a0));
         vacc0x0 = _mm512_dpbf16_ps(vacc0x0, (__m512bh) va0, (__m512bh) vb0);
-        const __m512i va1 = _mm512_set1_epi32((int) (uint32_t) a1[0]);
+        const __m512i va1 = _mm512_broadcastd_epi32(_mm_loadu_si16(a1));
         vacc1x0 = _mm512_dpbf16_ps(vacc1x0, (__m512bh) va1, (__m512bh) vb0);
-        const __m512i va2 = _mm512_set1_epi32((int) (uint32_t) a2[0]);
+        const __m512i va2 = _mm512_broadcastd_epi32(_mm_loadu_si16(a2));
         vacc2x0 = _mm512_dpbf16_ps(vacc2x0, (__m512bh) va2, (__m512bh) vb0);
-        const __m512i va3 = _mm512_set1_epi32((int) (uint32_t) a3[0]);
+        const __m512i va3 = _mm512_broadcastd_epi32(_mm_loadu_si16(a3));
         vacc3x0 = _mm512_dpbf16_ps(vacc3x0, (__m512bh) va3, (__m512bh) vb0);
-        const __m512i va4 = _mm512_set1_epi32((int) (uint32_t) a4[0]);
+        const __m512i va4 = _mm512_broadcastd_epi32(_mm_loadu_si16(a4));
         vacc4x0 = _mm512_dpbf16_ps(vacc4x0, (__m512bh) va4, (__m512bh) vb0);
-        const __m512i va5 = _mm512_set1_epi32((int) (uint32_t) a5[0]);
+        const __m512i va5 = _mm512_broadcastd_epi32(_mm_loadu_si16(a5));
         vacc5x0 = _mm512_dpbf16_ps(vacc5x0, (__m512bh) va5, (__m512bh) vb0);
-        const __m512i va6 = _mm512_set1_epi32((int) (uint32_t) a6[0]);
+        const __m512i va6 = _mm512_broadcastd_epi32(_mm_loadu_si16(a6));
         vacc6x0 = _mm512_dpbf16_ps(vacc6x0, (__m512bh) va6, (__m512bh) vb0);
       }
       p -= 7 * sizeof(void*);

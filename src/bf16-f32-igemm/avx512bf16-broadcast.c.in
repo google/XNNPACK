@@ -94,7 +94,7 @@ void xnn_bf16_f32_igemm_minmax_ukernel_${MR}x${NR}c2__avx512bf16_broadcast(
         w = (const uint16_t*) w + ${2 * NR};
 
         $for M in range(MR):
-          const __m512i va${M} = _mm512_set1_epi32((int) unaligned_load_u32(a${M}));
+          const __m512i va${M} = _mm512_broadcastd_epi32(_mm_loadu_si32(a${M}));
           a${M} += 2;
           $for N in range(NV):
             vacc${M}x${N} = _mm512_dpbf16_ps(vacc${M}x${N}, (__m512bh) va${M}, (__m512bh) vb${N});
@@ -107,7 +107,7 @@ void xnn_bf16_f32_igemm_minmax_ukernel_${MR}x${NR}c2__avx512bf16_broadcast(
         w = (const uint16_t*) w + ${2 * NR};
 
         $for M in range(MR):
-          const __m512i va${M} = _mm512_set1_epi32((int) (uint32_t) a${M}[0]);
+          const __m512i va${M} = _mm512_broadcastd_epi32(_mm_loadu_si16(a${M}));
           $for N in range(NV):
             vacc${M}x${N} = _mm512_dpbf16_ps(vacc${M}x${N}, (__m512bh) va${M}, (__m512bh) vb${N});
       }

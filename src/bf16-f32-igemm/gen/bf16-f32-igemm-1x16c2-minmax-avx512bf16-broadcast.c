@@ -75,7 +75,7 @@ void xnn_bf16_f32_igemm_minmax_ukernel_1x16c2__avx512bf16_broadcast(
         const __m512i vb0 = _mm512_loadu_si512((const uint16_t*) w + 0);
         w = (const uint16_t*) w + 32;
 
-        const __m512i va0 = _mm512_set1_epi32((int) unaligned_load_u32(a0));
+        const __m512i va0 = _mm512_broadcastd_epi32(_mm_loadu_si32(a0));
         a0 += 2;
         vacc0x0 = _mm512_dpbf16_ps(vacc0x0, (__m512bh) va0, (__m512bh) vb0);
       }
@@ -85,7 +85,7 @@ void xnn_bf16_f32_igemm_minmax_ukernel_1x16c2__avx512bf16_broadcast(
         const __m512i vb0 = _mm512_loadu_si512((const uint16_t*) w + 0);
         w = (const uint16_t*) w + 32;
 
-        const __m512i va0 = _mm512_set1_epi32((int) (uint32_t) a0[0]);
+        const __m512i va0 = _mm512_broadcastd_epi32(_mm_loadu_si16(a0));
         vacc0x0 = _mm512_dpbf16_ps(vacc0x0, (__m512bh) va0, (__m512bh) vb0);
       }
       p -= 1 * sizeof(void*);
