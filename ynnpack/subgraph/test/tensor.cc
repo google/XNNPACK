@@ -31,10 +31,10 @@ TEST(tensor, find_static_tensor) {
   subgraph_ptr subgraph = create_subgraph(0, 0);
 
   // Define an int8 scalar constant with value 0 (passed as int8 0).
-  const int8_t zero_i8 = 0;
+  static constexpr int8_t zero_i8 = 0;
   uint32_t zero_id = YNN_INVALID_VALUE_ID;
   ASSERT_EQ(ynn_define_tensor(&*subgraph, ynn_type_int8, 0, nullptr,
-                              &zero_i8, YNN_VALUE_FLAG_COPY_DATA, &zero_id),
+                              &zero_i8, /*flags=*/0, &zero_id),
             ynn_status_success);
 
   // Define another int8 scalar constant with float value 48.0f using

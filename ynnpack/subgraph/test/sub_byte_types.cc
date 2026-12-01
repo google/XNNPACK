@@ -114,14 +114,13 @@ void TestInt4TransposeDequantize(bool kn_params) {
   const size_t param_rank = kn_params ? 2 : 0;
   uint32_t scale_id = YNN_INVALID_VALUE_ID;
   ASSERT_EQ(ynn_define_tensor(subgraph, ynn_type_fp32, param_rank, param_dims,
-                              scales.data(), YNN_VALUE_FLAG_COPY_DATA,
-                              &scale_id),
+                              scales.data(), /*flags=*/0, &scale_id),
             ynn_status_success);
   uint32_t zero_point_id = YNN_INVALID_VALUE_ID;
   if (kn_params) {
     ASSERT_EQ(ynn_define_tensor(subgraph, ynn_type_int32, param_rank,
-                                param_dims, zero_points.data(),
-                                YNN_VALUE_FLAG_COPY_DATA, &zero_point_id),
+                                param_dims, zero_points.data(), /*flags=*/0,
+                                &zero_point_id),
               ynn_status_success);
   }
   ASSERT_EQ(ynn_define_dequantize(subgraph, transposed_id, zero_point_id,

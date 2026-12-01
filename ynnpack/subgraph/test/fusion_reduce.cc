@@ -976,8 +976,7 @@ TEST(fusion, reduce_sum_of_gather_index_varies_along_reduced_dim) {
   uint32_t w_id = YNN_INVALID_VALUE_ID;
   uint32_t gathered_id = YNN_INVALID_VALUE_ID;
   SubgraphBuilder builder(2);
-  builder.AddTensor(ynn_type_fp32, {3, 2, 4}, w_id, w_data.data(),
-                    YNN_VALUE_FLAG_COPY_DATA)
+  builder.AddTensor(ynn_type_fp32, {3, 2, 4}, w_id, w_data.data())
       .AddInput(ynn_type_int32, index_shape, index_id)
       .AddOutput(ynn_type_fp32, 3, y_id)
       .AddTensor(ynn_type_fp32, 3, gathered_id);
@@ -1025,8 +1024,7 @@ TEST(fusion, reduce_min_max_of_gather) {
   uint32_t w_id = YNN_INVALID_VALUE_ID;
   uint32_t gathered_id = YNN_INVALID_VALUE_ID;
   SubgraphBuilder builder(2);
-  builder.AddTensor(ynn_type_fp32, {3, 2, 4}, w_id, w_data.data(),
-                    YNN_VALUE_FLAG_COPY_DATA)
+  builder.AddTensor(ynn_type_fp32, {3, 2, 4}, w_id, w_data.data())
       .AddInput(ynn_type_int32, index_shape, index_id)
       .AddOutput(ynn_type_fp32, 4, y_id)
       .AddTensor(ynn_type_fp32, 3, gathered_id);
