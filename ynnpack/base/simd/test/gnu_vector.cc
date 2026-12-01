@@ -153,6 +153,9 @@ TEST_SHIFT_LEFT(gnu_vector, u32, 4);
 TEST_SQRT(gnu_vector, f32, 4);
 TEST_SQRT(gnu_vector, f64, 2);
 
+TEST_FMA(gnu_vector, f32, 4);
+TEST_FMA(gnu_vector, f64, 2);
+
 TEST_ABS(gnu_vector, s8, 16);
 TEST_ABS(gnu_vector, s16, 8);
 TEST_ABS(gnu_vector, s32, 4);
