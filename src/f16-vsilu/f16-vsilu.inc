@@ -1,5 +1,5 @@
 // clang-format off
-// Copyright 2026 Google LLC
+// Copyright (c) 2026 Meta Platforms, Inc. and affiliates.
 //
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
