@@ -37,6 +37,7 @@ IF(XNNPACK_BUILD_LIBRARY)
       fully-connected
       layer-norm
       mobilenet
+      pooling
       softmax
       static-reduce
       transformer)

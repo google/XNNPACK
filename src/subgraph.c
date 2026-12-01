@@ -4988,6 +4988,136 @@ enum xnn_status xnn_subgraph_pack_static_values_to_fp16(
   return xnn_status_success;
 }
 
+static enum xnn_status decompose_separable_pooling_node(
+    xnn_subgraph_t subgraph, uint32_t node_id, uint32_t optimization_flags,
+    size_t* changes) {
+  const struct xnn_node* node = &subgraph->nodes[node_id];
+  const enum xnn_node_type type = node->type;
+  if (type != xnn_node_type_max_pooling_2d &&
+      type != xnn_node_type_average_pooling_2d) {
+    return xnn_status_success;
+  }
+
+  const uint32_t pooling_height = node->params.pooling_2d.pooling_height;
+  const uint32_t pooling_width = node->params.pooling_2d.pooling_width;
+  const uint32_t stride_height = node->params.pooling_2d.stride_height;
+  const uint32_t stride_width = node->params.pooling_2d.stride_width;
+  const bool horizontal_first =
+      stride_width != stride_height
+          ? stride_width > stride_height
+          : (stride_height == 1 || pooling_width <= pooling_height);
+  const uint64_t pooling_size = (uint64_t)pooling_height * pooling_width;
+  const uint64_t pass1_kernel =
+      horizontal_first ? pooling_width : pooling_height;
+  const uint64_t pass2_kernel =
+      horizontal_first ? pooling_height : pooling_width;
+  const uint64_t pass2_stride =
+      horizontal_first ? stride_height : stride_width;
+  // Pass 1 runs on pass2_stride rows/cols per final output pixel, so require
+  // at least a 2x tap reduction to amortize the intermediate tensor pass.
+  if (pooling_height < 3 || pooling_width < 3 || pooling_size < 25 ||
+      pass2_stride >= pass2_kernel ||
+      pooling_size / 2 < pass2_stride * pass1_kernel + pass2_kernel) {
+    return xnn_status_success;
+  }
+
+  const struct xnn_value* input_value = &subgraph->values[node->inputs[0]];
+  const enum xnn_datatype datatype = input_value->datatype;
+  const uint32_t flags = node->flags;
+  if (type == xnn_node_type_average_pooling_2d) {
+    if ((optimization_flags & XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC) != 0) {
+      return xnn_status_success;
+    }
+    if (datatype != xnn_datatype_fp32 && datatype != xnn_datatype_fp16) {
+      return xnn_status_success;
+    }
+    // With explicit padding on only one axis, 2D average pooling uses
+    // pixelwise divisors on both axes whereas an unpadded 1D pass divides by
+    // the full kernel extent, diverging when input_dim < pooling_dim.
+    if ((flags & XNN_FLAG_TENSORFLOW_SAME_PADDING) == 0) {
+      const bool any_vertical_padding =
+          (node->params.pooling_2d.padding_top |
+           node->params.pooling_2d.padding_bottom) != 0;
+      const bool any_horizontal_padding =
+          (node->params.pooling_2d.padding_left |
+           node->params.pooling_2d.padding_right) != 0;
+      if (any_vertical_padding != any_horizontal_padding) {
+        return xnn_status_success;
+      }
+    }
+  }
+
+  const int32_t zero_point = input_value->quantization.zero_point;
+  const float scale = input_value->quantization.scale;
+
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_values(subgraph, 1));
+
+  uint32_t intermediate_id = XNN_INVALID_VALUE_ID;
+  const size_t intermediate_dims[4] = {0, 0, 0, 0};
+  enum xnn_status status;
+  if (datatype == xnn_datatype_qint8 || datatype == xnn_datatype_quint8) {
+    status = xnn_define_quantized_tensor_value(
+        subgraph, datatype, zero_point, scale, /*num_dims=*/4,
+        intermediate_dims, /*data=*/NULL,
+        /*external_id=*/XNN_INVALID_VALUE_ID, /*flags=*/0, &intermediate_id);
+  } else {
+    status = xnn_define_tensor_value(
+        subgraph, datatype, /*num_dims=*/4, intermediate_dims, /*data=*/NULL,
+        /*external_id=*/XNN_INVALID_VALUE_ID, /*flags=*/0, &intermediate_id);
+  }
+  if (status != xnn_status_success) {
+    return status;
+  }
+
+  struct xnn_node* pass2 = xnn_subgraph_new_node(subgraph);
+  assert(pass2 != NULL);
+  struct xnn_node* pass1 = &subgraph->nodes[node_id];
+  xnn_node_copy(pass2, pass1);
+
+  pass1->outputs[0] = intermediate_id;
+  pass1->activation.output_min = -INFINITY;
+  pass1->activation.output_max = INFINITY;
+  pass2->inputs[0] = intermediate_id;
+
+  struct xnn_node* horiz = horizontal_first ? pass1 : pass2;
+  struct xnn_node* vert = horizontal_first ? pass2 : pass1;
+  horiz->params.pooling_2d.padding_top = 0;
+  horiz->params.pooling_2d.padding_bottom = 0;
+  horiz->params.pooling_2d.pooling_height = 1;
+  horiz->params.pooling_2d.stride_height = 1;
+  vert->params.pooling_2d.padding_left = 0;
+  vert->params.pooling_2d.padding_right = 0;
+  vert->params.pooling_2d.pooling_width = 1;
+  vert->params.pooling_2d.stride_width = 1;
+  if (type == xnn_node_type_max_pooling_2d) {
+    horiz->params.pooling_2d.dilation_height = 1;
+    vert->params.pooling_2d.dilation_width = 1;
+  }
+
+  (*changes)++;
+  return xnn_status_success;
+}
+
+static enum xnn_status xnn_subgraph_decompose_separable_pooling(
+    xnn_subgraph_t subgraph, uint32_t optimization_flags) {
+  if ((optimization_flags & XNN_FLAG_NO_OPERATOR_FUSION) != 0) {
+    return xnn_status_success;
+  }
+
+  const uint32_t num_orig_nodes = subgraph->num_nodes;
+  size_t changes = 0;
+  for (uint32_t node_id = 0; node_id < num_orig_nodes; node_id++) {
+    XNN_RETURN_IF_ERROR(decompose_separable_pooling_node(
+        subgraph, node_id, optimization_flags, &changes));
+  }
+  if (changes > 0) {
+    xnn_subgraph_clean_up(subgraph);
+    xnn_subgraph_analyze_consumers_and_producers(subgraph);
+  }
+  return xnn_status_success;
+}
+
 enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
                                       uint32_t optimization_flags) {
   // If the subgraph has no nodes, then there is nothing for us to do here, but
@@ -5043,6 +5173,9 @@ enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
   // Apply some common subgraph optimizations.
   XNN_RETURN_IF_ERROR(
       xnn_subgraph_optimize_common_subgraphs(subgraph, optimization_flags));
+
+  XNN_RETURN_IF_ERROR(
+      xnn_subgraph_decompose_separable_pooling(subgraph, optimization_flags));
 
 #if XNN_ENABLE_SPARSE
   if ((optimization_flags & XNN_FLAG_HINT_SPARSE_INFERENCE) &&
