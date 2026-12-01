@@ -964,6 +964,9 @@ reshape_batch_matrix_multiply_nc(
   }
 
   if (batch_size_c == 0) {
+    if (workspace_size != NULL) {
+      *workspace_size = 0;
+    }
     batch_matrix_multiply_op->state = xnn_run_state_skip;
     return xnn_status_success;
   }
@@ -1167,6 +1170,8 @@ reshape_batch_matrix_multiply_nc(
     batch_matrix_multiply_op->compute[0].range[0] = batch_size_b;
     batch_matrix_multiply_op->compute[0].range[1] = n;
     batch_matrix_multiply_op->compute[0].tile[0] = nr;
+  } else if (workspace_size != NULL) {
+    *workspace_size = 0;
   }
 
   const struct xnn_pack_lh_config* packed_lh_config = NULL;
