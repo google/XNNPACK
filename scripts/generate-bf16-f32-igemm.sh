@@ -9,17 +9,24 @@ tools/xngen src/bf16-f32-igemm/scalar.c.in -D MR=1 -D NR=4 -o src/bf16-f32-igemm
 tools/xngen src/bf16-f32-igemm/scalar.c.in -D MR=4 -D NR=4 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-4x4c2-minmax-scalar.c &
 
 ################################# ARM NEON BF16 ###############################
-for MR in 1 4 6; do
-  tools/xngen src/bf16-f32-igemm/c2-neonbf16-bfdot-lane-ld128.c.in -D MR=${MR} -D NR=8 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-${MR}x8c2-minmax-neonbf16-bfdot-lane-ld128.c &
-done
-for MR in 1 4; do
-  tools/xngen src/bf16-f32-igemm/c2-neonbf16-bfdot-lane-ld128.c.in -D MR=${MR} -D NR=16 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-${MR}x16c2-minmax-neonbf16-bfdot-lane-ld128.c &
-done
+tools/xngen src/bf16-f32-igemm/c2-neonbf16-bfdot-lane-ld128.c.in -D MR=1 -D NR=8 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-1x8c2-minmax-neonbf16-bfdot-lane-ld128.c &
+tools/xngen src/bf16-f32-igemm/c2-neonbf16-bfdot-lane-ld128.c.in -D MR=4 -D NR=8 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-4x8c2-minmax-neonbf16-bfdot-lane-ld128.c &
+tools/xngen src/bf16-f32-igemm/c2-neonbf16-bfdot-lane-ld128.c.in -D MR=6 -D NR=8 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-6x8c2-minmax-neonbf16-bfdot-lane-ld128.c &
+tools/xngen src/bf16-f32-igemm/c2-neonbf16-bfdot-lane-ld128.c.in -D MR=1 -D NR=16 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-1x16c2-minmax-neonbf16-bfdot-lane-ld128.c &
+tools/xngen src/bf16-f32-igemm/c2-neonbf16-bfdot-lane-ld128.c.in -D MR=4 -D NR=16 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-4x16c2-minmax-neonbf16-bfdot-lane-ld128.c &
 
 ################################## AVX512BF16 #################################
-for MR in 1 4 5 6 7 8; do
-  tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=${MR} -D NR=16 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-${MR}x16c2-minmax-avx512bf16-broadcast.c &
-  tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=${MR} -D NR=32 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-${MR}x32c2-minmax-avx512bf16-broadcast.c &
-done
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=1 -D NR=16 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-1x16c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=1 -D NR=32 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-1x32c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=4 -D NR=16 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-4x16c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=4 -D NR=32 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-4x32c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=5 -D NR=16 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-5x16c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=5 -D NR=32 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-5x32c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=6 -D NR=16 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-6x16c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=6 -D NR=32 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-6x32c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=7 -D NR=16 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-7x16c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=7 -D NR=32 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-7x32c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=8 -D NR=16 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-8x16c2-minmax-avx512bf16-broadcast.c &
+tools/xngen src/bf16-f32-igemm/avx512bf16-broadcast.c.in -D MR=8 -D NR=32 -o src/bf16-f32-igemm/gen/bf16-f32-igemm-8x32c2-minmax-avx512bf16-broadcast.c &
 
 wait
