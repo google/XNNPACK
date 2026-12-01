@@ -230,6 +230,30 @@ static void init_f16_dwconv_config(void) {
       f16_dwconv_config[3].channel_tile = 8 * hardware_config->vlenb / sizeof(xnn_float16);
       f16_dwconv_config[3].primary_tile = 25;
     }
+  #elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    if (hardware_config->arch_flags & xnn_arch_hvx) {
+      f16_dwconv_config[0].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_f16_f32acc_dwconv_minmax_ukernel_3p128c__hvx);
+      f16_dwconv_config[0].init.f16 = xnn_init_f16_minmax_scalar_params;
+      f16_dwconv_config[0].channel_tile = 128;
+      f16_dwconv_config[0].primary_tile = 3;
+
+      f16_dwconv_config[1].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_f16_f32acc_dwconv_minmax_ukernel_4p128c__hvx);
+      f16_dwconv_config[1].init.f16 = xnn_init_f16_minmax_scalar_params;
+      f16_dwconv_config[1].channel_tile = 128;
+      f16_dwconv_config[1].primary_tile = 4;
+
+      f16_dwconv_config[2].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_f16_f32acc_dwconv_minmax_ukernel_9p128c__hvx);
+      f16_dwconv_config[2].init.f16 = xnn_init_f16_minmax_scalar_params;
+      f16_dwconv_config[2].channel_tile = 128;
+      f16_dwconv_config[2].primary_tile = 9;
+
+      f16_dwconv_config[3].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_f16_f32acc_dwconv_minmax_ukernel_25p128c__hvx);
+      f16_dwconv_config[3].init.f16 = xnn_init_f16_minmax_scalar_params;
+      f16_dwconv_config[3].channel_tile = 128;
+      f16_dwconv_config[3].primary_tile = 25;
+    }
   #endif
 }
 
