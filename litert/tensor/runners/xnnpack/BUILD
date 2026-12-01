@@ -36,6 +36,7 @@ cc_library(
         "@abseil-cpp//absl/log:absl_log",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/strings:str_format",
         "@abseil-cpp//absl/strings:string_view",
         "@abseil-cpp//absl/types:span",
@@ -60,6 +61,8 @@ cc_test(
     ],
 )
 
+# `runner_profiling_test.cc` reads `LRT_XNN_PROFILE*` once per process, so each
+# environment gets its own target.
 cc_test(
     name = "runner_profiling_test",
     srcs = ["runner_profiling_test.cc"],
@@ -74,6 +77,30 @@ cc_test(
         "//litert/tensor/utils:matchers",
         "@abseil-cpp//absl/base:log_severity",
         "@abseil-cpp//absl/log:scoped_mock_log",
+        "@abseil-cpp//absl/strings",
+        "@com_google_googletest//:gtest",
+        "@com_google_googletest//:gtest_main",  # gunit
+    ],
+)
+
+cc_test(
+    name = "runner_profiling_step_test",
+    srcs = ["runner_profiling_test.cc"],
+    env = {
+        "LRT_XNN_PROFILE": "1",
+        "LRT_XNN_PROFILE_STEP": "2-3",
+    },
+    deps = [
+        ":runner",
+        "//litert/tensor",
+        "//litert/tensor:arithmetic",
+        "//litert/tensor:buffer",
+        "//litert/tensor:datatypes",
+        "//litert/tensor/backends/xnnpack:arithmetic",
+        "//litert/tensor/utils:matchers",
+        "@abseil-cpp//absl/base:log_severity",
+        "@abseil-cpp//absl/log:scoped_mock_log",
+        "@abseil-cpp//absl/strings",
         "@com_google_googletest//:gtest",
         "@com_google_googletest//:gtest_main",  # gunit
     ],
