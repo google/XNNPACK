@@ -5123,9 +5123,14 @@ void GemmMicrokernelTester::Test(xnn_f16_igemm_minmax_ukernel_fn igemm_minmax,
                nr() * sizeof(xnn_float16), a_offset() * sizeof(xnn_float16),
                zero_pointer, &params);
 
+  const size_t reduction_size = ks() * k();
+  const float f16_eps = xnnpack::NumericLimits<xnn_float16>::epsilon();
+  // compute_sum_tolerance asserts tolerance < max_abs_product (= 1.0), which is
+  // unsatisfiable in FP16 for reduction_size >= 1022 (1 / f16_eps - 2).
   const float tolerance =
-      compute_sum_tolerance(max_abs_product, ks() * k(),
-                            xnnpack::NumericLimits<xnn_float16>::epsilon());
+      (reduction_size < 1022)
+          ? compute_sum_tolerance(max_abs_product, reduction_size, f16_eps)
+          : max_abs_product * (reduction_size * f16_eps + f16_eps) + f16_eps;
 
   for (size_t i = 0; i < m(); i++) {
     for (size_t j = 0; j < n(); j++) {
