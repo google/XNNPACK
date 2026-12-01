@@ -710,12 +710,17 @@ bool is_broadcast_noop(const ynn_subgraph& subgraph, const ynn_node& node,
   } else if (const auto* g = std::get_if<ynn_node::gather>(&node.op)) {
     const ynn_value& table = subgraph.value(node.inputs[0]);
     if (table.rank() == 1 && g->axes.size() == 1 && g->axes[0] == 0 &&
-        input_id == node.inputs[1]) {
+        input_id == node.inputs[1] && input_id != node.inputs[0]) {
       return true;
     }
   } else if (const auto* t =
                  std::get_if<ynn_node::static_transpose>(&node.op)) {
     assert(input_id == node.inputs[0]);
+    if (type_element_count(subgraph.value(input_id).type) != 1 &&
+        !t->permutation.empty() && t->permutation[0] > 0 &&
+        axes[t->permutation[0]]) {
+      return false;
+    }
     std::copy_n(t->permutation.begin(),
                 std::min(perm.size(), t->permutation.size()), perm.begin());
     return true;
@@ -759,45 +764,73 @@ bool move_broadcast_to_output(ynn_subgraph& subgraph, ynn_node& broadcast,
   const ynn::axes_set axes = get_broadcast_axes(subgraph, broadcast);
   if (!axes.any()) return false;
 
-  const ynn_value& input = subgraph.value(broadcast.inputs[0]);
   uint32_t broadcast_id = broadcast.outputs[0];
 
   // Do not retype/reshape a value that is visible to the caller.
   if (subgraph.value(broadcast_id).is_external_output()) return false;
 
-  ynn_node* consumer = analysis.single_consumer_of(broadcast_id);
-  if (!consumer) return false;
-
-  // Currently we don't handle any ops with more than one output.
-  if (consumer->outputs.size() != 1) return false;
-
-  const ynn_value& consumer_output = subgraph.value(consumer->outputs[0]);
-  std::vector<int32_t> perm(consumer_output.rank());
-  if (!is_broadcast_noop(subgraph, *consumer, broadcast_id, axes, perm)) {
-    // This consumer needs this broadcast.
-    return false;
-  }
-
-  // Currently we have consumer(broadcast(x)), we want broadcast(consumer(x)).
-  for (uint32_t& input_id : consumer->inputs) {
-    if (input_id == broadcast_id) {
-      // Consume the broadcast input instead.
-      input_id = broadcast.inputs[0];
+  std::vector<ynn_node> new_broadcasts;
+  for (ynn_node* consumer : analysis.consumers[broadcast_id]) {
+    if (consumer->outputs.size() != 1) continue;
+    if (std::find(consumer->inputs.begin(), consumer->inputs.end(),
+                  broadcast_id) == consumer->inputs.end()) {
+      continue;
     }
+
+    uint32_t consumer_output_id = consumer->outputs[0];
+    const ynn_value& consumer_output = subgraph.value(consumer_output_id);
+    std::vector<int32_t> perm(consumer_output.rank());
+    if (!is_broadcast_noop(subgraph, *consumer, broadcast_id, axes, perm)) {
+      continue;
+    }
+
+    uint32_t input_id = broadcast.inputs[0];
+    ynn_type new_type = consumer_output.type;
+    std::vector<slinky::expr> new_extents;
+    if (std::holds_alternative<ynn_node::static_transpose>(consumer->op)) {
+      new_extents =
+          permute(perm, subgraph.value(input_id).extents, slinky::expr{});
+    } else {
+      new_extents = consumer_output.extents;
+      const std::vector<slinky::expr>& input_extents =
+          subgraph.value(input_id).extents;
+      for (size_t d = 0; d < new_extents.size(); ++d) {
+        if (axes[d]) {
+          new_extents[d] =
+              d < input_extents.size() ? input_extents[d] : slinky::expr{};
+        }
+      }
+    }
+    std::vector<slinky::expr> output_extents = consumer_output.extents;
+
+    // Create a new internal value for the unbroadcasted consumer output.
+    // new_internal_value() may reallocate subgraph.values, so do not hold
+    // references into subgraph.values across this call.
+    ynn_value& new_value = subgraph.new_internal_value();
+    new_value.type = new_type;
+    new_value.extents = std::move(new_extents);
+    uint32_t new_value_id = new_value.id;
+
+    for (uint32_t& id : consumer->inputs) {
+      if (id == broadcast_id) {
+        id = input_id;
+      }
+    }
+    consumer->outputs[0] = new_value_id;
+
+    ynn_node new_broadcast;
+    define_static_broadcast(subgraph, new_broadcast, std::move(output_extents),
+                            new_value_id, &consumer_output_id);
+    new_broadcasts.push_back(std::move(new_broadcast));
   }
 
-  // A static_broadcast learns its shape from its output value, which is the
-  // original output of the consumer after this rewrite.
-  ynn_value& broadcast_output = subgraph.value(broadcast.outputs[0]);
-  broadcast_output.type = consumer_output.type;
-  broadcast_output.extents = permute(perm, input.extents, slinky::expr{});
+  if (new_broadcasts.empty()) return false;
 
-  broadcast.inputs[0] = broadcast.outputs[0];
-
-  std::swap(consumer->outputs[0], broadcast.outputs[0]);
+  for (ynn_node& new_broadcast : new_broadcasts) {
+    subgraph.add_node(std::move(new_broadcast));
+  }
   subgraph.topological_sort();
   analysis.invalidate();
-
   return true;
 }
 
