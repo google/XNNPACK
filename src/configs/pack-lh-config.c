@@ -259,22 +259,23 @@ static void init_x8_igemm_pack_lh_config(void) {
   (void)hardware_config;
 #if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
 #if XNN_ENABLE_ARM_SME2
-  if ((hardware_config->arch_flags & xnn_arch_arm_sme2)) {
+  if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
     x8_igemm_pack_lh_config.pack_lh_for_igemm_fn =
         (xnn_pack_lh_igemm_ukernel_fn)xnn_x8_pack_lh_ukernel__igemm_neonsme2;
     x8_igemm_pack_lh_config.size_for_igemm_fn =
         (xnn_pack_lh_igemm_size_fn)xnn_x8_pack_lh_size__igemm_neonsme2;
     x8_igemm_pack_lh_config.offset_for_igemm_fn =
         (xnn_pack_lh_igemm_offset_fn)xnn_x8_pack_lh_offset__igemm_neonsme2;
-  }
+  } else
 #endif  // XNN_ENABLE_ARM_SME2
 #if XNN_ENABLE_ARM_SME
-  if ((hardware_config->arch_flags & xnn_arch_arm_sme)) {
+  if (hardware_config->arch_flags & xnn_arch_arm_sme) {
     x8_igemm_pack_lh_config.pack_lh_for_igemm_fn = (xnn_pack_lh_igemm_ukernel_fn) xnn_x8_pack_lh_ukernel__igemm_neonsme;
     x8_igemm_pack_lh_config.size_for_igemm_fn = (xnn_pack_lh_igemm_size_fn) xnn_x8_pack_lh_size__igemm_neonsme;
     x8_igemm_pack_lh_config.offset_for_igemm_fn = (xnn_pack_lh_igemm_offset_fn) xnn_x8_pack_lh_offset__igemm_neonsme;
-  }
+  } else
 #endif  // XNN_ENABLE_ARM_SME
+  {}
 #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
   x8_igemm_pack_lh_config.log2_input_element_size = 0;
   x8_igemm_pack_lh_config.log2_packed_element_size = 0;
@@ -297,25 +298,26 @@ static void init_x16_igemm_pack_lh_config(void) {
   (void)hardware_config;
 #if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
 #if XNN_ENABLE_ARM_SME2
-  if ((hardware_config->arch_flags & xnn_arch_arm_sme2)) {
+  if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
     x16_igemm_pack_lh_config.pack_lh_for_igemm_fn =
         (xnn_pack_lh_igemm_ukernel_fn)xnn_x16_pack_lh_ukernel__igemm_neonsme2;
     x16_igemm_pack_lh_config.size_for_igemm_fn =
         (xnn_pack_lh_igemm_size_fn)xnn_x16_pack_lh_size__igemm_neonsme2;
     x16_igemm_pack_lh_config.offset_for_igemm_fn =
         (xnn_pack_lh_igemm_offset_fn)xnn_x16_pack_lh_offset__igemm_neonsme2;
-  }
+  } else
 #endif  // XNN_ENABLE_ARM_SME2
 #if XNN_ENABLE_ARM_SME
-  if ((hardware_config->arch_flags & xnn_arch_arm_sme)) {
+  if (hardware_config->arch_flags & xnn_arch_arm_sme) {
     x16_igemm_pack_lh_config.pack_lh_for_igemm_fn =
         (xnn_pack_lh_igemm_ukernel_fn)xnn_x16_pack_lh_ukernel__igemm_neonsme;
     x16_igemm_pack_lh_config.size_for_igemm_fn =
         (xnn_pack_lh_igemm_size_fn)xnn_x16_pack_lh_size__igemm_neonsme;
     x16_igemm_pack_lh_config.offset_for_igemm_fn =
         (xnn_pack_lh_igemm_offset_fn)xnn_x16_pack_lh_offset__igemm_neonsme;
-  }
+  } else
 #endif  // XNN_ENABLE_ARM_SME
+  {}
 #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
   x16_igemm_pack_lh_config.log2_input_element_size = 1;
   x16_igemm_pack_lh_config.log2_packed_element_size = 1;

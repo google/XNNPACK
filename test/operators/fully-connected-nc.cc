@@ -22,7 +22,9 @@
 #include "src/xnnpack/internal.h"
 #include "src/xnnpack/isa-checks.h"
 #include "src/xnnpack/math.h"
+#include "src/xnnpack/operator.h"
 #include "test/operators/fully-connected-operator-tester.h"
+#include <pthreadpool.h>
 
 TEST(FULLY_CONNECTED_NC_QS8, unit_batch) {
   FullyConnectedOperatorTester()
@@ -3581,6 +3583,86 @@ TEST(FULLY_CONNECTED_NC_QP8_F32_QC8W, weights_cache_unit_batch) {
       .kernel_zero_point(8)
       .use_weights_cache(true)
       .TestQP8F32QC8W();
+}
+
+TEST(FULLY_CONNECTED_NC_QP8_F32_QC8W, prepack_lhs_with_input_stride) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+
+  constexpr size_t batch_size = 4;
+  constexpr size_t input_channels = 22;
+  constexpr size_t input_stride = 29;
+  constexpr size_t output_channels = 19;
+
+  xnnpack::Buffer<float> input_contiguous(batch_size * input_channels,
+                                          xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<float> input_strided(
+      (batch_size - 1) * input_stride + input_channels, xnnpack::XnnExtraBytes);
+  std::fill(input_strided.begin(), input_strided.end(), 100.0f);
+  for (size_t i = 0; i < batch_size; ++i) {
+    for (size_t k = 0; k < input_channels; ++k) {
+      const float val =
+          static_cast<float>(static_cast<int>((i * 7 + k) % 13) - 6) * 0.25f;
+      input_contiguous[i * input_channels + k] = val;
+      input_strided[i * input_stride + k] = val;
+    }
+  }
+
+  xnnpack::Buffer<int8_t> kernel(output_channels * input_channels);
+  for (size_t n = 0; n < output_channels; ++n) {
+    for (size_t k = 0; k < input_channels; ++k) {
+      kernel[n * input_channels + k] =
+          static_cast<int8_t>(static_cast<int>((n * 5 + k) % 21) - 10);
+    }
+  }
+  xnnpack::Buffer<float> kernel_scale(output_channels, 0.5f);
+  xnnpack::Buffer<float> bias(output_channels, 0.25f);
+
+  std::unique_ptr<pthreadpool, decltype(&pthreadpool_destroy)> threadpool(
+      pthreadpool_create(2), pthreadpool_destroy);
+  if (pthreadpool_get_threads_count(threadpool.get()) <= 1) {
+    GTEST_SKIP();
+  }
+
+  auto run_prepacked = [&](size_t stride, const float* input_data,
+                           xnnpack::Buffer<float>& output) {
+    xnn_operator_t op = nullptr;
+    const xnn_status status = xnn_create_fully_connected_nc_qp8_f32_qc8w(
+        input_channels, output_channels, stride, output_channels,
+        kernel_scale.data(), kernel.data(), bias.data(),
+        -std::numeric_limits<float>::infinity(),
+        std::numeric_limits<float>::infinity(), XNN_FLAG_INLINE_LHS_PACKING,
+        /*weights_cache=*/nullptr, &op);
+    if (status == xnn_status_unsupported_hardware) {
+      return false;
+    }
+    EXPECT_EQ(xnn_status_success, status);
+    std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+        op, xnn_delete_operator);
+
+    size_t workspace_size = 0;
+    EXPECT_EQ(xnn_status_success,
+              xnn_reshape_fully_connected_nc_qp8_f32_qc8w(
+                  op, batch_size, &workspace_size, threadpool.get()));
+    EXPECT_EQ(op->num_compute_invocations, 2);
+
+    xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> workspace(
+        workspace_size);
+    EXPECT_EQ(xnn_status_success,
+              xnn_setup_fully_connected_nc_qp8_f32_qc8w(
+                  op, reinterpret_cast<const int8_t*>(input_data),
+                  output.data(), workspace.data()));
+    EXPECT_EQ(xnn_status_success, xnn_run_operator(op, threadpool.get()));
+    return true;
+  };
+
+  xnnpack::Buffer<float> output_ref(batch_size * output_channels, 0.0f);
+  xnnpack::Buffer<float> output_strided(batch_size * output_channels, 0.0f);
+  if (!run_prepacked(input_channels, input_contiguous.data(), output_ref)) {
+    GTEST_SKIP();
+  }
+  ASSERT_TRUE(
+      run_prepacked(input_stride, input_strided.data(), output_strided));
+  EXPECT_EQ(output_strided, output_ref);
 }
 
 // TODO(b/355416339): Re-enable once we can handle strides again
