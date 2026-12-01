@@ -274,9 +274,12 @@ def main(args):
   tester = "VUnaryMicrokernelTester"
   tester_header = "vunary-microkernel-tester.h"
   op_header = "vunary.h"
+  copyright_notice = "// Copyright 2019 Google LLC"
+  if op == "vsilu":
+    copyright_notice += "\n// Copyright (c) 2026 Meta Platforms, Inc. and affiliates."
   tests = """\
 // clang-format off
-// Copyright 2019 Google LLC
+{copyright_notice}
 //
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
@@ -304,6 +307,7 @@ def main(args):
 #include "test/{tester_header}"
 
 """.format(
+      copyright_notice=copyright_notice,
       microkernel=options.ukernel,
       generator=sys.argv[0],
       op_header=op_header,
