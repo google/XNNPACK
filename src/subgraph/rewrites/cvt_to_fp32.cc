@@ -361,7 +361,11 @@ bool IsNativeBf16FullyConnected(const xnn_subgraph_t subgraph,
   }
   const xnn_value& input = subgraph->values[node.inputs[0]];
   const xnn_value& filter = subgraph->values[node.inputs[1]];
-  if (input.datatype != xnn_datatype_bf16 ||
+  // Restore a widened activation for a bias-free native bf16 projection.
+  const bool widened_input =
+      node.num_inputs == 2 && input.datatype == xnn_datatype_fp32 &&
+      input.to_fp32_fallback.was_overwritten;
+  if ((input.datatype != xnn_datatype_bf16 && !widened_input) ||
       filter.datatype != xnn_datatype_bf16 ||
       !xnn_value_is_static(filter.allocation_type) ||
       (node.flags & XNN_FLAG_INLINE_LHS_PACKING)) {
@@ -421,7 +425,9 @@ OpAction GetOpActionBf16(const xnn_subgraph_t subgraph, const xnn_node& node) {
         }
       }
       if (IsNativeBf16FullyConnected(subgraph, node)) {
-        return OpAction::kNone;
+        return subgraph->values[node.inputs[0]].datatype == xnn_datatype_bf16
+                   ? OpAction::kNone
+                   : OpAction::kNeedsXF16Inputs;
       }
       break;
     }
