@@ -13,8 +13,14 @@ tools/xngen src/f16-f32acc-rsum2/f16c.c.in -D BATCH_TILES=8,16,24,32 -o src/f16-
 ################################## x86 AVX512 #################################
 tools/xngen src/f16-f32acc-rsum2/avx512skx.c.in -D BATCH_TILES=16,32,48,64,128 -o src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-avx512skx.c &
 
+################################# x86 AVX10.2 #################################
+tools/xngen src/f16-f32acc-rsum2/avx10_2.c.in -D BATCH_TILES=32,64,128 -o src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-avx10_2.c &
+
 ################################## RISC-V Vector ##############################
 tools/xngen src/f16-f32acc-rsum2/rvv.c.in -D LMUL=2 -o src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-rvvfp16arith-u2v.c &
 tools/xngen src/f16-f32acc-rsum2/rvv.c.in -D LMUL=4 -o src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-rvvfp16arith-u4v.c &
+
+#################################### Scalar ###################################
+tools/xngen src/f16-f32acc-rsum2/scalar.c.in -D BATCH_TILES=1,2,4 -o src/f16-f32acc-rsum2/gen/f16-f32acc-rsum2-scalar.c &
 
 wait
