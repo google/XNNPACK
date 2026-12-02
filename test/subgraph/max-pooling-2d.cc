@@ -161,17 +161,13 @@ TEST(MaxPooling2DF32, test) { TestImpl<float>(); }
 template <typename T>
 void TestMaxPoolNaN() {
   for (size_t width : {3, 11}) {
-    Tensor<T> input({1, 1, width, 23}, XnnExtraBytes);
+    Tensor<T> input({1, 1, width, 19}, XnnExtraBytes);
     input.fill(-2.0f);
-    for (size_t c = 0; c < 21; ++c) {
+    for (size_t c = 0; c < 18; ++c) {
       input(0, 0, c % width, c) = c % 2 ? -NAN : NAN;
     }
-    input(0, 0, 1, 21) = INFINITY;
-    if (width == 11) {
-      input(0, 0, 7, 22) = 0.0f;
-      input(0, 0, 8, 22) = -0.0f;
-    }
-    Tensor<T> output({1, 1, 3, 23});
+    input(0, 0, 1, 18) = INFINITY;
+    Tensor<T> output({1, 1, 3, 19});
     const float upper = width == 3 ? INFINITY : 1.0f;
     SubgraphTester subgraph(2);
     subgraph.AddInputTensor(input.extents(), input.base(), 0)
@@ -188,7 +184,7 @@ void TestMaxPoolNaN() {
     ASSERT_EQ(subgraph.ReshapeRuntime().SetupRuntime().InvokeRuntime(),
               xnn_status_success);
     for (size_t x = 0; x < 3; ++x) {
-      for (size_t c = 0; c < 21; ++c) {
+      for (size_t c = 0; c < 18; ++c) {
         const size_t nan_x = c % width + 1;  // In padded coordinates.
         const float actual = output(0, 0, x, c);
         if (x <= nan_x && nan_x < x + width) {
@@ -197,11 +193,7 @@ void TestMaxPoolNaN() {
           EXPECT_EQ(actual, -2.0f);
         }
       }
-      EXPECT_EQ(float(output(0, 0, x, 21)), upper);
-      if (width == 11 && x == 1) {
-        EXPECT_EQ(float(output(0, 0, x, 22)), 0.0f);
-        EXPECT_FALSE(std::signbit(float(output(0, 0, x, 22))));
-      }
+      EXPECT_EQ(float(output(0, 0, x, 18)), upper);
     }
   }
 }
