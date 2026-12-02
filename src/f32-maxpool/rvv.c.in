@@ -6,6 +6,8 @@
 $assert LMUL in [1, 2, 4, 8]
 $assert(DATATYPE in ["f32", "f16", "u8", "s8"])
 #include <assert.h>
+$if DATATYPE in ("f16", "f32"):
+  #include <math.h>
 #include "src/xnnpack/maxpool.h"
 #include <riscv_vector.h>
 
@@ -17,14 +19,14 @@ $VSETVL = {"f32": "__riscv_vsetvl_e32", "f16": "__riscv_vsetvl_e16", "u8": "__ri
 $ISA = "fp16arith" if DATATYPE == "f16" else ""
 $if DATATYPE in ("f16", "f32"):
   $VMAX = "max_nan"
-  $LOWER = "__riscv_vfmerge(vacc, output_min, __riscv_vmflt(vacc, output_min, vl), vl)"
-  $UPPER = "__riscv_vfmerge(vacc, output_max, __riscv_vmfgt(vacc, output_max, vl), vl)"
+  $LOWER = "__riscv_vfmax_mu(__riscv_vmfeq(vacc, vacc, vl), vacc, vacc, output_min, vl)"
+  $UPPER = "__riscv_vfmin_mu(__riscv_vmfeq(vacc, vacc, vl), vacc, vacc, output_max, vl)"
 
   static XNN_INLINE ${VTYPE}m${LMUL}_t max_nan(
       ${VTYPE}m${LMUL}_t a, ${VTYPE}m${LMUL}_t b, size_t vl) {
-    const vbool${int(DATATYPE[1:]) // LMUL}_t take_a =
-        __riscv_vmor(__riscv_vmfne(a, a, vl), __riscv_vmfgt(a, b, vl), vl);
-    return __riscv_vmerge(b, a, take_a, vl);
+    const vbool${int(DATATYPE[1:]) // LMUL}_t unordered =
+        __riscv_vmor(__riscv_vmfne(a, a, vl), __riscv_vmfne(b, b, vl), vl);
+    return __riscv_vfmerge(__riscv_vfmax(a, b, vl), (${CTYPE}) NAN, unordered, vl);
   }
 $else:
   $VMAX = "__riscv_vmaxu" if DATATYPE == "u8" else "__riscv_vmax"

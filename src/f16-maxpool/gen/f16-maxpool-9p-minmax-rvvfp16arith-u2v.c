@@ -9,15 +9,16 @@
 // LICENSE file in the root directory of this source tree.
 
 #include <assert.h>
+#include <math.h>
 #include "src/xnnpack/maxpool.h"
 #include <riscv_vector.h>
 
 
 static XNN_INLINE vfloat16m2_t max_nan(
     vfloat16m2_t a, vfloat16m2_t b, size_t vl) {
-  const vbool8_t take_a =
-      __riscv_vmor(__riscv_vmfne(a, a, vl), __riscv_vmfgt(a, b, vl), vl);
-  return __riscv_vmerge(b, a, take_a, vl);
+  const vbool8_t unordered =
+      __riscv_vmor(__riscv_vmfne(a, a, vl), __riscv_vmfne(b, b, vl), vl);
+  return __riscv_vfmerge(__riscv_vfmax(a, b, vl), (xnn_float16) NAN, unordered, vl);
 }
 
 void xnn_f16_maxpool_minmax_ukernel_9p__rvvfp16arith_u2v(
@@ -85,8 +86,8 @@ void xnn_f16_maxpool_minmax_ukernel_9p__rvvfp16arith_u2v(
       vfloat16m2_t vmax01678 = max_nan(vmax67, vmax018, vl);
       vfloat16m2_t vacc = max_nan(vmax2345, vmax01678, vl);
 
-      vacc = __riscv_vfmerge(vacc, output_min, __riscv_vmflt(vacc, output_min, vl), vl);
-      vacc = __riscv_vfmerge(vacc, output_max, __riscv_vmfgt(vacc, output_max, vl), vl);
+      vacc = __riscv_vfmax_mu(__riscv_vmfeq(vacc, vacc, vl), vacc, vacc, output_min, vl);
+      vacc = __riscv_vfmin_mu(__riscv_vmfeq(vacc, vacc, vl), vacc, vacc, output_max, vl);
       __riscv_vse16_v_f16m2(o, vacc, vl); o += vl;
 
       c -= vl;
@@ -141,7 +142,7 @@ void xnn_f16_maxpool_minmax_ukernel_9p__rvvfp16arith_u2v(
         vfloat16m2_t vmax012345678 = max_nan(vmax2345, vmax01678, vl);
 
         vfloat16m2_t vacc = max_nan(vprev, vmax012345678, vl);
-        vacc = __riscv_vfmerge(vacc, output_max, __riscv_vmfgt(vacc, output_max, vl), vl);
+        vacc = __riscv_vfmin_mu(__riscv_vmfeq(vacc, vacc, vl), vacc, vacc, output_max, vl);
         __riscv_vse16_v_f16m2(o, vacc, vl); o += vl;
 
         c -= vl;
