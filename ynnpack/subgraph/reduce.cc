@@ -252,8 +252,10 @@ auto make_unary_reduce_impl(const ynn_node::reduce& op, reduce_kernel kernel) {
 }
 
 auto make_multiply_reduce_impl(const ynn_node::multiply_reduce& op,
-                               ternary_kernel_fn kernel) {
-  return [op, kernel](
+                               ternary_kernel_fn kernel,
+                               ternary_kernel_fn kernel_256,
+                               ternary_kernel_fn kernel_128) {
+  return [op, kernel, kernel_256, kernel_128](
              slinky::buffer<const void, max_tensor_rank> a,
              slinky::buffer<const void, max_tensor_rank> b,
              slinky::buffer<const void, max_tensor_rank> init_c,
@@ -491,15 +493,26 @@ auto make_multiply_reduce_impl(const ynn_node::multiply_reduce& op,
             ? std::max<size_t>(1, kTargetCBytes / row_bytes)
             : m;
 
+    // Dispatch to a narrower kernel when the row is smaller than a 512-bit or
+    // 256-bit vector to avoid masked store-to-load forwarding stalls across
+    // tightly packed rows or reduction iterations.
+    ternary_kernel_fn active_kernel = kernel;
+    if (row_bytes < 32 && kernel_128 != nullptr) {
+      active_kernel = kernel_128;
+    } else if (row_bytes < 64 && kernel_256 != nullptr) {
+      active_kernel = kernel_256;
+    }
+
     for (size_t m_off = 0; m_off < m; m_off += tile_m) {
       const size_t cur_m = std::min(tile_m, m - m_off);
       slinky::for_each_element(
           [=](void* c_ptr, const void* a_ptr, const void* b_ptr) {
             void* c_tile = offset_bytes(c_ptr, m_off * stride_c_m);
-            kernel(cur_m, n, stride_a_m, stride_a_n,
-                   offset_bytes(a_ptr, m_off * stride_a_m), stride_b_m,
-                   stride_b_n, offset_bytes(b_ptr, m_off * stride_b_m),
-                   stride_c_m, stride_c_n, c_tile, stride_c_m, c_tile, nullptr);
+            active_kernel(cur_m, n, stride_a_m, stride_a_n,
+                          offset_bytes(a_ptr, m_off * stride_a_m), stride_b_m,
+                          stride_b_n, offset_bytes(b_ptr, m_off * stride_b_m),
+                          stride_c_m, stride_c_n, c_tile, stride_c_m, c_tile,
+                          nullptr);
           },
           c, a, b);
     }
@@ -980,8 +993,34 @@ void define_multiply_reduce(ynn_subgraph& subgraph, ynn_node& node,
         loop_dims.all_dims, phys_extents, splits,
         make_reduction_loop_order(runtime.globals, loop_dims.all_dims));
 
+    ternary_kernel_fn kernel_256 = nullptr;
+    ternary_kernel_fn kernel_128 = nullptr;
+#ifdef YNN_ARCH_X86
+    const uint32_t required_flags =
+        (runtime.subgraph->flags & YNN_FLAG_CONSISTENT_ARITHMETIC)
+            ? ternary_flag::consistent_arithmetic
+            : 0;
+    const uint64_t supported = get_supported_arch_flags();
+    constexpr uint64_t avx512_mask =
+        arch_flag::avx512 | arch_flag::avx512bf16 | arch_flag::avx512fp16 |
+        arch_flag::avx512vnni;
+    constexpr uint64_t avx_mask = avx512_mask | arch_flag::avx |
+                                  arch_flag::avx2 | arch_flag::fma3 |
+                                  arch_flag::f16c | arch_flag::avxvnni;
+    if (is_arch_supported(arch_flag::avx512, supported)) {
+      kernel_256 = get_ternary_kernel(
+          ternary_op::multiply_add, input_a.type, input_b.type, output.type,
+          output.type, required_flags, supported & ~avx512_mask);
+    }
+    if (is_arch_supported(arch_flag::avx, supported)) {
+      kernel_128 = get_ternary_kernel(
+          ternary_op::multiply_add, input_a.type, input_b.type, output.type,
+          output.type, required_flags, supported & ~avx_mask);
+    }
+#endif
+
     auto func = slinky::func::make(
-        make_multiply_reduce_impl(op, kernel),
+        make_multiply_reduce_impl(op, kernel, kernel_256, kernel_128),
         {{input_a.buffer, std::move(a_bounds), std::move(a_crop)},
          {input_b.buffer, std::move(b_bounds), std::move(b_crop)},
          {input_c.buffer, std::move(c_bounds)}},
