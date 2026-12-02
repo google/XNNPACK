@@ -82,7 +82,7 @@ namespace models {
 template <typename T, typename W = T, typename O = T>
 xnn_subgraph_t FullyConnected(size_t batch_size, size_t m, size_t k, size_t n,
                               bool dynamically_quantize_lhs = false,
-                              bool static_rhs = true) {
+                              bool static_rhs = true, bool gelu = false) {
   const xnn_datatype datatype_in = xnn_datatype_of<T>();
   const xnn_datatype datatype_w = xnn_datatype_of<W>();
   const xnn_datatype datatype_out = xnn_datatype_of<O>();
@@ -242,6 +242,19 @@ xnn_subgraph_t FullyConnected(size_t batch_size, size_t m, size_t k, size_t n,
     input_id = quantized_input_id;
   }
 
+  if (gelu) {
+    uint32_t activation_id;
+    status = xnn_define_tensor_value(subgraph.get(), datatype_in,
+                                     dims_in.size(), dims_in.data(), nullptr,
+                                     XNN_INVALID_VALUE_ID, 0, &activation_id);
+    if (status != xnn_status_success ||
+        xnn_define_unary(subgraph.get(), xnn_unary_approxgelu, nullptr,
+                         input_id, activation_id, 0) != xnn_status_success) {
+      return nullptr;
+    }
+    input_id = activation_id;
+  }
+
   status = xnn_define_fully_connected(
       subgraph.get(),
       /*output_min=*/-std::numeric_limits<float>::infinity(),
@@ -282,6 +295,14 @@ static void BF16FullyConnected(benchmark::State& state) {
     return models::FullyConnected<xnn_bfloat16, xnn_bfloat16, float>(
         FLAGS_batch_size,
         /*m=*/state.range(0), /*k=*/state.range(1), /*n=*/state.range(2));
+  });
+}
+
+static void BF16GeluFullyConnected(benchmark::State& state) {
+  xnnpack::RunBenchmark(state, [&state]() {
+    return models::FullyConnected<xnn_bfloat16, xnn_bfloat16, float>(
+        FLAGS_batch_size, state.range(0), state.range(1), state.range(2),
+        /*dynamically_quantize_lhs=*/false, /*static_rhs=*/true, /*gelu=*/true);
   });
 }
 
@@ -355,6 +376,23 @@ BENCHMARK(BF16FullyConnected)
     ->MeasureProcessCPUTime()
     ->UseRealTime()
     ->Apply(FullyConnectedArgs);
+
+BENCHMARK(BF16GeluFullyConnected)
+    ->Unit(benchmark::kMicrosecond)
+    ->MeasureProcessCPUTime()
+    ->UseRealTime()
+    ->ArgNames({"M", "K", "N"})
+    ->Args({1, 8, 32})
+    ->Args({4096, 8, 32})
+    ->Args({256, 128, 32})
+    ->Args({256, 1024, 1})
+    ->Args({256, 1024, 4})
+    ->Args({256, 1024, 16})
+    ->Args({256, 1024, 32})
+    ->Args({256, 1024, 64})
+    ->Args({256, 1024, 1024})
+    ->Args({1, 2048, 2048})
+    ->Args({41, 1536, 1536});
 
 BENCHMARK(QD8F32QC8WFullyConnected)
     ->Unit(benchmark::kMicrosecond)
