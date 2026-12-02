@@ -448,6 +448,7 @@ static void init_hardware_config(void) {
   set_arch_flag(xnn_arch_x86_avx512vnnigfni, use_x86_avx512vnnigfni);
   set_arch_flag(xnn_arch_x86_avx512fp16, XNN_ENABLE_AVX512FP16 && cpuinfo_has_x86_avx512fp16());
   set_arch_flag(xnn_arch_x86_avx512bf16, XNN_ENABLE_AVX512BF16 && cpuinfo_has_x86_avx512bf16());
+  set_arch_flag(xnn_arch_x86_avx10_2, XNN_ENABLE_AVX10_2 && XNN_ARCH_X86_64 && use_x86_avx512skx && cpuinfo_has_x86_avx10_2());
   set_arch_flag(xnn_arch_x86_avx512amx, use_x86_avx512amx);
   set_arch_flag(xnn_arch_x86_avx512amxfp16, use_x86_avx512amxfp16);
   set_arch_flag(xnn_arch_x86_ace, use_x86_ace);
