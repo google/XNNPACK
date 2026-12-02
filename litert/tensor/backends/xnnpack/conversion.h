@@ -22,6 +22,7 @@ limitations under the License.
 #include <vector>
 
 #include "include/xnnpack.h"
+#include "absl/container/flat_hash_map.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
@@ -92,6 +93,10 @@ class XnnpackBuildContext : public NnpackBuildContext {
     bool prev_ = false;
   };
 
+  absl::flat_hash_map<uint32_t, uint32_t>& qdint8_cache() {
+    return qdint8_cache_;
+  }
+
  protected:
   absl::Status EnsureInitialized() override;
   std::unique_ptr<NnpackGraph> CreateEmptyGraph() override;
@@ -103,6 +108,9 @@ class XnnpackBuildContext : public NnpackBuildContext {
                                     absl::Span<const size_t> shape,
                                     const void* data, uint32_t* id) override;
   absl::Status LowerOp(const graph::Operation& op) override;
+
+ private:
+  absl::flat_hash_map<uint32_t, uint32_t> qdint8_cache_;
 };
 
 // Builds an XNNPACK graph from the given outputs.
