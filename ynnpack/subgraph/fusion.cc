@@ -1211,6 +1211,90 @@ bool rewrite_reduce_sum_of_squared(ynn_subgraph& subgraph, ynn_node& node,
   return true;
 }
 
+// Rewrites reduce_sum(multiply(a, b)) to multiply_reduce(a, b) when the
+// innermost dimension is not reduced and a matching multiply_add ternary
+// kernel is available.
+bool rewrite_reduce_multiply(ynn_subgraph& subgraph, ynn_node& node,
+                             subgraph_analysis& analysis) {
+  const ynn_node::reduce* reduce_op = std::get_if<ynn_node::reduce>(&node.op);
+  if (reduce_op == nullptr || reduce_op->op != ynn_reduce_sum ||
+      reduce_op->k_dims.none() || reduce_op->k_dims[0]) {
+    return false;
+  }
+
+  const ynn_value& output = subgraph.value(node.outputs[0]);
+  if (!type_is_integral(output.type) &&
+      (subgraph.flags & YNN_FLAG_FAST_MATH) == 0) {
+    return false;
+  }
+  if (reduce_op->keep_dims) {
+    for (size_t i = 0; i < output.extents.size(); ++i) {
+      if (reduce_op->k_dims[i] && output.extents[i].defined()) {
+        // Partial reduction: output extent along a k_dim is non-trivial.
+        return false;
+      }
+    }
+  }
+
+  ynn_node* mul_node = analysis.producer_of(node.inputs[0]);
+  if (mul_node == nullptr || !is_binary_node(*mul_node, ynn_binary_multiply)) {
+    return false;
+  }
+
+  const ynn_value& mul_out = subgraph.value(mul_node->outputs[0]);
+  if (analysis.consumers[mul_out.id].size() != 1 ||
+      mul_out.is_external_output()) {
+    return false;
+  }
+
+  // Skip trivial extent-1 reductions: multiply_reduce zero-initializes and
+  // read-modify-writes the output, whereas a plain multiply writes once.
+  bool trivial_reduction = true;
+  for (size_t i = 0; i < mul_out.extents.size(); ++i) {
+    if (reduce_op->k_dims[i] && mul_out.extents[i].defined()) {
+      auto ext = slinky::as_constant(mul_out.extents[i]);
+      if (!ext || *ext > 1) {
+        trivial_reduction = false;
+        break;
+      }
+    }
+  }
+  if (trivial_reduction) {
+    return false;
+  }
+
+  uint32_t a_id = mul_node->inputs[0];
+  uint32_t b_id = mul_node->inputs[1];
+  const ynn_value& a = subgraph.value(a_id);
+  const ynn_value& b = subgraph.value(b_id);
+
+  const uint32_t required_flags = ternary_flags(subgraph);
+  ternary_kernel_fn kernel =
+      get_ternary_kernel(ternary_op::multiply_add, a.type, b.type, output.type,
+                         output.type, required_flags);
+  if (!kernel) {
+    kernel = get_ternary_kernel(ternary_op::multiply_add, b.type, a.type,
+                                output.type, output.type, required_flags);
+    if (!kernel) {
+      return false;
+    }
+    std::swap(a_id, b_id);
+  }
+
+  const ynn::axes_set k_dims = reduce_op->k_dims;
+  const bool keep_dims = reduce_op->keep_dims;
+  uint32_t init_c_id = node.inputs[1];
+  uint32_t output_id = node.outputs[0];
+
+  YNN_LOG_DEBUG() << "Rewriting reduce_sum(multiply(a, b)) to "
+                     "multiply_reduce(a, b)";
+  analysis.update_node(node, [&]() {
+    define_multiply_reduce(subgraph, node, k_dims, a_id, b_id, init_c_id,
+                           &output_id, keep_dims, kernel);
+  });
+  return true;
+}
+
 // Rewrites ynn_reduce_sum of convert to ynn_reduce_sum of convert's input.
 // Specifically:
 //   ynn_reduce_sum(f32(x_fp16)) -> ynn_reduce_sum(x_fp16)
@@ -2773,6 +2857,7 @@ ynn_status ynn_subgraph::fusion() {
                                                               analysis) ||
                 ynn::rewrite_transpose_stencil_copy(*this, node, analysis) ||
                 ynn::rewrite_reduce_sum_of_squared(*this, node, analysis) ||
+                ynn::rewrite_reduce_multiply(*this, node, analysis) ||
                 ynn::rewrite_reduce_convert(*this, node, analysis) ||
                 ynn::rewrite_reduce_static_transpose(*this, node, analysis) ||
                 ynn::rewrite_reduce_gather(*this, node, analysis) ||

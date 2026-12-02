@@ -1048,5 +1048,118 @@ TEST(fusion, reduce_min_max_of_gather) {
               IsReduce(ynn_reduce_min_max));
 }
 
+TEST(fusion, reduce_sum_of_multiply_int32_fp32) {
+  const uint32_t a_id = 0;
+  const uint32_t b_id = 1;
+  const uint32_t y_id = 2;
+  uint32_t mul_id = YNN_INVALID_VALUE_ID;
+  SubgraphBuilder builder(3, YNN_FLAG_FAST_MATH);
+  builder.AddInput(ynn_type_int32, {1, 32, 16, 64}, a_id)
+      .AddInput(ynn_type_fp32, {32, 1, 64}, b_id)
+      .AddOutput(ynn_type_fp32, {1, 16, 64}, y_id)
+      .AddTensor(ynn_type_fp32, {1, 32, 16, 64}, mul_id);
+
+  builder.AddBinary(ynn_binary_multiply, a_id, b_id, mul_id)
+      .AddReduce(ynn_reduce_sum, {1}, mul_id, YNN_INVALID_VALUE_ID, y_id, 0);
+
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+  subgraph.fusion();
+  subgraph.invalidate_dead_values();
+
+  EXPECT_THAT(subgraph, HasValidNodeCount(1));
+  EXPECT_THAT(subgraph, Not(HasValidValueId(mul_id)));
+  EXPECT_THAT(
+      ProducerOf(y_id, subgraph),
+      AllOf(IsMultiplyReduce(), InputsAre(a_id, b_id, YNN_INVALID_VALUE_ID)));
+}
+
+TEST(fusion, reduce_sum_of_multiply_no_fast_math) {
+  const uint32_t a_id = 0;
+  const uint32_t b_id = 1;
+  const uint32_t y_id = 2;
+  uint32_t mul_id = YNN_INVALID_VALUE_ID;
+  SubgraphBuilder builder(3);
+  builder.AddInput(ynn_type_int32, {1, 32, 16, 64}, a_id)
+      .AddInput(ynn_type_fp32, {32, 1, 64}, b_id)
+      .AddOutput(ynn_type_fp32, {1, 16, 64}, y_id)
+      .AddTensor(ynn_type_fp32, {1, 32, 16, 64}, mul_id);
+
+  builder.AddBinary(ynn_binary_multiply, a_id, b_id, mul_id)
+      .AddReduce(ynn_reduce_sum, {1}, mul_id, YNN_INVALID_VALUE_ID, y_id, 0);
+
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+  subgraph.fusion();
+  subgraph.invalidate_dead_values();
+
+  EXPECT_THAT(subgraph, HasValidNodeCount(2));
+  EXPECT_THAT(ProducerOf(y_id, subgraph), IsReduce(ynn_reduce_sum));
+}
+
+TEST(fusion, reduce_sum_of_multiply_innermost_not_fused) {
+  const uint32_t a_id = 0;
+  const uint32_t b_id = 1;
+  const uint32_t y_id = 2;
+  uint32_t mul_id = YNN_INVALID_VALUE_ID;
+  SubgraphBuilder builder(3, YNN_FLAG_FAST_MATH);
+  builder.AddInput(ynn_type_int32, {16, 32}, a_id)
+      .AddInput(ynn_type_fp32, {1, 32}, b_id)
+      .AddOutput(ynn_type_fp32, {16}, y_id)
+      .AddTensor(ynn_type_fp32, {16, 32}, mul_id);
+
+  builder.AddBinary(ynn_binary_multiply, a_id, b_id, mul_id)
+      .AddReduce(ynn_reduce_sum, {-1}, mul_id, YNN_INVALID_VALUE_ID, y_id, 0);
+
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+  subgraph.fusion();
+  subgraph.invalidate_dead_values();
+
+  EXPECT_THAT(subgraph, HasValidNodeCount(2));
+  EXPECT_THAT(ProducerOf(y_id, subgraph), IsReduce(ynn_reduce_sum));
+}
+
+TEST(fusion, reduce_sum_of_multiply_trivial_reduction_not_fused) {
+  const uint32_t a_id = 0;
+  const uint32_t b_id = 1;
+  const uint32_t y_id = 2;
+  uint32_t mul_id = YNN_INVALID_VALUE_ID;
+  SubgraphBuilder builder(3, YNN_FLAG_FAST_MATH);
+  builder.AddInput(ynn_type_fp32, {1, 16}, a_id)
+      .AddInput(ynn_type_fp32, {1, 16}, b_id)
+      .AddOutput(ynn_type_fp32, {16}, y_id)
+      .AddTensor(ynn_type_fp32, {1, 16}, mul_id);
+
+  builder.AddBinary(ynn_binary_multiply, a_id, b_id, mul_id)
+      .AddReduce(ynn_reduce_sum, {0}, mul_id, YNN_INVALID_VALUE_ID, y_id, 0);
+
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+  subgraph.fusion();
+  subgraph.invalidate_dead_values();
+
+  EXPECT_THAT(ProducerOf(y_id, subgraph), IsReduce(ynn_reduce_sum));
+}
+
+TEST(fusion, reduce_sum_of_multiply_dynamic_shape_mismatch) {
+  const uint32_t a_id = 0;
+  const uint32_t b_id = 1;
+  const uint32_t y_id = 2;
+  uint32_t mul_id = YNN_INVALID_VALUE_ID;
+  SubgraphBuilder builder(3, YNN_FLAG_FAST_MATH);
+  builder.AddInput(ynn_type_fp32, 2, a_id)
+      .AddInput(ynn_type_fp32, 2, b_id)
+      .AddOutput(ynn_type_fp32, 1, y_id)
+      .AddTensor(ynn_type_fp32, 2, mul_id);
+
+  builder.AddBinary(ynn_binary_multiply, a_id, b_id, mul_id)
+      .AddReduce(ynn_reduce_sum, {0}, mul_id, YNN_INVALID_VALUE_ID, y_id, 0);
+
+  Runtime runtime(builder.GetSubgraph());
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+
+  std::vector<float> a_data(4 * 8, 1.0f);
+  std::vector<float> b_data(2 * 8, 1.0f);
+  runtime.ReshapeExternalTensor({4, 8}, a_data.data(), a_id);
+  runtime.ReshapeExternalTensor({2, 8}, b_data.data(), b_id);
+  EXPECT_EQ(runtime.ReshapeRuntime().Status(), ynn_status_invalid_parameter);
+}
 
 }  // namespace ynn
