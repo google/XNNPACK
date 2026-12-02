@@ -1634,6 +1634,30 @@ static bool can_reorder_use(xnn_subgraph_t subgraph, uint32_t value_id,
   return true;
 }
 
+// A separate pad can turn an empty spatial dimension into a valid input.
+static bool has_nonempty_static_spatial_dims(xnn_subgraph_t subgraph,
+                                             const struct xnn_value* input) {
+  const struct xnn_shape* shape = &input->shape;
+  if (!xnn_value_is_static(input->allocation_type) &&
+      !(input->flags & XNN_VALUE_FLAG_SHAPE_IS_STATIC)) {
+    if (input->producer == XNN_INVALID_NODE_ID ||
+        subgraph->nodes[input->producer].type != xnn_node_type_static_reshape) {
+      return false;
+    }
+    shape = &subgraph->nodes[input->producer].params.static_reshape.new_shape;
+  }
+  return shape->num_dims == 4 && shape->dim[1] != 0 && shape->dim[2] != 0;
+}
+
+static bool combined_padding_fits(const struct xnn_node* pad, uint32_t top,
+                                  uint32_t right, uint32_t bottom,
+                                  uint32_t left) {
+  return pad->params.static_pad.pre_paddings[1] <= UINT32_MAX - top &&
+         pad->params.static_pad.post_paddings[2] <= UINT32_MAX - right &&
+         pad->params.static_pad.post_paddings[1] <= UINT32_MAX - bottom &&
+         pad->params.static_pad.pre_paddings[2] <= UINT32_MAX - left;
+}
+
 enum xnn_status xnn_subgraph_fusion(xnn_subgraph_t subgraph) {
   // Fuse Nodes where possible
   for (uint32_t i = 0; i < subgraph->num_values; i++) {
@@ -1678,10 +1702,12 @@ enum xnn_status xnn_subgraph_fusion(xnn_subgraph_t subgraph) {
         const uint32_t padding_value =
             producer->params.static_pad.padding_value;
         const bool is_zero_padding =
-            ((padding_datatype == xnn_datatype_fp32 ||
-              padding_datatype == xnn_datatype_fp16 ||
+            (padding_datatype == xnn_datatype_fp32 && padding_value == 0) ||
+            ((padding_datatype == xnn_datatype_fp16 ||
               padding_datatype == xnn_datatype_bf16) &&
-             padding_value == 0) ||
+             padding_value == 0 &&
+             has_nonempty_static_spatial_dims(
+                 subgraph, &subgraph->values[producer->inputs[0]])) ||
             ((padding_datatype == xnn_datatype_qint8 ||
               padding_datatype == xnn_datatype_quint8) &&
              padding_value == (uint32_t)subgraph->values[producer->outputs[0]]
@@ -1689,7 +1715,12 @@ enum xnn_status xnn_subgraph_fusion(xnn_subgraph_t subgraph) {
         switch (consumer->type) {
           case xnn_node_type_convolution_2d:
             if (is_spatial_2d_padding && is_zero_padding &&
-                !(consumer->flags & XNN_FLAG_TENSORFLOW_SAME_PADDING)) {
+                !(consumer->flags & XNN_FLAG_TENSORFLOW_SAME_PADDING) &&
+                combined_padding_fits(
+                    producer, consumer->params.convolution_2d.input_padding_top,
+                    consumer->params.convolution_2d.input_padding_right,
+                    consumer->params.convolution_2d.input_padding_bottom,
+                    consumer->params.convolution_2d.input_padding_left)) {
               xnn_log_info("fuse Constant Pad Node #%" PRIu32
                            " into Convolution 2D Node #%" PRIu32,
                            consumer_id, producer_id);
@@ -1720,7 +1751,12 @@ enum xnn_status xnn_subgraph_fusion(xnn_subgraph_t subgraph) {
             break;
           case xnn_node_type_depthwise_convolution_2d:
             if (is_spatial_2d_padding && is_zero_padding &&
-                !(consumer->flags & XNN_FLAG_TENSORFLOW_SAME_PADDING)) {
+                !(consumer->flags & XNN_FLAG_TENSORFLOW_SAME_PADDING) &&
+                combined_padding_fits(
+                    producer, consumer->params.depthwise_convolution_2d.input_padding_top,
+                    consumer->params.depthwise_convolution_2d.input_padding_right,
+                    consumer->params.depthwise_convolution_2d.input_padding_bottom,
+                    consumer->params.depthwise_convolution_2d.input_padding_left)) {
               xnn_log_info("fuse Constant Pad Node #%" PRIu32
                            " into Depthwise Convolution 2D Node #%" PRIu32,
                            consumer_id, producer_id);
