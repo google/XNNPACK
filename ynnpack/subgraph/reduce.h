@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "ynnpack/include/ynnpack.h"
+#include "ynnpack/kernels/ternary/ternary.h"
 #include "ynnpack/subgraph/subgraph.h"
 #include "slinky/runtime/expr.h"
 
@@ -22,6 +23,12 @@ void define_reduce(ynn_subgraph& subgraph, ynn_node& node,
                    uint32_t input_a_id, uint32_t input_b_id,
                    uint32_t* output_id, bool keep_dims,
                    std::vector<slinky::expr> split_factors = {});
+
+void define_multiply_reduce(ynn_subgraph& subgraph, ynn_node& node,
+                            const ynn::axes_set& k_dims, uint32_t input_a_id,
+                            uint32_t input_b_id, uint32_t input_c_id,
+                            uint32_t* output_id, bool keep_dims,
+                            ternary_kernel_fn kernel);
 
 }  // namespace ynn
 

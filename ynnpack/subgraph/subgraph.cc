@@ -1233,6 +1233,9 @@ const char* name_of(const ynn_node::ternary_elementwise&) {
   return "ternary_elementwise";
 }
 const char* name_of(const ynn_node::reduce&) { return "reduce"; }
+const char* name_of(const ynn_node::multiply_reduce&) {
+  return "multiply_reduce";
+}
 const char* name_of(const ynn_node::concatenate&) { return "concatenate"; }
 const char* name_of(const ynn_node::stack&) { return "stack"; }
 const char* name_of(const ynn_node::even_split&) { return "even_split"; }
@@ -1333,6 +1336,13 @@ void print(std::ostream& os, const ynn_node::ternary_elementwise& op) {
 
 void print(std::ostream& os, const ynn_node::reduce& op) {
   os << "op=" << op.op << " axes=" << op.k_dims;
+  if (op.keep_dims) {
+    os << " keep_dims";
+  }
+}
+
+void print(std::ostream& os, const ynn_node::multiply_reduce& op) {
+  os << "axes=" << op.k_dims;
   if (op.keep_dims) {
     os << " keep_dims";
   }

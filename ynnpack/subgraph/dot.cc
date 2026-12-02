@@ -1396,6 +1396,13 @@ bool is_output_batch_reduced(const ynn_subgraph& subgraph, uint32_t output_id) {
       }
       return false;
     }
+    if (const auto* mul_reduce =
+            std::get_if<ynn_node::multiply_reduce>(&consumer->op)) {
+      for (size_t d = 2; d < mul_reduce->k_dims.size(); ++d) {
+        if (mul_reduce->k_dims[d]) return true;
+      }
+      return false;
+    }
     if (std::holds_alternative<ynn_node::unary_elementwise>(consumer->op) ||
         std::holds_alternative<ynn_node::binary_elementwise>(consumer->op) ||
         std::holds_alternative<ynn_node::ternary_elementwise>(consumer->op)) {
