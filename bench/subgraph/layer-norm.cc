@@ -252,6 +252,9 @@ static void LayerNormArguments(benchmark::Benchmark* b) {
   for (int norm_mask = 1; norm_mask < 8; norm_mask++) {
     b->Args({128, 256, 512, norm_mask});
   }
+  b->Args({1, 4096, 128, 2});
+  b->Args({1, 16384, 64, 2});
+  b->Args({1, 65536, 32, 2});
 }
 
 BENCHMARK(FP32LayerNorm)
