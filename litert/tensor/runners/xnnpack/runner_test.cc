@@ -29,6 +29,7 @@ limitations under the License.
 #include "absl/status/status.h"
 #include "litert/tensor/arithmetic.h"
 #include "litert/tensor/backends/xnnpack/arithmetic.h"
+#include "litert/tensor/backends/xnnpack/conversion.h"
 #include "litert/tensor/backends/xnnpack/graph.h"
 #include "litert/tensor/buffer.h"
 #include "litert/tensor/datatypes.h"
@@ -261,6 +262,7 @@ TEST(XnnpackRunnerTest, ReleasesSubgraphAndPackedFcWeightsAfterCreateRuntime) {
 }
 
 TEST(XnnpackRunnerTest, BlockwiseI4BiasedToZeroPoint8MatchesExplicitU4) {
+  XnnpackBuildContext::ScopedForceBiasQb4wForTesting force_bias(true);
   constexpr int kOut = 2;
   constexpr int kIn = 32;
   constexpr int kBlockSize = 32;

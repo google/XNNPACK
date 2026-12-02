@@ -56,6 +56,7 @@ cc_test(
         "//litert/tensor:buffer",
         "//litert/tensor:datatypes",
         "//litert/tensor/backends/xnnpack:arithmetic",
+        "//litert/tensor/backends/xnnpack:conversion",
         "//litert/tensor/backends/xnnpack:graph",
         "//litert/tensor/runners/common_nnpack:runner_test_suite",
         "@abseil-cpp//absl/status",
