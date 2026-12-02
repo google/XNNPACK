@@ -134,7 +134,7 @@ void xnn_f32_raddstoreexpminusmax_ukernel__${ISA}_rr2_p5_u${BATCH_TILE}${"" if A
     output += ${BATCH_TILE};
 
     $for N in range(0, BATCH_TILE, 4):
-      vacc${N % ACCUMULATORS} = wasm_f32x4_add(vacc${N % ACCUMULATORS}, vf${ABC[N:N+4]});
+      vacc${(N // 4) % ACCUMULATORS} = wasm_f32x4_add(vacc${(N // 4) % ACCUMULATORS}, vf${ABC[N:N+4]});
   }
   $if ACCUMULATORS > 1:
     // Add up all accumulators to vacc0
