@@ -17,9 +17,10 @@
 #include "src/xnnpack/microparams.h"
 #include "src/xnnpack/simd/f32-hvx.h"
 
-static XNN_INLINE HVX_Vector clamp_f32(HVX_Vector x, HVX_Vector min, HVX_Vector max) {
+static XNN_INLINE xnn_simd_f32_t clamp_f32(xnn_simd_f32_t x, xnn_simd_f32_t min, xnn_simd_f32_t max) {
+  const xnn_simd_f32_t clamped = xnn_min_f32(xnn_max_f32(x, min), max);
   const HVX_VectorPred nan = Q6_Q_vcmp_gt_VuwVuw(xnn_abs_f32(x), Q6_V_vsplat_R(0x7F800000));
-  return Q6_V_vmux_QVV(nan, x, xnn_min_f32(xnn_max_f32(x, min), max));
+  return Q6_V_vmux_QVV(nan, x, clamped);
 }
 void xnn_f32_avgpool_minmax_ukernel_9p__hvx_u32(
     size_t output_pixels,

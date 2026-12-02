@@ -264,6 +264,25 @@ void TestAveragePoolNaN() {
 TEST(AveragePooling2DF16, PropagatesNaN) { TestAveragePoolNaN<xnn_float16>(); }
 TEST(AveragePooling2DF32, PropagatesNaN) { TestAveragePoolNaN<float>(); }
 
+TEST(AveragePooling2DF32, ClampToNegativeZero) {
+  Tensor<float> input({1, 1, 2, 19}, XnnExtraBytes);
+  input.fill(0.0f);
+  Tensor<float> output({1, 1, 1, 19});
+  SubgraphTester tester(2);
+  tester.AddInputTensor(input.extents(), input.base(), 0)
+      .AddOutputTensor(output.extents(), output.base(), 1);
+  ASSERT_EQ(xnn_define_average_pooling_2d(tester.Subgraph(), 0, 0, 0, 0, 1, 2,
+                                          1, 1, -INFINITY, -0.0f, 0, 1, 0),
+            xnn_status_success);
+  ASSERT_EQ(tester.CreateRuntime(), xnn_status_success);
+  ASSERT_EQ(tester.ReshapeRuntime().SetupRuntime().InvokeRuntime(),
+            xnn_status_success);
+  for (size_t c = 0; c < 19; ++c) {
+    EXPECT_EQ(output(0, 0, 0, c), 0.0f);
+    EXPECT_TRUE(std::signbit(output(0, 0, 0, c))) << c;
+  }
+}
+
 static xnn_status DefineAveragePooling2D(xnn_subgraph_t subgraph) {
   return xnn_define_average_pooling_2d(
       subgraph, /*input_padding_top=*/0, /*input_padding_right=*/0,

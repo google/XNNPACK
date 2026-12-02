@@ -201,8 +201,8 @@ void xnn_f16_avgpool_minmax_ukernel_9p__rvvfp16arith_u2v(
       vfloat16m2_t vacc = __riscv_vfadd(vprev, vsum012345678, vl);
 
       vacc = __riscv_vfmul(vacc, scale, vl);
-      vacc = __riscv_vfmerge(vacc, min, __riscv_vmflt(vacc, min, vl), vl);
-      vacc = __riscv_vfmerge(vacc, max, __riscv_vmfgt(vacc, max, vl), vl);
+      const vbool8_t ordered = __riscv_vmfeq(vacc, vacc, vl);
+      vacc = __riscv_vfmin_mu(ordered, vacc, __riscv_vfmax(vacc, min, vl), max, vl);
 
       __riscv_vse16_v_f16m2(o, vacc, vl); o += vl;
 

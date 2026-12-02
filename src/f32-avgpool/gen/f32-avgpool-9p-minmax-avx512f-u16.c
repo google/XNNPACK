@@ -17,6 +17,10 @@
 #include "src/xnnpack/microparams.h"
 #include "src/xnnpack/simd/f32-avx512f.h"
 
+static XNN_INLINE xnn_simd_f32_t clamp_f32(xnn_simd_f32_t x, xnn_simd_f32_t min, xnn_simd_f32_t max) {
+  const xnn_simd_f32_t clamped = xnn_min_f32(xnn_max_f32(x, min), max);
+  return _mm512_mask_mov_ps(clamped, _mm512_cmp_ps_mask(x, x, _CMP_UNORD_Q), x);
+}
 void xnn_f32_avgpool_minmax_ukernel_9p__avx512f_u16(
     size_t output_pixels,
     size_t kernel_elements,
@@ -225,8 +229,7 @@ void xnn_f32_avgpool_minmax_ukernel_9p__avx512f_u16(
       xnn_simd_f32_t vacc = xnn_add_f32(vprev, vsum012345678);
 
       vacc = xnn_mul_f32(vacc, vscale);
-      vacc = xnn_max_f32(vmin, vacc);
-      vacc = xnn_min_f32(vmax, vacc);
+      vacc = clamp_f32(vacc, vmin, vmax);
 
       xnn_storeu_f32(o, vacc); o += 16;
     }
@@ -254,8 +257,7 @@ void xnn_f32_avgpool_minmax_ukernel_9p__avx512f_u16(
       xnn_simd_f32_t vacc = xnn_add_f32(vprev, vsum012345678);
 
       vacc = xnn_mul_f32(vacc, vscale);
-      vacc = xnn_max_f32(vmin, vacc);
-      vacc = xnn_min_f32(vmax, vacc);
+      vacc = clamp_f32(vacc, vmin, vmax);
 
       xnn_store_tail_f32(o, vacc, c); o += c;
     }

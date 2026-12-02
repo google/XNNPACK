@@ -17,16 +17,20 @@ $UKERNEL_ARCH = "wasmrelaxedsimdfp16" if DATATYPE == "f16" and ARCH == "wasmrela
 $# The HVX qfloat accumulator cannot represent NaN.
 $ADD = "Q6_Vsf_vadd_VsfVsf" if ARCH == "hvx" else f"xnn_add_{DATATYPE}"
 $MUL = "Q6_Vsf_vmpy_VsfVsf" if ARCH == "hvx" else f"xnn_mul_{DATATYPE}"
-$if ARCH in ("sse2", "avx", "avx512f", "scalar"):
-  $LOWER = f"xnn_max_{DATATYPE}(vmin, vacc)"
-  $UPPER = f"xnn_min_{DATATYPE}(vmax, vacc)"
-$else:
-  $LOWER = f"xnn_max_{DATATYPE}(vacc, vmin)"
-  $UPPER = f"xnn_min_{DATATYPE}(vacc, vmax)"
-$if ARCH == "hvx":
-  static XNN_INLINE HVX_Vector clamp_f32(HVX_Vector x, HVX_Vector min, HVX_Vector max) {
-    const HVX_VectorPred nan = Q6_Q_vcmp_gt_VuwVuw(xnn_abs_f32(x), Q6_V_vsplat_R(0x7F800000));
-    return Q6_V_vmux_QVV(nan, x, xnn_min_f32(xnn_max_f32(x, min), max));
+$if ARCH in ("scalar", "sse2", "avx", "avx512f", "hvx"):
+  static XNN_INLINE xnn_simd_f32_t clamp_f32(xnn_simd_f32_t x, xnn_simd_f32_t min, xnn_simd_f32_t max) {
+    const xnn_simd_f32_t clamped = xnn_min_f32(xnn_max_f32(x, min), max);
+    $if ARCH == "scalar":
+      return isnan(x) ? x : clamped;
+    $elif ARCH == "sse2":
+      return _mm_or_ps(clamped, _mm_cmpunord_ps(x, x));
+    $elif ARCH == "avx":
+      return _mm256_or_ps(clamped, _mm256_cmp_ps(x, x, _CMP_UNORD_Q));
+    $elif ARCH == "avx512f":
+      return _mm512_mask_mov_ps(clamped, _mm512_cmp_ps_mask(x, x, _CMP_UNORD_Q), x);
+    $else:
+      const HVX_VectorPred nan = Q6_Q_vcmp_gt_VuwVuw(xnn_abs_f32(x), Q6_V_vsplat_R(0x7F800000));
+      return Q6_V_vmux_QVV(nan, x, clamped);
   }
 $CTYPE = {"f32": "float", "f16": "xnn_float16"}[DATATYPE]
 void xnn_${DATATYPE}_avgpool_minmax_ukernel_9p__${UKERNEL_ARCH}_u${SIMD_SIZE}(
@@ -139,11 +143,11 @@ void xnn_${DATATYPE}_avgpool_minmax_ukernel_9p__${UKERNEL_ARCH}_u${SIMD_SIZE}(
       xnn_simd_${DATATYPE}_t vacc = ${ADD}(vprev, vsum012345678);
 
       vacc = ${MUL}(vacc, vscale);
-      $if ARCH == "hvx":
+      $if ARCH in ("scalar", "sse2", "avx", "avx512f", "hvx"):
         vacc = clamp_f32(vacc, vmin, vmax);
       $else:
-        vacc = ${LOWER};
-        vacc = ${UPPER};
+        vacc = xnn_max_${DATATYPE}(vacc, vmin);
+        vacc = xnn_min_${DATATYPE}(vacc, vmax);
 
       xnn_storeu_${DATATYPE}(o, vacc); o += ${SIMD_SIZE};
     }
@@ -165,11 +169,11 @@ void xnn_${DATATYPE}_avgpool_minmax_ukernel_9p__${UKERNEL_ARCH}_u${SIMD_SIZE}(
         xnn_simd_${DATATYPE}_t vacc = ${ADD}(vprev, vsum012345678);
 
         vacc = ${MUL}(vacc, vscale);
-        $if ARCH == "hvx":
+        $if ARCH in ("scalar", "sse2", "avx", "avx512f", "hvx"):
           vacc = clamp_f32(vacc, vmin, vmax);
         $else:
-          vacc = ${LOWER};
-          vacc = ${UPPER};
+          vacc = xnn_max_${DATATYPE}(vacc, vmin);
+          vacc = xnn_min_${DATATYPE}(vacc, vmax);
 
         xnn_store_tail_${DATATYPE}(o, vacc, c); o += c;
       }
