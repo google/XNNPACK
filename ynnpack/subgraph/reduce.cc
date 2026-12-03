@@ -24,6 +24,7 @@
 #include "ynnpack/base/type.h"
 #include "ynnpack/include/ynnpack.h"
 #include "ynnpack/kernels/reduce/reduce.h"
+#include "ynnpack/kernels/ternary/ternary.h"
 #include "ynnpack/subgraph/runtime.h"
 #include "ynnpack/subgraph/slinky.h"
 #include "ynnpack/subgraph/subgraph.h"
@@ -250,6 +251,263 @@ auto make_unary_reduce_impl(const ynn_node::reduce& op, reduce_kernel kernel) {
   };
 }
 
+auto make_multiply_reduce_impl(const ynn_node::multiply_reduce& op,
+                               ternary_kernel_fn kernel) {
+  return [op, kernel](
+             slinky::buffer<const void, max_tensor_rank> a,
+             slinky::buffer<const void, max_tensor_rank> b,
+             slinky::buffer<const void, max_tensor_rank> init_c,
+             slinky::buffer<void, max_tensor_rank> c,
+             const slinky::raw_buffer& reduction_bounds) -> slinky::index_t {
+    bool init_output = true;
+    for (int i = 0; i < reduction_bounds.rank; ++i) {
+      if (reduction_bounds.dim(i).min() != 0) {
+        init_output = false;
+        break;
+      }
+    }
+    if (init_output && init_c.base() != c.base()) {
+      slinky::copy(init_c, c);
+    }
+
+    for (int i = 0; i < reduction_bounds.rank; ++i) {
+      if (reduction_bounds.dim(i).empty()) {
+        return 0;
+      }
+    }
+    for (int i = 0; i < c.rank; ++i) {
+      if (c.dim(i).empty()) {
+        return 0;
+      }
+    }
+
+    assert(!op.k_dims[0]);
+    const int num_k_dims = op.k_dims.count();
+    int first_k_dim = -1;
+    int reduction_idx = 0;
+    for (int i = 0; reduction_idx < num_k_dims; ++i) {
+      if (op.k_dims[i]) {
+        const slinky::dim r_dim_i = reduction_idx < reduction_bounds.rank
+                                        ? reduction_bounds.dim(reduction_idx)
+                                        : slinky::dim(0, 0, 0);
+        ++reduction_idx;
+        assert(r_dim_i.stride() == 0);
+        if (first_k_dim == -1) {
+          first_k_dim = i;
+        }
+        if (op.keep_dims) {
+          while (c.rank <= i) {
+            c.unslice(c.rank, slinky::dim::broadcast());
+          }
+          c.mutable_dim(i) = r_dim_i;
+        } else {
+          while (c.rank < i) {
+            c.unslice(c.rank, slinky::dim::broadcast());
+          }
+          c.unslice(i, r_dim_i);
+        }
+      }
+    }
+    assert(first_k_dim > 0);
+
+    // Peel dim 0 (the vectorized `n` dimension) and fuse any leading
+    // non-reduction dimensions before `first_k_dim` into it. We must not fuse a
+    // reduction dimension into `n` because `c` has stride 0 along reduction
+    // dimensions, whereas ternary kernels require `n` to be dense in `x`.
+    slinky::dim c_dims[2], a_dims[2], b_dims[2];
+    c_dims[0] = slice_dim0(c);
+    if (c_dims[0].empty()) {
+      return 0;
+    }
+    a_dims[0] = slice_dim0(a, slinky::in_bounds{c_dims[0].min()});
+    b_dims[0] = slice_dim0(b, slinky::in_bounds{c_dims[0].min()});
+
+    auto same_exact_bounds = [](const slinky::dim& x, const slinky::dim& y) {
+      return x.min() == y.min() && x.max() == y.max();
+    };
+
+    auto can_fuse_input_dim = [&](const slinky::dim& c_cur,
+                                  const slinky::dim& c_next,
+                                  const slinky::dim& in_cur,
+                                  const slinky::dim& in_next,
+                                  size_t elem_size) {
+      if (in_cur.stride() == 0 && in_next.stride() == 0) {
+        return true;
+      }
+      if (c_cur.min() == c_cur.max() && in_cur.min() == in_cur.max()) {
+        return same_exact_bounds(c_next, in_next) &&
+               (in_next.stride() == 0 || is_contiguous(in_next, elem_size));
+      }
+      return same_exact_bounds(c_cur, in_cur) &&
+             same_exact_bounds(c_next, in_next) &&
+             slinky::can_fuse(in_cur, in_next);
+    };
+
+    auto fuse_or_replace = [](const slinky::dim& cur,
+                              const slinky::dim& next) -> slinky::dim {
+      if (cur.stride() == 0 && next.stride() == 0) {
+        return slinky::dim::broadcast();
+      }
+      if (cur.min() == cur.max()) {
+        return next;
+      }
+      return slinky::fuse(cur, next);
+    };
+
+    for (int d = 1; d < first_k_dim && c.rank > 0; ++d) {
+      const slinky::dim& c_next = c.dims[0];
+      const slinky::dim& a_next = a.dim(0);
+      const slinky::dim& b_next = b.dim(0);
+      const bool can_fuse_c = (c_dims[0].min() == c_dims[0].max() &&
+                               is_contiguous(c_next, c.elem_size)) ||
+                              slinky::can_fuse(c_dims[0], c_next);
+      if (c_next.empty() || !can_fuse_c ||
+          !can_fuse_input_dim(c_dims[0], c_next, a_dims[0], a_next,
+                              a.elem_size) ||
+          !can_fuse_input_dim(c_dims[0], c_next, b_dims[0], b_next,
+                              b.elem_size)) {
+        break;
+      }
+      const slinky::index_t c_next_min = c_next.min();
+      c_dims[0] = fuse_or_replace(c_dims[0], c_next);
+      --c.rank;
+      ++c.dims;
+      if (a.rank > 0) {
+        a_dims[0] = fuse_or_replace(
+            a_dims[0], slice_dim0(a, slinky::in_bounds{c_next_min}));
+      }
+      if (b.rank > 0) {
+        b_dims[0] = fuse_or_replace(
+            b_dims[0], slice_dim0(b, slinky::in_bounds{c_next_min}));
+      }
+    }
+
+    // Peel the `m` dimension (which may be a non-reduction dimension like M for
+    // sequential memory access, or a reduction dimension when no inner
+    // non-reduction dimension remains). We fuse additional leading dims into
+    // `m` using exact bounds checks (not `same_bounds`), because `c` contains
+    // reduction dimensions with `stride == 0` and `extent > 1`.
+    c_dims[1] = slice_dim0(c);
+    if (c_dims[1].empty()) {
+      return 0;
+    }
+    a_dims[1] = slice_dim0(a, slinky::in_bounds{c_dims[1].min()});
+    b_dims[1] = slice_dim0(b, slinky::in_bounds{c_dims[1].min()});
+    auto can_fuse_m_input = [&](const slinky::dim& c_cur,
+                                const slinky::dim& c_next,
+                                const slinky::dim& in_cur,
+                                const slinky::dim& in_next) {
+      if (in_cur.stride() == 0 && in_next.stride() == 0) {
+        return true;
+      }
+      return same_exact_bounds(c_cur, in_cur) &&
+             same_exact_bounds(c_next, in_next) &&
+             slinky::can_fuse(in_cur, in_next);
+    };
+    while (c.rank > 0) {
+      const slinky::dim& c_next = c.dims[0];
+      if (c_next.empty()) {
+        return 0;
+      }
+      if (c_next.is_point() && c_next.fold_factor() <= 0) {
+        const slinky::index_t c_next_min = slice_dim0(c).min();
+        a.slice(0, slinky::in_bounds{c_next_min});
+        b.slice(0, slinky::in_bounds{c_next_min});
+        continue;
+      }
+      if (c_dims[1].is_point() && c_next.fold_factor() <= 0 &&
+          a.dim(0).fold_factor() <= 0 && b.dim(0).fold_factor() <= 0) {
+        c_dims[1] = slice_dim0(c);
+        const slinky::index_t c_min = c_dims[1].min();
+        a_dims[1] = slice_dim0(a, slinky::in_bounds{c_min});
+        b_dims[1] = slice_dim0(b, slinky::in_bounds{c_min});
+        continue;
+      }
+      const slinky::dim& a_next = a.dim(0);
+      const slinky::dim& b_next = b.dim(0);
+      if (!slinky::can_fuse(c_dims[1], c_next) ||
+          !can_fuse_m_input(c_dims[1], c_next, a_dims[1], a_next) ||
+          !can_fuse_m_input(c_dims[1], c_next, b_dims[1], b_next)) {
+        break;
+      }
+      const slinky::index_t c_next_min = c_next.min();
+      c_dims[1] = slinky::fuse(c_dims[1], c_next);
+      --c.rank;
+      ++c.dims;
+      if (a.rank > 0) {
+        const slinky::dim& a_sliced =
+            slice_dim0(a, slinky::in_bounds{c_next_min});
+        a_dims[1] = (a_dims[1].stride() == 0 && a_sliced.stride() == 0)
+                        ? slinky::dim::broadcast()
+                        : slinky::fuse(a_dims[1], a_sliced);
+      }
+      if (b.rank > 0) {
+        const slinky::dim& b_sliced =
+            slice_dim0(b, slinky::in_bounds{c_next_min});
+        b_dims[1] = (b_dims[1].stride() == 0 && b_sliced.stride() == 0)
+                        ? slinky::dim::broadcast()
+                        : slinky::fuse(b_dims[1], b_sliced);
+      }
+    }
+
+    const size_t m = c_dims[1].extent();
+    const size_t n = c_dims[0].extent();
+    const size_t stride_a_m =
+        (m == 1 || a_dims[1].is_point()) ? 0 : a_dims[1].stride();
+    const size_t stride_a_n =
+        (n == 1 || a_dims[0].is_point() || a_dims[0].stride() == 0)
+            ? 0
+            : a_dims[0].stride();
+    const size_t stride_b_m =
+        (m == 1 || b_dims[1].is_point()) ? 0 : b_dims[1].stride();
+    const size_t stride_b_n =
+        (n == 1 || b_dims[0].is_point() || b_dims[0].stride() == 0)
+            ? 0
+            : b_dims[0].stride();
+    const size_t stride_c_m =
+        (m == 1 || c_dims[1].is_point()) ? 0 : c_dims[1].stride();
+    const size_t stride_c_n =
+        (n == 1 || c_dims[0].is_point() || c_dims[0].stride() == 0)
+            ? 0
+            : c_dims[0].stride();
+    assert(stride_a_n == 0 || stride_a_n == a.elem_size);
+    assert(stride_b_n == 0 || stride_b_n == b.elem_size);
+    assert(stride_c_n == 0 || stride_c_n == c.elem_size);
+
+    bool has_outer_loop = false;
+    for (int i = 0; i < c.rank; ++i) {
+      if (c.dim(i).extent() > 1) {
+        has_outer_loop = true;
+        break;
+      }
+    }
+
+    // Tile `m` so the active slice of `c` stays in L1 cache across outer
+    // reduction iterations.
+    constexpr size_t kTargetCBytes = 16384;
+    const size_t row_bytes = n * c.elem_size;
+    const size_t tile_m =
+        (has_outer_loop && stride_c_m != 0 && m * row_bytes > kTargetCBytes)
+            ? std::max<size_t>(1, kTargetCBytes / row_bytes)
+            : m;
+
+    for (size_t m_off = 0; m_off < m; m_off += tile_m) {
+      const size_t cur_m = std::min(tile_m, m - m_off);
+      slinky::for_each_element(
+          [=](void* c_ptr, const void* a_ptr, const void* b_ptr) {
+            void* c_tile = offset_bytes(c_ptr, m_off * stride_c_m);
+            kernel(cur_m, n, stride_a_m, stride_a_n,
+                   offset_bytes(a_ptr, m_off * stride_a_m), stride_b_m,
+                   stride_b_n, offset_bytes(b_ptr, m_off * stride_b_m),
+                   stride_c_m, stride_c_n, c_tile, stride_c_m, c_tile, nullptr);
+          },
+          c, a, b);
+    }
+
+    return 0;
+  };
+}
+
 ynn_type get_accumulator_type(ynn_reduce_operator op, ynn_type a_type) {
 #ifdef YNN_ENABLE_FP64
   if (a_type == ynn_type_fp64) {
@@ -364,6 +622,102 @@ std::vector<slinky::expr> compute_reduce_alignments(
   return alignments;
 }
 
+ynn_runtime_value make_reduce_init_input(ynn_runtime& runtime, uint32_t init_id,
+                                         const ynn_runtime_value& output,
+                                         ynn_reduce_operator op) {
+  if (init_id != YNN_INVALID_VALUE_ID) {
+    return runtime.value(init_id);
+  }
+  ynn_runtime_value input_c;
+  input_c.buffer = slinky::buffer_expr::make_constant(
+      runtime.globals.symbols, "identity",
+      make_reduce_identity(output.type, output.rank(), op));
+  return input_c;
+}
+
+slinky::box_expr make_reduce_c_bounds(
+    const std::vector<slinky::var>& output_dims,
+    const ynn_runtime_value& input_c) {
+  slinky::box_expr c_bounds =
+      make_elementwise_bounds(output_dims, input_c.physical_extents());
+  while (c_bounds.size() < input_c.rank()) {
+    c_bounds.push_back(all_bounds(input_c.physical_extent(c_bounds.size())));
+  }
+  return c_bounds;
+}
+
+std::vector<int> make_reduction_loop_order(
+    slinky_globals& globals, const std::vector<slinky::var>& all_dims) {
+  std::vector<int> order;
+  order.reserve(all_dims.size());
+  for (size_t d = 0; d < all_dims.size(); ++d) {
+    if (!globals.is_pure_dim(all_dims[d])) order.push_back(d);
+  }
+  for (size_t d = 0; d < all_dims.size(); ++d) {
+    if (globals.is_pure_dim(all_dims[d])) order.push_back(d);
+  }
+  return order;
+}
+
+struct reduce_loop_dims {
+  slinky::buffer_expr_ptr reduction_buffer;
+  std::vector<slinky::var> output_dims;
+  std::vector<slinky::var> reduction_dims;
+  std::vector<slinky::var> all_dims;
+};
+
+reduce_loop_dims make_reduce_loop_dims(
+    ynn_runtime& runtime, int rank, const ynn::axes_set& k_dims, bool keep_dims,
+    const std::vector<slinky::expr>& extents,
+    const std::vector<slinky::expr>& split_factors = {}) {
+  reduce_loop_dims result;
+  // We want to be able to schedule producers for the reduction inside the
+  // reduction loops. To be able to do this, we need the loops to be in the
+  // slinky pipeline. To implement this, we make a dummy buffer that contains
+  // the reduction dimensions as its dimensions, but with an element size and
+  // stride of 0 (so it will not actually occupy any memory).
+  // Both the output and this reduction buffer are outputs to the pipeline
+  // stage, so slinky generates loops for both sets of dimensions. We can then
+  // schedule these loops like any other dimensions.
+  result.reduction_buffer = slinky::buffer_expr::make(
+      runtime.globals.symbols, "reduction", k_dims.count(), 0);
+
+  auto split_factor = [&](size_t i) {
+    return i < split_factors.size() ? split_factors[i] : slinky::expr{};
+  };
+
+  int reduction_dim = 0;
+  for (int i = 0; i < rank; ++i) {
+    slinky::var dim_i = runtime.globals.make_dim(i);
+    if (k_dims[i]) {
+      // While this is a reduction dimension, we don't want the scheduling
+      // mechanism to treat it like one. We can parallelize it.
+      slinky::var reduction_dim_i =
+          split_factor(i).defined()
+              ? runtime.globals.make_dim(reduction_dim, "r")
+              : runtime.globals.make_reduction_dim(reduction_dim);
+      result.all_dims.push_back(reduction_dim_i);
+      result.reduction_dims.push_back(reduction_dim_i);
+      if (keep_dims) {
+        result.output_dims.push_back(dim_i);
+      }
+
+      const slinky::expr& ext_i = extents[i];
+      // Set up the reduction buffer. We pass the split factor to the callback
+      // via the fold factor (since we don't actually need it otherwise).
+      result.reduction_buffer->dim(reduction_dim).bounds =
+          slinky::min_extent(0, max(ext_i.defined() ? ext_i : 1, 1));
+      result.reduction_buffer->dim(reduction_dim).stride = 0;
+      result.reduction_buffer->dim(reduction_dim).fold_factor = split_factor(i);
+      ++reduction_dim;
+    } else {
+      result.all_dims.push_back(dim_i);
+      result.output_dims.push_back(dim_i);
+    }
+  }
+  return result;
+}
+
 }  // namespace
 
 void define_reduce(ynn_subgraph& subgraph, ynn_node& node,
@@ -438,80 +792,34 @@ void define_reduce(ynn_subgraph& subgraph, ynn_node& node,
       return ynn_status_unsupported_parameter;
     }
 
-    auto identity_buffer = slinky::buffer_expr::make_constant(
-        runtime.globals.symbols, "identity",
-        make_reduce_identity(output.type, output.rank(), op.op));
-
-    ynn_runtime_value input_c;
-    if (node.inputs[1] != YNN_INVALID_VALUE_ID) {
-      input_c = runtime.value(node.inputs[1]);
-    } else {
-      input_c.buffer = identity_buffer;
-    }
+    ynn_runtime_value input_c =
+        make_reduce_init_input(runtime, node.inputs[1], output, op.op);
 
     output.make_buffer(runtime);
 
-    // We want to be able to schedule producers for the reduction inside the
-    // reduction loops. To be able to do this, we need the loops to be in the
-    // slinky pipeline. To implement this, we make a dummy buffer that contains
-    // the reduction dimensions as its dimensions, but with an element size and
-    // stride of 0 (so it will not actually occupy any memory).
-    // Both the output and this reduction buffer are outputs to the pipeline
-    // stage, so slinky generates loops for both sets of dimensions. We can then
-    // schedule these loops like any other dimensions.
-    slinky::buffer_expr_ptr reduction_buffer = slinky::buffer_expr::make(
-        runtime.globals.symbols, "reduction", op.k_dims.count(), 0);
+    std::vector<slinky::expr> a_extents(input_a.rank());
+    for (int i = 0; i < input_a.rank(); ++i) {
+      a_extents[i] = input_a.extent(i);
+    }
+    reduce_loop_dims loop_dims = make_reduce_loop_dims(
+        runtime, input_a.rank(), op.k_dims, op.keep_dims, a_extents,
+        split_factors);
 
-    auto split_factor = [&](size_t i) {
-      return i < split_factors.size() ? split_factors[i] : slinky::expr{};
-    };
-
-    std::vector<slinky::var> output_dims;
-    std::vector<slinky::var> reduction_dims;
-    std::vector<slinky::var> all_dims;
     slinky::box_expr a_bounds;
     slinky::box_expr a_crop;
-    int reduction_dim = 0;
     for (int i = 0; i < input_a.rank(); ++i) {
-      slinky::var dim_i = runtime.globals.make_dim(i);
-      const slinky::expr& a_extent_i = input_a.extent(i);
       if (op.k_dims[i]) {
-        // While this is a reduction dimension, we don't want the scheduling
-        // mechanism to treat it like one. We can parallelize it.
-        slinky::var reduction_dim_i =
-            split_factor(i).defined()
-                ? runtime.globals.make_dim(reduction_dim, "r")
-                : runtime.globals.make_reduction_dim(reduction_dim);
-        all_dims.push_back(reduction_dim_i);
-        reduction_dims.push_back(reduction_dim_i);
-
-        a_bounds.push_back(slinky::point(reduction_dim_i));
-        a_crop.push_back(slinky::min_extent(0, a_extent_i));
-        if (op.keep_dims) {
-          output_dims.push_back(dim_i);
-        }
-
-        // Set up the reduction buffer. We pass the split factor to the callback
-        // via the stride (since we don't actually need it otherwise).
-        reduction_buffer->dim(reduction_dim).bounds =
-            slinky::min_extent(0, max(a_extent_i, 1));
-        reduction_buffer->dim(reduction_dim).stride = 0;
-        reduction_buffer->dim(reduction_dim).fold_factor = split_factor(i);
-
-        ++reduction_dim;
+        a_bounds.push_back(slinky::point(loop_dims.all_dims[i]));
+        a_crop.push_back(slinky::min_extent(0, a_extents[i]));
       } else {
-        all_dims.push_back(dim_i);
-        output_dims.push_back(dim_i);
-        a_bounds.push_back(elementwise_bounds(dim_i, a_extent_i));
+        a_bounds.push_back(
+            elementwise_bounds(loop_dims.all_dims[i], a_extents[i]));
         a_crop.push_back({});
       }
     }
 
     slinky::box_expr c_bounds =
-        make_elementwise_bounds(output_dims, input_c.physical_extents());
-    while (c_bounds.size() < input_c.rank()) {
-      c_bounds.push_back(all_bounds(input_c.physical_extent(c_bounds.size())));
-    }
+        make_reduce_c_bounds(loop_dims.output_dims, input_c);
 
     slinky::call_stmt::attributes attrs;
     attrs.name = node.to_string();
@@ -532,9 +840,9 @@ void define_reduce(ynn_subgraph& subgraph, ynn_node& node,
     std::vector<slinky::expr> phys_extents = input_a.physical_extents();
     ynn::scheduling_info sched;
     bool computed_reduction = false;
-    for (size_t d = split_factors.size(); d < all_dims.size(); ++d) {
+    for (size_t d = split_factors.size(); d < loop_dims.all_dims.size(); ++d) {
       if (phys_extents[d].defined() &&
-          !runtime.globals.is_pure_dim(all_dims[d])) {
+          !runtime.globals.is_pure_dim(loop_dims.all_dims[d])) {
         computed_reduction = true;
       }
     }
@@ -553,17 +861,11 @@ void define_reduce(ynn_subgraph& subgraph, ynn_node& node,
       std::vector<slinky::expr> splits = make_split_factors(
           runtime.globals, phys_extents, input_a.buffer->elem_size(),
           split_factors, /*loop_order=*/{}, alignments);
-      std::vector<int> order;
-      order.reserve(all_dims.size());
-      for (size_t d = 0; d < all_dims.size(); ++d) {
-        if (!runtime.globals.is_pure_dim(all_dims[d])) order.push_back(d);
-      }
-      for (size_t d = 0; d < all_dims.size(); ++d) {
-        if (runtime.globals.is_pure_dim(all_dims[d])) order.push_back(d);
-      }
-      sched = runtime.make_schedule(all_dims, phys_extents, splits, order);
+      sched = runtime.make_schedule(
+          loop_dims.all_dims, phys_extents, splits,
+          make_reduction_loop_order(runtime.globals, loop_dims.all_dims));
     } else {
-      sched = runtime.make_schedule(all_dims, phys_extents,
+      sched = runtime.make_schedule(loop_dims.all_dims, phys_extents,
                                     input_a.buffer->elem_size(), split_factors);
     }
 
@@ -571,8 +873,120 @@ void define_reduce(ynn_subgraph& subgraph, ynn_node& node,
         make_unary_reduce_impl(op, kernel),
         {{input_a.buffer, std::move(a_bounds), std::move(a_crop)},
          {input_c.buffer, std::move(c_bounds)}},
-        {{output.buffer, std::move(output_dims)},
-         {reduction_buffer, std::move(reduction_dims)}},
+        {{output.buffer, std::move(loop_dims.output_dims)},
+         {loop_dims.reduction_buffer, std::move(loop_dims.reduction_dims)}},
+        std::move(attrs));
+
+    runtime.funcs.push_back({std::move(func), std::move(sched)});
+    return ynn_status_success;
+  };
+}
+
+void define_multiply_reduce(ynn_subgraph& subgraph, ynn_node& node,
+                            const ynn::axes_set& k_dims, uint32_t input_a_id,
+                            uint32_t input_b_id, uint32_t input_c_id,
+                            uint32_t* output_id, bool keep_dims,
+                            ternary_kernel_fn kernel) {
+  assert(kernel != nullptr);
+  assert(!k_dims[0]);
+  assert(*output_id != YNN_INVALID_VALUE_ID);
+
+  node.inputs = {input_a_id, input_b_id, input_c_id};
+  node.outputs = {*output_id};
+  node.op = ynn_node::multiply_reduce{k_dims, keep_dims};
+
+  const ynn_value& a_val = subgraph.value(input_a_id);
+  const ynn_value& b_val = subgraph.value(input_b_id);
+  const size_t min_rank = std::min(a_val.extents.size(), b_val.extents.size());
+  for (size_t i = 0; i < min_rank; ++i) {
+    if (a_val.extents[i].defined() && b_val.extents[i].defined()) {
+      node.add_check(
+          a_val.extents[i] == b_val.extents[i],
+          {"dimension ", static_cast<int>(i), " (", a_val.extents[i], ") of ",
+           ynn_node::input_idx{0}, " does not match dimension ",
+           static_cast<int>(i), " (", b_val.extents[i], ") of ",
+           ynn_node::input_idx{1}});
+    }
+  }
+
+  node.create = [kernel](const ynn_node& node, ynn_runtime& runtime) {
+    const ynn_node::multiply_reduce& op =
+        std::get<ynn_node::multiply_reduce>(node.op);
+    const ynn_runtime_value& input_a = runtime.value(node.inputs[0]);
+    const ynn_runtime_value& input_b = runtime.value(node.inputs[1]);
+    ynn_runtime_value& output = runtime.value(node.outputs[0]);
+
+    ynn_runtime_value input_c =
+        make_reduce_init_input(runtime, node.inputs[2], output, ynn_reduce_sum);
+
+    output.make_buffer(runtime);
+
+    const int rank = std::max(input_a.rank(), input_b.rank());
+    const std::vector<slinky::expr> a_extents = input_a.physical_extents();
+    const std::vector<slinky::expr> b_extents = input_b.physical_extents();
+    std::vector<slinky::expr> phys_extents(rank);
+    for (int i = 0; i < rank; ++i) {
+      const slinky::expr a_ext = i < static_cast<int>(a_extents.size())
+                                     ? a_extents[i]
+                                     : slinky::expr{};
+      const slinky::expr b_ext = i < static_cast<int>(b_extents.size())
+                                     ? b_extents[i]
+                                     : slinky::expr{};
+      if (a_ext.defined() && b_ext.defined()) {
+        phys_extents[i] = slinky::simplify(slinky::max(a_ext, b_ext));
+      } else {
+        phys_extents[i] = a_ext.defined() ? a_ext : b_ext;
+      }
+    }
+
+    reduce_loop_dims loop_dims = make_reduce_loop_dims(
+        runtime, rank, op.k_dims, op.keep_dims, phys_extents);
+
+    auto make_input_bounds_and_crop =
+        [&](const ynn_runtime_value& input,
+            const std::vector<slinky::expr>& extents) {
+          slinky::box_expr bounds;
+          slinky::box_expr crop;
+          for (int i = 0; i < input.rank(); ++i) {
+            bounds.push_back(
+                elementwise_bounds(loop_dims.all_dims[i], extents[i]));
+            crop.push_back((op.k_dims[i] && extents[i].defined())
+                               ? slinky::min_extent(0, extents[i])
+                               : slinky::interval_expr{});
+          }
+          return std::make_pair(std::move(bounds), std::move(crop));
+        };
+    auto [a_bounds, a_crop] = make_input_bounds_and_crop(input_a, a_extents);
+    auto [b_bounds, b_crop] = make_input_bounds_and_crop(input_b, b_extents);
+
+    slinky::box_expr c_bounds =
+        make_reduce_c_bounds(loop_dims.output_dims, input_c);
+
+    slinky::call_stmt::attributes attrs;
+    attrs.name = node.to_string();
+    if (allow_in_place(input_c.id, output.id, *runtime.subgraph)) {
+      attrs.allow_in_place = (1 << 2);
+    }
+
+    const slinky::index_t min_reduction_elems =
+        (input_a.is_internal() || input_b.is_internal()) ? 4 : 256;
+    std::vector<slinky::expr> alignments = compute_reduce_alignments(
+        output.type, phys_extents, op.k_dims, min_reduction_elems,
+        /*reserve_row_target=*/false);
+    std::vector<slinky::expr> splits = make_split_factors(
+        runtime.globals, phys_extents, output.buffer->elem_size(),
+        /*given_splits=*/{}, /*loop_order=*/{}, alignments);
+    ynn::scheduling_info sched = runtime.make_schedule(
+        loop_dims.all_dims, phys_extents, splits,
+        make_reduction_loop_order(runtime.globals, loop_dims.all_dims));
+
+    auto func = slinky::func::make(
+        make_multiply_reduce_impl(op, kernel),
+        {{input_a.buffer, std::move(a_bounds), std::move(a_crop)},
+         {input_b.buffer, std::move(b_bounds), std::move(b_crop)},
+         {input_c.buffer, std::move(c_bounds)}},
+        {{output.buffer, std::move(loop_dims.output_dims)},
+         {loop_dims.reduction_buffer, std::move(loop_dims.reduction_dims)}},
         std::move(attrs));
 
     runtime.funcs.push_back({std::move(func), std::move(sched)});

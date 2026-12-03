@@ -58,7 +58,7 @@ void TestMultiplyReduceInt32Fp32(const MultiplyReduceParams& p) {
     }
   }
 
-  SubgraphBuilder subgraph(p.static_b ? 2 : 3);
+  SubgraphBuilder subgraph(p.static_b ? 2 : 3, YNN_FLAG_FAST_MATH);
   const uint32_t a_id = 0;
   const uint32_t out_id = 1;
   const uint32_t b_id = 2;
@@ -166,7 +166,7 @@ TEST(MultiplyReduceFp32Test, ColsumScaleAndSum) {
       }
     }
 
-    SubgraphBuilder subgraph(3);
+    SubgraphBuilder subgraph(3, YNN_FLAG_FAST_MATH);
     const uint32_t a_id = 0;
     const uint32_t b_id = 1;
     const uint32_t out_id = 2;

@@ -62,7 +62,7 @@ void BM_MultiplyReduceInt32Fp32(benchmark::State& state) {
                        : threadpool_ptr(nullptr, &ynn_delete_threadpool);
 
   std::vector<float> b_data(num_blocks * n, 1.0f);
-  subgraph_ptr subgraph = create_subgraph(2);
+  subgraph_ptr subgraph = create_subgraph(2, YNN_FLAG_FAST_MATH);
 
   const size_t a_dims[4] = {kBatch, num_blocks, m, n};
   const size_t b_dims[3] = {num_blocks, 1, n};
