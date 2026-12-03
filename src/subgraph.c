@@ -4288,9 +4288,27 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
                 const bool has_qc8w_weights =
                     kernel_datatype == xnn_datatype_qcint8 &&
                     (node->flags & XNN_FLAG_TRANSPOSE_WEIGHTS) == 0;
+                const size_t qc4w_input_channels =
+                    kernel_value->shape.num_dims > 0
+                        ? kernel_value->shape
+                              .dim[kernel_value->shape.num_dims - 1]
+                        : 0;
+                const bool has_qc4w_weights =
+                    kernel_datatype == xnn_datatype_qcint4 &&
+                    node->type == xnn_node_type_fully_connected &&
+                    (optimization_flags & XNN_FLAG_NO_INLINED_LHS_PACKING) ==
+                        0 &&
+                    (node->flags & XNN_FLAG_TRANSPOSE_WEIGHTS) == 0 &&
+                    qc4w_input_channels != 0 && qc4w_input_channels % 2 == 0 &&
+                    (kernel_value->quantization.zero_point == 0 ||
+                     kernel_value->quantization.zero_point == 8);
                 if (converts_from_fp16 && has_qc8w_weights &&
                     (gemm_config = xnn_init_qp8_f16_qc8w_gemm_config()) !=
                         NULL) {
+                  assumed_datatype = xnn_datatype_qpint8;
+                } else if (converts_from_fp16 && has_qc4w_weights &&
+                           (gemm_config =
+                                xnn_init_qp8_f16_qc4w_gemm_config()) != NULL) {
                   assumed_datatype = xnn_datatype_qpint8;
                 }
               }
