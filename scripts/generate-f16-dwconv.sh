@@ -112,4 +112,10 @@ tools/xngen src/f16-dwconv/unipass-avx512fp16.c.in -D CHANNEL_TILE=32 -D KERNEL_
 tools/xngen src/f16-dwconv/unipass-avx512fp16.c.in -D CHANNEL_TILE=32 -D KERNEL_TILE=25 -D ACCUMULATORS=1 -o src/f16-dwconv/gen/f16-dwconv-25p32c-minmax-avx512fp16.c &
 tools/xngen src/f16-dwconv/unipass-avx512fp16.c.in -D CHANNEL_TILE=32 -D KERNEL_TILE=25 -D ACCUMULATORS=2 -o src/f16-dwconv/gen/f16-dwconv-25p32c-minmax-avx512fp16-acc2.c &
 
+################################# Hexagon HVX #################################
+tools/xngen src/f16-dwconv/unipass-f16-f32acc-hvx.c.in -D CHANNEL_TILE=128 -D KERNEL_TILE=3  -D ACCUMULATORS=1 -o src/f16-dwconv/gen/f16-f32acc-dwconv-3p128c-minmax-hvx.c &
+tools/xngen src/f16-dwconv/unipass-f16-f32acc-hvx.c.in -D CHANNEL_TILE=128 -D KERNEL_TILE=4  -D ACCUMULATORS=1 -o src/f16-dwconv/gen/f16-f32acc-dwconv-4p128c-minmax-hvx.c &
+tools/xngen src/f16-dwconv/unipass-f16-f32acc-hvx.c.in -D CHANNEL_TILE=128 -D KERNEL_TILE=9  -D ACCUMULATORS=1 -o src/f16-dwconv/gen/f16-f32acc-dwconv-9p128c-minmax-hvx.c &
+tools/xngen src/f16-dwconv/unipass-f16-f32acc-hvx.c.in -D CHANNEL_TILE=128 -D KERNEL_TILE=25 -D ACCUMULATORS=1 -o src/f16-dwconv/gen/f16-f32acc-dwconv-25p128c-minmax-hvx.c &
+
 wait

@@ -3501,12 +3501,17 @@ reshape_fully_connected_nc_with_pack_lh_config(
           /*cn_stride=*/1 << log2_output_element_size, /*mc=*/batch_size,
           /*nc=*/output_channels);
 
-      if (packed_lh_config->gemv_noop && mr == 1) {
+      if (packed_lh_config->gemv_noop && mr == 1 &&
+          (batch_size == 1 ||
+           fully_connected_op->input_pixel_stride == input_channels)) {
         xnn_log_debug(
             "Skipping inline packing for %s with m=%zu, n=%zu, and k=%zu since "
             "it is a no-op for GEMV.",
             xnn_operator_type_to_string(fully_connected_op->type), batch_size,
             output_channels, input_channels);
+        *workspace_size = 0;
+        log2_input_element_size = packed_lh_config->log2_packed_element_size;
+        inline_lhs_packing = false;
       } else if (!should_inline_lhs_packing ||
                  num_threads * mr > round_up(batch_size, mr)) {
         xnn_log_debug(

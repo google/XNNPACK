@@ -111,3 +111,10 @@ XNN_UKERNEL(xnn_arch_riscv_vector_fp16_arith, xnn_f16_dwconv_minmax_ukernel_9p8v
 XNN_UKERNEL(xnn_arch_riscv_vector_fp16_arith, xnn_f16_dwconv_minmax_ukernel_25p4vc__rvvfp16arith, 4 * (xnn_init_hardware_config()->vlenb / sizeof(uint16_t)), false, 4 * (xnn_init_hardware_config()->vlenb / sizeof(uint16_t)), 25, xnn_float16, xnn_float16, struct xnn_f16_minmax_params, xnn_init_f16_minmax_scalar_params)
 XNN_UKERNEL(xnn_arch_riscv_vector_fp16_arith, xnn_f16_dwconv_minmax_ukernel_25p8vc__rvvfp16arith, 8 * (xnn_init_hardware_config()->vlenb / sizeof(uint16_t)), false, 8 * (xnn_init_hardware_config()->vlenb / sizeof(uint16_t)), 25, xnn_float16, xnn_float16, struct xnn_f16_minmax_params, xnn_init_f16_minmax_scalar_params)
 #endif  // XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR && XNN_ENABLE_RISCV_FP16_VECTOR
+
+#if XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+XNN_UKERNEL(xnn_arch_hvx, xnn_f16_f32acc_dwconv_minmax_ukernel_3p128c__hvx, 128, false, 128, 3, xnn_float16, xnn_float16, struct xnn_f16_minmax_params, xnn_init_f16_minmax_scalar_params)
+XNN_UKERNEL(xnn_arch_hvx, xnn_f16_f32acc_dwconv_minmax_ukernel_4p128c__hvx, 128, false, 128, 4, xnn_float16, xnn_float16, struct xnn_f16_minmax_params, xnn_init_f16_minmax_scalar_params)
+XNN_UKERNEL(xnn_arch_hvx, xnn_f16_f32acc_dwconv_minmax_ukernel_9p128c__hvx, 128, false, 128, 9, xnn_float16, xnn_float16, struct xnn_f16_minmax_params, xnn_init_f16_minmax_scalar_params)
+XNN_UKERNEL(xnn_arch_hvx, xnn_f16_f32acc_dwconv_minmax_ukernel_25p128c__hvx, 128, false, 128, 25, xnn_float16, xnn_float16, struct xnn_f16_minmax_params, xnn_init_f16_minmax_scalar_params)
+#endif  // XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
