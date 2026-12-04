@@ -6,8 +6,6 @@
 #ifndef XNNPACK_TEST_OPERATORS_DYNAMIC_FULLY_CONNECTED_OPERATOR_TESTER_H_
 #define XNNPACK_TEST_OPERATORS_DYNAMIC_FULLY_CONNECTED_OPERATOR_TESTER_H_
 
-#include <gtest/gtest.h>
-
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -19,6 +17,7 @@
 #include <random>
 #include <vector>
 
+#include <gtest/gtest.h>
 #include "include/xnnpack.h"
 #include "src/xnnpack/buffer.h"
 #include "src/xnnpack/common.h"

@@ -28,8 +28,9 @@
 #include <pthreadpool.h>
 
 static enum xnn_status create_dynamic_fully_connected_nc(
-    uint32_t flags, const void* params, size_t params_size, const void* params2,
-    size_t params2_size, const struct xnn_gemm_config* gemm_config,
+    uint32_t flags, uint32_t log2_input_element_size, const void* params,
+    size_t params_size, const void* params2, size_t params2_size,
+    const struct xnn_gemm_config* gemm_config,
     const struct gemm_fused_ukernels* gemm_ukernels,
     const struct xnn_gemm_config* gemm_nr2_config,
     const struct gemm_fused_ukernels* gemm_nr2_ukernels,
@@ -188,8 +189,9 @@ XNN_NO_SANITIZE_FUNCTION enum xnn_status create_dynamic_fully_connected_nc_f16(
   }
 
   return create_dynamic_fully_connected_nc(
-      flags, &params, sizeof(params), &params, sizeof(params), gemm_config,
-      &gemm_config->minmax,
+      flags,
+      /*log2_input_element_size=*/XNN_LOG2_SIZEOF_FLOAT16, &params, sizeof(params),
+      &params, sizeof(params), gemm_config, &gemm_config->minmax,
       /*gemm_nr2_config=*/NULL, /*gemm_nr2_ukernels=*/NULL,
       expected_operator_type, dynamic_fully_connected_op_out);
 }
@@ -291,8 +293,10 @@ create_dynamic_fully_connected_nc_f32_output(
   }
 
   return create_dynamic_fully_connected_nc(
-      flags, &params, sizeof(params), &params2, sizeof(params2), gemm_config,
-      gemm_ukernels, gemm_nr2_config, gemm_nr2_ukernels, expected_operator_type,
+      flags,
+      /*log2_input_element_size=*/gemm_config->log2_input_element_size, &params,
+      sizeof(params), &params2, sizeof(params2), gemm_config, gemm_ukernels,
+      gemm_nr2_config, gemm_nr2_ukernels, expected_operator_type,
       dynamic_fully_connected_op_out);
 }
 
