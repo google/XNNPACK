@@ -3,8 +3,10 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -185,6 +187,102 @@ TEST(AveragePooling2DQS8, test) { TestImpl<quantized<int8_t>>(); }
 TEST(AveragePooling2DQU8, test) { TestImpl<quantized<uint8_t>>(); }
 TEST(AveragePooling2DF16, test) { TestImpl<xnn_float16>(); }
 TEST(AveragePooling2DF32, test) { TestImpl<float>(); }
+
+template <typename T>
+void TestLargeKernelImpl() {
+  ReplicableRandomDevice rng;
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  const xnn_datatype datatype = xnn_datatype_of<T>();
+  const xnn_quantization_params quantization = {0, 1.0f};
+
+  struct Case {
+    StencilParams kh;
+    StencilParams kw;
+    bool same_padding;
+    float output_min;
+    float output_max;
+  };
+  const float kInf = std::numeric_limits<float>::infinity();
+  const std::vector<Case> cases = {
+      {{5, 1, 1, 0, 0}, {5, 1, 1, 0, 0}, false, -kInf, kInf},
+      {{5, 1, 2, 1, 2}, {5, 1, 1, 1, 3}, false, -2.0f, 3.0f},
+      {{9, 1, 1, 0, 0}, {9, 1, 2, 0, 0}, true, -2.0f, 3.0f},
+      {{13, 1, 1, 0, 0}, {13, 1, 1, 0, 0}, true, -kInf, kInf},
+  };
+
+  const std::vector<std::vector<size_t>> input_shapes = {
+      {1, 14, 15, 19},
+      {2, 23, 27, 19},
+      {1, 10, 12, 19},
+  };
+
+  for (const Case& c : cases) {
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(4, datatype, quantization, 0)
+        .AddOutputTensor(4, datatype, quantization, 1);
+    const uint32_t flags =
+        c.same_padding ? XNN_FLAG_TENSORFLOW_SAME_PADDING : 0;
+    ASSERT_EQ(
+        xnn_status_success,
+        xnn_define_average_pooling_2d(
+            subgraph.Subgraph(), c.kh.padding_min, c.kw.padding_max,
+            c.kh.padding_max, c.kw.padding_min, c.kh.size, c.kw.size,
+            c.kh.stride, c.kw.stride, c.output_min, c.output_max, 0, 1, flags));
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_unsupported_hardware) {
+      GTEST_SKIP();
+      return;
+    }
+    ASSERT_EQ(xnn_status_success, status);
+
+    for (const std::vector<size_t>& input_shape : input_shapes) {
+      StencilParams kh = c.kh;
+      StencilParams kw = c.kw;
+      if (c.same_padding) {
+        kh.compute_tf_same_padding(input_shape[1]);
+        kw.compute_tf_same_padding(input_shape[2]);
+      }
+      const std::vector<size_t> output_shape = {
+          input_shape[0],
+          kh.output_extent(input_shape[1], c.same_padding),
+          kw.output_extent(input_shape[2], c.same_padding),
+          input_shape[3],
+      };
+
+      Tensor<T> input(input_shape, XnnExtraBytes);
+      DatatypeGenerator<T> gen(-10.0f, 20.0f, quantization);
+      input.generate([&]() { return gen(rng); });
+
+      subgraph.ReshapeExternalTensor(input_shape, input.base(), 0)
+          .ReshapeRuntime();
+      ASSERT_EQ(subgraph.GetExternalTensorShape(1), output_shape);
+
+      Tensor<T> output(output_shape);
+      subgraph.SetupExternalTensor(output.base(), 1)
+          .SetupRuntime()
+          .InvokeRuntime();
+
+      Tensor<float> expected = ReferenceImpl(input, quantization, kh, kw);
+      const float tolerance = 10.0f * xnnpack::epsilon(datatype);
+      for (const auto& i : EnumerateIndices(output.extents())) {
+        const float expected_val =
+            std::clamp(expected(i), c.output_min, c.output_max);
+        ASSERT_NEAR(output(i), expected_val,
+                    tolerance * (1.0f + std::abs(expected_val)))
+            << "input_shape=" << index_to_string(input_shape)
+            << ", i=" << index_to_string(i) << ", kh=" << kh << ", kw=" << kw;
+      }
+    }
+  }
+}
+
+TEST(AveragePooling2DF16, large_kernel_separable) {
+  TestLargeKernelImpl<xnn_float16>();
+}
+TEST(AveragePooling2DF32, large_kernel_separable) {
+  TestLargeKernelImpl<float>();
+}
 
 TEST(AveragePooling2D, PaddingExceedsInputHeight) {
   ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
@@ -416,6 +514,34 @@ TEST(AveragePooling2D, ReshapeOverflowOutputSize) {
   const enum xnn_status reshape_status = xnn_reshape_runtime(runtime);
   EXPECT_TRUE(reshape_status == xnn_status_out_of_memory ||
               reshape_status == xnn_status_invalid_parameter);
+}
+
+TEST(AveragePooling2D, LargeKernelOneAxisPaddingSmallInput) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  SubgraphTester subgraph(2);
+  subgraph.AddInputTensor({1, 3, 3, 8}, xnn_datatype_fp32, 0)
+      .AddOutputTensor({1, 3, 1, 8}, xnn_datatype_fp32, 1)
+      .AddAveragePooling2D(/*input_padding_top=*/2, /*input_padding_right=*/0,
+                           /*input_padding_bottom=*/2, /*input_padding_left=*/0,
+                           /*pooling_height=*/5, /*pooling_width=*/5,
+                           /*stride_height=*/1, /*stride_width=*/1,
+                           /*input_id=*/0, /*output_id=*/1);
+  const xnn_status status = subgraph.CreateRuntime();
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  subgraph.ReshapeRuntime();
+  Tensor<float> input({1, 3, 3, 8}, XnnExtraBytes);
+  input.fill(9.0f);
+  Tensor<float> output({1, 3, 1, 8});
+  subgraph.SetupExternalTensor(input.base(), 0)
+      .SetupExternalTensor(output.base(), 1)
+      .SetupRuntime()
+      .InvokeRuntime();
+  for (float v : output) {
+    EXPECT_FLOAT_EQ(v, 9.0f);
+  }
 }
 #endif  // XNNPACK_USE_YNNPACK
 
