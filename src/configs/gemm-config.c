@@ -7476,7 +7476,9 @@ const struct xnn_gemm_config* xnn_init_qd8_f16_qb4w_gemm_config() {
     return NULL;
   }
   XNN_INIT_ONCE(qd8_f16_qb4w_gemm);
-  return qd8_f16_qb4w_gemm_config.arch ? &qd8_f16_qb4w_gemm_config : NULL;
+  // `arch` is never assigned by the init function; `mr` is set if and only
+  // if microkernels were installed for this hardware.
+  return qd8_f16_qb4w_gemm_config.mr ? &qd8_f16_qb4w_gemm_config : NULL;
 }
 
 const struct xnn_gemm_config* xnn_init_qd8_bf16_qb4w_gemm_config() {
