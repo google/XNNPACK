@@ -26,6 +26,7 @@
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/params.h"
 #include "test/operators/fully-connected-operator-tester.h"
+#include <pthreadpool.h>
 
 TEST(FULLY_CONNECTED_NC_QS8, unit_batch) {
   FullyConnectedOperatorTester()
@@ -526,6 +527,94 @@ TEST(FULLY_CONNECTED_NC_PQS8_QC4W, signed_weights_without_bias) {
       .output_channels(29)
       .kernel_zero_point(0)
       .TestPQS8QC4W();
+}
+
+TEST(FULLY_CONNECTED_NC_PQS8_QC4W, unit_batch) {
+  for (const uint8_t kernel_zero_point : {0, 8}) {
+    for (const size_t output_channels : {29, 65, 257}) {
+      SCOPED_TRACE(testing::Message()
+                   << "kernel_zero_point=" << int(kernel_zero_point)
+                   << ", output_channels=" << output_channels);
+      FullyConnectedOperatorTester()
+          .batch_size(1)
+          .input_channels(49)
+          .output_channels(output_channels)
+          .kernel_zero_point(kernel_zero_point)
+          .TestPQS8QC4W();
+    }
+  }
+}
+
+TEST(FULLY_CONNECTED_NC_PQS8_QC4W, unit_batch_inline_lhs_multithreaded) {
+  ASSERT_EQ(xnn_initialize(/*allocator=*/nullptr), xnn_status_success);
+
+  constexpr size_t input_channels = 64;
+  constexpr size_t output_channels = 512;
+  std::vector<uint8_t> kernel(output_channels * (input_channels / 2));
+  for (size_t i = 0; i < kernel.size(); ++i) {
+    kernel[i] = static_cast<uint8_t>((i * 37 + 11) & 0xFF);
+  }
+  std::vector<float> kernel_scale(output_channels, 0.25f);
+  std::vector<int32_t> bias(output_channels);
+  for (size_t i = 0; i < bias.size(); ++i) {
+    bias[i] = static_cast<int32_t>(i) - 128;
+  }
+
+  xnn_operator_t op = nullptr;
+  const enum xnn_status status = xnn_create_fully_connected_nc_pqs8_qc4w(
+      input_channels, output_channels, input_channels, output_channels,
+      /*input_zero_point=*/0, /*input_scale=*/0.5f, /*kernel_zero_point=*/8,
+      kernel_scale.data(), kernel.data(), bias.data(),
+      /*output_zero_point=*/0, /*output_scale=*/0.5f, /*output_min=*/-128,
+      /*output_max=*/127, XNN_FLAG_INLINE_LHS_PACKING,
+      /*weights_cache=*/nullptr, &op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(status, xnn_status_success);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+
+  std::unique_ptr<pthreadpool, decltype(&pthreadpool_destroy)> threadpool(
+      pthreadpool_create(4), pthreadpool_destroy);
+  ASSERT_NE(threadpool, nullptr);
+
+  size_t workspace_size = std::numeric_limits<size_t>::max();
+  ASSERT_EQ(xnn_reshape_fully_connected_nc_pqs8_qc4w(
+                op, /*batch_size=*/1, &workspace_size, threadpool.get()),
+            xnn_status_success);
+  EXPECT_EQ(workspace_size, 0);
+
+  ASSERT_EQ(xnn_reshape_fully_connected_nc_pqs8_qc4w(
+                op, /*batch_size=*/4, &workspace_size, threadpool.get()),
+            xnn_status_success);
+  EXPECT_GT(workspace_size, 0);
+
+  ASSERT_EQ(xnn_reshape_fully_connected_nc_pqs8_qc4w(
+                op, /*batch_size=*/1, &workspace_size, threadpool.get()),
+            xnn_status_success);
+  EXPECT_EQ(workspace_size, 0);
+
+  std::vector<int8_t> input(input_channels);
+  for (size_t i = 0; i < input.size(); ++i) {
+    input[i] = static_cast<int8_t>(static_cast<int>(i) - 32);
+  }
+  std::vector<int8_t> output_mt(output_channels, 0);
+  ASSERT_EQ(xnn_setup_fully_connected_nc_pqs8_qc4w(
+                op, input.data(), output_mt.data(), /*workspace=*/nullptr),
+            xnn_status_success);
+  ASSERT_EQ(xnn_run_operator(op, threadpool.get()), xnn_status_success);
+
+  std::vector<int8_t> output_st(output_channels, 0);
+  ASSERT_EQ(xnn_reshape_fully_connected_nc_pqs8_qc4w(
+                op, /*batch_size=*/1, &workspace_size, /*threadpool=*/nullptr),
+            xnn_status_success);
+  EXPECT_EQ(workspace_size, 0);
+  ASSERT_EQ(xnn_setup_fully_connected_nc_pqs8_qc4w(
+                op, input.data(), output_st.data(), /*workspace=*/nullptr),
+            xnn_status_success);
+  ASSERT_EQ(xnn_run_operator(op, /*threadpool=*/nullptr), xnn_status_success);
+  EXPECT_EQ(output_mt, output_st);
 }
 
 TEST(FULLY_CONNECTED_NC_PQS8_QC4W, invalid_kernel_zero_point) {

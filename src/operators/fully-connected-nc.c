@@ -3679,6 +3679,8 @@ reshape_fully_connected_nc_with_pack_lh_config(
             "it is a no-op for GEMV.",
             xnn_operator_type_to_string(fully_connected_op->type), batch_size,
             output_channels, input_channels);
+        *workspace_size = 0;
+        inline_lhs_packing = false;
       } else if (!should_inline_lhs_packing ||
                  num_threads * mr > round_up(batch_size, mr)) {
         xnn_log_debug(
