@@ -20,6 +20,11 @@
 #include "src/xnnpack/simd/f16-wasmrelaxedsimd.h"
 
 
+static XNN_INLINE xnn_simd_f32_t clamp_f32(xnn_simd_f32_t x, xnn_simd_f32_t min, xnn_simd_f32_t max) {
+  const xnn_simd_f32_t clamped = xnn_min_f32(xnn_max_f32(x, min), max);
+  return wasm_v128_bitselect(x, clamped, wasm_f32x4_ne(x, x));
+}
+
 static XNN_INLINE xnn_simd_f32_t xnn_loadu_f16_f32(
     const xnn_float16* input)
 {
@@ -256,8 +261,7 @@ void xnn_f16_f32acc_avgpool_minmax_ukernel_9p__wasmrelaxedsimd_u4(
 
       xnn_simd_f32_t vacc = xnn_add_f32(vprev, vsum012345678);
       vacc = xnn_mul_f32(vacc, vscale);
-      vacc = xnn_max_f32(vacc, vmin);
-      vacc = xnn_min_f32(vacc, vmax);
+      vacc = clamp_f32(vacc, vmin, vmax);
 
       xnn_store_f32_f16(o, vacc); o += 4;
     }
@@ -284,8 +288,7 @@ void xnn_f16_f32acc_avgpool_minmax_ukernel_9p__wasmrelaxedsimd_u4(
 
       xnn_simd_f32_t vacc = xnn_add_f32(vprev, vsum012345678);
       vacc = xnn_mul_f32(vacc, vscale);
-      vacc = xnn_max_f32(vacc, vmin);
-      vacc = xnn_min_f32(vacc, vmax);
+      vacc = clamp_f32(vacc, vmin, vmax);
 
       xnn_store_tail_f32_f16(o, vacc, c); o += c;
     }
