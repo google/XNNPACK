@@ -1379,6 +1379,25 @@ std::vector<GemmTestParams> CreateTests1(
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
         return info.param.test_name;
       });
+
+  INSTANTIATE_TEST_SUITE_P(
+      F32_QC8W_GEMM_MINMAX_8X8__SVE2_LANE_LD128_PRFM, GemmTest,
+      testing::ValuesIn(CreateTests1(
+          /*k_block=*/4,
+          /*adj_k_block=*/4,
+          /*mr=*/8, /*nr=*/8, /*kr=*/1, /*sr=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128_prfm,
+                        xnn_init_f32_minmax_scalar_params,
+                        xnn_x8_packw_gemm_goi_ukernel_x8__neon_u16_prfm);
+          },
+          xnn_arch_arm_sve2)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
 #endif  // XNN_ENABLE_ARM_SVE2 && XNN_ARCH_ARM64
 
 

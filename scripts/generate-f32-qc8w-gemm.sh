@@ -190,6 +190,7 @@ tools/xngen src/f32-gemm/neon-ld128.c.in -D MR=1 -D NR=8  -D INC=0 -D FMA=1 -D D
 tools/xngen src/f32-gemm/neon-ld128.c.in -D MR=4 -D NR=8  -D INC=0 -D FMA=1 -D DUP=0 -D SVE=2 -D DATATYPE=QC8 -o src/f32-qc8w-gemm/gen/f32-qc8w-gemm-4x8-minmax-sve2-lane-ld128.c &
 tools/xngen src/f32-gemm/neon-ld128.c.in -D MR=6 -D NR=8  -D INC=0 -D FMA=1 -D DUP=0 -D SVE=2 -D DATATYPE=QC8 -o src/f32-qc8w-gemm/gen/f32-qc8w-gemm-6x8-minmax-sve2-lane-ld128.c &
 tools/xngen src/f32-gemm/neon-ld128.c.in -D MR=8 -D NR=8  -D INC=0 -D FMA=1 -D DUP=0 -D SVE=2 -D DATATYPE=QC8 -o src/f32-qc8w-gemm/gen/f32-qc8w-gemm-8x8-minmax-sve2-lane-ld128.c &
+tools/xngen src/f32-gemm/neon-ld128.c.in -D MR=8 -D NR=8  -D INC=0 -D FMA=1 -D DUP=0 -D SVE=2 -D PREFETCH=1 -D DATATYPE=QC8 -o src/f32-qc8w-gemm/gen/f32-qc8w-gemm-8x8-minmax-sve2-lane-ld128-prfm.c &
 tools/xngen src/f32-gemm/neon-ld128.c.in -D MR=1 -D NR=16 -D INC=0 -D FMA=1 -D DUP=0 -D SVE=2 -D DATATYPE=QC8 -o src/f32-qc8w-gemm/gen/f32-qc8w-gemm-1x16-minmax-sve2-lane-ld128.c &
 tools/xngen src/f32-gemm/neon-ld128.c.in -D MR=4 -D NR=16 -D INC=0 -D FMA=1 -D DUP=0 -D SVE=2 -D DATATYPE=QC8 -o src/f32-qc8w-gemm/gen/f32-qc8w-gemm-4x16-minmax-sve2-lane-ld128.c &
 
