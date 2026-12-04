@@ -78,6 +78,32 @@ TEST(CLAMP_THEN_CLAMP, fusion) {
   ASSERT_EQ(unoptimized_output, optimized_output);
 }
 
+TEST(CLAMP_THEN_CLAMP_THEN_NOOP_CLAMP, fusion) {
+  RuntimeTester tester(4);
+  const float inf = std::numeric_limits<float>::infinity();
+  uint32_t input_id = 0;
+  uint32_t intermediate_id1 = 1;
+  uint32_t intermediate_id2 = 2;
+  uint32_t output_id = 3;
+  tester.AddInputTensorF32({1, 10, 10, 3}, input_id)
+      .AddDynamicTensorF32({1, 10, 10, 3}, intermediate_id1)
+      .AddDynamicTensorF32({1, 10, 10, 3}, intermediate_id2)
+      .AddOutputTensorF32({1, 10, 10, 3}, output_id)
+      .AddClamp(0.0f, inf, input_id, intermediate_id1)
+      .AddClamp(-0.5f, 0.5f, intermediate_id1, intermediate_id2)
+      .AddClamp(-inf, inf, intermediate_id2, output_id);
+
+  xnnpack::Buffer<float> unoptimized_output = tester.RunWithoutFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 3);
+
+  xnnpack::Buffer<float> optimized_output = tester.RunWithFusion<float>();
+
+  ASSERT_EQ(tester.NumOperators(), 1);
+  ASSERT_EQ(tester.Node(0)->outputs[0], output_id);
+
+  ASSERT_EQ(unoptimized_output, optimized_output);
+}
+
 TEST(CONVOLUTION_2D_THEN_CLAMP, fusion) {
   RuntimeTester tester(5);
   float output_min = -0.5f;

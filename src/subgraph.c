@@ -3325,6 +3325,7 @@ static enum xnn_status optimize_common_subgraphs_merge_clamps(
 
   // Elide the `clamp` node by just skipping it.
   input_producer_node->outputs[0] = node->outputs[0];
+  subgraph->values[node->outputs[0]].producer = input_producer_node->id;
   xnn_node_clear(node);
   xnn_log_info("Merged clamp[#%u](%s[#%u](...)) into clamping %s[#%u](...).",
                node_id, xnn_node_type_to_string(input_producer_node->type),
