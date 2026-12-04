@@ -4296,9 +4296,8 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
             } else if (output_datatype == xnn_datatype_fp32) {
               switch (kernel_datatype) {
                 case xnn_datatype_qbint4:
-                  // The qp8_f32_qb4w kernels only support unsigned 4-bit
-                  // weights.
-                  if (kernel_value->quantization.zero_point == 8 &&
+                  if ((kernel_value->quantization.zero_point == 8 ||
+                       kernel_value->quantization.zero_point == 0) &&
                       (gemm_config = xnn_init_qp8_f32_qb4w_gemm_config())) {
                     assumed_datatype = xnn_datatype_qpint8;
                   }

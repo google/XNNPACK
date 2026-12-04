@@ -34,12 +34,14 @@
 #include "kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi4c32p_qsu4c32s1s0.h"
+#include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi4cxp_qs4cxs1s0.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp_qsi8cx_neon.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0.h"
+#include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxp_qs4cxs1s0.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxps1s0_qsu4cxs1s0_neon.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi8cxp_qsi8cx_neon.h"
@@ -3661,6 +3663,7 @@ void xnn_pack_kai_qb4_weights_and_biases(
     kai_params.lhs_zero_point = xnn_params->input_zero_point;
     kai_params.rhs_zero_point = xnn_params->kernel_zero_point;
     kai_params.scale_dt = kai_datatype::kai_dt_bf16;
+
     kai_run_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0(
         groups, output_channels, input_channels, nr, kr, sr,
         /*bl=*/block_size,
@@ -3682,16 +3685,90 @@ void xnn_pack_kai_qb4_weights_and_biases(
   const size_t weights_stride = xnn_packed_stride_kai_qb4_weights_and_biases(
       gemm_config, input_channels, block_size, packed_k_stride, 0);
   if (accumulator_init != NULL) {
-    void* weights_start =
-        (void*)((uintptr_t)packed_weights_ptr +
-                nr * (sizeof(float) + (block_size * sizeof(int8_t) / 2)));
-    weights_start = (void*)((uintptr_t)packed_weights_ptr +
-                            nr * (weights_stride - sizeof(float)));
+    void* weights_start = (void*)((uintptr_t)packed_weights_ptr +
+                                  nr * (weights_stride - sizeof(float)));
     xnn_init_qs8_qc8w_scale_fp32_params(
         output_channels, nr, nr * weights_stride,
         (const float*)accumulator_init, weights_start);
   }
 }
+
+#if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_KLEIDIAI
+size_t xnn_packed_stride_kai_qb4_weights_and_biases_sme2(
+    const struct xnn_gemm_config* gemm_config, size_t k, size_t block_size,
+    size_t unused_k_stride, size_t extra_bytes) {
+  (void)unused_k_stride;
+  (void)extra_bytes;
+  const uint32_t kr = UINT32_C(1) << gemm_config->log2_kr;
+  const uint32_t sr = UINT32_C(1) << gemm_config->log2_sr;
+  const uint32_t nr = gemm_config->nr;
+  return kai_get_rhs_packed_stride_rhs_pack_nxk_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon(
+             k, nr, kr, sr, block_size, kai_datatype::kai_dt_bf16) /
+         nr;
+}
+
+void xnn_pack_kai_qb4_weights_and_biases_sme2(
+    uint32_t flags, const struct xnn_gemm_config* gemm_config,
+    size_t input_channels, size_t output_channels, size_t groups,
+    size_t block_size, size_t k_stride, const void* accumulator_init,
+    const void* weights, xnn_init_scale_params_fn init_extra_data0_fn,
+    const void* extra_data0, size_t extra_data0_element_size,
+    xnn_init_scale_params_fn init_extra_data1_fn, const void* extra_data1,
+    size_t extra_data1_element_size, void* packed_weights_ptr,
+    const void* params) {
+  (void)init_extra_data0_fn;
+  (void)extra_data0;
+  (void)extra_data0_element_size;
+  (void)init_extra_data1_fn;
+  (void)extra_data1_element_size;
+  const uint32_t nr = gemm_config->nr;
+  const uint32_t kr = UINT32_C(1) << gemm_config->log2_kr;
+  const uint32_t sr = UINT32_C(1) << gemm_config->log2_sr;
+  const struct xnn_qs8_qc4w_packing_params* xnn_params =
+      reinterpret_cast<const struct xnn_qs8_qc4w_packing_params*>(params);
+  assert(groups == 1);
+  assert(xnn_params->kernel_zero_point == 8);
+
+  const size_t rhs_stride = divide_round_up(k_stride, 2);
+  const size_t blocks_per_row = divide_round_up(input_channels, block_size);
+  const size_t scale_stride = blocks_per_row * sizeof(uint16_t);
+  const uint8_t* weights_u8 = reinterpret_cast<const uint8_t*>(weights);
+  const uint16_t* scales_u16 = reinterpret_cast<const uint16_t*>(extra_data1);
+  const float* bias = reinterpret_cast<const float*>(accumulator_init);
+
+  if (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) {
+    assert((nr % 16) == 0);
+    assert(rhs_stride >= round_up(output_channels, nr) / 2);
+    struct kai_rhs_pack_kxn_qsi4c32p_qsu4c32s1s0_params kai_params;
+    kai_params.lhs_zero_point = xnn_params->input_zero_point;
+    kai_params.rhs_zero_point = xnn_params->kernel_zero_point;
+    kai_params.scale_dt = kai_datatype::kai_dt_bf16;
+    kai_run_rhs_pack_kxn_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon(
+        groups, output_channels, input_channels, nr, kr, sr,
+        /*bl=*/block_size,
+        /*rhs=*/weights_u8, rhs_stride,
+        /*bias=*/bias,
+        /*scale=*/scales_u16,
+        /*scale_stride=*/scale_stride,
+        /*rhs_packed=*/packed_weights_ptr,
+        /*extra_bytes=*/0, &kai_params);
+  } else {
+    struct kai_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0_params kai_params;
+    kai_params.lhs_zero_point = xnn_params->input_zero_point;
+    kai_params.rhs_zero_point = xnn_params->kernel_zero_point;
+    kai_params.scale_dt = kai_datatype::kai_dt_bf16;
+    kai_run_rhs_pack_nxk_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon(
+        groups, output_channels, input_channels, nr, kr, sr,
+        /*bl=*/block_size,
+        /*rhs=*/weights_u8, rhs_stride,
+        /*bias=*/bias,
+        /*scale=*/scales_u16,
+        /*scale_stride=*/scale_stride,
+        /*rhs_packed=*/packed_weights_ptr,
+        /*extra_bytes=*/0, &kai_params);
+  }
+}
+#endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_KLEIDIAI
 
 void xnn_pack_kai_f16_conv_goki_w_sme(size_t g, size_t nc, size_t ks, size_t kc,
                                       size_t nr, size_t kr, size_t sr,
