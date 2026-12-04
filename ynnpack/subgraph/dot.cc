@@ -1372,10 +1372,11 @@ constexpr float min_task_seconds = 16e-6f;
 constexpr float task_bytes_per_second = 8e9f;
 constexpr float task_output_bytes_per_second = 16e9f;
 
-// Returns true if `output_id` feeds (directly or through single-consumer
-// elementwise ops) a reduction over a batch dimension (d >= 2), such as in
-// blockwise quantization.
-bool is_output_batch_reduced(const ynn_subgraph& subgraph, uint32_t output_id) {
+// Returns the batch dimensions (d >= 2) of `output_id` that are reduced by a
+// downstream reduction (directly or through single-consumer elementwise ops),
+// such as in blockwise quantization.
+axes_set output_reduced_batch_dims(const ynn_subgraph& subgraph,
+                                   uint32_t output_id) {
   uint32_t cur_id = output_id;
   for (int depth = 0; depth < 8; ++depth) {
     const ynn_node* consumer = nullptr;
@@ -1383,45 +1384,50 @@ bool is_output_batch_reduced(const ynn_subgraph& subgraph, uint32_t output_id) {
       if (!node.is_valid()) continue;
       for (uint32_t in_id : node.inputs) {
         if (in_id == cur_id) {
-          if (consumer != nullptr) return false;
+          if (consumer != nullptr) return {};
           consumer = &node;
           break;
         }
       }
     }
-    if (consumer == nullptr) return false;
+    if (consumer == nullptr) return {};
     if (const auto* reduce = std::get_if<ynn_node::reduce>(&consumer->op)) {
+      axes_set reduced_batch;
       for (size_t d = 2; d < reduce->k_dims.size(); ++d) {
-        if (reduce->k_dims[d]) return true;
+        if (reduce->k_dims[d]) reduced_batch[d] = true;
       }
-      return false;
+      return reduced_batch;
     }
     if (const auto* mul_reduce =
             std::get_if<ynn_node::multiply_reduce>(&consumer->op)) {
+      axes_set reduced_batch;
       for (size_t d = 2; d < mul_reduce->k_dims.size(); ++d) {
-        if (mul_reduce->k_dims[d]) return true;
+        if (mul_reduce->k_dims[d]) reduced_batch[d] = true;
       }
-      return false;
+      return reduced_batch;
     }
     if (std::holds_alternative<ynn_node::unary_elementwise>(consumer->op) ||
         std::holds_alternative<ynn_node::binary_elementwise>(consumer->op) ||
         std::holds_alternative<ynn_node::ternary_elementwise>(consumer->op)) {
-      if (consumer->outputs.size() != 1) return false;
+      if (consumer->outputs.size() != 1) return {};
       cur_id = consumer->outputs[0];
       continue;
     }
-    return false;
+    return {};
   }
-  return false;
+  return {};
 }
 
 std::tuple<index_t, index_t, index_t> choose_split_factors(
     index_t m, index_t n, index_t k, index_t block_n, size_t a_elem_size,
     size_t b_elem_bits, size_t c_elem_size, float seconds_per_mac,
     bool a_is_produced, std::optional<index_t> num_groups = std::nullopt,
-    bool output_batch_reduced = false) {
+    std::optional<index_t> reduced_batch = std::nullopt) {
   assert(block_n > 0);
   const bool is_ragged = num_groups.has_value();
+  const bool output_batch_reduced = reduced_batch.has_value();
+  const index_t batch_k =
+      output_batch_reduced ? std::max<index_t>(1, *reduced_batch) : 1;
 
   index_t active_groups = 1;
   if (is_ragged) {
@@ -1436,6 +1442,7 @@ std::tuple<index_t, index_t, index_t> choose_split_factors(
 
   index_t split_k = choose_split_k(group_m, k, a_elem_size);
   const index_t task_k = std::min(k, split_k);
+  const index_t total_task_k = task_k * batch_k;
 
   // Partitioning sorted `row_group` into `m_tiles` contiguous M-tiles splits
   // at most `m_tiles - 1` group runs across tile boundaries.
@@ -1449,13 +1456,14 @@ std::tuple<index_t, index_t, index_t> choose_split_factors(
     }
     return (m * a_elem_size +
             static_cast<float>(streamed_groups) * n * b_elem_bits / 8.0f) *
-           task_k / task_bytes_per_second;
+           total_task_k / task_bytes_per_second;
   };
   const double a_bytes_total = static_cast<double>(m) * task_k * a_elem_size;
   const double b_bytes_total =
       (static_cast<double>(n) * task_k * b_elem_bits) / 8.0;
   const float dot_seconds =
-      static_cast<float>(m) * n * task_k * seconds_per_mac + operand_seconds(m);
+      static_cast<float>(m) * n * total_task_k * seconds_per_mac +
+      operand_seconds(m);
 
   // If A is produced in this pipeline (neither an external input nor a
   // constant), each task computes its rows of A and reads them back alongside
@@ -1480,7 +1488,7 @@ std::tuple<index_t, index_t, index_t> choose_split_factors(
   // If k gets big, we're going to tile k anyways. It could be faster to
   // parallelize more finely, but it will waste CPU cycles due to more memory
   // traffic out of the cache.
-  const index_t effective_k = std::min<index_t>(k, step_k);
+  const index_t effective_k = std::min<index_t>(k * batch_k, step_k);
 
   // Considerations for task size:
   // - We want tasks to be square-ish, to maximize the number of times we can
@@ -1491,7 +1499,9 @@ std::tuple<index_t, index_t, index_t> choose_split_factors(
   const index_t min_tile = std::max<index_t>(std::min(m, n) / max_tiles_1d, 64);
   const index_t min_area_2d =
       std::min<index_t>(m, min_tile) * std::min<index_t>(n, min_tile);
-  const index_t min_area_1d = ceil_div<index_t>(256, active_groups);
+  const index_t min_area_1d = ceil_div<index_t>(
+      std::max<index_t>(256, std::max(m, n) / (2 * max_tiles_1d)),
+      active_groups);
   const index_t min_area = std::max<index_t>(min_area_2d, min_area_1d);
   const index_t max_area = 256 * 256;
   // The maximum cost of a tile, according to the cost function (m + n) * k.
@@ -1599,8 +1609,8 @@ std::tuple<index_t, index_t, index_t> choose_split_factors(
         static_cast<float>(std::min(m, split_m)) * std::min(n, split_n);
     // The estimated duration of a task: its arithmetic (according to the cost
     // model of the kernel), plus streaming its share of the operands.
-    const float task_duration_s =
-        area * task_k * seconds_per_mac + operand_seconds(split_m) / tasks;
+    const float task_duration_s = area * total_task_k * seconds_per_mac +
+                                  operand_seconds(split_m) / tasks;
     const bool output_bound =
         area * c_elem_size / task_output_bytes_per_second > task_duration_s;
 
@@ -1661,19 +1671,26 @@ std::tuple<slinky::expr, slinky::expr, slinky::expr> choose_split_factors(
     slinky::expr block_n, size_t a_elem_size, size_t b_elem_bits,
     size_t c_elem_size, float seconds_per_mac, bool a_is_produced,
     std::optional<slinky::expr> num_groups = std::nullopt,
-    bool output_batch_reduced = false) {
+    std::optional<slinky::expr> reduced_batch = std::nullopt) {
+  const bool is_ragged = num_groups.has_value();
+  const bool output_batch_reduced = reduced_batch.has_value();
   auto impl = [=](const slinky::call* op,
                   slinky::eval_context& ctx) -> index_t {
     index_t m = evaluate(op->args[0], ctx);
     index_t n = evaluate(op->args[1], ctx);
     index_t k = evaluate(op->args[2], ctx);
     index_t block_n = evaluate(op->args[3], ctx);
+    size_t arg_idx = 4;
     std::optional<index_t> g =
-        op->args.size() > 4 ? std::make_optional(evaluate(op->args[4], ctx))
-                            : std::nullopt;
+        is_ragged ? std::make_optional(evaluate(op->args[arg_idx++], ctx))
+                  : std::nullopt;
+    std::optional<index_t> rb =
+        output_batch_reduced
+            ? std::make_optional(evaluate(op->args[arg_idx++], ctx))
+            : std::nullopt;
     auto [split_n, split_m, split_k] = choose_split_factors(
         m, n, k, block_n, a_elem_size, b_elem_bits, c_elem_size,
-        seconds_per_mac, a_is_produced, g, output_batch_reduced);
+        seconds_per_mac, a_is_produced, g, rb);
     index_t mult_n = std::max<index_t>(1, split_n / block_n);
     index_t mult_m = std::max<index_t>(1, split_m / step_m);
     index_t mult_k = std::max<index_t>(1, split_k / step_k);
@@ -1682,6 +1699,9 @@ std::tuple<slinky::expr, slinky::expr, slinky::expr> choose_split_factors(
   std::vector<slinky::expr> args = {m, n, k, block_n};
   if (num_groups.has_value()) {
     args.push_back(*num_groups);
+  }
+  if (reduced_batch.has_value()) {
+    args.push_back(*reduced_batch);
   }
   slinky::expr splits = slinky::call::make(impl, std::move(args));
 
@@ -2402,14 +2422,24 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
     std::optional<slinky::expr> num_groups =
         is_ragged ? std::make_optional(input_b.extent(b_k2_dim + num_k_dims))
                   : std::nullopt;
-    const bool output_batch_reduced =
-        output.rank() > 2 && output.is_internal() &&
-        is_output_batch_reduced(*runtime.subgraph, output.id);
+    std::optional<slinky::expr> reduced_batch;
+    if (output.rank() > 2 && output.is_internal()) {
+      const axes_set reduced_dims =
+          output_reduced_batch_dims(*runtime.subgraph, output.id);
+      if (reduced_dims.any()) {
+        slinky::expr batch = 1;
+        for (size_t d = 2; d < output.rank(); ++d) {
+          if (reduced_dims[d] && output.extents[d].defined()) {
+            batch *= output.extents[d];
+          }
+        }
+        reduced_batch = slinky::simplify(batch);
+      }
+    }
     auto [split_n, split_m, split_k] = choose_split_factors(
         runtime, m, n, k, block_n, type_size_bytes(input_a.type),
         type_size_bits(input_b.type), type_size_bytes(output.type),
-        seconds_per_mac, input_a.is_internal(), num_groups,
-        output_batch_reduced);
+        seconds_per_mac, input_a.is_internal(), num_groups, reduced_batch);
 
     const int rank = output.rank();
     const bool is_split_k = slinky::prove_true(split_k < k);

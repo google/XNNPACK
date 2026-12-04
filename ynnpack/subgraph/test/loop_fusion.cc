@@ -727,5 +727,58 @@ TEST_F(LoopFusionTest, SplitKDownDotDoesNotFuseUpNIntoSerialK) {
   ASSERT_NEAR(out({m - 1, d_out - 1}), expected, 1e-1f);
 }
 
+// A blockwise-quantized dot in decode (m = 1) has a small per-block k (32) and
+// reduces across num_blocks in a batch dimension. Its N split must account for
+// the reduced batch work so N is still parallelized across threads, both when
+// reduced via `reduce` and when fused into `multiply_reduce`.
+TEST_F(LoopFusionTest, BlockwiseDotDecodeIsParallel) {
+  const size_t num_blocks = 64, m = 1, block_size = 32, n = 1024;
+  Tensor<int8_t> b({num_blocks, block_size, n});
+  b.fill(1);
+  Tensor<float> scale({num_blocks, 1, n});
+  scale.fill(0.5f);
+
+  for (uint32_t flags : {0u, static_cast<uint32_t>(YNN_FLAG_FAST_MATH)}) {
+    SCOPED_TRACE(flags);
+    const uint32_t a_id = 0, b_id = 1, scale_id = 2, out_id = 3;
+    uint32_t dot_id = YNN_INVALID_VALUE_ID;
+    uint32_t dot_f32_id = YNN_INVALID_VALUE_ID;
+    uint32_t scaled_id = YNN_INVALID_VALUE_ID;
+    SubgraphBuilder subgraph(4, flags);
+    subgraph.AddInput(type_of<int8_t>(), {num_blocks, m, block_size}, a_id)
+        .AddTensor(b, b_id)
+        .AddTensor(scale, scale_id)
+        .AddOutput(type_of<float>(), {m, n}, out_id)
+        .AddTensor(type_of<int32_t>(), {num_blocks, m, n}, dot_id)
+        .AddTensor(type_of<float>(), {num_blocks, m, n}, dot_f32_id)
+        .AddTensor(type_of<float>(), {num_blocks, m, n}, scaled_id)
+        .AddDot(1, a_id, b_id, YNN_INVALID_VALUE_ID, dot_id)
+        .AddUnary(ynn_unary_convert, dot_id, dot_f32_id)
+        .AddBinary(ynn_binary_multiply, dot_f32_id, scale_id, scaled_id)
+        .AddReduce(ynn_reduce_sum, /*axes=*/{0}, scaled_id,
+                   YNN_INVALID_VALUE_ID, out_id);
+
+    MakeRuntime(subgraph.GetSubgraph());
+
+    Tensor<int8_t> a({num_blocks, m, block_size});
+    Tensor<float> out({m, n});
+    a.fill(1);
+    SetupExternalTensor(a_id, a.data());
+    SetupExternalTensor(out_id, out.data());
+
+    LoopRecordingThreadPool thread_pool(runtime_->eval_config.thread_pool);
+    runtime_->eval_config.thread_pool = &thread_pool;
+    RunPipeline();
+    runtime_->eval_config.thread_pool = thread_pool.impl();
+
+    const float expected = static_cast<float>(num_blocks * block_size) * 0.5f;
+    ASSERT_EQ(out({0, 0}), expected);
+    ASSERT_EQ(out({0, n - 1}), expected);
+#if !defined(YNN_ARCH_WASM_SIMD128)
+    EXPECT_GE(thread_pool.max_iterations(), 4u);
+#endif  // !YNN_ARCH_WASM_SIMD128
+  }
+}
+
 }  // namespace
 }  // namespace ynn
