@@ -28,9 +28,8 @@
 #include <pthreadpool.h>
 
 static enum xnn_status create_dynamic_fully_connected_nc(
-    uint32_t flags, uint32_t log2_input_element_size, const void* params,
-    size_t params_size, const void* params2, size_t params2_size,
-    const struct xnn_gemm_config* gemm_config,
+    uint32_t flags, const void* params, size_t params_size, const void* params2,
+    size_t params2_size, const struct xnn_gemm_config* gemm_config,
     const struct gemm_fused_ukernels* gemm_ukernels,
     const struct xnn_gemm_config* gemm_nr2_config,
     const struct gemm_fused_ukernels* gemm_nr2_ukernels,
@@ -189,9 +188,8 @@ XNN_NO_SANITIZE_FUNCTION enum xnn_status create_dynamic_fully_connected_nc_f16(
   }
 
   return create_dynamic_fully_connected_nc(
-      flags,
-      /*log2_input_element_size=*/XNN_LOG2_SIZEOF_FLOAT16, &params, sizeof(params),
-      &params, sizeof(params), gemm_config, &gemm_config->minmax,
+      flags, &params, sizeof(params), &params, sizeof(params), gemm_config,
+      &gemm_config->minmax,
       /*gemm_nr2_config=*/NULL, /*gemm_nr2_ukernels=*/NULL,
       expected_operator_type, dynamic_fully_connected_op_out);
 }
@@ -232,7 +230,8 @@ enum xnn_status xnn_create_dynamic_fully_connected_nc_pf16(
       dynamic_fully_connected_op_out);
 }
 
-XNN_NO_SANITIZE_FUNCTION enum xnn_status create_dynamic_fully_connected_nc_f32(
+static XNN_NO_SANITIZE_FUNCTION enum xnn_status
+create_dynamic_fully_connected_nc_f32_output(
     float output_min, float output_max, uint32_t flags,
     const struct xnn_gemm_config* gemm_config,
     const struct xnn_gemm_config* gemm_nr2_config,
@@ -292,10 +291,26 @@ XNN_NO_SANITIZE_FUNCTION enum xnn_status create_dynamic_fully_connected_nc_f32(
   }
 
   return create_dynamic_fully_connected_nc(
-      flags,
-      /*log2_input_element_size=*/XNN_LOG2_SIZEOF_FLOAT, &params,
-      sizeof(params), &params2, sizeof(params2), gemm_config, gemm_ukernels,
-      gemm_nr2_config, gemm_nr2_ukernels, expected_operator_type,
+      flags, &params, sizeof(params), &params2, sizeof(params2), gemm_config,
+      gemm_ukernels, gemm_nr2_config, gemm_nr2_ukernels, expected_operator_type,
+      dynamic_fully_connected_op_out);
+}
+
+enum xnn_status xnn_create_dynamic_fully_connected_nc_bf16_f32(
+    float output_min, float output_max, uint32_t flags,
+    xnn_operator_t* dynamic_fully_connected_op_out) {
+  const struct xnn_gemm_config* gemm_config = xnn_init_bf16_f32_gemm_config();
+  if (gemm_config == NULL) {
+    xnn_log_error(
+        "failed to create %s operator: unsupported hardware configuration",
+        xnn_operator_type_to_string(
+            xnn_operator_type_dynamic_fully_connected_nc_bf16_f32));
+    return xnn_status_unsupported_hardware;
+  }
+
+  return create_dynamic_fully_connected_nc_f32_output(
+      output_min, output_max, flags, gemm_config, /*gemm_nr2_config=*/NULL,
+      xnn_operator_type_dynamic_fully_connected_nc_bf16_f32,
       dynamic_fully_connected_op_out);
 }
 
@@ -314,7 +329,7 @@ enum xnn_status xnn_create_dynamic_fully_connected_nc_f32(
   const struct xnn_gemm_config* gemm_nr2_config =
       xnn_init_f32_gemm_nr2_config(flags);
 
-  return create_dynamic_fully_connected_nc_f32(
+  return create_dynamic_fully_connected_nc_f32_output(
       output_min, output_max, flags, gemm_config, gemm_nr2_config,
       xnn_operator_type_dynamic_fully_connected_nc_f32,
       dynamic_fully_connected_op_out);
@@ -332,7 +347,7 @@ enum xnn_status xnn_create_dynamic_fully_connected_nc_pf32(
     return xnn_status_unsupported_hardware;
   }
 
-  return create_dynamic_fully_connected_nc_f32(
+  return create_dynamic_fully_connected_nc_f32_output(
       output_min, output_max, flags, gemm_config, /*gemm_nr2_config=*/NULL,
       xnn_operator_type_dynamic_fully_connected_nc_pf32,
       dynamic_fully_connected_op_out);
@@ -800,6 +815,25 @@ reshape_dynamic_fully_connected_nc(
   return xnn_status_success;
 }
 
+enum xnn_status xnn_reshape_dynamic_fully_connected_nc_bf16_f32(
+    xnn_operator_t dynamic_fully_connected_op, size_t batch_size,
+    size_t input_channels, size_t output_channels, size_t input_stride,
+    size_t output_stride, size_t* workspace_size, pthreadpool_t threadpool) {
+  return reshape_dynamic_fully_connected_nc(
+      dynamic_fully_connected_op,
+      xnn_operator_type_dynamic_fully_connected_nc_bf16_f32, batch_size,
+      input_channels, output_channels, input_stride, output_stride,
+      workspace_size,
+      /*log2_input_element_size=*/XNN_LOG2_SIZEOF_BFLOAT16,
+      /*log2_filter_element_size=*/XNN_LOG2_SIZEOF_BFLOAT16,
+      /*bias_element_size=*/sizeof(float),
+      /*log2_output_element_size=*/XNN_LOG2_SIZEOF_FLOAT,
+      &dynamic_fully_connected_op->params.f32_minmax,
+      sizeof(dynamic_fully_connected_op->params.f32_minmax),
+      &dynamic_fully_connected_op->params.f32_minmax,
+      sizeof(dynamic_fully_connected_op->params.f32_minmax), threadpool);
+}
+
 enum xnn_status xnn_reshape_dynamic_fully_connected_nc_f16(
     xnn_operator_t dynamic_fully_connected_op, size_t batch_size,
     size_t input_channels, size_t output_channels, size_t input_stride,
@@ -934,6 +968,15 @@ static enum xnn_status setup_dynamic_fully_connected_nc(
   dynamic_fully_connected_op->state = xnn_run_state_ready;
 
   return xnn_status_success;
+}
+
+enum xnn_status xnn_setup_dynamic_fully_connected_nc_bf16_f32(
+    xnn_operator_t dynamic_fully_connected_op, void* workspace,
+    const void* input, const void* kernel, const float* bias, float* output) {
+  return setup_dynamic_fully_connected_nc(
+      dynamic_fully_connected_op,
+      xnn_operator_type_dynamic_fully_connected_nc_bf16_f32, workspace, input,
+      kernel, bias, output);
 }
 
 enum xnn_status xnn_setup_dynamic_fully_connected_nc_f16(

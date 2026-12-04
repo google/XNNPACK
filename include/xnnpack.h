@@ -977,6 +977,7 @@ enum xnn_status xnn_define_average_pooling_2d(
 ///                    If the XNN_FLAG_TRANSPOSE_WEIGHTS flag is not specified, the filter tensor must have
 ///                    [output_channels, input_channels] dimensions. If the XNN_FLAG_TRANSPOSE_WEIGHTS flag is
 ///                    specified, the filter tensor must have [input_channels, output_channels] dimensions.
+///                    For BF16 input and filter with FP32 output, the filter and optional FP32 bias may be dynamic.
 /// @param bias_id - Value ID for the bias tensor, or XNN_INVALID_VALUE_ID for a Fully Connected Node without a bias.
 ///                  If present, the bias tensor must be a 1D tensor defined in the @a subgraph with [output_channels]
 ///                  dimensions.
