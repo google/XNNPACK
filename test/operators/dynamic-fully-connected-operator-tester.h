@@ -21,6 +21,7 @@
 #include "include/xnnpack.h"
 #include "src/xnnpack/buffer.h"
 #include "src/xnnpack/common.h"
+#include "src/xnnpack/internal.h"
 #include "src/xnnpack/math.h"
 #include "test/replicable_random_device.h"
 
@@ -262,13 +263,27 @@ class DynamicFullyConnectedOperatorTester {
   }
 
   void TestF32() const {
+    TestF32Output<float>(xnn_create_dynamic_fully_connected_nc_f32,
+                         xnn_reshape_dynamic_fully_connected_nc_f32,
+                         xnn_setup_dynamic_fully_connected_nc_f32);
+  }
+
+  void TestBF16F32() const {
+    TestF32Output<xnn_bfloat16>(xnn_create_dynamic_fully_connected_nc_bf16_f32,
+                                xnn_reshape_dynamic_fully_connected_nc_bf16_f32,
+                                xnn_setup_dynamic_fully_connected_nc_bf16_f32);
+  }
+
+ private:
+  template <typename Input, typename Create, typename Reshape, typename Setup>
+  void TestF32Output(Create create, Reshape reshape, Setup setup) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32dist(0.1f, 1.0f);
 
-    xnnpack::Buffer<float> input(
+    xnnpack::Buffer<Input> input(
         (batch_size() - 1) * input_stride() + input_channels(),
         xnnpack::XnnExtraBytes);
-    xnnpack::Buffer<float> kernel(output_channels() * input_channels());
+    xnnpack::Buffer<Input> kernel(output_channels() * input_channels());
     xnnpack::Buffer<float> bias(output_channels());
     xnnpack::Buffer<float> output((batch_size() - 1) * output_stride() +
                                   output_channels());
@@ -337,8 +352,8 @@ class DynamicFullyConnectedOperatorTester {
       ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
       xnn_operator_t dynamic_fully_connected_op = nullptr;
 
-      const xnn_status status = xnn_create_dynamic_fully_connected_nc_f32(
-          output_min, output_max, flags(), &dynamic_fully_connected_op);
+      const xnn_status status =
+          create(output_min, output_max, flags(), &dynamic_fully_connected_op);
       if (status == xnn_status_unsupported_hardware) {
         GTEST_SKIP();
       }
@@ -353,20 +368,18 @@ class DynamicFullyConnectedOperatorTester {
       size_t workspace_size = 0;
       ASSERT_EQ(
           xnn_status_success,
-          xnn_reshape_dynamic_fully_connected_nc_f32(
-              dynamic_fully_connected_op, batch_size(), input_channels(),
-              output_channels(), input_stride(), output_stride(),
-              &workspace_size, /*threadpool=*/nullptr));
+          reshape(dynamic_fully_connected_op, batch_size(), input_channels(),
+                  output_channels(), input_stride(), output_stride(),
+                  &workspace_size, /*threadpool=*/nullptr));
       ASSERT_NE(workspace_size, 0);
       xnnpack::Buffer<char, XNN_ALLOCATION_ALIGNMENT> workspace(workspace_size);
       // TODO(b/372731180): This should probably be initialized by the operator.
       std::fill(workspace.begin(), workspace.end(), 0);
 
       ASSERT_EQ(xnn_status_success,
-                xnn_setup_dynamic_fully_connected_nc_f32(
-                    dynamic_fully_connected_op, workspace.data(), input.data(),
-                    kernel.data(), has_bias() ? bias.data() : nullptr,
-                    output.data()));
+                setup(dynamic_fully_connected_op, workspace.data(),
+                      input.data(), kernel.data(),
+                      has_bias() ? bias.data() : nullptr, output.data()));
 
       ASSERT_EQ(xnn_status_success, xnn_run_operator(dynamic_fully_connected_op,
                                                      /*threadpool=*/nullptr));
@@ -393,7 +406,6 @@ class DynamicFullyConnectedOperatorTester {
     }
   }
 
- private:
   size_t input_channels_{1};
   size_t input_stride_{0};
   size_t output_channels_{1};
