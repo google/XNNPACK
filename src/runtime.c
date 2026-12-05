@@ -704,6 +704,10 @@ enum xnn_status xnn_create_runtime_v4(
     xnn_runtime_value_copy(runtime->values + i, subgraph->values + i);
     // Value copy doesn't copy the id, but we want the same ID.
     runtime->values[i].id = subgraph->values[i].id;
+    // The subgraph still owns any buffer marked NEEDS_CLEANUP until node
+    // creation succeeds. Don't let xnn_delete_runtime free it on an
+    // error path, or it is freed again by xnn_delete_subgraph.
+    runtime->values[i].flags &= ~XNN_VALUE_FLAG_NEEDS_CLEANUP;
   }
   runtime->num_values = subgraph->num_values;
   // No more optimizations should be performed on subgraph at this point, since modifications on the subgraph will not
@@ -747,7 +751,8 @@ enum xnn_status xnn_create_runtime_v4(
       continue;
     }
 
-    if (value->flags & (XNN_VALUE_FLAG_FP16_COMPATIBLE | XNN_VALUE_FLAG_NEEDS_CLEANUP) &&
+    if (((value->flags & XNN_VALUE_FLAG_FP16_COMPATIBLE) ||
+         (subgraph->values[i].flags & XNN_VALUE_FLAG_NEEDS_CLEANUP)) &&
         xnn_value_is_static(value->allocation_type)) {
       // Value is static and has been converted to FP16 in a new buffer.
       value->flags |= XNN_VALUE_FLAG_NEEDS_CLEANUP;
