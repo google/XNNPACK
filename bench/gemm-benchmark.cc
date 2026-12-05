@@ -2086,11 +2086,16 @@ void GEMMBenchmark(benchmark::State& state,
                    xnn_init_f32_qb4w_minmax_params_fn init_params,
                    xnn_pack_weights_and_biases_fn pack_weights,
                    xnn_packed_stride_weights_and_biases_fn packed_stride,
-                   size_t mr, size_t nr, size_t kr, size_t sr, size_t mr_packed,
+                   ConstantOrFunction mr, ConstantOrFunction nr, size_t kr,
+                   size_t sr, ConstantOrFunction mr_packed,
                    uint64_t arch_flags) {
   if (!benchmark::utils::CheckArchFlags(state, arch_flags)) {
     return;
   }
+
+  const size_t mr_value = mr;
+  const size_t nr_value = nr;
+  const size_t mr_packed_value = mr_packed;
 
   const size_t mc = state.range(0);
   const size_t nc = state.range(1);
@@ -2112,15 +2117,15 @@ void GEMMBenchmark(benchmark::State& state,
 
   // Create a fake `gemm_config` for the packing functions.
   struct xnn_gemm_config gemm_config;
-  gemm_config.mr = static_cast<uint8_t>(mr);
-  gemm_config.mr_packed = static_cast<uint8_t>(mr_packed);
-  gemm_config.nr = static_cast<uint8_t>(nr);
+  gemm_config.mr = static_cast<uint32_t>(mr_value);
+  gemm_config.mr_packed = static_cast<uint32_t>(mr_packed_value);
+  gemm_config.nr = static_cast<uint32_t>(nr_value);
   gemm_config.log2_kr = static_cast<uint8_t>(31 - math_clz_nonzero_u32(kr));
   gemm_config.log2_sr = static_cast<uint8_t>(31 - math_clz_nonzero_u32(sr));
 
   const size_t packed_w_stride = packed_stride(
       &gemm_config, k2, /*block_size=*/bl, /*k_stride=*/kc, /*extra_bytes=*/0);
-  const size_t packed_w_size = packed_w_stride * round_up(nc, nr);
+  const size_t packed_w_size = packed_w_stride * round_up(nc, nr_value);
 
   const size_t c_elements = mc * nc;
   const size_t num_buffers =
@@ -2133,9 +2138,9 @@ void GEMMBenchmark(benchmark::State& state,
 
   // Quantize the left-hand operand.
   const size_t input_packed_size =
-      xnn_x8_packq_f32qp8_packed_size(mc, k2, mr_packed, kr, sr);
+      xnn_x8_packq_f32qp8_packed_size(mc, k2, mr_packed_value, kr, sr);
   xnnpack::Buffer<int8_t> input_qp8(input_packed_size);
-  xnn_x8_packq_f32qp8_ukernel__scalar_u1(mc, k2, mr_packed, kr, sr,
+  xnn_x8_packq_f32qp8_ukernel__scalar_u1(mc, k2, mr_packed_value, kr, sr,
                                          /*m_idx_start=*/0, a.data(),
                                          /*lhs_stride=*/k2 * sizeof(float),
                                          input_qp8.data());
@@ -2179,11 +2184,11 @@ void GEMMBenchmark(benchmark::State& state,
     buffer_index = (buffer_index + 1) % num_buffers;
     state.ResumeTiming();
 
-    for (uint32_t m = 0; m < mc; m += mr) {
-      const uint32_t mb = min(mc - m, mr);
+    for (uint32_t m = 0; m < mc; m += mr_value) {
+      const uint32_t mb = min(mc - m, mr_value);
       gemm(mb, nc, kc,
            input_qp8.data() +
-               xnn_x8_packq_f32qp8_packed_offset(m, kc, mr, kr, sr),
+               xnn_x8_packq_f32qp8_packed_offset(m, kc, mr_value, kr, sr),
            w.data() + packed_w_size * buffer_index,
            c.data() + (buffer_index * mc + m) * nc, nc * sizeof(float),
            sizeof(float), &minmax_params);
