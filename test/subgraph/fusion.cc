@@ -3,6 +3,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <cstdint>
@@ -13,12 +14,116 @@
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
 #include "src/xnnpack/buffer.h"
+#include "src/xnnpack/config.h"
+#include "src/xnnpack/math.h"
 #include "src/xnnpack/node-type.h"
 #include "src/xnnpack/subgraph.h"
 #include "test/subgraph/runtime-tester.h"
 #include "test/subgraph/subgraph-tester.h"
 
 namespace xnnpack {
+
+TEST(FP32_SILU, fuse_both_multiply_orders) {
+#if XNN_ARCH_ARM64
+  for (bool swap : {false, true}) {
+    RuntimeTester tester(3);
+    tester.AddInputTensorF32({1, 3, 11}, 0)
+        .AddDynamicTensorF32({1, 3, 11}, 1)
+        .AddOutputTensorF32({1, 3, 11}, 2)
+        .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
+        .AddMultiply(swap ? 1 : 0, swap ? 0 : 1, 2);
+    const auto expected = tester.RunWithoutFusion<float>();
+    ASSERT_EQ(tester.NumOperators(), 2);
+    EXPECT_EQ(tester.RunWithFusion<float>(), expected);
+    ASSERT_EQ(tester.NumOperators(), 1);
+    EXPECT_EQ(tester.Node(0)->unary_operator, xnn_unary_silu);
+  }
+#else
+  GTEST_SKIP() << "The FP32 SiLU fusion requires an optimized kernel.";
+#endif
+}
+
+TEST(FP16_SILU, fuse_both_multiply_orders) {
+  // Include every binary16 encoding, including signed zeros and NaNs.
+  constexpr size_t count = 1 << 16;
+  xnnpack::Buffer<xnn_float16> input(count +
+                                     XNN_EXTRA_BYTES / sizeof(xnn_float16));
+  for (size_t i = 0; i < count; ++i) {
+    input[i] = xnn_float16_from_bits(static_cast<uint16_t>(i));
+  }
+  for (bool swap : {false, true}) {
+    auto define_graph = [&](RuntimeTester& tester) {
+      tester.AddInputTensor({count}, input.data(), 0)
+          .AddDynamicTensor({count}, 1, xnn_datatype_fp16)
+          .AddOutputTensor({count}, xnn_datatype_fp16, 2)
+          .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
+          .AddMultiply(swap ? 1 : 0, swap ? 0 : 1, 2);
+    };
+    // Runtime creation rewrites the graph, including precision fallback.
+    RuntimeTester control(3), candidate(3);
+    define_graph(control);
+    define_graph(candidate);
+    const auto expected = control.RunWithoutFusion<uint16_t>();
+    const auto actual = candidate.RunWithFusion<uint16_t>();
+    if (xnn_init_f16_silu_config() == nullptr) {
+      EXPECT_EQ(candidate.NumOperators(), control.NumOperators());
+    } else {
+      ASSERT_EQ(control.NumOperators(), 2);
+      ASSERT_EQ(candidate.NumOperators(), 1);
+      EXPECT_EQ(candidate.Node(0)->unary_operator, xnn_unary_silu);
+    }
+    for (size_t i = 0; i < count; ++i) {
+      if (std::isnan(
+              xnn_float16_to_float(xnn_float16_from_bits(expected[i])))) {
+        // Multiplication may propagate either operand's NaN sign and payload.
+        ASSERT_TRUE(
+            std::isnan(xnn_float16_to_float(xnn_float16_from_bits(actual[i]))))
+            << i;
+      } else {
+        ASSERT_EQ(actual[i], expected[i]) << i;
+      }
+    }
+  }
+}
+
+TEST(FP32_SILU, keep_shared_sigmoid) {
+  RuntimeTester tester(4);
+  tester.AddInputTensorF32({31}, 0)
+      .AddDynamicTensorF32({31}, 1)
+      .AddDynamicTensorF32({31}, 2)
+      .AddOutputTensorF32({31}, 3)
+      .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
+      .AddMultiply(0, 1, 2)
+      .AddBinary(xnn_binary_add, nullptr, 1, 2, 3);
+  const auto expected = tester.RunWithoutFusion<float>();
+  EXPECT_EQ(tester.RunWithFusion<float>(), expected);
+  EXPECT_EQ(tester.NumOperators(), 3);
+}
+
+TEST(FP32_SILU, keep_different_multiply_input) {
+  RuntimeTester tester(4);
+  tester.AddInputTensorF32({31}, 0)
+      .AddInputTensorF32({31}, 1)
+      .AddDynamicTensorF32({31}, 2)
+      .AddOutputTensorF32({31}, 3)
+      .AddUnary(xnn_unary_sigmoid, nullptr, 0, 2)
+      .AddMultiply(1, 2, 3);
+  const auto expected = tester.RunWithoutFusion<float>();
+  EXPECT_EQ(tester.RunWithFusion<float>(), expected);
+  EXPECT_EQ(tester.NumOperators(), 2);
+}
+
+TEST(FP32_SILU, keep_externally_visible_sigmoid) {
+  RuntimeTester tester(3);
+  tester.AddInputTensorF32({31}, 0)
+      .AddOutputTensorF32({31}, 1)
+      .AddOutputTensorF32({31}, 2)
+      .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
+      .AddMultiply(0, 1, 2);
+  const auto expected = tester.RunWithoutFusion<float>();
+  EXPECT_EQ(tester.RunWithFusion<float>(), expected);
+  EXPECT_EQ(tester.NumOperators(), 2);
+}
 
 TEST(AVERAGE_POOLING_2D_THEN_CLAMP, fusion) {
   RuntimeTester tester(3);

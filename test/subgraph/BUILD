@@ -323,9 +323,11 @@ xnnpack_unit_test(
         ":runtime_tester",
         ":subgraph_tester",
         "//:buffer",
+        "//:math",
         "//:node_type",
         "//:subgraph_h",
         "//:xnnpack_h",
+        "//src/configs:config_hdrs",
     ],
 )
 
