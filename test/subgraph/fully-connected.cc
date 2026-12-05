@@ -1098,7 +1098,7 @@ TEST(FullyConnectedBF16F32, uses_bf16_f32_operator) {
                 : xnn_operator_type_fully_connected_nc_f32);
 }
 
-TEST(FullyConnectedBF16F32, dynamic_bias_uses_fp32_fallback) {
+TEST(FullyConnectedBF16F32, dynamic_bias) {
   ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
 
   const size_t input_shape[] = {3, 37};
@@ -1152,7 +1152,12 @@ TEST(FullyConnectedBF16F32, dynamic_bias_uses_fp32_fallback) {
       type = runtime->opdata[i].operator_objects[0]->type;
     }
   }
-  EXPECT_EQ(type, xnn_operator_type_dynamic_fully_connected_nc_f32);
+  EXPECT_EQ(type,
+            !(XNN_PLATFORM_IOS || XNN_PLATFORM_MAC) &&
+                    xnn_is_bf16_compatible_config(xnn_init_hardware_config()) &&
+                    xnn_init_bf16_f32_gemm_config() != nullptr
+                ? xnn_operator_type_dynamic_fully_connected_nc_bf16_f32
+                : xnn_operator_type_dynamic_fully_connected_nc_f32);
 
   ASSERT_EQ(xnn_status_success, xnn_reshape_runtime(runtime));
   const xnn_external_value external_values[] = {
@@ -1510,6 +1515,35 @@ void TestDynamicB(xnn_datatype convert_to = xnn_datatype_invalid,
               << ", runtime_flags=" << runtime_flags_to_string(runtime_flags);
         }
       }
+    }
+  }
+}
+
+TEST(FullyConnectedBF16F32, dynamic_b) {
+  TestDynamicB<xnn_bfloat16, xnn_bfloat16, float, float>();
+}
+
+TEST(FullyConnectedBF16F32, dynamic_filter_with_static_bias) {
+  Tensor<xnn_bfloat16> input({3, 37}, XnnExtraBytes);
+  Tensor<xnn_bfloat16> filter({19, 37}, XnnExtraBytes);
+  Tensor<float> bias({19}, XnnExtraBytes);
+  Tensor<float> output({3, 19});
+  input.fill(xnn_bfloat16(1.0f));
+  bias.fill(0.75f);
+
+  SubgraphTester subgraph(4);
+  subgraph.AddInputTensor(input.extents(), input.base(), 0)
+      .AddInputTensor(filter.extents(), filter.base(), 1)
+      .AddStaticTensor(bias.extents(), 2, bias.base())
+      .AddOutputTensor(output.extents(), output.base(), 3)
+      .AddFullyConnected(0, 1, 2, 3);
+  ASSERT_EQ(xnn_status_success, subgraph.CreateRuntime());
+  subgraph.ReshapeRuntime().SetupRuntime();
+  for (float weight : {0.5f, -0.25f}) {
+    filter.fill(xnn_bfloat16(weight));
+    ASSERT_EQ(xnn_status_success, subgraph.InvokeRuntime());
+    for (float result : output) {
+      EXPECT_FLOAT_EQ(result, 37 * weight + 0.75f);
     }
   }
 }

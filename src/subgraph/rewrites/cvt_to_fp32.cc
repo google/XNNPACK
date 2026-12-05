@@ -363,14 +363,7 @@ bool IsNativeBf16FullyConnected(const xnn_subgraph_t subgraph,
   const xnn_value& filter = subgraph->values[node.inputs[1]];
   if (input.datatype != xnn_datatype_bf16 ||
       filter.datatype != xnn_datatype_bf16 ||
-      !xnn_value_is_static(filter.allocation_type) ||
       (node.flags & XNN_FLAG_INLINE_LHS_PACKING)) {
-    return false;
-  }
-  // The bf16_f32 operator packs the bias at creation time and has no dynamic
-  // weights path, so a non-static bias must go through the fp32 fallback.
-  if (node.num_inputs > 2 &&
-      !xnn_value_is_static(subgraph->values[node.inputs[2]].allocation_type)) {
     return false;
   }
   return xnn_init_bf16_f32_gemm_config() != nullptr;

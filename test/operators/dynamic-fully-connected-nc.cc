@@ -11,6 +11,24 @@
 #include <gtest/gtest.h>
 #include "test/operators/dynamic-fully-connected-operator-tester.h"
 
+TEST(DYNAMIC_FULLY_CONNECTED_NC_BF16_F32, strided_and_clamped) {
+  for (bool transpose : {false, true}) {
+    for (bool bias : {false, true}) {
+      DynamicFullyConnectedOperatorTester()
+          .batch_size(3)
+          .input_channels(23)
+          .output_channels(37)
+          .input_stride(31)
+          .output_stride(41)
+          .qmin(32)
+          .qmax(224)
+          .transpose_weights(transpose)
+          .has_bias(bias)
+          .TestBF16F32();
+    }
+  }
+}
+
 TEST(DYNAMIC_FULLY_CONNECTED_NC_F16, unit_batch) {
   DynamicFullyConnectedOperatorTester()
       .batch_size(1)
