@@ -20,6 +20,65 @@
 
 namespace xnnpack {
 
+TEST(FP32_SILU, fuse_both_multiply_orders) {
+#if XNN_ARCH_ARM64
+  for (bool swap : {false, true}) {
+    RuntimeTester tester(3);
+    tester.AddInputTensorF32({1, 3, 11}, 0)
+        .AddDynamicTensorF32({1, 3, 11}, 1)
+        .AddOutputTensorF32({1, 3, 11}, 2)
+        .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
+        .AddMultiply(swap ? 1 : 0, swap ? 0 : 1, 2);
+    const auto expected = tester.RunWithoutFusion<float>();
+    ASSERT_EQ(tester.NumOperators(), 2);
+    EXPECT_EQ(tester.RunWithFusion<float>(), expected);
+    ASSERT_EQ(tester.NumOperators(), 1);
+    EXPECT_EQ(tester.Node(0)->unary_operator, xnn_unary_silu);
+  }
+#else
+  GTEST_SKIP() << "The FP32 SiLU fusion requires an optimized kernel.";
+#endif
+}
+
+TEST(FP32_SILU, keep_shared_sigmoid) {
+  RuntimeTester tester(4);
+  tester.AddInputTensorF32({31}, 0)
+      .AddDynamicTensorF32({31}, 1)
+      .AddDynamicTensorF32({31}, 2)
+      .AddOutputTensorF32({31}, 3)
+      .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
+      .AddMultiply(0, 1, 2)
+      .AddBinary(xnn_binary_add, nullptr, 1, 2, 3);
+  const auto expected = tester.RunWithoutFusion<float>();
+  EXPECT_EQ(tester.RunWithFusion<float>(), expected);
+  EXPECT_EQ(tester.NumOperators(), 3);
+}
+
+TEST(FP32_SILU, keep_different_multiply_input) {
+  RuntimeTester tester(4);
+  tester.AddInputTensorF32({31}, 0)
+      .AddInputTensorF32({31}, 1)
+      .AddDynamicTensorF32({31}, 2)
+      .AddOutputTensorF32({31}, 3)
+      .AddUnary(xnn_unary_sigmoid, nullptr, 0, 2)
+      .AddMultiply(1, 2, 3);
+  const auto expected = tester.RunWithoutFusion<float>();
+  EXPECT_EQ(tester.RunWithFusion<float>(), expected);
+  EXPECT_EQ(tester.NumOperators(), 2);
+}
+
+TEST(FP32_SILU, keep_externally_visible_sigmoid) {
+  RuntimeTester tester(3);
+  tester.AddInputTensorF32({31}, 0)
+      .AddOutputTensorF32({31}, 1)
+      .AddOutputTensorF32({31}, 2)
+      .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
+      .AddMultiply(0, 1, 2);
+  const auto expected = tester.RunWithoutFusion<float>();
+  EXPECT_EQ(tester.RunWithFusion<float>(), expected);
+  EXPECT_EQ(tester.NumOperators(), 2);
+}
+
 TEST(AVERAGE_POOLING_2D_THEN_CLAMP, fusion) {
   RuntimeTester tester(3);
   float output_min = 0.5f;
