@@ -222,6 +222,7 @@ void vunary(benchmark::State& state, uint64_t arch_flags,
 #include "src/f32-vrnd/f32-vrndz.inc"
 #include "src/f32-vrsqrt/f32-vrsqrt.inc"
 #include "src/f32-vsigmoid/f32-vsigmoid.inc"
+#include "src/f32-vsilu/f32-vsilu.inc"
 #include "src/f32-vsin/f32-vsin.inc"
 #include "src/f32-vsqr/f32-vsqr.inc"
 #include "src/f32-vsqrt/f32-vsqrt.inc"
