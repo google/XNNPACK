@@ -24,6 +24,10 @@ void define_transpose_a(ynn_subgraph& subgraph, ynn_node& node,
 // int8 x `b_type`.
 bool prefer_uint8_dot(ynn_type b_type);
 
+// Returns true if rewriting a compute-bound (1024x512x1024) bf16 dot to fp32
+// is profitable under the host's calibrated dot cost models.
+bool prefer_fp32_dot_for_bf16();
+
 uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
                        const dot_kernel& kernel, size_t num_k_dims,
                        uint32_t input_b_id, bool transpose = false);

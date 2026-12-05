@@ -30,6 +30,7 @@
 #include "ynnpack/kernels/dot/pack.h"
 #include "ynnpack/kernels/dot/schedule.h"
 #include "ynnpack/kernels/ternary/ternary.h"
+#include "ynnpack/kernels/unary/unary.h"
 #include "ynnpack/subgraph/copy.h"
 #include "ynnpack/subgraph/dot.h"
 #include "ynnpack/subgraph/elementwise.h"
@@ -866,11 +867,101 @@ slinky::call_stmt::callable make_dot_impl(dot_type type,
   };
 }
 
+inline void pack_and_convert(slinky::raw_buffer input,
+                             slinky::raw_buffer output, index_t k, index_t n,
+                             index_t tile_k, index_t block_n,
+                             index_t in_elem_size, index_t out_elem_size,
+                             index_t stride_k, index_t stride_n,
+                             index_t output_ko_stride, index_t output_no_stride,
+                             bool transpose, unary_kernel_fn convert_fn) {
+  if (k == 0 || n == 0) {
+    return;
+  }
+  const unary_params params = {};
+  if (!transpose && tile_k == 1 && stride_n == in_elem_size) {
+    slinky::for_each_element(
+        [=, &params](void* out_ptr, const void* in_ptr) {
+          index_t n_rem = n;
+          while (n_rem > 0) {
+            const index_t n_i = std::min(n_rem, block_n);
+            convert_fn(k, n_i, stride_k, in_ptr, output_ko_stride, out_ptr,
+                       &params);
+            if (n_i < block_n) {
+              const size_t row_bytes = n_i * out_elem_size;
+              const size_t pad_bytes = (block_n - n_i) * out_elem_size;
+              for (index_t i = 0; i < k; ++i) {
+                memset(offset_bytes(out_ptr, i * output_ko_stride + row_bytes),
+                       0, pad_bytes);
+              }
+            }
+            in_ptr = offset_bytes(in_ptr, block_n * in_elem_size);
+            out_ptr = offset_bytes(out_ptr, output_no_stride);
+            n_rem = sub_sat(n_rem, block_n);
+          }
+        },
+        output, input);
+    return;
+  }
+
+  // Pack narrower elements into an L1-sized scratch chunk so transpose and
+  // interleave operate on the narrow width, then widen into the output.
+  constexpr size_t target_scratch_bytes = 8192;
+  const size_t row_elems = static_cast<size_t>(tile_k) * block_n;
+  const size_t in_row_bytes = row_elems * in_elem_size;
+  const size_t out_row_bytes = row_elems * out_elem_size;
+  const size_t chunk_k_tiles =
+      std::max<size_t>(1, target_scratch_bytes / in_row_bytes);
+  const size_t alloc_tiles =
+      std::min(ceil_div<size_t>(k, tile_k), chunk_k_tiles);
+  const size_t scratch_bytes = alloc_tiles * in_row_bytes;
+  alignas(64) uint8_t stack_scratch[target_scratch_bytes];
+  std::unique_ptr<uint8_t[]> heap_scratch;
+  uint8_t* scratch = stack_scratch;
+  if (scratch_bytes > sizeof(stack_scratch)) {
+    heap_scratch = std::make_unique<uint8_t[]>(scratch_bytes);
+    scratch = heap_scratch.get();
+  }
+  const index_t chunk_k = static_cast<index_t>(alloc_tiles) * tile_k;
+  const bool contiguous_ko =
+      output_ko_stride == static_cast<index_t>(out_row_bytes);
+  packer p(stride_k, stride_n, in_elem_size * 8, tile_k, block_n, in_row_bytes,
+           transpose);
+
+  slinky::for_each_element(
+      [=, &p, &params](void* out_panel, const void* in_panel) {
+        index_t n_rem = n;
+        while (n_rem > 0) {
+          const index_t n_i = std::min(n_rem, block_n);
+          for (index_t k_off = 0; k_off < k; k_off += chunk_k) {
+            const index_t k_i = std::min(k - k_off, chunk_k);
+            const size_t tiles_i = ceil_div<size_t>(k_i, tile_k);
+            p.pack(k_i, n_i, offset_bytes(in_panel, k_off * stride_k),
+                   /*output_block_stride=*/0, scratch);
+            void* out_chunk =
+                offset_bytes(out_panel, (k_off / tile_k) * output_ko_stride);
+            if (tiles_i == 1 || contiguous_ko) {
+              convert_fn(1, tiles_i * row_elems, 0, scratch, 0, out_chunk,
+                         &params);
+            } else {
+              convert_fn(tiles_i, row_elems, in_row_bytes, scratch,
+                         output_ko_stride, out_chunk, &params);
+            }
+          }
+          in_panel = offset_bytes(in_panel, block_n * stride_n);
+          out_panel = offset_bytes(out_panel, output_no_stride);
+          n_rem = sub_sat(n_rem, block_n);
+        }
+      },
+      output, input);
+}
+
 // Make a kernel wrapper for packing the input of a dot kernel, i.e.
-// interleaving `tile_k` rows at a time.
-auto make_pack_impl(int elem_count, bool transpose) {
-  return [elem_count, transpose](slinky::raw_buffer input,
-                                 slinky::raw_buffer output) -> index_t {
+// interleaving `tile_k` rows at a time. When `convert_fn` is non-null, widens
+// elements on the fly (e.g. bf16 -> fp32) during packing.
+auto make_pack_impl(int elem_count, bool transpose,
+                    unary_kernel_fn convert_fn = nullptr) {
+  return [elem_count, transpose, convert_fn](
+             slinky::raw_buffer input, slinky::raw_buffer output) -> index_t {
     const slinky::dim& input_0 = input.dim(0);
     const slinky::dim& input_1 = input.dim(1);
 
@@ -883,12 +974,13 @@ auto make_pack_impl(int elem_count, bool transpose) {
       return 0;
     }
 
-    const index_t elem_size = output.elem_size;
+    const index_t in_elem_size = input.elem_size;
+    const index_t out_elem_size = output.elem_size;
     const index_t tile_k = output_ki.extent() * elem_count;
     const index_t block_n = output_ni.extent();
     assert(output_ki.min() == 0);
     assert(output_ni.min() == 0);
-    assert(output_ki.extent() == 1 || output_ki.stride() == elem_size);
+    assert(output_ki.extent() == 1 || output_ki.stride() == out_elem_size);
     assert(output_ni.extent() == 1 || output_ki.extent() == 1 ||
            output_ni.stride() == output_ki.stride() * output_ki.extent());
     (void)output_ki;
@@ -910,9 +1002,9 @@ auto make_pack_impl(int elem_count, bool transpose) {
     const slinky::dim& input_k = transpose ? input_0 : input_1;
     const slinky::dim& input_n = transpose ? input_1 : input_0;
     const index_t stride_k =
-        input_k.extent() == 1 ? elem_size : input_k.stride();
+        input_k.extent() == 1 ? in_elem_size : input_k.stride();
     const index_t stride_n =
-        input_n.extent() == 1 ? elem_size : input_n.stride();
+        input_n.extent() == 1 ? in_elem_size : input_n.stride();
     const index_t output_ko_stride = output_ko.stride();
     const index_t output_no_stride = output_no.stride();
 
@@ -929,8 +1021,17 @@ auto make_pack_impl(int elem_count, bool transpose) {
     }
     slice_dims(output, 4);
 
-    packer p(stride_k, stride_n, elem_size * 8 / elem_count, tile_k, block_n,
-             output_ko_stride, transpose);
+    if (convert_fn) {
+      assert(elem_count == 1);
+      pack_and_convert(input, output, k, n, tile_k, block_n, in_elem_size,
+                       out_elem_size, stride_k, stride_n, output_ko_stride,
+                       output_no_stride, transpose, convert_fn);
+      return 0;
+    }
+
+    assert(in_elem_size == out_elem_size);
+    packer p(stride_k, stride_n, out_elem_size * 8 / elem_count, tile_k,
+             block_n, output_ko_stride, transpose);
 
     slinky::for_each_element(
         [=, &p](void* output, const void* input) {
@@ -962,7 +1063,9 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
   const ynn_value& b = subgraph.value(input_b_id);
 
   ynn_value& packed_b = subgraph.new_internal_value();
-  packed_b.type = b.type;
+  // `type.b` may differ from `b.type` when widening during pack (e.g. bf16 ->
+  // fp32).
+  packed_b.type = type.b;
   uint32_t packed_b_id = packed_b.id;
 
   slinky::expr n = transpose ? b.extent(1) : b.extent(0);
@@ -975,7 +1078,7 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
   // `tile_n`) so any compatible kernel can run without splitting a packed block
   // and `block_n` evenly divides standard power-of-2 column dimensions.
   slinky::expr block_n;
-  if (type_size_bytes(b.type) <= 1) {
+  if (type_size_bytes(packed_b.type) <= 1) {
     // We don't want the stride of the loads from B to be too big.
     // TODO: b/543245536 - We should probably do this for all types, not just
     // int8 or smaller. However, this uncovers an issue of uneven split factors
@@ -989,7 +1092,7 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
     constexpr size_t max_dot_block_bytes = 64 * dot_k_step_bytes;
     const size_t cache_size =
         std::min(get_dot_l1_l2_budget(), max_dot_block_bytes);
-    const int cache_elements = cache_size * 8 / type_size_bits(b.type);
+    const int cache_elements = cache_size * 8 / type_size_bits(packed_b.type);
     slinky::expr cache_blocks_n = slinky::floor_div<slinky::expr>(
         cache_elements, kernel.max_block_n * max(1, k1 * k2 * k3));
     block_n = kernel.max_block_n * max(1, cache_blocks_n);
@@ -1007,6 +1110,7 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
   slinky::expr blocks_n = slinky::ceil_div(n, block_n);
 
   assert(kernel.tile_k % type_element_count(b.type) == 0);
+  assert(kernel.tile_k % type_element_count(packed_b.type) == 0);
   packed_b.extents = {kernel.tile_k, block_n, tiles_k, blocks_n};
   for (slinky::expr& i : packed_b.extents) {
     i = slinky::simplify(i);
@@ -1023,7 +1127,16 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
     const ynn_runtime_value& input = runtime.value(node.inputs[0]);
     ynn_runtime_value& output = runtime.value(node.outputs[0]);
 
-    output.make_buffer(runtime, input.buffer->elem_size());
+    unary_kernel_fn convert_fn = nullptr;
+    if (input.type == output.type) {
+      output.make_buffer(runtime, input.buffer->elem_size());
+    } else {
+      assert(type_element_count(input.type) == 1);
+      assert(type_element_count(output.type) == 1);
+      convert_fn = get_unary_kernel(ynn_unary_convert, input.type, output.type);
+      assert(convert_fn);
+      output.make_buffer(runtime);
+    }
 
     const int element_count = type_element_count(input.type);
 
@@ -1061,9 +1174,9 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
 
     slinky::call_stmt::attributes attrs;
     attrs.name = "pack_b";
-    auto func = slinky::func::make(make_pack_impl(element_count, op.transpose),
-                                   {std::move(func_input)},
-                                   {{output.buffer, dims}}, std::move(attrs));
+    auto func = slinky::func::make(
+        make_pack_impl(element_count, op.transpose, convert_fn),
+        {std::move(func_input)}, {{output.buffer, dims}}, std::move(attrs));
 
     // Pin ki, ni and ko to their full extents (the packing kernel produces
     // whole ki x ni tiles and all of ko at once), and let make_schedule pick
@@ -1930,6 +2043,168 @@ ynn_type deduce_output_type(ynn_type a_type, ynn_type b_type) {
   }
 }
 
+bool has_calibrated_cost_model(const dot_kernel& kernel) {
+  // Default uncalibrated models (5-11) and `dot_cost_avoid` (100) are
+  // dimensionless sentinels, whereas fitted models are in seconds (<< 1e-6).
+  return kernel.kernel && kernel.cost_model &&
+         kernel.cost_model->block_overhead < 1e-3f &&
+         kernel.cost_model->load_a_cost < 1e-3f &&
+         kernel.cost_model->load_b_cost < 1e-3f &&
+         kernel.cost_model->output_cost < 1e-3f;
+}
+
+bool bf16_rewrite_profitable(size_t m, size_t n, double total_k, double a_reuse,
+                             double b_reuse, double out_batch, bool b_is_const,
+                             const dot_cost_models& cost_models,
+                             std::optional<bool> require_transpose_a) {
+  dot_shape shape;
+  shape.m = std::min<size_t>(m, 480);
+  shape.n = std::min<size_t>(n, 384);
+  shape.k1 = static_cast<size_t>(std::min(total_k, 256.0));
+  shape.k2 = 1;
+  shape.k3 = 1;
+
+  const dot_kernel bf16_kernel = get_dot_kernel(
+      {ynn_type_bf16, ynn_type_bf16, ynn_type_fp32}, cost_models, shape,
+      /*dot_packed_shape=*/{}, /*required_flags=*/0, require_transpose_a);
+  const dot_kernel fp32_kernel = get_dot_kernel(
+      {ynn_type_fp32, ynn_type_fp32, ynn_type_fp32}, cost_models, shape,
+      /*dot_packed_shape=*/{}, /*required_flags=*/0, require_transpose_a);
+  if (!has_calibrated_cost_model(bf16_kernel) ||
+      !has_calibrated_cost_model(fp32_kernel)) {
+    return false;
+  }
+
+  const double macs = static_cast<double>(shape.m) * shape.n * shape.k1;
+  const double delta_s_per_mac =
+      (static_cast<double>(bf16_kernel.cost) - fp32_kernel.cost) / macs;
+  if (delta_s_per_mac <= 0.0) {
+    return false;
+  }
+
+  // Extra bytes per element from upcasting bf16 -> fp32:
+  // - A: 2B convert read + 4B convert write + 2B extra dot read = 8B.
+  // - B: widened in place by `pack_b`, which is not constant-folded (output is
+  //   2x the input size). Dynamic B adds +2B packed write + 2B extra dot read =
+  //   4B; constant B also adds the runtime pack_b pass (2B read + 2B write)
+  //   that bf16 constant-folds away = 8B.
+  constexpr double a_extra_bytes = 8.0;
+  const double b_extra_bytes = b_is_const ? 8.0 : 4.0;
+  const double net_s_per_mac =
+      delta_s_per_mac - (a_extra_bytes / a_reuse + b_extra_bytes / b_reuse) /
+                            static_cast<double>(task_bytes_per_second);
+  if (net_s_per_mac <= 0.0) {
+    return false;
+  }
+  // Because widening `pack_b` is not constant-folded, making A internal splits
+  // `convert(A)` and `pack_b` so one runs as an extra top-level parallel loop
+  // before `dot`. Require savings to clear that parallel barrier overhead.
+  constexpr double barrier_seconds = 64.0 * min_task_seconds;
+  const double total_macs = static_cast<double>(m) * n * total_k * out_batch;
+  return total_macs * net_s_per_mac > barrier_seconds;
+}
+
+bool should_rewrite_bf16_to_fp32(const ynn_subgraph& subgraph,
+                                 size_t num_k_dims, const ynn_value& a,
+                                 const ynn_value& b, uint32_t row_group_id,
+                                 const dot_cost_models& cost_models,
+                                 std::optional<bool> require_transpose_a) {
+  if (a.type != ynn_type_bf16 || b.type != ynn_type_bf16) {
+    return false;
+  }
+  if ((subgraph.flags & YNN_FLAG_CONSISTENT_ARITHMETIC) != 0) {
+    // Software bf16 kernels match dpbf16ps's (k+1, k+0) reduction order.
+    return false;
+  }
+  if (!get_unary_kernel(ynn_unary_convert, ynn_type_bf16, ynn_type_fp32)) {
+    return false;
+  }
+
+  const auto m_opt = a.rank() > num_k_dims ? as_constant(a.extent(num_k_dims))
+                                           : std::optional<index_t>(1);
+  const auto n_opt = as_constant(b.extent(0));
+  if (!m_opt || !n_opt || *m_opt <= 0 || *n_opt <= 0) {
+    return false;
+  }
+
+  double total_k = 1.0;
+  for (size_t d = 0; d < num_k_dims; ++d) {
+    const auto k_d = as_constant(b.extent(d + 1));
+    if (!k_d || *k_d <= 0) {
+      return false;
+    }
+    total_k *= static_cast<double>(*k_d);
+  }
+
+  const bool is_ragged = row_group_id != YNN_INVALID_VALUE_ID;
+  double num_groups = 1.0;
+  if (is_ragged) {
+    const auto g_opt = as_constant(b.extent(num_k_dims + 1));
+    if (!g_opt || *g_opt <= 0) {
+      return false;
+    }
+    num_groups = static_cast<double>(*g_opt);
+  }
+  double a_batch = 1.0;
+  double b_batch = 1.0;
+  double out_batch = 1.0;
+  const size_t a_batch_start = num_k_dims + 1;
+  const size_t b_batch_start = num_k_dims + 1 + (is_ragged ? 1 : 0);
+  const size_t max_batch_dims = std::max(
+      a.rank() > a_batch_start ? a.rank() - a_batch_start : 0,
+      b.rank() > b_batch_start ? b.rank() - b_batch_start : 0);
+  for (size_t i = 0; i < max_batch_dims; ++i) {
+    const auto a_d = (a_batch_start + i < a.rank())
+                         ? as_constant(a.extent(a_batch_start + i))
+                         : std::optional<index_t>(1);
+    const auto b_d = (b_batch_start + i < b.rank())
+                         ? as_constant(b.extent(b_batch_start + i))
+                         : std::optional<index_t>(1);
+    if ((a_d && *a_d <= 0) || (b_d && *b_d <= 0)) {
+      return false;
+    }
+    if (a_d && b_d) {
+      a_batch *= static_cast<double>(*a_d);
+      b_batch *= static_cast<double>(*b_d);
+      out_batch *= static_cast<double>(std::max(*a_d, *b_d));
+    }
+  }
+
+  const double a_reuse = static_cast<double>(*n_opt) * (out_batch / a_batch);
+  const double b_reuse =
+      static_cast<double>(*m_opt) * (out_batch / (b_batch * num_groups));
+  return bf16_rewrite_profitable(
+      static_cast<size_t>(*m_opt), static_cast<size_t>(*n_opt), total_k,
+      a_reuse, b_reuse, out_batch,
+      is_constant_or_gather_of_constant(subgraph, b.id), cost_models,
+      require_transpose_a);
+}
+
+bool maybe_rewrite_bf16_to_fp32(ynn_subgraph& subgraph, size_t num_k_dims,
+                                uint32_t& input_a_id, uint32_t input_b_id,
+                                uint32_t row_group_id,
+                                const dot_cost_models& cost_models,
+                                std::optional<bool> require_transpose_a) {
+  if (!should_rewrite_bf16_to_fp32(subgraph, num_k_dims,
+                                   subgraph.value(input_a_id),
+                                   subgraph.value(input_b_id), row_group_id,
+                                   cost_models, require_transpose_a)) {
+    return false;
+  }
+
+  YNN_LOG_DEBUG() << "Rewriting bf16 dot inputs (" << input_a_id << ", "
+                  << input_b_id << ") to fp32";
+
+  uint32_t converted_a_id = YNN_INVALID_VALUE_ID;
+  if (ynn_define_convert(&subgraph, input_a_id, ynn_type_fp32, &converted_a_id,
+                         /*flags=*/0) != ynn_status_success) {
+    return false;
+  }
+
+  input_a_id = converted_a_id;
+  return true;
+}
+
 ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
                       uint32_t input_a_id, uint32_t input_b_id,
                       uint32_t input_c_id, uint32_t row_group_id,
@@ -1956,6 +2231,18 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
   const bool b_transposed =
       always_alias_transpose(subgraph, input_b_id, 0, 1) == ynn_status_success;
   const bool is_ragged = row_group_id != YNN_INVALID_VALUE_ID;
+  const dot_cost_models& cost_models = ynn::get_dot_cost_models();
+  const bool a_broadcast_m =
+      slinky::is_one(subgraph.value(input_a_id).extent(num_k_dims)) &&
+      input_c_id != YNN_INVALID_VALUE_ID &&
+      subgraph.value(input_c_id).rank() >= 2 &&
+      !slinky::is_one(subgraph.value(input_c_id).extent(1));
+  const std::optional<bool> require_transpose_a =
+      (is_ragged || a_broadcast_m) ? std::make_optional(false) : std::nullopt;
+
+  const bool widen_b = maybe_rewrite_bf16_to_fp32(
+      subgraph, num_k_dims, input_a_id, input_b_id, row_group_id, cost_models,
+      require_transpose_a);
 
   const ynn_value& a = subgraph.value(input_a_id);
   const ynn_value& b = subgraph.value(input_b_id);
@@ -1988,7 +2275,7 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
   //    shape we have (now fully known), as long as the better kernel is
   //    compatible with the packed B layout and the transposed-ness of A.
 
-  dot_type type = {a.type, b.type, c.type};
+  dot_type type = {a.type, widen_b ? ynn_type_fp32 : b.type, c.type};
   dot_shape shape;
   learn_shape_from_b(shape, num_k_dims, b);
   static constexpr dot_packed_shape no_tile_k = {0, 1};
@@ -2002,7 +2289,6 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
   if (symmetric_b) {
     kernel_flags |= dot_flag::symmetric_b;
   }
-  const dot_cost_models& cost_models = ynn::get_dot_cost_models();
 
   // Dot kernel cost models are fit on small tiles that fit in L1 cache. We also
   // assume that the dot will be tiled such that the operands fit in L1 cache.
@@ -2013,23 +2299,16 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
   shape.n = std::min<size_t>(shape.n, 384);
   shape.k1 = std::min<size_t>(shape.k1, 256);
 
-  const bool a_broadcast_m =
-      slinky::is_one(a.extent(num_k_dims)) &&
-      input_c_id != YNN_INVALID_VALUE_ID &&
-      subgraph.value(input_c_id).rank() >= 2 &&
-      !slinky::is_one(subgraph.value(input_c_id).extent(1));
-  const std::optional<bool> require_transpose_a =
-      (is_ragged || a_broadcast_m) ? std::make_optional(false) : std::nullopt;
   dot_kernel kernel = get_dot_kernel(type, cost_models, shape, packed_shape,
                                      kernel_flags, require_transpose_a);
   if (!kernel.kernel) {
-    YNN_LOG_ERROR() << "Unsupported dot type {" << a.type << ", " << b.type
-                    << ", " << c.type << "}";
+    YNN_LOG_ERROR() << "Unsupported dot type {" << type.a << ", " << type.b
+                    << ", " << type.c << "}";
     return ynn_status_unsupported_parameter;
   }
   dot_kernel unpacked_kernel;
-  if (b_transposed) {
-    // If b is transposed, we might as well use the packing to do it.
+  if (b_transposed || widen_b) {
+    // If b is transposed or widened on the fly, use packing to perform it.
     // TODO(dsharlet): If the input is transposed, and used elsewhere, it might
     // be better to let the input be transposed, and attempt to use an unpacked
     // kernel instead. This is a tricky global optimization to make. Two
@@ -2047,6 +2326,7 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
 
   // Insert a packing node (if necessary).
   const bool pack_b =
+      widen_b ||
       should_pack_b(subgraph, num_k_dims, a, b, kernel, unpacked_kernel);
   uint32_t packed_b_id = input_b_id;
   if (pack_b) {
@@ -2168,7 +2448,7 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
 
   // If we're using an unpacked kernel, we'll be reading columns of B, make sure
   // that we read at least a cache line at a time.
-  const int b_elem_size = type_size_bytes(b.type);
+  const int b_elem_size = type_size_bytes(type.b);
   const int block_n_unpacked =
       std::max<int>(YNN_CACHE_LINE_SIZE / b_elem_size, unpacked_kernel.block_n);
   // Estimate the throughput of the kernel we expect to run from its cost model
@@ -2708,6 +2988,16 @@ ynn_status define_dot_api(const char* name, ynn_subgraph_t subgraph,
 }
 
 }  // namespace
+
+bool prefer_fp32_dot_for_bf16() {
+  if (!get_unary_kernel(ynn_unary_convert, ynn_type_bf16, ynn_type_fp32)) {
+    return false;
+  }
+  return bf16_rewrite_profitable(/*m=*/1024, /*n=*/1024, /*total_k=*/512.0,
+                                 /*a_reuse=*/1024.0, /*b_reuse=*/1024.0,
+                                 /*out_batch=*/1.0, /*b_is_const=*/true,
+                                 get_dot_cost_models(), std::nullopt);
+}
 
 extern "C" {
 
