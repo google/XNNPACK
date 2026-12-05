@@ -1856,6 +1856,109 @@ TEST(Fp16ToFp32FallbackSme2Test, Bf16PassPreservesFp16PackedLhsInOptimize) {
   EXPECT_EQ(fc_after->packed_input_datatype, xnn_datatype_pfp16);
 }
 
+TEST_F(Fp16ToFp32FallbackTest, SumAndMeanSquaredScalarFallBackToFp32) {
+  ASSERT_EQ(xnn_initialize(/*allocator=*/nullptr), xnn_status_success);
+  for (xnn_reduce_operator op :
+       {xnn_reduce_sum_squared, xnn_reduce_mean_squared}) {
+    const xnn_node_type node_type = op == xnn_reduce_sum_squared
+                                        ? xnn_node_type_static_sum_squared
+                                        : xnn_node_type_static_mean_squared;
+    for (xnn_datatype output_dt : {xnn_datatype_fp16, xnn_datatype_fp32}) {
+      xnn_subgraph_t raw_subgraph = nullptr;
+      ASSERT_EQ(xnn_create_subgraph(/*external_value_ids=*/2, /*flags=*/0,
+                                    &raw_subgraph),
+                xnn_status_success);
+      std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> subgraph(
+          raw_subgraph, xnn_delete_subgraph);
+
+      const size_t input_dims[2] = {3, 4};
+      const size_t output_dims[2] = {3, 1};
+      uint32_t input_id = XNN_INVALID_VALUE_ID;
+      uint32_t output_id = XNN_INVALID_VALUE_ID;
+      ASSERT_EQ(xnn_define_tensor_value(
+                    subgraph.get(), xnn_datatype_fp16, /*num_dims=*/2,
+                    input_dims, /*data=*/nullptr, /*external_id=*/0,
+                    XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id),
+                xnn_status_success);
+      ASSERT_EQ(xnn_define_tensor_value(
+                    subgraph.get(), output_dt, /*num_dims=*/2, output_dims,
+                    /*data=*/nullptr, /*external_id=*/1,
+                    XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id),
+                xnn_status_success);
+      const int64_t axes[1] = {1};
+      ASSERT_EQ(xnn_define_static_reduce_v2(
+                    subgraph.get(), op, /*num_reduction_axes=*/1, axes,
+                    input_id, output_id, XNN_FLAG_KEEP_DIMS),
+                xnn_status_success);
+
+      ASSERT_EQ(xnn_subgraph_fallback_from_fp16_to_fp32(
+                    subgraph.get(), /*optimization_flags=*/0),
+                xnn_status_success);
+
+      const xnn_node* reduce = FindNode(subgraph.get(), node_type);
+      ASSERT_NE(reduce, nullptr);
+      EXPECT_EQ(subgraph->values[reduce->inputs[0]].datatype,
+                xnn_datatype_fp32);
+      EXPECT_EQ(subgraph->values[reduce->outputs[0]].datatype,
+                xnn_datatype_fp32);
+    }
+  }
+}
+
+TEST_F(Fp16ToFp32FallbackTest, SumSquaredVectorizedStaysFp16) {
+#if (XNN_ARCH_ARM || XNN_ARCH_ARM64) && XNN_ENABLE_ARM_FP16_VECTOR
+  mock_config_.arch_flags |= xnn_arch_arm_neon_fp16_arith;
+#elif (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_F16C
+  mock_config_.arch_flags |= xnn_arch_x86_f16c;
+#elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_FP16_VECTOR
+  mock_config_.arch_flags |= xnn_arch_riscv_vector_fp16_arith;
+#else
+  GTEST_SKIP();
+#endif
+  xnn_set_hardware_config(&mock_config_);
+  ASSERT_EQ(xnn_initialize(/*allocator=*/nullptr), xnn_status_success);
+
+  for (xnn_datatype output_dt : {xnn_datatype_fp16, xnn_datatype_fp32}) {
+    xnn_subgraph_t raw_subgraph = nullptr;
+    ASSERT_EQ(xnn_create_subgraph(/*external_value_ids=*/2, /*flags=*/0,
+                                  &raw_subgraph),
+              xnn_status_success);
+    std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> subgraph(
+        raw_subgraph, xnn_delete_subgraph);
+
+    const size_t input_dims[2] = {3, 4};
+    const size_t output_dims[2] = {3, 1};
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    uint32_t output_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_define_tensor_value(subgraph.get(), xnn_datatype_fp16,
+                                      /*num_dims=*/2, input_dims,
+                                      /*data=*/nullptr, /*external_id=*/0,
+                                      XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_tensor_value(
+                  subgraph.get(), output_dt, /*num_dims=*/2, output_dims,
+                  /*data=*/nullptr, /*external_id=*/1,
+                  XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id),
+              xnn_status_success);
+    const int64_t axes[1] = {1};
+    ASSERT_EQ(
+        xnn_define_static_reduce_v2(subgraph.get(), xnn_reduce_sum_squared,
+                                    /*num_reduction_axes=*/1, axes, input_id,
+                                    output_id, XNN_FLAG_KEEP_DIMS),
+        xnn_status_success);
+
+    ASSERT_EQ(xnn_subgraph_fallback_from_fp16_to_fp32(subgraph.get(),
+                                                      /*optimization_flags=*/0),
+              xnn_status_success);
+
+    const xnn_node* reduce =
+        FindNode(subgraph.get(), xnn_node_type_static_sum_squared);
+    ASSERT_NE(reduce, nullptr);
+    EXPECT_EQ(subgraph->values[reduce->inputs[0]].datatype, xnn_datatype_fp16);
+    EXPECT_EQ(subgraph->values[reduce->outputs[0]].datatype, output_dt);
+  }
+}
+
 INSTANTIATE_TEST_SUITE_P(
     BinaryOps, Fp16ToFp32FallbackBinaryOpTest,
     testing::ValuesIn<BinaryOpParam>({

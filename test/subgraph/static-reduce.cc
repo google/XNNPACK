@@ -894,6 +894,44 @@ TEST(StaticReduce, DefineRejectsQuantizedMinMaxRequantization) {
     }
   }
 }
+
+TEST(StaticReduce, Fp16ToFp32LargeSumSquaredAccuracy) {
+  const std::vector<size_t> shape = {1, 65537};
+  const std::vector<size_t> out_shape = {1, 1};
+  xnnpack::ReplicableRandomDevice rng;
+  std::uniform_real_distribution<float> dist(-20.0f, 20.0f);
+
+  // Sum ~8.7e6 >> FP16 max (65504), so FP16 output would overflow.
+  Tensor<xnn_float16> input(shape, xnnpack::XnnExtraBytes);
+  double expected_sum = 0.0;
+  for (size_t i = 0; i < shape[1]; ++i) {
+    input(0, i) = xnn_float16(dist(rng));
+    const double x = static_cast<float>(input(0, i));
+    expected_sum += x * x;
+  }
+
+  for (xnn_reduce_operator op :
+       {xnn_reduce_sum_squared, xnn_reduce_mean_squared}) {
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(shape, xnn_datatype_fp16, 0)
+        .AddOutputTensor(out_shape.size(), xnn_datatype_fp32, 1)
+        .AddReduce(op, {1}, 0, 1, XNN_FLAG_KEEP_DIMS);
+    ASSERT_EQ(subgraph.CreateRuntime(/*threadpool=*/nullptr,
+                                     xnn_test_runtime_flags()),
+              xnn_status_success);
+    Tensor<float> output(out_shape, xnnpack::XnnExtraBytes);
+    subgraph.ReshapeExternalTensor(shape, input.data(), 0)
+        .ReshapeRuntime()
+        .SetupExternalTensor(output.base(), 1)
+        .SetupRuntime()
+        .InvokeRuntime();
+    const double expected = op == xnn_reduce_mean_squared
+                                ? expected_sum / static_cast<double>(shape[1])
+                                : expected_sum;
+    EXPECT_NEAR(static_cast<double>(output(0, 0)), expected,
+                1e-4 * std::abs(expected));
+  }
+}
 #endif  // XNNPACK_USE_YNNPACK
 
 }  // namespace xnnpack

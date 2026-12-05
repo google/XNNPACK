@@ -1,0 +1,204 @@
+// clang-format off
+// Auto-generated file. Do not edit!
+//   Template: src/f16-f32acc-rsum2/avx10_2.c.in
+//   Generator: tools/xngen
+//
+// Copyright 2026 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+#include <assert.h>
+#include <immintrin.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/intrinsics-polyfill.h"
+#include "src/xnnpack/math.h"
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/reduce.h"
+
+#if XNN_ARCH_X86_64 && defined(__AVX10_2__)
+static XNN_INLINE float reduce_add_f32x16(__m512 v) {
+  const __m256 v256 = _mm256_add_ps(
+      _mm512_castps512_ps256(v),
+      _mm256_castpd_ps(_mm512_extractf64x4_pd(_mm512_castps_pd(v), 1)));
+  __m128 v128 = _mm_add_ps(_mm256_castps256_ps128(v256),
+                           _mm256_extractf128_ps(v256, 1));
+  v128 = _mm_add_ps(v128, _mm_movehl_ps(v128, v128));
+  v128 = _mm_add_ss(v128, _mm_movehdup_ps(v128));
+  return _mm_cvtss_f32(v128);
+}
+#endif  // XNN_ARCH_X86_64 && defined(__AVX10_2__)
+
+
+void xnn_f16_f32acc_rsum2_ukernel__avx10_2_u32(
+    size_t batch,
+    const xnn_float16* input,
+    float* output,
+    const struct xnn_f16_f32acc_scale_params* restrict params) {
+  assert(batch != 0);
+  assert(batch % sizeof(uint16_t) == 0);
+  assert(input != NULL);
+  assert(output != NULL);
+
+#if XNN_ARCH_X86_64 && defined(__AVX10_2__)
+  const uint16_t* i = (const uint16_t*) input;
+  __m512 vacc0 = _mm512_setzero_ps();
+  for (; batch >= 32 * sizeof(uint16_t);
+       batch -= 32 * sizeof(uint16_t)) {
+    const __m512h vh0 = _mm512_castsi512_ph(
+        _mm512_loadu_si512(i + 0));
+    i += 32;
+
+    vacc0 = _mm512_dpph_ps(vacc0, vh0, vh0);
+  }
+  if XNN_UNLIKELY(batch != 0) {
+    assert(batch >= 1 * sizeof(uint16_t));
+    assert(batch <= 31 * sizeof(uint16_t));
+    const size_t n = batch >> XNN_LOG2_SIZEOF_FLOAT16;
+    const __mmask32 vmask =
+        _cvtu32_mask32((uint32_t) ((UINT32_C(1) << n) - UINT32_C(1)));
+    const __m512h vh =
+        _mm512_castsi512_ph(_mm512_maskz_loadu_epi16(vmask, i));
+    vacc0 = _mm512_dpph_ps(vacc0, vh, vh);
+  }
+
+  *output += reduce_add_f32x16(vacc0) * params->scalar.scale;
+#else
+  (void) batch;
+  (void) input;
+  (void) output;
+  (void) params;
+  XNN_UNREACHABLE;
+#endif  // XNN_ARCH_X86_64 && defined(__AVX10_2__)
+}
+
+void xnn_f16_f32acc_rsum2_ukernel__avx10_2_u64_acc2(
+    size_t batch,
+    const xnn_float16* input,
+    float* output,
+    const struct xnn_f16_f32acc_scale_params* restrict params) {
+  assert(batch != 0);
+  assert(batch % sizeof(uint16_t) == 0);
+  assert(input != NULL);
+  assert(output != NULL);
+
+#if XNN_ARCH_X86_64 && defined(__AVX10_2__)
+  const uint16_t* i = (const uint16_t*) input;
+  __m512 vacc0 = _mm512_setzero_ps();
+  __m512 vacc1 = _mm512_setzero_ps();
+  for (; batch >= 64 * sizeof(uint16_t);
+       batch -= 64 * sizeof(uint16_t)) {
+    const __m512h vh0 = _mm512_castsi512_ph(
+        _mm512_loadu_si512(i + 0));
+    const __m512h vh1 = _mm512_castsi512_ph(
+        _mm512_loadu_si512(i + 32));
+    i += 64;
+
+    vacc0 = _mm512_dpph_ps(vacc0, vh0, vh0);
+    vacc1 = _mm512_dpph_ps(vacc1, vh1, vh1);
+  }
+  if (batch >= 32 * sizeof(uint16_t)) {
+    const __m512h vh = _mm512_castsi512_ph(_mm512_loadu_si512(i));
+    i += 32;
+    batch -= 32 * sizeof(uint16_t);
+    vacc0 = _mm512_dpph_ps(vacc0, vh, vh);
+  }
+  vacc0 = _mm512_add_ps(vacc0, vacc1);
+  if XNN_UNLIKELY(batch != 0) {
+    assert(batch >= 1 * sizeof(uint16_t));
+    assert(batch <= 31 * sizeof(uint16_t));
+    const size_t n = batch >> XNN_LOG2_SIZEOF_FLOAT16;
+    const __mmask32 vmask =
+        _cvtu32_mask32((uint32_t) ((UINT32_C(1) << n) - UINT32_C(1)));
+    const __m512h vh =
+        _mm512_castsi512_ph(_mm512_maskz_loadu_epi16(vmask, i));
+    vacc0 = _mm512_dpph_ps(vacc0, vh, vh);
+  }
+
+  *output += reduce_add_f32x16(vacc0) * params->scalar.scale;
+#else
+  (void) batch;
+  (void) input;
+  (void) output;
+  (void) params;
+  XNN_UNREACHABLE;
+#endif  // XNN_ARCH_X86_64 && defined(__AVX10_2__)
+}
+
+void xnn_f16_f32acc_rsum2_ukernel__avx10_2_u128_acc4(
+    size_t batch,
+    const xnn_float16* input,
+    float* output,
+    const struct xnn_f16_f32acc_scale_params* restrict params) {
+  assert(batch != 0);
+  assert(batch % sizeof(uint16_t) == 0);
+  assert(input != NULL);
+  assert(output != NULL);
+
+#if XNN_ARCH_X86_64 && defined(__AVX10_2__)
+  const uint16_t* i = (const uint16_t*) input;
+  __m512 vacc0 = _mm512_setzero_ps();
+  __m512 vacc1 = _mm512_setzero_ps();
+  __m512 vacc2 = _mm512_setzero_ps();
+  __m512 vacc3 = _mm512_setzero_ps();
+  for (; batch >= 128 * sizeof(uint16_t);
+       batch -= 128 * sizeof(uint16_t)) {
+    const __m512h vh0 = _mm512_castsi512_ph(
+        _mm512_loadu_si512(i + 0));
+    const __m512h vh1 = _mm512_castsi512_ph(
+        _mm512_loadu_si512(i + 32));
+    const __m512h vh2 = _mm512_castsi512_ph(
+        _mm512_loadu_si512(i + 64));
+    const __m512h vh3 = _mm512_castsi512_ph(
+        _mm512_loadu_si512(i + 96));
+    i += 128;
+
+    vacc0 = _mm512_dpph_ps(vacc0, vh0, vh0);
+    vacc1 = _mm512_dpph_ps(vacc1, vh1, vh1);
+    vacc2 = _mm512_dpph_ps(vacc2, vh2, vh2);
+    vacc3 = _mm512_dpph_ps(vacc3, vh3, vh3);
+  }
+  if (batch >= 32 * sizeof(uint16_t)) {
+    const __m512h vh = _mm512_castsi512_ph(_mm512_loadu_si512(i));
+    i += 32;
+    batch -= 32 * sizeof(uint16_t);
+    vacc0 = _mm512_dpph_ps(vacc0, vh, vh);
+  }
+  if (batch >= 32 * sizeof(uint16_t)) {
+    const __m512h vh = _mm512_castsi512_ph(_mm512_loadu_si512(i));
+    i += 32;
+    batch -= 32 * sizeof(uint16_t);
+    vacc1 = _mm512_dpph_ps(vacc1, vh, vh);
+  }
+  if (batch >= 32 * sizeof(uint16_t)) {
+    const __m512h vh = _mm512_castsi512_ph(_mm512_loadu_si512(i));
+    i += 32;
+    batch -= 32 * sizeof(uint16_t);
+    vacc2 = _mm512_dpph_ps(vacc2, vh, vh);
+  }
+  vacc0 = _mm512_add_ps(vacc0, vacc2);
+  vacc1 = _mm512_add_ps(vacc1, vacc3);
+  vacc0 = _mm512_add_ps(vacc0, vacc1);
+  if XNN_UNLIKELY(batch != 0) {
+    assert(batch >= 1 * sizeof(uint16_t));
+    assert(batch <= 31 * sizeof(uint16_t));
+    const size_t n = batch >> XNN_LOG2_SIZEOF_FLOAT16;
+    const __mmask32 vmask =
+        _cvtu32_mask32((uint32_t) ((UINT32_C(1) << n) - UINT32_C(1)));
+    const __m512h vh =
+        _mm512_castsi512_ph(_mm512_maskz_loadu_epi16(vmask, i));
+    vacc0 = _mm512_dpph_ps(vacc0, vh, vh);
+  }
+
+  *output += reduce_add_f32x16(vacc0) * params->scalar.scale;
+#else
+  (void) batch;
+  (void) input;
+  (void) output;
+  (void) params;
+  XNN_UNREACHABLE;
+#endif  // XNN_ARCH_X86_64 && defined(__AVX10_2__)
+}
