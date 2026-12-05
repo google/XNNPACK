@@ -156,6 +156,113 @@ TEST(MaxPooling2DQU8, test) { TestImpl<quantized<uint8_t>>(); }
 TEST(MaxPooling2DF16, test) { TestImpl<xnn_float16>(); }
 TEST(MaxPooling2DF32, test) { TestImpl<float>(); }
 
+template <typename T>
+void TestLargeKernelImpl() {
+  ReplicableRandomDevice rng;
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  const xnn_datatype datatype = xnn_datatype_of<T>();
+  const xnn_quantization_params quantization =
+      datatype == xnn_datatype_quint8 ? xnn_quantization_params{128, 0.5f}
+                                      : xnn_quantization_params{0, 0.5f};
+
+  struct Case {
+    StencilParams kh;
+    StencilParams kw;
+    bool same_padding;
+    float output_min;
+    float output_max;
+  };
+  const float kInf = std::numeric_limits<float>::infinity();
+  const std::vector<Case> cases = {
+      {{5, 1, 1, 2, 2}, {5, 1, 1, 2, 2}, false, -kInf, kInf},
+      {{5, 1, 2, 1, 2}, {5, 2, 1, 0, 3}, false, -10.0f, 10.0f},
+      {{9, 2, 1, 0, 0}, {9, 1, 2, 0, 0}, true, -10.0f, 10.0f},
+      {{13, 1, 1, 0, 0}, {13, 1, 1, 0, 0}, true, -kInf, kInf},
+  };
+
+  const std::vector<std::vector<size_t>> input_shapes = {
+      {1, 14, 15, 19},
+      {2, 23, 27, 19},
+      {1, 11, 13, 19},
+  };
+
+  for (const Case& c : cases) {
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(4, datatype, quantization, 0)
+        .AddOutputTensor(4, datatype, quantization, 1);
+    const uint32_t flags =
+        c.same_padding ? XNN_FLAG_TENSORFLOW_SAME_PADDING : 0;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_max_pooling_2d(
+                  subgraph.Subgraph(), c.kh.padding_min, c.kw.padding_max,
+                  c.kh.padding_max, c.kw.padding_min, c.kh.size, c.kw.size,
+                  c.kh.stride, c.kw.stride, c.kh.dilation, c.kw.dilation,
+                  c.output_min, c.output_max, 0, 1, flags));
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_unsupported_hardware) {
+      GTEST_SKIP();
+      return;
+    }
+    ASSERT_EQ(xnn_status_success, status);
+
+    for (const std::vector<size_t>& input_shape : input_shapes) {
+      StencilParams kh = c.kh;
+      StencilParams kw = c.kw;
+      if (c.same_padding) {
+        kh.compute_tf_same_padding(input_shape[1]);
+        kw.compute_tf_same_padding(input_shape[2]);
+      }
+      const std::vector<size_t> output_shape = {
+          input_shape[0],
+          kh.output_extent(input_shape[1], c.same_padding),
+          kw.output_extent(input_shape[2], c.same_padding),
+          input_shape[3],
+      };
+
+      Tensor<T> input(input_shape, XnnExtraBytes);
+      DatatypeGenerator<T> gen(-40.0f, 40.0f, quantization);
+      input.generate([&]() { return gen(rng); });
+
+      subgraph.ReshapeExternalTensor(input_shape, input.base(), 0)
+          .ReshapeRuntime();
+      ASSERT_EQ(subgraph.GetExternalTensorShape(1), output_shape);
+
+      Tensor<T> output(output_shape);
+      subgraph.SetupExternalTensor(output.base(), 1)
+          .SetupRuntime()
+          .InvokeRuntime();
+
+      Tensor<T> expected = ReferenceImpl(input, kh, kw);
+      if (std::isfinite(c.output_min) || std::isfinite(c.output_max)) {
+        const T qmin = xnn_datatype_is_quantized(datatype)
+                           ? quantize<T>(c.output_min, quantization)
+                           : static_cast<T>(c.output_min);
+        const T qmax = xnn_datatype_is_quantized(datatype)
+                           ? quantize<T>(c.output_max, quantization)
+                           : static_cast<T>(c.output_max);
+        for (T& v : expected) {
+          v = std::clamp(v, qmin, qmax);
+        }
+      }
+      ASSERT_THAT(output, Pointwise(FloatNear(epsilon(datatype)), expected))
+          << "input_shape=" << index_to_string(input_shape) << ", kh=" << kh
+          << ", kw=" << kw;
+    }
+  }
+}
+
+TEST(MaxPooling2DQS8, large_kernel_separable) {
+  TestLargeKernelImpl<quantized<int8_t>>();
+}
+TEST(MaxPooling2DQU8, large_kernel_separable) {
+  TestLargeKernelImpl<quantized<uint8_t>>();
+}
+TEST(MaxPooling2DF16, large_kernel_separable) {
+  TestLargeKernelImpl<xnn_float16>();
+}
+TEST(MaxPooling2DF32, large_kernel_separable) { TestLargeKernelImpl<float>(); }
+
 #ifndef XNNPACK_USE_YNNPACK
 
 template <typename T>
