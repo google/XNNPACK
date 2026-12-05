@@ -2629,6 +2629,42 @@ static struct xnn_node* move_last_node_to(xnn_subgraph_t subgraph,
   return node;
 }
 
+static enum xnn_status optimize_common_subgraphs_silu(xnn_subgraph_t subgraph,
+                                                      uint32_t node_id,
+                                                      size_t* changes) {
+  const struct xnn_node* mul = &subgraph->nodes[node_id];
+  if (mul->type != xnn_node_type_binary_elementwise ||
+      mul->binary_operator != xnn_binary_multiply || mul->flags != 0) {
+    return xnn_status_success;
+  }
+  const enum xnn_datatype datatype = subgraph->values[mul->outputs[0]].datatype;
+  if (!((datatype == xnn_datatype_fp16 && xnn_init_f16_silu_config() != NULL) ||
+        (datatype == xnn_datatype_fp32 && xnn_init_f32_silu_config() != NULL))) {
+    return xnn_status_success;
+  }
+  for (size_t i = 0; i < 2; i++) {
+    const struct xnn_value* intermediate = &subgraph->values[mul->inputs[i]];
+    if (intermediate->allocation_type != xnn_allocation_type_workspace ||
+        intermediate->producer == XNN_INVALID_NODE_ID ||
+        intermediate->num_consumers != 1 ||
+        xnn_value_is_external(intermediate->flags)) {
+      continue;
+    }
+    const uint32_t input_id = mul->inputs[1 - i];
+    const struct xnn_node* sigmoid = &subgraph->nodes[intermediate->producer];
+    if (sigmoid->type == xnn_node_type_unary_elementwise &&
+        sigmoid->unary_operator == xnn_unary_sigmoid && sigmoid->flags == 0 &&
+        sigmoid->inputs[0] == input_id) {
+      XNN_RETURN_IF_ERROR(xnn_define_unary(subgraph, xnn_unary_silu, NULL,
+                                           input_id, mul->outputs[0], 0));
+      move_last_node_to(subgraph, node_id);
+      (*changes)++;
+      break;
+    }
+  }
+  return xnn_status_success;
+}
+
 // Replace `mul(x, x)` with `sqr(x)` for consistency.
 static enum xnn_status optimize_common_subgraphs_mul_to_sqr(
     xnn_subgraph_t subgraph, uint32_t node_id, size_t* changes) {
@@ -3444,6 +3480,7 @@ static void propagate_constants(xnn_subgraph_t subgraph, uint32_t node_id) {
           break;
 
         // The following ops preserve only zeros.
+        case xnn_unary_silu:
         case xnn_unary_hardswish:
         case xnn_unary_negate:
         case xnn_unary_sine:
@@ -4045,6 +4082,9 @@ static enum xnn_status optimize_common_subgraphs_iter(
         // have a use case for these yet.
         // XNN_RETURN_IF_ERROR(optimize_common_subgraphs_binary_to_const(
         //     subgraph, node_id, changes));
+
+        XNN_RETURN_IF_ERROR(
+            optimize_common_subgraphs_silu(subgraph, node_id, changes));
 
         // Widen fp16 accumulators for `mul(reduce_sum(x), y)` or
         // `div(reduce_sum(x), y)`. This is a bit of a hack to make subgraphs

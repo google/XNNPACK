@@ -59,6 +59,7 @@ OP_TYPES = {
     "vrndz": "RoundTowardsZero",
     "vrsqrt": "ReciprocalSquareRoot",
     "vsigmoid": "Sigmoid",
+    "vsilu": "SiLU",
     "vsin": "Sine",
     "vsqr": "Square",
     "vsqrt": "SquareRoot",
@@ -68,6 +69,12 @@ OP_TYPES = {
 PARAMS_TYPES = ["Clamp", "ELU", "LeakyReLU"]
 
 SPECIAL_VALUES_BY_OP_TYPE_F32 = types.MappingProxyType({
+    "SiLU": SpecialValues(
+        num_elements=7,
+        inputs="{0.0f, -0.0f, 100.0f, -100.0f, INFINITY, -INFINITY, NAN}",
+        expected_outputs="{0.0f, -0.0f, 100.0f, -0.0f, INFINITY, NAN, NAN}",
+        tolerance_ulp=0,
+    ),
     "SquareRoot": SpecialValues(
         num_elements=7,
         inputs="{0.0f, -0.0f, 1.0f, -1.0f, INFINITY, -INFINITY, NAN}",
@@ -128,6 +135,7 @@ SPECIAL_VALUES_BY_OP_TYPE_F32 = types.MappingProxyType({
 
 
 SPECIAL_VALUES_BY_OP_TYPE_F16 = types.MappingProxyType({
+    "SiLU": SPECIAL_VALUES_BY_OP_TYPE_F32["SiLU"],
     "Log": SpecialValues(
         num_elements=4,
         inputs="{1.0f, -1.0f, 0.0f, -0.0f}",
@@ -285,9 +293,12 @@ def main(args):
   tester = "VUnaryMicrokernelTester"
   tester_header = "vunary-microkernel-tester.h"
   op_header = "vunary.h"
+  copyright_notice = "// Copyright 2019 Google LLC"
+  if op == "vsilu":
+    copyright_notice += "\n// Copyright (c) 2026 Meta Platforms, Inc. and affiliates."
   tests = """\
 // clang-format off
-// Copyright 2019 Google LLC
+{copyright_notice}
 //
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
@@ -315,6 +326,7 @@ def main(args):
 #include "test/{tester_header}"
 
 """.format(
+      copyright_notice=copyright_notice,
       microkernel=options.ukernel,
       extra_includes='\n#include "src/xnnpack/buffer.h"' if op_type == "Exp" else "",
       generator=sys.argv[0],

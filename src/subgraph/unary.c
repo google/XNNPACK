@@ -455,7 +455,7 @@ enum xnn_status xnn_define_unary(
     return status;
   }
 
-  if (type <= xnn_unary_invalid || type > xnn_unary_sign) {
+  if (type <= xnn_unary_invalid || type > xnn_unary_silu) {
     xnn_log_error("failed to define %s node with input ID #%" PRIu32
                   " and output ID #%" PRIu32 ": invalid operator type %d",
                   xnn_node_type_to_string(xnn_node_type_unary_elementwise),
