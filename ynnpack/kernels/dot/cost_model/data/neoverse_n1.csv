@@ -7,7 +7,7 @@ name,iterations,real_time,cpu_time,time_unit,bytes_per_second,items_per_second,l
 "dot/dot_bf16_bf16_fp32_sme/0/0/real_time",,,,,,,,false,"Unsupported hardware",,,,,,,,,
 "dot/dot_fp16_fp16_fp32_sme/0/0/real_time",,,,,,,,false,"Unsupported hardware",,,,,,,,,
 "dot/dot_int8_int8_int32_sme/0/0/real_time",,,,,,,,false,"Unsupported hardware",,,,,,,,,
-"dot/dot_int8_int4_int32_sme/0/0/real_time",,,,,,,,false,"Unsupported hardware",,,,,,,,,
+"dot/dot_int8_int4_int32_sme/0/0/real_time",,,,,,,,false,"Unsupported hardware"
 "dot/dot_int8_int2_int32_sme/0/0/real_time",,,,,,,,false,"Unsupported hardware",,,,,,,,,
 "dot/dot_fp8_e5m2_fp8_e5m2_fp32_1x64x8_1x4x4_neonfp8dot4/64/8/real_time",,,,,,,,false,"Unsupported hardware",8,1,64,,,,4,1,4
 "dot/dot_fp8_e5m2_fp8_e5m2_fp32_1x64x8_1x4x4_neonfp8dot4/64/88/real_time",,,,,,,,false,"Unsupported hardware",8,1,64,,,,4,1,4
@@ -667,146 +667,146 @@ name,iterations,real_time,cpu_time,time_unit,bytes_per_second,items_per_second,l
 "dot/dot_int8_int2_int32_16x4x8_2x4x8_neoni8mm/32/464/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
 "dot/dot_int8_int2_int32_16x4x8_2x4x8_neoni8mm/32/696/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
 "dot/dot_int8_int2_int32_16x4x8_2x4x8_neoni8mm/32/936/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/32/336/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/32/672/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/32/1008/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/32/1344/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/64/176/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/64/352/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/64/528/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/64/704/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/128/8/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/128/88/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/128/176/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/128/264/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/128/352/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/256/8/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/256/40/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/256/80/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/256/120/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/256/168/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/16/504/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/16/1008/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/16/1512/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/16/2024/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/32/296/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/32/600/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/32/896/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/32/1200/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/64/160/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/64/320/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/64/480/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/64/648/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/128/8/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/128/80/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/128/160/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/128/240/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/128/328/real_time",,,,,,,,false,"Unsupported hardware",8,4,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/16/432/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/16/864/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/16/1296/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/16/1728/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/32/264/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/32/536/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/32/808/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/32/1080/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/64/144/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/64/296/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/64/448/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/64/600/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/128/8/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/128/72/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/128/152/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/128/224/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/128/304/real_time",,,,,,,,false,"Unsupported hardware",8,6,16,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/8/8/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/8/608/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/8/1216/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/8/1824/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/8/2432/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/16/432/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/16/864/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/16/1296/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/16/1728/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/32/264/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/32/536/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/32/808/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/32/1080/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/64/144/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/64/296/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/64/448/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/64/600/real_time",,,,,,,,false,"Unsupported hardware",8,6,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/8/8/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/8/504/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/8/1008/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/8/1512/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/8/2024/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/16/376/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/16/752/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/16/1128/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/16/1504/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/32/240/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/32/488/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/32/728/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/32/976/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/64/136/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/64/280/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/64/416/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/64/560/real_time",,,,,,,,false,"Unsupported hardware",8,8,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/8/8/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/8/432/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/8/864/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/8/1296/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/8/1728/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/16/328/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/16/664/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/16/992/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/16/1328/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/32/224/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/32/448/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/32/672/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/32/896/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/64/128/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/64/256/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/64/384/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/64/520/real_time",,,,,,,,false,"Unsupported hardware",8,10,8,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/4/8/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/4/336/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/4/672/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/4/1008/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/4/1344/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/8/8/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/8/296/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/8/600/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/8/896/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/8/1200/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/16/240/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/16/488/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/16/728/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/16/976/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/32/176/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/32/352/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/32/528/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
-"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/32/704/real_time",,,,,,,,false,"Unsupported hardware",8,16,4,,,,8,2,4
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/32/336/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/32/672/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/32/1008/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/32/1344/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/64/176/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/64/352/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/64/528/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/64/704/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/128/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/128/88/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/128/176/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/128/264/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/128/352/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/256/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/256/40/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/256/80/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/256/120/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_2x32x8_2x4x8_neoni8mm/256/168/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/16/504/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/16/1008/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/16/1512/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/16/2024/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/32/296/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/32/600/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/32/896/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/32/1200/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/64/160/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/64/320/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/64/480/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/64/648/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/128/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/128/80/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/128/160/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/128/240/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_4x16x8_2x4x8_neoni8mm/128/328/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/16/432/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/16/864/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/16/1296/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/16/1728/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/32/264/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/32/536/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/32/808/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/32/1080/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/64/144/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/64/296/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/64/448/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/64/600/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/128/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/128/72/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/128/152/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/128/224/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x16x8_2x4x8_neoni8mm/128/304/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/8/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/8/608/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/8/1216/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/8/1824/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/8/2432/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/16/432/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/16/864/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/16/1296/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/16/1728/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/32/264/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/32/536/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/32/808/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/32/1080/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/64/144/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/64/296/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/64/448/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_6x8x8_2x4x8_neoni8mm/64/600/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/8/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/8/504/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/8/1008/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/8/1512/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/8/2024/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/16/376/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/16/752/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/16/1128/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/16/1504/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/32/240/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/32/488/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/32/728/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/32/976/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/64/136/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/64/280/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/64/416/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_8x8x8_2x4x8_neoni8mm/64/560/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/8/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/8/432/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/8/864/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/8/1296/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/8/1728/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/16/328/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/16/664/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/16/992/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/16/1328/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/32/224/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/32/448/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/32/672/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/32/896/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/64/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/64/128/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/64/256/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/64/384/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_10x8x8_2x4x8_neoni8mm/64/520/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/4/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/4/336/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/4/672/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/4/1008/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/4/1344/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/8/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/8/296/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/8/600/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/8/896/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/8/1200/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/16/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/16/240/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/16/488/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/16/728/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/16/976/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/32/176/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/32/352/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/32/528/real_time",,,,,,,,false,"Unsupported hardware"
+"dot/dot_int8_int4_int32_16x4x8_2x4x8_neoni8mm/32/704/real_time",,,,,,,,false,"Unsupported hardware"
 "dot/dot_int8_int8_int32_2x32x8_2x4x8_neoni8mm/32/8/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
 "dot/dot_int8_int8_int32_2x32x8_2x4x8_neoni8mm/32/176/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
 "dot/dot_int8_int8_int32_2x32x8_2x4x8_neoni8mm/32/352/real_time",,,,,,,,false,"Unsupported hardware",8,2,32,,,,8,2,4
@@ -2298,226 +2298,226 @@ name,iterations,real_time,cpu_time,time_unit,bytes_per_second,items_per_second,l
 "dot/dot_int8_int2_int32_8x4x16_1x4x16_neondot/32/736/real_time",46273,3025.21,3019.17,ns,,,"8x32x736",,,16,8,4,736,8,32,16,1,4
 "dot/dot_int8_int2_int32_8x4x16_1x4x16_neondot/32/1104/real_time",31017,4514.43,4506.31,ns,,,"8x32x1104",,,16,8,4,1104,8,32,16,1,4
 "dot/dot_int8_int2_int32_8x4x16_1x4x16_neondot/32/1472/real_time",23326,6001.1,5989.48,ns,,,"8x32x1472",,,16,8,4,1472,8,32,16,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/32/8/real_time",6626568,21.1267,21.0885,ns,,,"1x32x8",,,8,1,32,8,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/32/352/real_time",353434,395.864,395.071,ns,,,"1x32x352",,,8,1,32,352,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/32/712/real_time",177947,786.756,785.256,ns,,,"1x32x712",,,8,1,32,712,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/32/1072/real_time",118820,1177.62,1175.3,ns,,,"1x32x1072",,,8,1,32,1072,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/32/1432/real_time",89266,1568.58,1565.4,ns,,,"1x32x1432",,,8,1,32,1432,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/64/8/real_time",4284459,32.9205,32.8576,ns,,,"1x64x8",,,8,1,32,8,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/64/184/real_time",336431,416.197,415.387,ns,,,"1x64x184",,,8,1,32,184,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/64/368/real_time",171665,816.104,814.525,ns,,,"1x64x368",,,8,1,32,368,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/64/552/real_time",115230,1215.8,1213.44,ns,,,"1x64x552",,,8,1,32,552,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/64/736/real_time",86702,1614.69,1611.74,ns,,,"1x64x736",,,8,1,32,736,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/128/8/real_time",2488936,56.1565,56.0497,ns,,,"1x128x8",,,8,1,32,8,1,128,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/128/88/real_time",345981,405.089,404.269,ns,,,"1x128x88",,,8,1,32,88,1,128,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/128/184/real_time",170271,822.292,820.314,ns,,,"1x128x184",,,8,1,32,184,1,128,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/128/272/real_time",116031,1204.62,1201.82,ns,,,"1x128x272",,,8,1,32,272,1,128,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/128/368/real_time",86311,1621.37,1617.82,ns,,,"1x128x368",,,8,1,32,368,1,128,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/256/8/real_time",1369799,102.212,101.988,ns,,,"1x256x8",,,8,1,32,8,1,256,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/256/40/real_time",366549,381.602,380.856,ns,,,"1x256x40",,,8,1,32,40,1,256,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/256/88/real_time",175104,799.219,797.612,ns,,,"1x256x88",,,8,1,32,88,1,256,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/256/128/real_time",122278,1144.24,1141.95,ns,,,"1x256x128",,,8,1,32,128,1,256,8,1,4
-"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/256/176/real_time",89434,1564.71,1561.59,ns,,,"1x256x176",,,8,1,32,176,1,256,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/32/8/real_time",5243886,26.7329,26.6798,ns,,,"2x32x8",,,8,2,32,8,2,32,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/32/336/real_time",274359,510.293,509.283,ns,,,"2x32x336",,,8,2,32,336,2,32,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/32/672/real_time",139313,1004.81,1002.92,ns,,,"2x32x672",,,8,2,32,672,2,32,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/32/1008/real_time",93357,1499.6,1496.82,ns,,,"2x32x1008",,,8,2,32,1008,2,32,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/32/1344/real_time",70202,1994.13,1990.09,ns,,,"2x32x1344",,,8,2,32,1344,2,32,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/64/8/real_time",3225396,43.4378,43.3448,ns,,,"2x64x8",,,8,2,32,8,2,64,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/64/176/real_time",260105,538.272,537.242,ns,,,"2x64x176",,,8,2,32,176,2,64,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/64/352/real_time",132578,1056.03,1054,ns,,,"2x64x352",,,8,2,32,352,2,64,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/64/528/real_time",88913,1573.95,1571.1,ns,,,"2x64x528",,,8,2,32,528,2,64,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/64/704/real_time",66923,2092.61,2088.56,ns,,,"2x64x704",,,8,2,32,704,2,64,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/128/8/real_time",1820282,76.6459,76.4907,ns,,,"2x128x8",,,8,2,32,8,2,128,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/128/88/real_time",256323,546.203,545.116,ns,,,"2x128x88",,,8,2,32,88,2,128,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/128/176/real_time",130218,1073.81,1071.86,ns,,,"2x128x176",,,8,2,32,176,2,128,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/128/264/real_time",88479,1582.08,1579.15,ns,,,"2x128x264",,,8,2,32,264,2,128,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/128/352/real_time",66648,2101.55,2097.61,ns,,,"2x128x352",,,8,2,32,352,2,128,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/256/8/real_time",972014,143.985,143.704,ns,,,"2x256x8",,,8,2,32,8,2,256,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/256/40/real_time",271687,515.32,514.242,ns,,,"2x256x40",,,8,2,32,40,2,256,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/256/80/real_time",142306,983.506,981.684,ns,,,"2x256x80",,,8,2,32,80,2,256,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/256/120/real_time",95930,1457.85,1455.22,ns,,,"2x256x120",,,8,2,32,120,2,256,8,1,4
-"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/256/168/real_time",69190,2024.13,2020.12,ns,,,"2x256x168",,,8,2,32,168,2,256,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/32/8/real_time",4038744,34.6608,34.5935,ns,,,"3x32x8",,,8,3,32,8,3,32,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/32/312/real_time",230427,607.598,606.391,ns,,,"3x32x312",,,8,3,32,312,3,32,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/32/632/real_time",115820,1209.15,1206.08,ns,,,"3x32x632",,,8,3,32,632,3,32,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/32/952/real_time",77445,1808.79,1805.25,ns,,,"3x32x952",,,8,3,32,952,3,32,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/32/1272/real_time",58100,2408.61,2404.08,ns,,,"3x32x1272",,,8,3,32,1272,3,32,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/64/8/real_time",2397651,58.1481,58.0412,ns,,,"3x64x8",,,8,3,32,8,3,64,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/64/168/real_time",211794,662.144,660.859,ns,,,"3x64x168",,,8,3,32,168,3,64,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/64/336/real_time",108318,1292.55,1290.1,ns,,,"3x64x336",,,8,3,32,336,3,64,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/64/504/real_time",72861,1924.05,1919.95,ns,,,"3x64x504",,,8,3,32,504,3,64,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/64/680/real_time",54222,2582.62,2577.16,ns,,,"3x64x680",,,8,3,32,680,3,64,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/128/8/real_time",1355796,102.993,102.808,ns,,,"3x128x8",,,8,3,32,8,3,128,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/128/80/real_time",216150,647.471,646.255,ns,,,"3x128x80",,,8,3,32,80,3,128,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/128/168/real_time",106941,1309.31,1306.58,ns,,,"3x128x168",,,8,3,32,168,3,128,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/128/248/real_time",73276,1909.96,1906.22,ns,,,"3x128x248",,,8,3,32,248,3,128,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/128/336/real_time",54459,2569.94,2564.96,ns,,,"3x128x336",,,8,3,32,336,3,128,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/256/8/real_time",716283,195.514,195.119,ns,,,"3x256x8",,,8,3,32,8,3,256,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/256/40/real_time",205425,681.419,680.185,ns,,,"3x256x40",,,8,3,32,40,3,256,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/256/80/real_time",109149,1282.8,1280.29,ns,,,"3x256x80",,,8,3,32,80,3,256,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/256/120/real_time",74346,1881.64,1878.03,ns,,,"3x256x120",,,8,3,32,120,3,256,8,1,4
-"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/256/160/real_time",56341,2484.43,2479.58,ns,,,"3x256x160",,,8,3,32,160,3,256,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/16/8/real_time",9973898,14.7289,14.7,ns,,,"1x16x8",,,8,1,16,8,1,16,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/16/680/real_time",366588,381.921,381.199,ns,,,"1x16x680",,,8,1,16,680,1,16,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/16/1360/real_time",186487,750.724,749.219,ns,,,"1x16x1360",,,8,1,16,1360,1,16,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/16/2040/real_time",124884,1121.26,1118.99,ns,,,"1x16x2040",,,8,1,16,2040,1,16,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/16/2720/real_time",93959,1490.21,1487.39,ns,,,"1x16x2720",,,8,1,16,2720,1,16,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/32/8/real_time",6703106,21.0376,21.0015,ns,,,"1x32x8",,,8,1,16,8,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/32/352/real_time",351557,398.678,397.797,ns,,,"1x32x352",,,8,1,16,352,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/32/712/real_time",177617,787.956,786.49,ns,,,"1x32x712",,,8,1,16,712,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/32/1072/real_time",118875,1178.68,1176.17,ns,,,"1x32x1072",,,8,1,16,1072,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/32/1432/real_time",89143,1570.02,1566.98,ns,,,"1x32x1432",,,8,1,16,1432,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/64/8/real_time",3914394,35.7532,35.685,ns,,,"1x64x8",,,8,1,16,8,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/64/184/real_time",333318,420.022,419.169,ns,,,"1x64x184",,,8,1,16,184,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/64/368/real_time",170483,820.98,819.396,ns,,,"1x64x368",,,8,1,16,368,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/64/552/real_time",114840,1219.49,1217.02,ns,,,"1x64x552",,,8,1,16,552,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/64/736/real_time",86423,1620.07,1616.76,ns,,,"1x64x736",,,8,1,16,736,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/128/8/real_time",2194051,63.8357,63.6936,ns,,,"1x128x8",,,8,1,16,8,1,128,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/128/88/real_time",338033,414.193,413.294,ns,,,"1x128x88",,,8,1,16,88,1,128,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/128/184/real_time",168487,831.054,829.207,ns,,,"1x128x184",,,8,1,16,184,1,128,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/128/272/real_time",115107,1215.78,1213.24,ns,,,"1x128x272",,,8,1,16,272,1,128,8,1,4
-"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/128/368/real_time",85482,1637.52,1634.03,ns,,,"1x128x368",,,8,1,16,368,1,128,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/16/8/real_time",7200402,19.7769,19.7343,ns,,,"2x16x8",,,8,2,16,8,2,16,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/16/608/real_time",291099,481.155,480.085,ns,,,"2x16x608",,,8,2,16,608,2,16,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/16/1216/real_time",146905,953.32,951.118,ns,,,"2x16x1216",,,8,2,16,1216,2,16,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/16/1824/real_time",99172,1410.92,1408.16,ns,,,"2x16x1824",,,8,2,16,1824,2,16,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/16/2440/real_time",74187,1886.95,1883.26,ns,,,"2x16x2440",,,8,2,16,2440,2,16,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/32/8/real_time",4656831,30.158,30.0918,ns,,,"2x32x8",,,8,2,16,8,2,32,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/32/336/real_time",262329,533.106,532.054,ns,,,"2x32x336",,,8,2,16,336,2,32,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/32/672/real_time",133537,1047.63,1045.6,ns,,,"2x32x672",,,8,2,16,672,2,32,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/32/1008/real_time",89749,1560.07,1556.51,ns,,,"2x32x1008",,,8,2,16,1008,2,32,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/32/1344/real_time",66842,2094.02,2089.77,ns,,,"2x32x1344",,,8,2,16,1344,2,32,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/64/8/real_time",2789552,49.5225,49.4289,ns,,,"2x64x8",,,8,2,16,8,2,64,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/64/176/real_time",247754,564.996,563.945,ns,,,"2x64x176",,,8,2,16,176,2,64,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/64/352/real_time",126706,1104.85,1102.74,ns,,,"2x64x352",,,8,2,16,352,2,64,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/64/528/real_time",85331,1639.87,1636.9,ns,,,"2x64x528",,,8,2,16,528,2,64,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/64/704/real_time",63614,2199.57,2195.47,ns,,,"2x64x704",,,8,2,16,704,2,64,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/128/8/real_time",1549040,90.2874,90.1086,ns,,,"2x128x8",,,8,2,16,8,2,128,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/128/88/real_time",240693,581.542,580.463,ns,,,"2x128x88",,,8,2,16,88,2,128,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/128/176/real_time",123909,1130.3,1127.92,ns,,,"2x128x176",,,8,2,16,176,2,128,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/128/264/real_time",84371,1659.38,1656.08,ns,,,"2x128x264",,,8,2,16,264,2,128,8,1,4
-"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/128/352/real_time",63409,2203.89,2199.65,ns,,,"2x128x352",,,8,2,16,352,2,128,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/16/8/real_time",6085116,22.8443,22.8003,ns,,,"3x16x8",,,8,3,16,8,3,16,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/16/552/real_time",256178,546.866,545.829,ns,,,"3x16x552",,,8,3,16,552,3,16,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/16/1104/real_time",128641,1078.71,1076.66,ns,,,"3x16x1104",,,8,3,16,1104,3,16,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/16/1656/real_time",86710,1607.32,1604.1,ns,,,"3x16x1656",,,8,3,16,1656,3,16,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/16/2216/real_time",63236,2192.38,2188.1,ns,,,"3x16x2216",,,8,3,16,2216,3,16,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/32/8/real_time",3951815,35.405,35.3406,ns,,,"3x32x8",,,8,3,16,8,3,32,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/32/312/real_time",216582,646.836,645.509,ns,,,"3x32x312",,,8,3,16,312,3,32,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/32/632/real_time",108375,1291.24,1288.88,ns,,,"3x32x632",,,8,3,16,632,3,32,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/32/952/real_time",72280,1936.85,1932.72,ns,,,"3x32x952",,,8,3,16,952,3,32,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/32/1272/real_time",54265,2580.65,2576.01,ns,,,"3x32x1272",,,8,3,16,1272,3,32,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/64/8/real_time",2387917,58.6222,58.5149,ns,,,"3x64x8",,,8,3,16,8,3,64,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/64/168/real_time",197845,707.785,706.362,ns,,,"3x64x168",,,8,3,16,168,3,64,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/64/336/real_time",100863,1387.96,1385.19,ns,,,"3x64x336",,,8,3,16,336,3,64,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/64/504/real_time",67883,2062.14,2058.39,ns,,,"3x64x504",,,8,3,16,504,3,64,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/64/680/real_time",50332,2781.01,2776.19,ns,,,"3x64x680",,,8,3,16,680,3,64,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/128/8/real_time",1320391,106.073,105.86,ns,,,"3x128x8",,,8,3,16,8,3,128,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/128/80/real_time",202405,691.647,690.341,ns,,,"3x128x80",,,8,3,16,80,3,128,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/128/168/real_time",99575,1405.94,1403.22,ns,,,"3x128x168",,,8,3,16,168,3,128,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/128/248/real_time",68262,2048.73,2045.02,ns,,,"3x128x248",,,8,3,16,248,3,128,8,1,4
-"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/128/336/real_time",50170,2801.54,2796.06,ns,,,"3x128x336",,,8,3,16,336,3,128,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/16/8/real_time",4862942,28.7868,28.7272,ns,,,"4x16x8",,,8,4,16,8,4,16,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/16/504/real_time",213998,654.491,653.245,ns,,,"4x16x504",,,8,4,16,504,4,16,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/16/1008/real_time",108415,1291.68,1289.28,ns,,,"4x16x1008",,,8,4,16,1008,4,16,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/16/1512/real_time",72576,1928.69,1924.69,ns,,,"4x16x1512",,,8,4,16,1512,4,16,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/16/2024/real_time",54359,2575.4,2570.14,ns,,,"4x16x2024",,,8,4,16,2024,4,16,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/32/8/real_time",3099779,45.0723,44.9802,ns,,,"4x32x8",,,8,4,16,8,4,32,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/32/296/real_time",181225,772.571,770.993,ns,,,"4x32x296",,,8,4,16,296,4,32,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/32/600/real_time",90941,1539.54,1536.61,ns,,,"4x32x600",,,8,4,16,600,4,32,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/32/896/real_time",60757,2305.45,2301.12,ns,,,"4x32x896",,,8,4,16,896,4,32,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/32/1200/real_time",45819,3055.18,3049.11,ns,,,"4x32x1200",,,8,4,16,1200,4,32,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/64/8/real_time",1846065,75.84,75.6908,ns,,,"4x64x8",,,8,4,16,8,4,64,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/64/160/real_time",166168,842.973,841.431,ns,,,"4x64x160",,,8,4,16,160,4,64,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/64/320/real_time",84132,1663.65,1660.5,ns,,,"4x64x320",,,8,4,16,320,4,64,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/64/480/real_time",56987,2457.68,2453.1,ns,,,"4x64x480",,,8,4,16,480,4,64,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/64/648/real_time",42325,3308.23,3301.49,ns,,,"4x64x648",,,8,4,16,648,4,64,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/128/8/real_time",1008913,138.891,138.619,ns,,,"4x128x8",,,8,4,16,8,4,128,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/128/80/real_time",162402,862.033,860.38,ns,,,"4x128x80",,,8,4,16,80,4,128,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/128/160/real_time",83690,1672.8,1669.46,ns,,,"4x128x160",,,8,4,16,160,4,128,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/128/240/real_time",56562,2476.01,2470.98,ns,,,"4x128x240",,,8,4,16,240,4,128,8,1,4
-"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/128/328/real_time",41433,3373.64,3366.95,ns,,,"4x128x328",,,8,4,16,328,4,128,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/16/8/real_time",3985575,34.7927,34.7207,ns,,,"5x16x8",,,8,5,16,8,5,16,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/16/464/real_time",200391,698.562,697.165,ns,,,"5x16x464",,,8,5,16,464,5,16,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/16/928/real_time",102008,1371.53,1369.18,ns,,,"5x16x928",,,8,5,16,928,5,16,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/16/1392/real_time",68481,2044.23,2040.1,ns,,,"5x16x1392",,,8,5,16,1392,5,16,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/16/1864/real_time",51282,2730.3,2724.85,ns,,,"5x16x1864",,,8,5,16,1864,5,16,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/32/8/real_time",2477219,56.5783,56.4746,ns,,,"5x32x8",,,8,5,16,8,5,32,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/32/280/real_time",165204,847.704,845.941,ns,,,"5x32x280",,,8,5,16,280,5,32,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/32/568/real_time",83160,1683.53,1680.05,ns,,,"5x32x568",,,8,5,16,568,5,32,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/32/848/real_time",56113,2495.53,2490.58,ns,,,"5x32x848",,,8,5,16,848,5,32,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/32/1136/real_time",42038,3329.61,3323.39,ns,,,"5x32x1136",,,8,5,16,1136,5,32,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/64/8/real_time",1437602,97.2492,97.0606,ns,,,"5x64x8",,,8,5,16,8,5,64,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/64/152/real_time",149646,935.946,934.253,ns,,,"5x64x152",,,8,5,16,152,5,64,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/64/312/real_time",75051,1865.03,1861.38,ns,,,"5x64x312",,,8,5,16,312,5,64,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/64/464/real_time",50965,2746.87,2742.1,ns,,,"5x64x464",,,8,5,16,464,5,64,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/64/624/real_time",38107,3672.87,3666.97,ns,,,"5x64x624",,,8,5,16,624,5,64,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/128/8/real_time",770052,182.044,181.777,ns,,,"5x128x8",,,8,5,16,8,5,128,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/128/72/real_time",150510,929.671,927.805,ns,,,"5x128x72",,,8,5,16,72,5,128,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/128/152/real_time",75479,1856.35,1852.81,ns,,,"5x128x152",,,8,5,16,152,5,128,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/128/232/real_time",50267,2786.01,2781.34,ns,,,"5x128x232",,,8,5,16,232,5,128,8,1,4
-"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/128/312/real_time",37679,3713.51,3706.56,ns,,,"5x128x312",,,8,5,16,312,5,128,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/8/8/real_time",12129026,11.3444,11.3238,ns,,,"1x8x8",,,8,1,8,8,1,8,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/8/1224/real_time",381358,367.154,366.52,ns,,,"1x8x1224",,,8,1,8,1224,1,8,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/8/2448/real_time",193867,722.104,720.789,ns,,,"1x8x2448",,,8,1,8,2448,1,8,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/8/3672/real_time",129743,1079.29,1077.6,ns,,,"1x8x3672",,,8,1,8,3672,1,8,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/8/4904/real_time",97530,1435.67,1433.15,ns,,,"1x8x4904",,,8,1,8,4904,1,8,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/16/8/real_time",8660494,16.2007,16.1594,ns,,,"1x16x8",,,8,1,8,8,1,16,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/16/680/real_time",341103,410.549,409.717,ns,,,"1x16x680",,,8,1,8,680,1,16,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/16/1360/real_time",173572,806.697,805.187,ns,,,"1x16x1360",,,8,1,8,1360,1,16,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/16/2040/real_time",116574,1201.59,1199.18,ns,,,"1x16x2040",,,8,1,8,2040,1,16,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/16/2720/real_time",87634,1597.52,1594.45,ns,,,"1x16x2720",,,8,1,8,2720,1,16,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/32/8/real_time",5820742,24.0516,24.0058,ns,,,"1x32x8",,,8,1,8,8,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/32/352/real_time",324791,431,430.188,ns,,,"1x32x352",,,8,1,8,352,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/32/712/real_time",165462,846.054,844.573,ns,,,"1x32x712",,,8,1,8,712,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/32/1072/real_time",109633,1278.44,1275.72,ns,,,"1x32x1072",,,8,1,8,1072,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/32/1432/real_time",82949,1687.72,1684.38,ns,,,"1x32x1432",,,8,1,8,1432,1,32,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/64/8/real_time",3435101,40.752,40.6772,ns,,,"1x64x8",,,8,1,8,8,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/64/184/real_time",307495,455.191,454.377,ns,,,"1x64x184",,,8,1,8,184,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/64/368/real_time",156520,894.338,892.661,ns,,,"1x64x368",,,8,1,8,368,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/64/552/real_time",106631,1313,1310.73,ns,,,"1x64x552",,,8,1,8,552,1,64,8,1,4
-"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/64/736/real_time",80085,1748.3,1745.09,ns,,,"1x64x736",,,8,1,8,736,1,64,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/8/8/real_time",4159304,33.7155,33.6421,ns,,,"8x8x8",,,8,8,8,8,8,8,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/8/504/real_time",216724,645.843,644.656,ns,,,"8x8x504",,,8,8,8,504,8,8,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/8/1008/real_time",110429,1267.11,1264.31,ns,,,"8x8x1008",,,8,8,8,1008,8,8,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/8/1512/real_time",74157,1887.69,1883.86,ns,,,"8x8x1512",,,8,8,8,1512,8,8,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/8/2024/real_time",55623,2518.01,2513.18,ns,,,"8x8x2024",,,8,8,8,2024,8,8,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/16/8/real_time",2888430,48.4534,48.3458,ns,,,"8x16x8",,,8,8,8,8,8,16,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/16/376/real_time",148778,941.038,938.973,ns,,,"8x16x376",,,8,8,8,376,8,16,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/16/752/real_time",75639,1851.26,1847.77,ns,,,"8x16x752",,,8,8,8,752,8,16,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/16/1128/real_time",50712,2761.46,2756.23,ns,,,"8x16x1128",,,8,8,8,1128,8,16,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/16/1504/real_time",38114,3672.19,3665.49,ns,,,"8x16x1504",,,8,8,8,1504,8,16,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/32/8/real_time",1790878,78.1689,78.0203,ns,,,"8x32x8",,,8,8,8,8,8,32,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/32/240/real_time",111991,1250.07,1247.75,ns,,,"8x32x240",,,8,8,8,240,8,32,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/32/488/real_time",55959,2502.13,2497.73,ns,,,"8x32x488",,,8,8,8,488,8,32,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/32/728/real_time",37688,3714.63,3707.38,ns,,,"8x32x728",,,8,8,8,728,8,32,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/32/976/real_time",28140,4986.13,4975.88,ns,,,"8x32x976",,,8,8,8,976,8,32,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/64/8/real_time",1007571,138.933,138.703,ns,,,"8x64x8",,,8,8,8,8,8,64,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/64/136/real_time",96141,1456.02,1453.34,ns,,,"8x64x136",,,8,8,8,136,8,64,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/64/280/real_time",47658,2955.29,2949.86,ns,,,"8x64x280",,,8,8,8,280,8,64,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/64/416/real_time",32199,4347.35,4340.14,ns,,,"8x64x416",,,8,8,8,416,8,64,8,1,4
-"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/64/560/real_time",23991,5833.42,5822.49,ns,,,"8x64x560",,,8,8,8,560,8,64,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/4/8/real_time",4903307,28.5635,28.5077,ns,,,"8x4x8",,,8,8,4,8,8,4,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/4/608/real_time",330166,424.064,423.214,ns,,,"8x4x608",,,8,8,4,608,8,4,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/4/1216/real_time",169158,825.25,823.803,ns,,,"8x4x1216",,,8,8,4,1216,8,4,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/4/1824/real_time",114015,1227.8,1225.45,ns,,,"8x4x1824",,,8,8,4,1824,8,4,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/4/2440/real_time",85802,1632.18,1628.82,ns,,,"8x4x2440",,,8,8,4,2440,8,4,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/8/8/real_time",3905418,35.8694,35.8061,ns,,,"8x8x8",,,8,8,4,8,8,8,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/8/504/real_time",202178,692.084,690.74,ns,,,"8x8x504",,,8,8,4,504,8,8,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/8/1008/real_time",103496,1351.92,1349.27,ns,,,"8x8x1008",,,8,8,4,1008,8,8,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/8/1512/real_time",69200,2022.77,2018.74,ns,,,"8x8x1512",,,8,8,4,1512,8,8,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/8/2024/real_time",51846,2699.08,2694.23,ns,,,"8x8x2024",,,8,8,4,2024,8,8,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/16/8/real_time",2719317,52.0366,51.8948,ns,,,"8x16x8",,,8,8,4,8,8,16,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/16/376/real_time",135622,1029.46,1027.13,ns,,,"8x16x376",,,8,8,4,376,8,16,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/16/752/real_time",69513,2013.1,2009.29,ns,,,"8x16x752",,,8,8,4,752,8,16,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/16/1128/real_time",46373,3014.47,3008.1,ns,,,"8x16x1128",,,8,8,4,1128,8,16,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/16/1504/real_time",34971,4002.97,3995.56,ns,,,"8x16x1504",,,8,8,4,1504,8,16,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/32/8/real_time",1668882,83.6485,83.4579,ns,,,"8x32x8",,,8,8,4,8,8,32,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/32/240/real_time",107327,1304.33,1301.67,ns,,,"8x32x240",,,8,8,4,240,8,32,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/32/488/real_time",53413,2620.27,2615.02,ns,,,"8x32x488",,,8,8,4,488,8,32,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/32/728/real_time",36017,3887.89,3880.27,ns,,,"8x32x728",,,8,8,4,728,8,32,8,1,4
-"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/32/976/real_time",26984,5186.64,5176,ns,,,"8x32x976",,,8,8,4,976,8,32,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/32/8/real_time",7032448,19.7114,19.6723,ns,,,,,,8,1,32,8,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/32/352/real_time",503138,278.524,277.949,ns,,,,,,8,1,32,352,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/32/712/real_time",256038,548.334,546.169,ns,,,,,,8,1,32,712,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/32/1072/real_time",171796,814.93,813.322,ns,,,,,,8,1,32,1072,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/32/1432/real_time",129108,1084.93,1082.6,ns,,,,,,8,1,32,1432,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/64/8/real_time",4579402,30.5662,30.5125,ns,,,,,,8,1,32,8,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/64/184/real_time",475496,295.058,294.576,ns,,,,,,8,1,32,184,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/64/368/real_time",245448,570.411,569.481,ns,,,,,,8,1,32,368,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/64/552/real_time",165809,844.478,843.059,ns,,,,,,8,1,32,552,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/64/736/real_time",125066,1119.47,1117.31,ns,,,,,,8,1,32,736,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/128/8/real_time",2611757,53.6008,53.5135,ns,,,,,,8,1,32,8,1,128,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/128/88/real_time",473378,295.824,295.252,ns,,,,,,8,1,32,88,1,128,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/128/184/real_time",240898,581.407,580.483,ns,,,,,,8,1,32,184,1,128,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/128/272/real_time",165864,842.583,841.067,ns,,,,,,8,1,32,272,1,128,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/128/368/real_time",123981,1129.7,1127.5,ns,,,,,,8,1,32,368,1,128,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/256/8/real_time",1404007,99.7155,99.5269,ns,,,,,,8,1,32,8,1,256,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/256/40/real_time",472274,296.076,295.576,ns,,,,,,8,1,32,40,1,256,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/256/88/real_time",240730,580.508,579.49,ns,,,,,,8,1,32,88,1,256,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/256/128/real_time",171420,816.417,815.052,ns,,,,,,8,1,32,128,1,256,8,1,4
+"dot/dot_int8_int4_int32_1x32x8_1x4x8_neondot/256/176/real_time",126965,1102.94,1100.84,ns,,,,,,8,1,32,176,1,256,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/32/8/real_time",4996638,28.0199,27.9711,ns,,,,,,8,2,32,8,2,32,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/32/336/real_time",344724,406.135,405.434,ns,,,,,,8,2,32,336,2,32,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/32/672/real_time",177779,787.351,785.989,ns,,,,,,8,2,32,672,2,32,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/32/1008/real_time",119744,1168.93,1166.68,ns,,,,,,8,2,32,1008,2,32,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/32/1344/real_time",90307,1549.08,1546.39,ns,,,,,,8,2,32,1344,2,32,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/64/8/real_time",2955812,47.3524,47.265,ns,,,,,,8,2,32,8,2,64,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/64/176/real_time",322150,435.583,434.69,ns,,,,,,8,2,32,176,2,64,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/64/352/real_time",167484,837.953,836.351,ns,,,,,,8,2,32,352,2,64,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/64/528/real_time",113217,1238.04,1235.68,ns,,,,,,8,2,32,528,2,64,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/64/704/real_time",85607,1637,1634.24,ns,,,,,,8,2,32,704,2,64,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/128/8/real_time",1634533,85.6866,85.5231,ns,,,,,,8,2,32,8,2,128,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/128/88/real_time",306896,456.07,455.202,ns,,,,,,8,2,32,88,2,128,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/128/176/real_time",162637,861.581,860.064,ns,,,,,,8,2,32,176,2,128,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/128/264/real_time",110788,1262.76,1260.33,ns,,,,,,8,2,32,264,2,128,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/128/352/real_time",84163,1664.03,1660.96,ns,,,,,,8,2,32,352,2,128,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/256/8/real_time",862267,162.34,162.042,ns,,,,,,8,2,32,8,2,256,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/256/40/real_time",305667,458.327,457.392,ns,,,,,,8,2,32,40,2,256,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/256/80/real_time",168788,829.132,827.586,ns,,,,,,8,2,32,80,2,256,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/256/120/real_time",116942,1197.1,1195.05,ns,,,,,,8,2,32,120,2,256,8,1,4
+"dot/dot_int8_int4_int32_2x32x8_1x4x8_neondot/256/168/real_time",85215,1641.81,1638.84,ns,,,,,,8,2,32,168,2,256,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/32/8/real_time",3537884,39.5769,39.5109,ns,,,,,,8,3,32,8,3,32,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/32/312/real_time",262265,534.021,533.094,ns,,,,,,8,3,32,312,3,32,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/32/632/real_time",132319,1058.61,1056.54,ns,,,,,,8,3,32,632,3,32,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/32/952/real_time",88412,1583.12,1580.06,ns,,,,,,8,3,32,952,3,32,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/32/1272/real_time",66448,2106.95,2103.43,ns,,,,,,8,3,32,1272,3,32,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/64/8/real_time",2105154,66.4717,66.3502,ns,,,,,,8,3,32,8,3,64,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/64/168/real_time",240309,588.467,587.371,ns,,,,,,8,3,32,168,3,64,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/64/336/real_time",123421,1133.99,1131.72,ns,,,,,,8,3,32,336,3,64,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/64/504/real_time",83498,1677.25,1673.77,ns,,,,,,8,3,32,504,3,64,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/64/680/real_time",62339,2245.65,2241.51,ns,,,,,,8,3,32,680,3,64,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/128/8/real_time",1174095,119.261,119.036,ns,,,,,,8,3,32,8,3,128,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/128/80/real_time",240532,581.829,580.577,ns,,,,,,8,3,32,80,3,128,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/128/168/real_time",122021,1147.25,1144.97,ns,,,,,,8,3,32,168,3,128,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/128/248/real_time",83733,1669.59,1666.27,ns,,,,,,8,3,32,248,3,128,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/128/336/real_time",61897,2262.42,2257.72,ns,,,,,,8,3,32,336,3,128,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/256/8/real_time",613703,228.148,227.611,ns,,,,,,8,3,32,8,3,256,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/256/40/real_time",219961,635.493,634.111,ns,,,,,,8,3,32,40,3,256,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/256/80/real_time",121221,1154.58,1152.3,ns,,,,,,8,3,32,80,3,256,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/256/120/real_time",84146,1662.67,1659.63,ns,,,,,,8,3,32,120,3,256,8,1,4
+"dot/dot_int8_int4_int32_3x32x8_1x4x8_neondot/256/160/real_time",63824,2194.13,2189.72,ns,,,,,,8,3,32,160,3,256,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/16/8/real_time",9806477,14.2845,14.2541,ns,,,,,,8,1,16,8,1,16,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/16/680/real_time",492377,284.325,283.775,ns,,,,,,8,1,16,680,1,16,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/16/1360/real_time",249830,561.784,560.589,ns,,,,,,8,1,16,1360,1,16,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/16/2040/real_time",167123,837.233,835.565,ns,,,,,,8,1,16,2040,1,16,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/16/2720/real_time",125732,1113.41,1111.02,ns,,,,,,8,1,16,2720,1,16,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/32/8/real_time",6966256,20.1061,20.0606,ns,,,,,,8,1,16,8,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/32/352/real_time",469161,298.34,297.757,ns,,,,,,8,1,16,352,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/32/712/real_time",237597,589.542,588.402,ns,,,,,,8,1,16,712,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/32/1072/real_time",159060,880.253,878.409,ns,,,,,,8,1,16,1072,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/32/1432/real_time",119850,1167.03,1164.6,ns,,,,,,8,1,16,1432,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/64/8/real_time",4188387,33.3922,33.3295,ns,,,,,,8,1,16,8,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/64/184/real_time",440365,318.081,317.415,ns,,,,,,8,1,16,184,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/64/368/real_time",226426,615.944,614.857,ns,,,,,,8,1,16,368,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/64/552/real_time",153166,913.48,911.637,ns,,,,,,8,1,16,552,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/64/736/real_time",116077,1205.92,1203.54,ns,,,,,,8,1,16,736,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/128/8/real_time",2325290,60.2905,60.1813,ns,,,,,,8,1,16,8,1,128,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/128/88/real_time",442158,314.527,313.88,ns,,,,,,8,1,16,88,1,128,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/128/184/real_time",222216,628.788,627.559,ns,,,,,,8,1,16,184,1,128,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/128/272/real_time",153524,911.143,909.595,ns,,,,,,8,1,16,272,1,128,8,1,4
+"dot/dot_int8_int4_int32_1x16x8_1x4x8_neondot/128/368/real_time",113765,1230.8,1228.31,ns,,,,,,8,1,16,368,1,128,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/16/8/real_time",7385836,19.4577,19.422,ns,,,,,,8,2,16,8,2,16,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/16/608/real_time",366280,382.34,381.568,ns,,,,,,8,2,16,608,2,16,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/16/1216/real_time",184866,757.274,755.645,ns,,,,,,8,2,16,1216,2,16,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/16/1824/real_time",124269,1127.3,1124.9,ns,,,,,,8,2,16,1824,2,16,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/16/2440/real_time",92958,1505.74,1502.77,ns,,,,,,8,2,16,2440,2,16,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/32/8/real_time",4915551,28.4614,28.404,ns,,,,,,8,2,16,8,2,32,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/32/336/real_time",326000,429.419,428.61,ns,,,,,,8,2,16,336,2,32,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/32/672/real_time",166724,839.756,838.073,ns,,,,,,8,2,16,672,2,32,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/32/1008/real_time",111998,1250.3,1247.84,ns,,,,,,8,2,16,1008,2,32,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/32/1344/real_time",84331,1660.42,1657.11,ns,,,,,,8,2,16,1344,2,32,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/64/8/real_time",2941248,47.6161,47.5111,ns,,,,,,8,2,16,8,2,64,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/64/176/real_time",305809,457.811,456.968,ns,,,,,,8,2,16,176,2,64,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/64/352/real_time",157761,887.446,885.739,ns,,,,,,8,2,16,352,2,64,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/64/528/real_time",105304,1323.6,1321.16,ns,,,,,,8,2,16,528,2,64,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/64/704/real_time",80094,1747.9,1744.5,ns,,,,,,8,2,16,704,2,64,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/128/8/real_time",1642647,85.3527,85.1913,ns,,,,,,8,2,16,8,2,128,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/128/88/real_time",293068,477.337,476.325,ns,,,,,,8,2,16,88,2,128,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/128/176/real_time",154636,905.394,903.741,ns,,,,,,8,2,16,176,2,128,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/128/264/real_time",104504,1340.28,1337.56,ns,,,,,,8,2,16,264,2,128,8,1,4
+"dot/dot_int8_int4_int32_2x16x8_1x4x8_neondot/128/352/real_time",79128,1770.25,1766.35,ns,,,,,,8,2,16,352,2,128,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/16/8/real_time",5988598,23.6286,23.5811,ns,,,,,,8,3,16,8,3,16,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/16/552/real_time",290658,481.731,480.738,ns,,,,,,8,3,16,552,3,16,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/16/1104/real_time",142766,979.479,977.608,ns,,,,,,8,3,16,1104,3,16,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/16/1656/real_time",99830,1433.59,1430.96,ns,,,,,,8,3,16,1656,3,16,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/16/2216/real_time",73036,1881.88,1878.41,ns,,,,,,8,3,16,2216,3,16,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/32/8/real_time",3691886,37.689,37.6112,ns,,,,,,8,3,16,8,3,32,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/32/312/real_time",255646,548.802,547.662,ns,,,,,,8,3,16,312,3,32,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/32/632/real_time",129341,1081.92,1079.73,ns,,,,,,8,3,16,632,3,32,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/32/952/real_time",85970,1661.37,1658.08,ns,,,,,,8,3,16,952,3,32,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/32/1272/real_time",63248,2213.25,2208.57,ns,,,,,,8,3,16,1272,3,32,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/64/8/real_time",2174751,64.3945,64.2657,ns,,,,,,8,3,16,8,3,64,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/64/168/real_time",225463,602.008,600.945,ns,,,,,,8,3,16,168,3,64,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/64/336/real_time",120484,1187.84,1185.48,ns,,,,,,8,3,16,336,3,64,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/64/504/real_time",78267,1775.85,1772.18,ns,,,,,,8,3,16,504,3,64,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/64/680/real_time",59826,2383.75,2379.38,ns,,,,,,8,3,16,680,3,64,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/128/8/real_time",1170267,119.847,119.613,ns,,,,,,8,3,16,8,3,128,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/128/80/real_time",227965,613.598,612.428,ns,,,,,,8,3,16,80,3,128,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/128/168/real_time",113481,1220.55,1218.03,ns,,,,,,8,3,16,168,3,128,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/128/248/real_time",81229,1747.39,1743.91,ns,,,,,,8,3,16,248,3,128,8,1,4
+"dot/dot_int8_int4_int32_3x16x8_1x4x8_neondot/128/336/real_time",58538,2370.39,2365.64,ns,,,,,,8,3,16,336,3,128,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/16/8/real_time",4660118,30.0311,29.972,ns,,,,,,8,4,16,8,4,16,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/16/504/real_time",253822,550.927,549.844,ns,,,,,,8,4,16,504,4,16,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/16/1008/real_time",129595,1080.56,1078.46,ns,,,,,,8,4,16,1008,4,16,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/16/1512/real_time",86751,1613.37,1610.16,ns,,,,,,8,4,16,1512,4,16,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/16/2024/real_time",65103,2150.65,2146.62,ns,,,,,,8,4,16,2024,4,16,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/32/8/real_time",2844419,49.2753,49.1815,ns,,,,,,8,4,16,8,4,32,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/32/296/real_time",214184,653.237,652.067,ns,,,,,,8,4,16,296,4,32,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/32/600/real_time",108187,1292.72,1290.25,ns,,,,,,8,4,16,600,4,32,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/32/896/real_time",73157,1913.35,1909.71,ns,,,,,,8,4,16,896,4,32,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/32/1200/real_time",54871,2550.18,2545.39,ns,,,,,,8,4,16,1200,4,32,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/64/8/real_time",1623920,86.2002,86.0226,ns,,,,,,8,4,16,8,4,64,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/64/160/real_time",193122,724.703,723.349,ns,,,,,,8,4,16,160,4,64,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/64/320/real_time",100217,1397.03,1394.21,ns,,,,,,8,4,16,320,4,64,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/64/480/real_time",67672,2067.56,2063.76,ns,,,,,,8,4,16,480,4,64,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/64/648/real_time",50498,2772.51,2767.26,ns,,,,,,8,4,16,648,4,64,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/128/8/real_time",874464,160.005,159.712,ns,,,,,,8,4,16,8,4,128,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/128/80/real_time",182767,765.844,764.37,ns,,,,,,8,4,16,80,4,128,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/128/160/real_time",97335,1437.76,1434.92,ns,,,,,,8,4,16,160,4,128,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/128/240/real_time",66426,2107.1,2103.23,ns,,,,,,8,4,16,240,4,128,8,1,4
+"dot/dot_int8_int4_int32_4x16x8_1x4x8_neondot/128/328/real_time",49071,2851.49,2846.34,ns,,,,,,8,4,16,328,4,128,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/16/8/real_time",3470367,40.3467,40.2592,ns,,,,,,8,5,16,8,5,16,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/16/464/real_time",224376,623.828,622.587,ns,,,,,,8,5,16,464,5,16,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/16/928/real_time",115101,1216.71,1214.03,ns,,,,,,8,5,16,928,5,16,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/16/1392/real_time",77353,1810.06,1806.46,ns,,,,,,8,5,16,1392,5,16,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/16/1864/real_time",58161,2405.79,2400.57,ns,,,,,,8,5,16,1864,5,16,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/32/8/real_time",2270945,61.644,61.5064,ns,,,,,,8,5,16,8,5,32,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/32/280/real_time",184154,760.132,758.406,ns,,,,,,8,5,16,280,5,32,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/32/568/real_time",93677,1494.82,1491.64,ns,,,,,,8,5,16,568,5,32,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/32/848/real_time",63451,2207.87,2202.38,ns,,,,,,8,5,16,848,5,32,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/32/1136/real_time",47590,2941.54,2935.66,ns,,,,,,8,5,16,1136,5,32,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/64/8/real_time",1253196,111.695,111.477,ns,,,,,,8,5,16,8,5,64,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/64/152/real_time",165437,846.354,844.569,ns,,,,,,8,5,16,152,5,64,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/64/312/real_time",84273,1661.62,1658.12,ns,,,,,,8,5,16,312,5,64,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/64/464/real_time",57382,2440.16,2434.32,ns,,,,,,8,5,16,464,5,64,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/64/624/real_time",42990,3255.33,3248.19,ns,,,,,,8,5,16,624,5,64,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/128/8/real_time",676083,207.008,206.585,ns,,,,,,8,5,16,8,5,128,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/128/72/real_time",162245,862.889,861.048,ns,,,,,,8,5,16,72,5,128,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/128/152/real_time",83610,1675.26,1671.65,ns,,,,,,8,5,16,152,5,128,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/128/232/real_time",56119,2494.17,2488.59,ns,,,,,,8,5,16,232,5,128,8,1,4
+"dot/dot_int8_int4_int32_5x16x8_1x4x8_neondot/128/312/real_time",42356,3309.75,3302.1,ns,,,,,,8,5,16,312,5,128,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/8/8/real_time",11888224,11.8058,11.7809,ns,,,,,,8,1,8,8,1,8,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/8/1224/real_time",491021,283.797,283.187,ns,,,,,,8,1,8,1224,1,8,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/8/2448/real_time",249794,561.225,559.913,ns,,,,,,8,1,8,2448,1,8,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/8/3672/real_time",177134,790.345,788.634,ns,,,,,,8,1,8,3672,1,8,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/8/4904/real_time",133217,1050.9,1048.4,ns,,,,,,8,1,8,4904,1,8,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/16/8/real_time",8702269,16.1234,16.0903,ns,,,,,,8,1,8,8,1,16,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/16/680/real_time",440321,317.901,317.226,ns,,,,,,8,1,8,680,1,16,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/16/1360/real_time",226497,618.176,616.918,ns,,,,,,8,1,8,1360,1,16,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/16/2040/real_time",149110,937.094,935.295,ns,,,,,,8,1,8,2040,1,16,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/16/2720/real_time",112846,1241.77,1239.12,ns,,,,,,8,1,8,2720,1,16,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/32/8/real_time",5647848,24.7616,24.7033,ns,,,,,,8,1,8,8,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/32/352/real_time",418760,340.027,339.421,ns,,,,,,8,1,8,352,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/32/712/real_time",210690,655.445,654.222,ns,,,,,,8,1,8,712,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/32/1072/real_time",147782,955.071,953.189,ns,,,,,,8,1,8,1072,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/32/1432/real_time",113798,1229.64,1227.14,ns,,,,,,8,1,8,1432,1,32,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/64/8/real_time",3312403,42.1663,42.0804,ns,,,,,,8,1,8,8,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/64/184/real_time",382324,361.465,360.8,ns,,,,,,8,1,8,184,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/64/368/real_time",212651,658.336,657.071,ns,,,,,,8,1,8,368,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/64/552/real_time",144875,966.301,964.351,ns,,,,,,8,1,8,552,1,64,8,1,4
+"dot/dot_int8_int4_int32_1x8x8_1x4x8_neondot/64/736/real_time",109746,1276.63,1274.16,ns,,,,,,8,1,8,736,1,64,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/8/8/real_time",3922496,36.5381,36.4636,ns,,,,,,8,8,8,8,8,8,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/8/504/real_time",252563,560.529,559.431,ns,,,,,,8,8,8,504,8,8,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/8/1008/real_time",126888,1102.04,1099.83,ns,,,,,,8,8,8,1008,8,8,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/8/1512/real_time",85393,1633.36,1630.16,ns,,,,,,8,8,8,1512,8,8,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/8/2024/real_time",64572,2159.88,2155.52,ns,,,,,,8,8,8,2024,8,8,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/16/8/real_time",2606228,54.1314,54.0162,ns,,,,,,8,8,8,8,8,16,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/16/376/real_time",167016,840.134,838.539,ns,,,,,,8,8,8,376,8,16,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/16/752/real_time",86002,1588.15,1585.13,ns,,,,,,8,8,8,752,8,16,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/16/1128/real_time",58497,2386.66,2381.54,ns,,,,,,8,8,8,1128,8,16,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/16/1504/real_time",44234,3147.11,3140.89,ns,,,,,,8,8,8,1504,8,16,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/32/8/real_time",1517420,92.7023,92.5326,ns,,,,,,8,8,8,8,8,32,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/32/240/real_time",132749,1058.87,1056.71,ns,,,,,,8,8,8,240,8,32,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/32/488/real_time",65473,2138.47,2134.58,ns,,,,,,8,8,8,488,8,32,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/32/728/real_time",45049,3099.79,3094.2,ns,,,,,,8,8,8,728,8,32,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/32/976/real_time",34186,4077.41,4068.4,ns,,,,,,8,8,8,976,8,32,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/64/8/real_time",823954,169.943,169.626,ns,,,,,,8,8,8,8,8,64,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/64/136/real_time",111645,1253.69,1251.31,ns,,,,,,8,8,8,136,8,64,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/64/280/real_time",56770,2466.19,2461.02,ns,,,,,,8,8,8,280,8,64,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/64/416/real_time",39470,3546.14,3539.35,ns,,,,,,8,8,8,416,8,64,8,1,4
+"dot/dot_int8_int4_int32_8x8x8_1x4x8_neondot/64/560/real_time",29552,4736.01,4727.12,ns,,,,,,8,8,8,560,8,64,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/4/8/real_time",5026079,27.8722,27.814,ns,,,,,,8,8,4,8,8,4,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/4/608/real_time",394639,354.823,354.097,ns,,,,,,8,8,4,608,8,4,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/4/1216/real_time",204634,684.146,682.728,ns,,,,,,8,8,4,1216,8,4,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/4/1824/real_time",138119,1013.92,1011.77,ns,,,,,,8,8,4,1824,8,4,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/4/2440/real_time",103844,1348.03,1345.41,ns,,,,,,8,8,4,2440,8,4,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/8/8/real_time",3774554,37.0842,37.0096,ns,,,,,,8,8,4,8,8,8,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/8/504/real_time",242581,577.007,575.83,ns,,,,,,8,8,4,504,8,8,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/8/1008/real_time",124483,1124.31,1122.16,ns,,,,,,8,8,4,1008,8,8,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/8/1512/real_time",83154,1671.69,1668.23,ns,,,,,,8,8,4,1512,8,8,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/8/2024/real_time",62292,2249.61,2244.69,ns,,,,,,8,8,4,2024,8,8,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/16/8/real_time",2479409,56.4606,56.3496,ns,,,,,,8,8,4,8,8,16,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/16/376/real_time",163092,858.594,856.888,ns,,,,,,8,8,4,376,8,16,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/16/752/real_time",83565,1675.22,1671.84,ns,,,,,,8,8,4,752,8,16,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/16/1128/real_time",56134,2494.86,2490.09,ns,,,,,,8,8,4,1128,8,16,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/16/1504/real_time",42255,3312.21,3305.57,ns,,,,,,8,8,4,1504,8,16,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/32/8/real_time",1480299,94.5496,94.3605,ns,,,,,,8,8,4,8,8,32,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/32/240/real_time",126224,1108.98,1106.94,ns,,,,,,8,8,4,240,8,32,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/32/488/real_time",63954,2189.86,2185.33,ns,,,,,,8,8,4,488,8,32,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/32/728/real_time",43326,3231.81,3225.63,ns,,,,,,8,8,4,728,8,32,8,1,4
+"dot/dot_int8_int4_int32_8x4x8_1x4x8_neondot/32/976/real_time",32490,4309.52,4300.59,ns,,,,,,8,8,4,976,8,32,8,1,4
 "dot/dot_int8_int8_int32_1x64x8_1x4x4_neondot/64/8/real_time",6075651,23.053,23.0062,ns,,,"1x64x8",,,8,1,64,8,1,64,4,1,4
 "dot/dot_int8_int8_int32_1x64x8_1x4x4_neondot/64/88/real_time",1681057,83.6471,83.472,ns,,,"1x64x88",,,8,1,64,88,1,64,4,1,4
 "dot/dot_int8_int8_int32_1x64x8_1x4x4_neondot/64/184/real_time",897869,155.498,155.165,ns,,,"1x64x184",,,8,1,64,184,1,64,4,1,4
@@ -3137,26 +3137,26 @@ name,iterations,real_time,cpu_time,time_unit,bytes_per_second,items_per_second,l
 "dot/dot_uint8_int8_int32_1xNx1_1x1x1/256/45/real_time",69420,2017,2012.65,ns,,,"1x256x45",,,,,,45,1,256,,,
 "dot/dot_uint8_int8_int32_1xNx1_1x1x1/256/68/real_time",46369,3020.02,3014.1,ns,,,"1x256x68",,,,,,68,1,256,,,
 "dot/dot_uint8_int8_int32_1xNx1_1x1x1/256/91/real_time",34828,4020.5,4011.68,ns,,,"1x256x91",,,,,,91,1,256,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/32/2/real_time",3988396,35.0997,35.0254,ns,,,"1x32x2",,,,,,2,1,32,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/32/358/real_time",74209,1886.89,1882.54,ns,,,"1x32x358",,,,,,358,1,32,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/32/718/real_time",37329,3750,3742.52,ns,,,"1x32x718",,,,,,718,1,32,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/32/1078/real_time",24930,5615.33,5603.49,ns,,,"1x32x1078",,,,,,1078,1,32,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/32/1438/real_time",18720,7479.82,7464.28,ns,,,"1x32x1438",,,,,,1438,1,32,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/64/2/real_time",3075915,45.5188,45.4199,ns,,,"1x64x2",,,,,,2,1,64,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/64/184/real_time",89002,1572.33,1568.89,ns,,,"1x64x184",,,,,,184,1,64,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/64/368/real_time",45015,3110.71,3103.63,ns,,,"1x64x368",,,,,,368,1,64,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/64/552/real_time",30101,4647.27,4637.46,ns,,,"1x64x552",,,,,,552,1,64,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/64/736/real_time",22635,6183.56,6171.35,ns,,,"1x64x736",,,,,,736,1,64,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/128/2/real_time",2077097,67.2883,67.124,ns,,,"1x128x2",,,,,,2,1,128,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/128/92/real_time",94139,1487.78,1484.31,ns,,,"1x128x92",,,,,,92,1,128,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/128/184/real_time",47746,2933.12,2926.56,ns,,,"1x128x184",,,,,,184,1,128,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/128/276/real_time",31986,4379.59,4368.61,ns,,,"1x128x276",,,,,,276,1,128,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/128/370/real_time",23919,5854.18,5841.32,ns,,,"1x128x370",,,,,,370,1,128,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/256/2/real_time",1215645,115.493,115.241,ns,,,"1x256x2",,,,,,2,1,256,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/256/44/real_time",99810,1401.09,1397.99,ns,,,"1x256x44",,,,,,44,1,256,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/256/90/real_time",50000,2800.56,2794.59,ns,,,"1x256x90",,,,,,90,1,256,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/256/136/real_time",33345,4200.4,4191.21,ns,,,"1x256x136",,,,,,136,1,256,,,
-"dot/dot_int8_int4_int32_1xNx2_1x1x2/256/182/real_time",24999,5602.97,5589.96,ns,,,"1x256x182",,,,,,182,1,256,,,
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/32/2/real_time",4062342,34.3297,34.2522,ns,,,,,,2,1,32,2,1,32,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/32/358/real_time",74162,1885.33,1881.74,ns,,,,,,2,1,32,358,1,32,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/32/718/real_time",37340,3749.02,3742.19,ns,,,,,,2,1,32,718,1,32,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/32/1078/real_time",24932,5614,5602.75,ns,,,,,,2,1,32,1078,1,32,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/32/1438/real_time",18724,7478.41,7463.44,ns,,,,,,2,1,32,1438,1,32,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/64/2/real_time",3013381,45.6385,45.5531,ns,,,,,,2,1,32,2,1,64,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/64/184/real_time",89031,1572.97,1569.48,ns,,,,,,2,1,32,184,1,64,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/64/368/real_time",45009,3109.3,3103.29,ns,,,,,,2,1,32,368,1,64,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/64/552/real_time",30131,4645.74,4636.85,ns,,,,,,2,1,32,552,1,64,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/64/736/real_time",22634,6183.19,6171.43,ns,,,,,,2,1,32,736,1,64,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/128/2/real_time",2116922,66.0544,65.9217,ns,,,,,,2,1,32,2,1,128,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/128/92/real_time",94009,1488.74,1485.51,ns,,,,,,2,1,32,92,1,128,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/128/184/real_time",47746,2931.49,2926.34,ns,,,,,,2,1,32,184,1,128,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/128/276/real_time",31979,4376.49,4368.18,ns,,,,,,2,1,32,276,1,128,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/128/370/real_time",23915,5853.43,5842.23,ns,,,,,,2,1,32,370,1,128,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/256/2/real_time",1204160,115.591,115.365,ns,,,,,,2,1,32,2,1,256,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/256/44/real_time",99770,1404.41,1401.78,ns,,,,,,2,1,32,44,1,256,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/256/90/real_time",49942,2803.36,2797.55,ns,,,,,,2,1,32,90,1,256,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/256/136/real_time",33316,4201.98,4193.54,ns,,,,,,2,1,32,136,1,256,2,1,1
+"dot/dot_int8_int4_int32_1xNx2_1x1x2/256/182/real_time",25000,5600.48,5589.21,ns,,,,,,2,1,32,182,1,256,2,1,1
 "dot/dot_int8_int2_int32_1xNx4_1x1x4/32/4/real_time",3014183,46.2634,46.1637,ns,,,"1x32x4",,,,,,4,1,32,,,
 "dot/dot_int8_int2_int32_1xNx4_1x1x4/32/676/real_time",36551,3831.29,3822.96,ns,,,"1x32x676",,,,,,676,1,32,,,
 "dot/dot_int8_int2_int32_1xNx4_1x1x4/32/1356/real_time",18291,7650.55,7634.06,ns,,,"1x32x1356",,,,,,1356,1,32,,,
