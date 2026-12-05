@@ -9,6 +9,7 @@
 #include "src/xnnpack/config.h"
 #include "src/xnnpack/hardware-config.h"
 #include "src/xnnpack/microfnptr.h"
+#include "src/xnnpack/pack-lh.h"
 #include "src/xnnpack/raddstoreexpminusmax.h"
 
 namespace {
@@ -69,6 +70,66 @@ TEST(HardwareConfigResetTest, F32RaddstoreexpminusmaxNeonWithoutFma) {
   EXPECT_NE(config->ukernel,
             (xnn_raddstoreexpminusmax_ukernel_fn)
                 xnn_f32_raddstoreexpminusmax_ukernel__neonfma_rr1_lut64_p2_u16_acc2);
+
+  xnn_reset_hardware_config();
+#else
+  GTEST_SKIP();
+#endif
+}
+
+TEST(HardwareConfigResetTest, IgemmPackLhPrefersSme2OverSme) {
+#if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME && \
+    XNN_ENABLE_ARM_SME2
+  xnn_hardware_config mock_sme2{};
+  mock_sme2.arch_flags |= xnn_arch_arm_sme | xnn_arch_arm_sme2;
+  xnn_set_hardware_config(&mock_sme2);
+
+  const struct xnn_pack_lh_config* x8_sme2 = xnn_init_x8_igemm_pack_lh_config();
+  ASSERT_NE(x8_sme2, nullptr);
+  EXPECT_EQ(
+      x8_sme2->pack_lh_for_igemm_fn,
+      (xnn_pack_lh_igemm_ukernel_fn)xnn_x8_pack_lh_ukernel__igemm_neonsme2);
+  EXPECT_EQ(x8_sme2->size_for_igemm_fn,
+            (xnn_pack_lh_igemm_size_fn)xnn_x8_pack_lh_size__igemm_neonsme2);
+  EXPECT_EQ(x8_sme2->offset_for_igemm_fn,
+            (xnn_pack_lh_igemm_offset_fn)xnn_x8_pack_lh_offset__igemm_neonsme2);
+
+  const struct xnn_pack_lh_config* x16_sme2 =
+      xnn_init_x16_igemm_pack_lh_config();
+  ASSERT_NE(x16_sme2, nullptr);
+  EXPECT_EQ(
+      x16_sme2->pack_lh_for_igemm_fn,
+      (xnn_pack_lh_igemm_ukernel_fn)xnn_x16_pack_lh_ukernel__igemm_neonsme2);
+  EXPECT_EQ(x16_sme2->size_for_igemm_fn,
+            (xnn_pack_lh_igemm_size_fn)xnn_x16_pack_lh_size__igemm_neonsme2);
+  EXPECT_EQ(
+      x16_sme2->offset_for_igemm_fn,
+      (xnn_pack_lh_igemm_offset_fn)xnn_x16_pack_lh_offset__igemm_neonsme2);
+
+  xnn_hardware_config mock_sme{};
+  mock_sme.arch_flags |= xnn_arch_arm_sme;
+  xnn_set_hardware_config(&mock_sme);
+
+  const struct xnn_pack_lh_config* x8_sme = xnn_init_x8_igemm_pack_lh_config();
+  ASSERT_NE(x8_sme, nullptr);
+  EXPECT_EQ(
+      x8_sme->pack_lh_for_igemm_fn,
+      (xnn_pack_lh_igemm_ukernel_fn)xnn_x8_pack_lh_ukernel__igemm_neonsme);
+  EXPECT_EQ(x8_sme->size_for_igemm_fn,
+            (xnn_pack_lh_igemm_size_fn)xnn_x8_pack_lh_size__igemm_neonsme);
+  EXPECT_EQ(x8_sme->offset_for_igemm_fn,
+            (xnn_pack_lh_igemm_offset_fn)xnn_x8_pack_lh_offset__igemm_neonsme);
+
+  const struct xnn_pack_lh_config* x16_sme =
+      xnn_init_x16_igemm_pack_lh_config();
+  ASSERT_NE(x16_sme, nullptr);
+  EXPECT_EQ(
+      x16_sme->pack_lh_for_igemm_fn,
+      (xnn_pack_lh_igemm_ukernel_fn)xnn_x16_pack_lh_ukernel__igemm_neonsme);
+  EXPECT_EQ(x16_sme->size_for_igemm_fn,
+            (xnn_pack_lh_igemm_size_fn)xnn_x16_pack_lh_size__igemm_neonsme);
+  EXPECT_EQ(x16_sme->offset_for_igemm_fn,
+            (xnn_pack_lh_igemm_offset_fn)xnn_x16_pack_lh_offset__igemm_neonsme);
 
   xnn_reset_hardware_config();
 #else

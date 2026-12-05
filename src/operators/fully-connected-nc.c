@@ -3526,7 +3526,7 @@ reshape_fully_connected_nc_with_pack_lh_config(
         // Set up the LHS packing as a separate compute.
         size_t lhs_stride;
         if (!xnn_safe_mul(
-                input_channels,
+                fully_connected_op->input_pixel_stride,
                 (size_t)1 << packed_lh_config->log2_input_element_size,
                 &lhs_stride)) {
           xnn_log_error(
