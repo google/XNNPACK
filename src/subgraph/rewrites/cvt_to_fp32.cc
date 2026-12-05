@@ -361,7 +361,10 @@ bool IsNativeBf16FullyConnected(const xnn_subgraph_t subgraph,
   }
   const xnn_value& input = subgraph->values[node.inputs[0]];
   const xnn_value& filter = subgraph->values[node.inputs[1]];
-  if (input.datatype != xnn_datatype_bf16 ||
+  const bool widened_input = node.num_inputs == 2 &&
+                             input.datatype == xnn_datatype_fp32 &&
+                             input.to_fp32_fallback.was_overwritten;
+  if ((input.datatype != xnn_datatype_bf16 && !widened_input) ||
       filter.datatype != xnn_datatype_bf16 ||
       !xnn_value_is_static(filter.allocation_type) ||
       (node.flags & XNN_FLAG_INLINE_LHS_PACKING)) {
@@ -373,7 +376,15 @@ bool IsNativeBf16FullyConnected(const xnn_subgraph_t subgraph,
       !xnn_value_is_static(subgraph->values[node.inputs[2]].allocation_type)) {
     return false;
   }
-  return xnn_init_bf16_f32_gemm_config() != nullptr;
+  const xnn_gemm_config* config = xnn_init_bf16_f32_gemm_config();
+  if (!widened_input || config == nullptr) {
+    return config != nullptr;
+  }
+  // A partial tile or an fp32 filter that fits in L1 may not repay the cast.
+  const size_t l1_bytes = xnn_init_hardware_config()->l1_data_cache_bytes;
+  const size_t output_dim = (node.flags & XNN_FLAG_TRANSPOSE_WEIGHTS) ? 1 : 0;
+  return filter.shape.dim[output_dim] >= config->nr && l1_bytes != 0 &&
+         filter.size > l1_bytes / 2;
 }
 
 // Is this op supported when bf16 hardware is missing (allow-list).
@@ -421,7 +432,9 @@ OpAction GetOpActionBf16(const xnn_subgraph_t subgraph, const xnn_node& node) {
         }
       }
       if (IsNativeBf16FullyConnected(subgraph, node)) {
-        return OpAction::kNone;
+        return subgraph->values[node.inputs[0]].datatype == xnn_datatype_bf16
+                   ? OpAction::kNone
+                   : OpAction::kNeedsXF16Inputs;
       }
       break;
     }
