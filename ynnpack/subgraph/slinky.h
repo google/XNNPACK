@@ -379,6 +379,15 @@ YNN_NO_INLINE void fuse_and_slice_leading_dims(int i, slinky::dim* x_dims,
   } while (x.rank > 0);
 }
 
+// Helper for fusing dimensions > 0 into dim 0 when `x` or `a` is sub-byte
+// packed along dim 0. Dimensions > 0 have 1-to-1 element counts and can be
+// fused as long as dim 0 has matching logical bounds and both buffers are
+// contiguous across the fused dimension.
+void fuse_and_slice_leading_dims_subbyte(slinky::dim* x_dims, int x_elem_count,
+                                         slinky::raw_buffer& x,
+                                         slinky::dim* a_dims, int a_elem_count,
+                                         slinky::raw_buffer& a);
+
 }  // namespace internal
 
 // Peels off the innermost `NumInnerDims` dimensions of `x` and `inputs`,
@@ -454,7 +463,8 @@ YNN_ALWAYS_INLINE bool fuse_and_slice_leading_dims(
       internal::fuse_and_slice_leading_dims</*AllowBroadcastDim0=*/false>(
           0, x_dims, x, a_dims, a);
     } else {
-      // We might be able to fuse in this case too.
+      internal::fuse_and_slice_leading_dims_subbyte(x_dims, x_elem_count, x,
+                                                    a_dims, a_elem_count, a);
     }
   }
 
