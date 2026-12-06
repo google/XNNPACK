@@ -23,6 +23,7 @@ SET(PROD_AVX256SKX_MICROKERNEL_SRCS
   src/qd8-f32-qc8w-gemm/gen/qd8-f32-qc8w-gemm-8x8c8-minmax-avx256skx.c
   src/qd8-f32-qc8w-igemm/gen/qd8-f32-qc8w-igemm-1x8c8-minmax-avx256skx.c
   src/qd8-f32-qc8w-igemm/gen/qd8-f32-qc8w-igemm-8x8c8-minmax-avx256skx.c
+  src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x16c8-gemm-goi-avx256skx-prfm.c
   src/qs8-packw/gen/qs8-packw-x8c8-gemm-goi-avx256skx-madd.c
   src/qs8-packw/gen/qs8-packw-x16c8-gemm-goi-avx256skx-madd.c
   src/qs8-qc2w-gemm/gen/qs8-qc2w-gemm-1x8c8-minmax-avx256skx-madd.c

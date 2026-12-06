@@ -540,6 +540,28 @@ xnnpack_benchmark(
 )
 
 xnnpack_benchmark(
+    name = "qd8_qc2w_packw_bench",
+    srcs = [
+        "qd8-qc2w-packw.cc",
+    ],
+    deps = MICROKERNEL_BENCHMARK_DEPS + [
+        ":bgemm",
+        ":packw_benchmark",
+    ],
+)
+
+xnnpack_benchmark(
+    name = "qs8_qc2w_packw_bench",
+    srcs = [
+        "qs8-qc2w-packw.cc",
+    ],
+    deps = MICROKERNEL_BENCHMARK_DEPS + [
+        ":bgemm",
+        ":packw_benchmark",
+    ],
+)
+
+xnnpack_benchmark(
     name = "qs8_qc4w_packw_bench",
     srcs = [
         "qs8-qc4w-packw.cc",
