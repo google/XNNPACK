@@ -17,11 +17,14 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <pthreadpool.h>
 #include "include/xnnpack.h"
 #include "src/xnnpack/common.h"
+#include "src/xnnpack/compute.h"
 #include "src/xnnpack/internal.h"
 #include "src/xnnpack/isa-checks.h"
 #include "src/xnnpack/math.h"
+#include "src/xnnpack/operator.h"
 #include "test/operators/fully-connected-operator-tester.h"
 
 TEST(FULLY_CONNECTED_NC_QS8, unit_batch) {
@@ -3826,5 +3829,89 @@ TEST(FULLY_CONNECTED_NC_F32, overflow_create_weights_stride) {
                 -std::numeric_limits<float>::infinity(),
                 +std::numeric_limits<float>::infinity(),
                 /*flags=*/0, /*weights_cache=*/nullptr, &op));
+}
+
+TEST(FULLY_CONNECTED_NC_PF32, gemv_noop_zeroes_workspace_and_parallelizes_n) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  constexpr size_t kK = 37;
+  constexpr size_t kN = 257;
+  std::vector<float> input(kK);
+  for (size_t k = 0; k < kK; ++k) {
+    input[k] = static_cast<float>((k % 5) + 1);
+  }
+  std::vector<float> kernel(kN * kK);
+  std::vector<float> bias(kN);
+  for (size_t n = 0; n < kN; ++n) {
+    bias[n] = static_cast<float>(n);
+    const float w = static_cast<float>((n % 7) + 1);
+    for (size_t k = 0; k < kK; ++k) {
+      kernel[n * kK + k] = w;
+    }
+  }
+
+  xnn_operator_t op = nullptr;
+  const xnn_status status = xnn_create_fully_connected_nc_pf32(
+      kK, kN, /*input_stride=*/kK, /*output_stride=*/kN, kernel.data(),
+      bias.data(), -std::numeric_limits<float>::infinity(),
+      +std::numeric_limits<float>::infinity(), XNN_FLAG_INLINE_LHS_PACKING,
+      /*weights_cache=*/nullptr, &op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP() << "PF32 GEMM is unavailable on this target";
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+
+  std::unique_ptr<pthreadpool, decltype(&pthreadpool_destroy)> threadpool(
+      pthreadpool_create(4), pthreadpool_destroy);
+  ASSERT_NE(threadpool, nullptr);
+
+  size_t workspace_size = 12345;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_fully_connected_nc_pf32(op, /*batch_size=*/1,
+                                                &workspace_size,
+                                                threadpool.get()));
+  EXPECT_EQ(workspace_size, 0u);
+  EXPECT_EQ(op->num_compute_invocations, 1u);
+#if XNN_MAX_UARCH_TYPES > 1
+  EXPECT_TRUE(
+      op->compute[0].type == xnn_parallelization_type_2d_tile_2d_dynamic ||
+      op->compute[0].type ==
+          xnn_parallelization_type_2d_tile_2d_dynamic_with_uarch);
+#else
+  EXPECT_EQ(op->compute[0].type, xnn_parallelization_type_2d_tile_2d_dynamic);
+#endif
+  EXPECT_EQ(op->compute[0].range[0], kN);
+  EXPECT_EQ(op->compute[0].range[1], 1u);
+
+  // Reshaping from a larger batch down to batch_size=1 must also reset
+  // workspace_size to 0.
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_fully_connected_nc_pf32(op, /*batch_size=*/33,
+                                                &workspace_size,
+                                                threadpool.get()));
+  ASSERT_GT(workspace_size, 0u);
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_fully_connected_nc_pf32(op, /*batch_size=*/1,
+                                                &workspace_size,
+                                                threadpool.get()));
+  EXPECT_EQ(workspace_size, 0u);
+  EXPECT_EQ(op->num_compute_invocations, 1u);
+
+  std::vector<float> output(kN, 0.0f);
+  ASSERT_EQ(xnn_status_success,
+            xnn_setup_fully_connected_nc_pf32(op, input.data(), output.data(),
+                                              /*workspace=*/nullptr));
+  ASSERT_EQ(xnn_status_success, xnn_run_operator(op, threadpool.get()));
+
+  float input_sum = 0.0f;
+  for (float v : input) {
+    input_sum += v;
+  }
+  for (size_t n = 0; n < kN; ++n) {
+    const float expected =
+        input_sum * static_cast<float>((n % 7) + 1) + bias[n];
+    EXPECT_EQ(output[n], expected) << "at n=" << n;
+  }
 }
 
