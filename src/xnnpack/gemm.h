@@ -4328,6 +4328,21 @@ DECLARE_QP8_F32_QB4W_GEMM_MINMAX_UKERNEL_FUNCTION(
 DECLARE_QP8_F32_QB4W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_qp8_f32_qb4w_gemm_minmax_ukernel_16x4c16s2__neoni8mm_mstep4)
 
+#if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_KLEIDIAI
+XNN_INTERNAL size_t
+xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x64c8s2__neonsme2_get_mr(void);
+XNN_INTERNAL size_t
+xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x64c8s2__neonsme2_get_nr(void);
+XNN_INTERNAL size_t
+xnn_qp8_f32_qb4w_gemm_minmax_ukernel_16x64c8s2__neonsme2_get_mr(void);
+XNN_INTERNAL size_t
+xnn_qp8_f32_qb4w_gemm_minmax_ukernel_16x64c8s2__neonsme2_get_nr(void);
+DECLARE_QP8_F32_QB4W_GEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x64c8s2__neonsme2)
+DECLARE_QP8_F32_QB4W_GEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_qp8_f32_qb4w_gemm_minmax_ukernel_16x64c8s2__neonsme2)
+#endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_KLEIDIAI
+
 #define DECLARE_QD8_F32_QC2W_GEMM_MINMAX_UKERNEL_FUNCTION(fn_name)       \
   XNN_INTERNAL void fn_name(                                             \
       size_t mr, size_t nc, size_t kc, const int8_t* a, size_t a_stride, \

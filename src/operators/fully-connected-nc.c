@@ -101,6 +101,119 @@ static enum xnn_operator_type get_operator_type(
 
 #undef XNNPACK_OP_TYPE_TO_FINGERPRINT
 
+static void xor_int4_bytes_0x88(uint8_t* dst, const uint8_t* src,
+                                size_t num_bytes) {
+  for (size_t i = 0; i < num_bytes; ++i) {
+    dst[i] = src[i] ^ 0x88;
+  }
+}
+
+static XNN_NO_SANITIZE_FUNCTION void pack_qp8_f32_qb4w_weights_and_biases(
+    uint32_t flags, const struct xnn_gemm_config* gemm_config,
+    size_t input_channels, size_t output_channels, size_t block_size,
+    size_t num_blocks, size_t weights_stride, const void* bias,
+    const void* kernel, xnn_init_scale_params_fn init_extra_data0_fn,
+    const void* extra_data0, size_t extra_data0_element_size,
+    xnn_init_scale_params_fn init_extra_data1_fn,
+    const uint16_t* blockwise_scales, size_t extra_data1_element_size,
+    void* packed_weights_ptr,
+    const struct xnn_qs8_qc4w_packing_params* qb4_params, uint8_t* scratch) {
+  const uint32_t nr = gemm_config->nr;
+  const bool signed_weights = qb4_params->kernel_zero_point == 0;
+  const bool transpose_weights = (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) != 0;
+  const struct xnn_qs8_qc4w_packing_params unsigned_params = {
+      .input_zero_point = qb4_params->input_zero_point,
+      .kernel_zero_point = 8,
+  };
+  if (scratch == NULL) {
+    gemm_config->pack_weights_and_biases(
+        flags, gemm_config, input_channels, output_channels, /*groups=*/1,
+        block_size,
+        /*k_stride=*/transpose_weights ? output_channels : input_channels, bias,
+        kernel, init_extra_data0_fn, extra_data0, extra_data0_element_size,
+        init_extra_data1_fn, blockwise_scales, extra_data1_element_size,
+        packed_weights_ptr, &unsigned_params);
+    return;
+  }
+
+  assert(extra_data0 == NULL);
+  const uint8_t* kernel_u8 = (const uint8_t*)kernel;
+  const float* bias_f32 = (const float*)bias;
+  uint8_t* packed_u8 = (uint8_t*)packed_weights_ptr;
+
+  if (transpose_weights) {
+    assert((nr % 2) == 0);
+    const size_t rhs_stride = divide_round_up(output_channels, 2);
+    const size_t tile_rhs_stride = nr / 2;
+    if (signed_weights) {
+      for (size_t col = 0; col < output_channels;) {
+        const size_t tile_cols = min(output_channels - col, (size_t)nr);
+        const size_t copy_bytes = divide_round_up(tile_cols, 2);
+        for (size_t k = 0; k < input_channels; ++k) {
+          uint8_t* dst_row = scratch + k * tile_rhs_stride;
+          xor_int4_bytes_0x88(dst_row, kernel_u8 + k * rhs_stride + col / 2,
+                              copy_bytes);
+          if (copy_bytes < tile_rhs_stride) {
+            memset(dst_row + copy_bytes, 0, tile_rhs_stride - copy_bytes);
+          }
+        }
+        gemm_config->pack_weights_and_biases(
+            flags, gemm_config, input_channels, tile_cols, /*groups=*/1,
+            block_size, /*k_stride=*/nr,
+            bias_f32 != NULL ? bias_f32 + col : NULL, scratch,
+            init_extra_data0_fn, /*extra_data0=*/NULL, extra_data0_element_size,
+            init_extra_data1_fn, blockwise_scales + col * num_blocks,
+            extra_data1_element_size, packed_u8 + col * weights_stride,
+            &unsigned_params);
+        col += tile_cols;
+      }
+    } else {
+      const size_t full_cols = (output_channels / nr) * nr;
+      const size_t tail_cols = output_channels - full_cols;
+      const size_t copy_bytes = divide_round_up(tail_cols, 2);
+      if (full_cols > 0) {
+        gemm_config->pack_weights_and_biases(
+            flags, gemm_config, input_channels, full_cols, /*groups=*/1,
+            block_size, /*k_stride=*/output_channels, bias_f32, kernel,
+            init_extra_data0_fn, /*extra_data0=*/NULL, extra_data0_element_size,
+            init_extra_data1_fn, blockwise_scales, extra_data1_element_size,
+            packed_u8, &unsigned_params);
+      }
+      for (size_t k = 0; k < input_channels; ++k) {
+        uint8_t* dst_row = scratch + k * tile_rhs_stride;
+        memcpy(dst_row, kernel_u8 + k * rhs_stride + full_cols / 2, copy_bytes);
+        if (copy_bytes < tile_rhs_stride) {
+          memset(dst_row + copy_bytes, 0, tile_rhs_stride - copy_bytes);
+        }
+      }
+      gemm_config->pack_weights_and_biases(
+          flags, gemm_config, input_channels, tail_cols, /*groups=*/1,
+          block_size, /*k_stride=*/nr,
+          bias_f32 != NULL ? bias_f32 + full_cols : NULL, scratch,
+          init_extra_data0_fn, /*extra_data0=*/NULL, extra_data0_element_size,
+          init_extra_data1_fn, blockwise_scales + full_cols * num_blocks,
+          extra_data1_element_size, packed_u8 + full_cols * weights_stride,
+          &unsigned_params);
+    }
+  } else {
+    const size_t rhs_stride = divide_round_up(input_channels, 2);
+    for (size_t row = 0; row < output_channels;) {
+      const size_t tile_rows = min(output_channels - row, (size_t)nr);
+      xor_int4_bytes_0x88(scratch, kernel_u8 + row * rhs_stride,
+                          tile_rows * rhs_stride);
+      gemm_config->pack_weights_and_biases(
+          flags, gemm_config, input_channels, tile_rows, /*groups=*/1,
+          block_size, /*k_stride=*/input_channels,
+          bias_f32 != NULL ? bias_f32 + row : NULL, scratch,
+          init_extra_data0_fn, /*extra_data0=*/NULL, extra_data0_element_size,
+          init_extra_data1_fn, blockwise_scales + row * num_blocks,
+          extra_data1_element_size, packed_u8 + row * weights_stride,
+          &unsigned_params);
+      row += tile_rows;
+    }
+  }
+}
+
 static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
     size_t input_channels, size_t output_channels, size_t input_stride,
     size_t output_stride, const void* kernel, const void* bias, uint32_t flags,
@@ -121,6 +234,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
     const void* original_bias_for_cache_key) {
   xnn_operator_t fully_connected_op = NULL;
   void* accumulator_init_to_release = NULL;
+  uint8_t* qb4_scratch_to_release = NULL;
   enum xnn_status status = xnn_status_uninitialized;
   assert(gemm_config);
   const uint32_t log2_filter_element_size =
@@ -309,6 +423,12 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
   if (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) {
     cache_seed = ~cache_seed;
   }
+  if (operator_type == xnn_operator_type_fully_connected_nc_qp8_f32_qb4w &&
+      packing_params != NULL &&
+      ((const struct xnn_qs8_qc4w_packing_params*)packing_params)
+              ->kernel_zero_point == 0) {
+    cache_seed ^= UINT32_C(0x88888888);
+  }
   size_t cache_offset = XNN_CACHE_NOT_FOUND;
   struct xnn_weights_cache_look_up_key cache_key;
   cache_key.seed = cache_seed;
@@ -323,6 +443,55 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
   }
 
   if (cache_offset == XNN_CACHE_NOT_FOUND) {
+    if (operator_type == xnn_operator_type_fully_connected_nc_qp8_f32_qb4w &&
+        gemm_config->pack_weights_and_biases) {
+      const struct xnn_qs8_qc4w_packing_params* qb4_params = packing_params;
+      const bool signed_weights = qb4_params->kernel_zero_point == 0;
+      const bool transpose_weights = (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) != 0;
+      size_t qb4_scratch_size = 0;
+      // Pad KxN tails to nr columns so KleidiAI's NEON KxN 8-byte loads stay
+      // inside each row, and tile signed weights to convert them via XOR 0x88.
+      // TODO: Drop the KxN tail-padding copy once upstream KleidiAI fixes
+      // kai_run_rhs_pack_kxn_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon to guard partial
+      // 16-column tails for unpadded n_stride rows, and drop the XOR 0x88
+      // scratch copy once KleidiAI provides native qsi4c32 (zero_point == 0)
+      // s1s0 blockwise packers.
+      if (transpose_weights &&
+          (signed_weights || (output_channels % nr) != 0)) {
+        assert((nr % 2) == 0);
+        if (!xnn_safe_mul(input_channels, nr / 2, &qb4_scratch_size)) {
+          xnn_log_error(
+              "failed to allocate packing scratch buffer for %s operator: "
+              "buffer size overflows size_t",
+              xnn_operator_type_to_string(operator_type));
+          status = xnn_status_out_of_memory;
+          goto error;
+        }
+      } else if (signed_weights) {
+        const size_t tile_cap = min(output_channels, (size_t)nr);
+        const size_t rhs_stride = divide_round_up(input_channels, 2);
+        if (!xnn_safe_mul(tile_cap, rhs_stride, &qb4_scratch_size)) {
+          xnn_log_error(
+              "failed to allocate packing scratch buffer for %s operator: "
+              "buffer size overflows size_t",
+              xnn_operator_type_to_string(operator_type));
+          status = xnn_status_out_of_memory;
+          goto error;
+        }
+      }
+      if (qb4_scratch_size != 0) {
+        qb4_scratch_to_release = xnn_allocate_memory(qb4_scratch_size);
+        if (qb4_scratch_to_release == NULL) {
+          xnn_log_error(
+              "failed to allocate %zu bytes for %s operator packing scratch "
+              "buffer",
+              qb4_scratch_size, xnn_operator_type_to_string(operator_type));
+          status = xnn_status_out_of_memory;
+          goto error;
+        }
+      }
+    }
+
     void* weights_ptr = xnn_get_pointer_to_write_weights(
         fully_connected_op, aligned_total_weights_size);
     if (weights_ptr == NULL) {
@@ -373,26 +542,40 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
         pack_init_extra_data0_fn = NULL;
         pack_extra_data0_element_size = sizeof(float);
       }
-      gemm_config->pack_weights_and_biases(
-          flags, gemm_config, input_channels, output_channels,
-          /*groups=*/1,
-          /*block_wise=*/block_size,
-          /*k_stride=*/
-          (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) ? output_channels
-                                               : input_channels,
-          /*accumulator_init=*/accumulator_init,
-          /*weights=*/kernel,
-          /*int_extra_data0_fn=*/pack_init_extra_data0_fn,
-          /*extra_data0=*/pack_extra_data0,
-          /*extra_data0_size=*/pack_extra_data0_element_size,
-          /*init_extra_data1_fn=*/
-          (xnn_init_scale_params_fn)init_kernel_scale_params,
-          /*extra_data1=*/
-          block_wise ? (const void*)blockwise_kernel_scale_params
-                     : (const void*)kernel_scale_params,
-          /*extra_data1_size=*/init_kernel_scale_params != NULL ? sizeof(float)
-                                                                : 0,
-          /*packed_weights_ptr=*/weights_ptr, packing_params);
+      if (operator_type == xnn_operator_type_fully_connected_nc_qp8_f32_qb4w) {
+        pack_qp8_f32_qb4w_weights_and_biases(
+            flags, gemm_config, input_channels, output_channels, block_size,
+            num_blocks, weights_stride, accumulator_init, kernel,
+            pack_init_extra_data0_fn, pack_extra_data0,
+            pack_extra_data0_element_size,
+            (xnn_init_scale_params_fn)init_kernel_scale_params,
+            blockwise_kernel_scale_params,
+            init_kernel_scale_params != NULL ? sizeof(float) : 0, weights_ptr,
+            packing_params, qb4_scratch_to_release);
+        xnn_release_memory(qb4_scratch_to_release);
+        qb4_scratch_to_release = NULL;
+      } else {
+        gemm_config->pack_weights_and_biases(
+            flags, gemm_config, input_channels, output_channels,
+            /*groups=*/1,
+            /*block_wise=*/block_size,
+            /*k_stride=*/
+            (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) ? output_channels
+                                                 : input_channels,
+            /*accumulator_init=*/accumulator_init,
+            /*weights=*/kernel,
+            /*int_extra_data0_fn=*/pack_init_extra_data0_fn,
+            /*extra_data0=*/pack_extra_data0,
+            /*extra_data0_size=*/pack_extra_data0_element_size,
+            /*init_extra_data1_fn=*/
+            (xnn_init_scale_params_fn)init_kernel_scale_params,
+            /*extra_data1=*/
+            block_wise ? (const void*)blockwise_kernel_scale_params
+                       : (const void*)kernel_scale_params,
+            /*extra_data1_size=*/
+            init_kernel_scale_params != NULL ? sizeof(float) : 0,
+            /*packed_weights_ptr=*/weights_ptr, packing_params);
+      }
       xnn_release_memory(accumulator_init_to_release);
       accumulator_init_to_release = NULL;
     } else {
@@ -479,6 +662,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
   return xnn_status_success;
 
 error:
+  xnn_release_memory(qb4_scratch_to_release);
   xnn_release_memory(accumulator_init_to_release);
   xnn_delete_operator(fully_connected_op);
   return status;
@@ -643,18 +827,6 @@ static enum xnn_status check_kernel_zero_point_is_0_or_8_qu8(
     xnn_log_error("failed to create %s operator with %" PRIu8
                   " kernel zero point: kernel zero point must be equals to 8 "
                   "(unsigned weights) or 0 (signed weights)",
-                  xnn_operator_type_to_string(context->operator_type),
-                  context->kernel_zero_point);
-    return xnn_status_invalid_parameter;
-  }
-  return xnn_status_success;
-}
-
-static enum xnn_status check_kernel_zero_point_is_8_qu8(
-    const struct fc_variant* variant, struct fc_context* context) {
-  if (context->kernel_zero_point != 8) {
-    xnn_log_error("failed to create %s operator with %" PRIu8
-                  " kernel zero point: kernel zero point must be equals to 8",
                   xnn_operator_type_to_string(context->operator_type),
                   context->kernel_zero_point);
     return xnn_status_invalid_parameter;
@@ -1360,7 +1532,7 @@ static const struct fc_variant qx8_f32_qb4w_variant = {
 
 static const struct fc_variant qp8_f32_qb4w_variant = {
     .check_output_bounds = check_output_bounds_f32,
-    .check_kernel_zero_point = check_kernel_zero_point_is_8_qu8,
+    .check_kernel_zero_point = check_kernel_zero_point_is_0_or_8_qu8,
     .check_block_size = check_block_size,
     .check_flags = UNUSED,
     .setup_gemm_ukernels = setup_gemm_ukernels,

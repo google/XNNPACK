@@ -4347,9 +4347,9 @@ void GemmMicrokernelTester::Test(
 
   // Create a fake `gemm_config` for the packing functions.
   struct xnn_gemm_config gemm_config;
-  gemm_config.mr = static_cast<uint8_t>(mr());
-  gemm_config.mr_packed = static_cast<uint8_t>(mr_packed());
-  gemm_config.nr = static_cast<uint8_t>(nr());
+  gemm_config.mr = static_cast<uint32_t>(mr());
+  gemm_config.mr_packed = static_cast<uint32_t>(mr_packed());
+  gemm_config.nr = static_cast<uint32_t>(nr());
   gemm_config.log2_kr = static_cast<uint8_t>(31 - math_clz_nonzero_u32(kr()));
   gemm_config.log2_sr = static_cast<uint8_t>(31 - math_clz_nonzero_u32(sr()));
   gemm_config.planes = planes();
