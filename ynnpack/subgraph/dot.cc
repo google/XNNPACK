@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <tuple>
@@ -30,6 +31,7 @@
 #include "ynnpack/kernels/dot/pack.h"
 #include "ynnpack/kernels/dot/schedule.h"
 #include "ynnpack/kernels/ternary/ternary.h"
+#include "ynnpack/kernels/unary/unary.h"
 #include "ynnpack/subgraph/copy.h"
 #include "ynnpack/subgraph/dot.h"
 #include "ynnpack/subgraph/elementwise.h"
@@ -974,8 +976,10 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
   // kernel's `max_block_n` (which is a power-of-2 multiple of all compatible
   // `tile_n`) so any compatible kernel can run without splitting a packed block
   // and `block_n` evenly divides standard power-of-2 column dimensions.
+  // Size the block for `type.b`, the type of B the kernel reads, which is wider
+  // than `b.type` if B is converted after packing.
   slinky::expr block_n;
-  if (type_size_bytes(b.type) <= 1) {
+  if (type_size_bytes(type.b) <= 1) {
     // We don't want the stride of the loads from B to be too big.
     // TODO: b/543245536 - We should probably do this for all types, not just
     // int8 or smaller. However, this uncovers an issue of uneven split factors
@@ -989,7 +993,7 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
     constexpr size_t max_dot_block_bytes = 64 * dot_k_step_bytes;
     const size_t cache_size =
         std::min(get_dot_l1_l2_budget(), max_dot_block_bytes);
-    const int cache_elements = cache_size * 8 / type_size_bits(b.type);
+    const int cache_elements = cache_size * 8 / type_size_bits(type.b);
     slinky::expr cache_blocks_n = slinky::floor_div<slinky::expr>(
         cache_elements, kernel.max_block_n * max(1, k1 * k2 * k3));
     block_n = kernel.max_block_n * max(1, cache_blocks_n);
@@ -1371,6 +1375,13 @@ constexpr float min_task_seconds = 16e-6f;
 // alone underestimate it by ~10x.
 constexpr float task_bytes_per_second = 8e9f;
 constexpr float task_output_bytes_per_second = 16e9f;
+
+// The time (in seconds) the cost models must estimate that promoting the
+// operands of a dot saves for us to do it. A promoted dot is tiled for wider
+// operands, so it is split into fewer, larger tasks (see
+// `choose_split_factors`). This limits promotion to dots that are large enough
+// to still be split into enough tasks to run in parallel as well as before.
+constexpr float min_promotion_savings_seconds = 0.5e-3f;
 
 // Returns the batch dimensions (d >= 2) of `output_id` that are reduced by a
 // downstream reduction (directly or through single-consumer elementwise ops),
@@ -1833,7 +1844,7 @@ bool is_constant_or_gather_of_constant(const ynn_subgraph& subgraph,
 }
 
 bool should_pack_b(const ynn_subgraph& subgraph, size_t num_k_dims,
-                   const ynn_value& a, const ynn_value& b,
+                   const ynn_value& a, const ynn_value& b, const dot_type& type,
                    const dot_kernel& kernel,
                    const dot_kernel& unpacked_kernel) {
   if (!unpacked_kernel.kernel ||
@@ -1882,7 +1893,7 @@ bool should_pack_b(const ynn_subgraph& subgraph, size_t num_k_dims,
   // The packing cost is not the only thing we need to consider. The logic so
   // far assumes that memory bandwidth is similar in both cases. However, the
   // loads of unpacked data are strided.
-  const int b_elem_size = type_size_bytes(b.type);
+  const int b_elem_size = type_size_bytes(type.b);
   const int block_n = unpacked_kernel.block_n;
   if ((block_n * b_elem_size) % YNN_CACHE_LINE_SIZE != 0) {
     slinky::expr b_bytes = b_batch * b_elem_size;
@@ -1913,6 +1924,24 @@ bool should_pack_b(const ynn_subgraph& subgraph, size_t num_k_dims,
   return true;
 }
 
+// Estimates the throughput of `kernel` from its cost model, for the `shape` it
+// was selected for.
+float kernel_seconds_per_mac(const dot_kernel& kernel, const dot_shape& shape) {
+  return kernel.cost /
+         (static_cast<float>(std::max<size_t>(1, shape.m)) *
+          std::max<size_t>(1, shape.n) * std::max<size_t>(1, shape.k1));
+}
+
+// Returns the number of elements of `value`, assuming that the extents that
+// are not known are 1.
+float count_known_elements(const ynn_value& value) {
+  float elements = 1.0f;
+  for (int d = 0; d < value.rank(); ++d) {
+    elements *= as_constant(value.extent(d)).value_or(1);
+  }
+  return elements;
+}
+
 ynn_type deduce_output_type(ynn_type a_type, ynn_type b_type) {
   // The rules here are:
   // - If either input is float, the result should be float, otherwise integer.
@@ -1927,6 +1956,78 @@ ynn_type deduce_output_type(ynn_type a_type, ynn_type b_type) {
   } else {
     assert(type_is_integral(a_type) && type_is_integral(b_type));
     return ynn_type_int32;
+  }
+}
+
+ynn_status convert_value(ynn_subgraph& subgraph, uint32_t& id, ynn_type type) {
+  uint32_t converted_id = YNN_INVALID_VALUE_ID;
+  const ynn_status status =
+      ynn_define_convert(&subgraph, id, type, &converted_id, /*flags=*/0);
+  id = converted_id;
+  return status;
+}
+
+// A kernel for wider operand types can be faster than the kernel for `type`
+// (e.g. on targets that emulate bf16 or fp16 arithmetic with fp32). Promotes
+// `type` and `kernel` to the operand types that the cost models estimate
+// minimize the time of the dot, including the time to convert the operands.
+// We can't do this if:
+// - The arithmetic must be consistent, because promoting floating point
+//   operands changes the order of the arithmetic.
+// - The kernel is one we avoid, because it doesn't have a cost model that
+//   estimates its time.
+void promote_dot_operands(const ynn_value& a, const ynn_value& b,
+                          const dot_cost_models& cost_models,
+                          const dot_shape& shape,
+                          const dot_packed_shape& packed_shape,
+                          uint32_t kernel_flags,
+                          std::optional<bool> require_transpose_a,
+                          dot_type& type, dot_kernel& kernel) {
+  if ((kernel_flags & dot_flag::consistent_arithmetic) != 0 ||
+      kernel.cost_model == &dot_cost_avoid) {
+    return;
+  }
+  const float a_elements = count_known_elements(a);
+  const float b_elements = count_known_elements(b);
+  // Each element of A is multiplied by n elements of B.
+  const float macs = a_elements * as_constant(b.extent(0)).value_or(1);
+  // The time to convert `elements` elements `from` one type `to` another:
+  // reading each element, writing it, and the extra bytes of it the dot reads.
+  auto convert_seconds = [](float elements, ynn_type from, ynn_type to) {
+    if (from == to) return 0.0f;
+    if (!get_unary_kernel(ynn_unary_convert, from, to)) {
+      return std::numeric_limits<float>::infinity();
+    }
+    return elements * 2 * type_size_bytes(to) / task_bytes_per_second;
+  };
+  float min_seconds = macs * kernel_seconds_per_mac(kernel, shape) -
+                      min_promotion_savings_seconds;
+  dot_type promoted = type;
+  while (true) {
+    const dot_type narrower = promoted;
+    promoted.a = promote_type(narrower.a);
+    promoted.b = promote_type(narrower.b);
+    if ((promoted.a == narrower.a && promoted.b == narrower.b) ||
+        deduce_output_type(promoted.a, promoted.b) != type.c) {
+      break;
+    }
+    const dot_kernel promoted_kernel =
+        get_dot_kernel(promoted, cost_models, shape, packed_shape, kernel_flags,
+                       require_transpose_a);
+    if (!promoted_kernel.kernel) continue;
+    const float seconds =
+        macs * kernel_seconds_per_mac(promoted_kernel, shape) +
+        convert_seconds(a_elements, a.type, promoted.a) +
+        convert_seconds(b_elements, b.type, promoted.b);
+    if (seconds < min_seconds) {
+      min_seconds = seconds;
+      type = promoted;
+      kernel = promoted_kernel;
+    }
+  }
+  if (type.a != a.type || type.b != b.type) {
+    YNN_LOG_DEBUG() << "Promoting dot {" << a.type << ", " << b.type << "} to {"
+                    << type.a << ", " << type.b << "}";
   }
 }
 
@@ -2027,6 +2128,13 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
                     << ", " << c.type << "}";
     return ynn_status_unsupported_parameter;
   }
+
+  promote_dot_operands(a, b, cost_models, shape, packed_shape, kernel_flags,
+                       require_transpose_a, type, kernel);
+  if (type.a != a.type) {
+    YNN_RETURN_IF_ERROR(convert_value(subgraph, input_a_id, type.a));
+  }
+
   dot_kernel unpacked_kernel;
   if (b_transposed) {
     // If b is transposed, we might as well use the packing to do it.
@@ -2045,12 +2153,23 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
     }
   }
 
-  // Insert a packing node (if necessary).
+  // Insert a packing node (if necessary). If we promoted B, convert it after
+  // packing it, so the packing (which may be constant folded) reads and writes
+  // the narrower type. Packing sub-byte types constrains the kernel we can use,
+  // so we convert those before packing instead.
   const bool pack_b =
-      should_pack_b(subgraph, num_k_dims, a, b, kernel, unpacked_kernel);
+      should_pack_b(subgraph, num_k_dims, a, b, type, kernel, unpacked_kernel);
+  const bool convert_packed_b =
+      type.b != b.type && pack_b && type_element_count(b.type) == 1;
+  if (type.b != b.type && !convert_packed_b) {
+    YNN_RETURN_IF_ERROR(convert_value(subgraph, input_b_id, type.b));
+  }
   uint32_t packed_b_id = input_b_id;
   if (pack_b) {
     packed_b_id = define_pack_b(subgraph, type, kernel, num_k_dims, input_b_id);
+    if (convert_packed_b) {
+      YNN_RETURN_IF_ERROR(convert_value(subgraph, packed_b_id, type.b));
+    }
   } else {
     kernel = unpacked_kernel;
   }
@@ -2168,15 +2287,12 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
 
   // If we're using an unpacked kernel, we'll be reading columns of B, make sure
   // that we read at least a cache line at a time.
-  const int b_elem_size = type_size_bytes(b.type);
+  const int b_elem_size = type_size_bytes(type.b);
   const int block_n_unpacked =
       std::max<int>(YNN_CACHE_LINE_SIZE / b_elem_size, unpacked_kernel.block_n);
-  // Estimate the throughput of the kernel we expect to run from its cost model
-  // (for the shape it was selected for), to decide how small tasks can be.
-  const float seconds_per_mac =
-      kernel.cost /
-      (static_cast<float>(std::max<size_t>(1, shape.m)) *
-       std::max<size_t>(1, shape.n) * std::max<size_t>(1, shape.k1));
+  // Estimate the throughput of the kernel we expect to run, to decide how
+  // small tasks can be.
+  const float seconds_per_mac = kernel_seconds_per_mac(kernel, shape);
   node.create = [block_n_unpacked, seconds_per_mac, tile_k = kernel.tile_k,
                  tile_m = kernel.tile_m](const ynn_node& node,
                                          ynn_runtime& runtime) {
