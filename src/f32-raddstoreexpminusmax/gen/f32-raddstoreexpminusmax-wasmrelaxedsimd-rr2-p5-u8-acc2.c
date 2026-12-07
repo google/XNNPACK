@@ -107,7 +107,7 @@ void xnn_f32_raddstoreexpminusmax_ukernel__wasmrelaxedsimd_rr2_p5_u8_acc2(
     output += 8;
 
     vacc0 = wasm_f32x4_add(vacc0, vf0123);
-    vacc0 = wasm_f32x4_add(vacc0, vf4567);
+    vacc1 = wasm_f32x4_add(vacc1, vf4567);
   }
   // Add up all accumulators to vacc0
   vacc0 = wasm_f32x4_add(vacc0, vacc1);
