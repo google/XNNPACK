@@ -71,7 +71,9 @@ uint64_t get_supported_arch_flags() {
       result |= arch_flag::avx512vnni;
       if (cpuinfo_has_x86_gfni()) result |= arch_flag::avx512vnnigfni;
     }
-    if (cpuinfo_has_x86_avxvnni()) result |= arch_flag::avxvnni;
+    if (cpuinfo_has_x86_avxvnni() && cpuinfo_has_x86_gfni()) {
+      result |= arch_flag::avxvnni;
+    }
     if (cpuinfo_has_x86_amx_tile() && can_use_amx_tile()) {
       if (cpuinfo_has_x86_amx_bf16()) result |= arch_flag::amxbf16;
       if (cpuinfo_has_x86_amx_fp16()) result |= arch_flag::amxfp16;
