@@ -345,6 +345,19 @@ enum xnn_status xnn_setup_fully_connected_nc_pf32(
     xnn_operator_t fully_connected_op, const float* input, float* output,
     void* workspace);
 
+enum xnn_status xnn_create_dynamic_fully_connected_nc_bf16_f32(
+    float output_min, float output_max, uint32_t flags,
+    xnn_operator_t* dynamic_fully_connected_op_out);
+
+enum xnn_status xnn_reshape_dynamic_fully_connected_nc_bf16_f32(
+    xnn_operator_t dynamic_fully_connected_op, size_t batch_size,
+    size_t input_channels, size_t output_channels, size_t input_stride,
+    size_t output_stride, size_t* workspace_size, pthreadpool_t threadpool);
+
+enum xnn_status xnn_setup_dynamic_fully_connected_nc_bf16_f32(
+    xnn_operator_t dynamic_fully_connected_op, void* workspace,
+    const void* input, const void* kernel, const float* bias, float* output);
+
 enum xnn_status xnn_create_dynamic_fully_connected_nc_pf16(
     float output_min, float output_max, uint32_t flags,
     xnn_operator_t* dynamic_fully_connected_op_out);
