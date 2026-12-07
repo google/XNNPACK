@@ -153,16 +153,27 @@ std::vector<slinky::expr> make_split_factors(
     ynn::span<const int> loop_order = {},
     ynn::span<const slinky::expr> alignments = {});
 
+enum class step_priority : uint8_t {
+  optional,
+  preferred,
+  required,
+};
+
 // A loop split for a given function.
 struct scheduling_split {
   slinky::var var;
   slinky::expr step;
   slinky::expr extent;
-  // If this is true the corresponding loop is required to have this specific
-  // step, i.e. it can not get scheduled in the loop of the other function
-  // unless the step matches or the other loop doesn't have required step yet.
-  // In the latter case this step will override the existing step of that loop.
-  bool step_is_required = false;
+  // Priority of this split's step when reconciling shared loops and deciding
+  // loop elision/reordering:
+  // - `optional`: may be overridden by a higher-priority step or elided.
+  // - `preferred`: beats `optional` (e.g., dot tile over elementwise), is not
+  //   elided, and reconciles with `max` against another `preferred` step, but
+  //   does not force `lcm_sat` or block out-of-order fusion with other dots.
+  // - `required`: hard kernel blocking (e.g., `pack_b`, `transpose_a`);
+  //   reconciles with `lcm_sat` against another `required` step and preserves
+  //   required blocking order.
+  step_priority priority = step_priority::optional;
 };
 
 struct scheduling_info {

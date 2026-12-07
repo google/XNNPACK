@@ -123,7 +123,7 @@ namespace {
 // `slinky::loop_nest`.
 struct loop_metadata {
   slinky::expr extent;
-  bool step_is_required = false;
+  ynn::step_priority priority = ynn::step_priority::optional;
   int funcs_count = 0;
   int source_region = -1;
   // A finer step for this loop, proposed by a function fused into it. Set by
@@ -475,7 +475,8 @@ void compute_workers(ynn::slinky_globals& globals, int max_threads,
     // iteration and fold the loop away entirely.
     const slinky::var loop_var = node.dims[0].dim;
     const bool elide_allowed =
-        !meta.step_is_required && globals.is_pure_dim(loop_var);
+        meta.priority == ynn::step_priority::optional &&
+        globals.is_pure_dim(loop_var);
     const slinky::expr once =
         is_single_iteration(globals, meta.extent, node.step);
     if (once.defined() &&
@@ -486,7 +487,8 @@ void compute_workers(ynn::slinky_globals& globals, int max_threads,
       // preserve.
       const bool single_iteration_elide_allowed =
           elide_allowed ||
-          (!meta.step_is_required && globals.is_reduction_dim(loop_var));
+          (meta.priority == ynn::step_priority::optional &&
+           globals.is_reduction_dim(loop_var));
       if (single_iteration_elide_allowed) {
         node.step = slinky::max(slinky::simplify(meta.extent), 1);
       }
@@ -599,11 +601,13 @@ int find_matching_split(ynn::slinky_globals& globals, const slinky::func& f,
   // i.e. matching a later split would reorder the function's loops.
   bool out_of_order = false;
 
-  // Whether matching `split_i` here preserves this function's required
-  // blocking order, i.e. no required split before it is still unmatched.
+  // Whether matching `split_i` here preserves this function's deliberate
+  // blocking order, i.e. no non-optional (`preferred` or `required`) split
+  // before it is still unmatched.
   auto keeps_required_order = [&](int split_i) {
     for (int prev = 0; prev < split_i; ++prev) {
-      if (!split_matched[prev] && loop_splits[prev].step_is_required) {
+      if (!split_matched[prev] &&
+          loop_splits[prev].priority != ynn::step_priority::optional) {
         return false;
       }
     }
@@ -627,7 +631,7 @@ int find_matching_split(ynn::slinky_globals& globals, const slinky::func& f,
       // broadcasted here, and we don't reorder other splits across it either.
       break;
     }
-    if (split.step_is_required && out_of_order &&
+    if (split.priority == ynn::step_priority::required && out_of_order &&
         !(keeps_required_order(split_i) || has_small_reduction())) {
       // Matching a required split out of order is fine for any step, but it
       // must not reorder the function's required loops relative to each
@@ -663,18 +667,22 @@ std::vector<bool> initial_split_matches(
 }
 
 // Decide the step of a loop now shared by its owner and `split`. Each side
-// makes a claim on the step, and the stronger claim wins:
+// makes a claim on the step, and the stronger priority wins:
 //
-//   required + required : reconcile with the lcm, so the loop is an integer
-//                         number of *both* tiles (two producers can require
-//                         different tiles for a shared loop, e.g. the two
-//                         attention matmuls pick different query tiles).
-//   required + anything : the required step, which is a kernel's blocking.
-//   chosen   + no claim : propose the chosen step, see below.
-//   otherwise           : keep the loop's step. When both sides computed a
-//                         real split, each is only meaningful within its own
-//                         cache-budget allocation, so combining them (e.g. by
-//                         taking the min) degenerates to tiny steps.
+//   required + required   : reconcile with the lcm, so the loop is an integer
+//                           number of *both* tiles.
+//   preferred + preferred : take the max, so a producer that needs a larger
+//                           tile to amortize weight reads (e.g., FFN gate/up)
+//                           is not forced into a smaller consumer tile (e.g.,
+//                           FFN down), without needing an exact lcm multiple.
+//   higher + lower        : the higher-priority step wins (required > preferred
+//                           > optional).
+//   optional + optional   : propose the split if the owner made no claim, see
+//                           below; otherwise keep the loop's step. When both
+//                           sides computed a real split, each is only
+//                           meaningful within its own cache-budget allocation,
+//                           so combining them (e.g. by taking the min)
+//                           degenerates to tiny steps.
 //
 // "No claim" means the loop runs a single full-extent iteration, see
 // is_single_iteration(). `f` is the matching function, and `loop_splits` are
@@ -684,30 +692,44 @@ void reconcile_step(ynn::slinky_globals& globals, slinky::loop_nest::loop& loop,
                     const ynn::scheduling_split& split,
                     const std::vector<ynn::scheduling_split>& loop_splits) {
   const slinky::expr& cur_step = loop.step;
-  if (split.step_is_required) {
-    if (meta.step_is_required &&
-        !prove_true(split.step == cur_step, globals.fact_bounds,
+  if (split.priority == ynn::step_priority::required &&
+      meta.priority == ynn::step_priority::required) {
+    if (!prove_true(split.step == cur_step, globals.fact_bounds,
                     globals.fact_alignment)) {
       // If the LCM overflows, it clamps at max index_t (assuming no
       // splitting).
       loop.step = lcm_sat(globals, cur_step, split.step);
-    } else {
-      if (std::optional<slinky::var> v = slinky::as_variable(cur_step)) {
-        // This is a special variable which defines partial reduction bounds,
-        // so we need to override to match the loop step.
-        if (globals.symbols.name(*v).rfind("pr_split", 0) == 0) {
-          globals.update_let(*v, split.step);
-        }
-      }
-      loop.step = split.step;
     }
-    meta.step_is_required = true;
-    // A required step is a kernel's blocking, so it outranks any step an
-    // earlier function proposed for this loop.
     meta.proposed_step = slinky::expr();
     return;
   }
-  if (meta.step_is_required || !cur_step.defined() || !split.step.defined()) {
+  if (split.priority == ynn::step_priority::preferred &&
+      meta.priority == ynn::step_priority::preferred) {
+    if (cur_step.defined() && split.step.defined() &&
+        !prove_true(split.step == cur_step, globals.fact_bounds,
+                    globals.fact_alignment)) {
+      loop.step = slinky::simplify(slinky::max(cur_step, split.step),
+                                   globals.fact_bounds, globals.fact_alignment);
+    }
+    meta.proposed_step = slinky::expr();
+    return;
+  }
+  if (split.priority > meta.priority) {
+    if (std::optional<slinky::var> v = slinky::as_variable(cur_step)) {
+      // This is a special variable which defines partial reduction bounds,
+      // so we need to override to match the loop step.
+      if (globals.symbols.name(*v).rfind("pr_split", 0) == 0) {
+        globals.update_let(*v, split.step);
+      }
+    }
+    loop.step = split.step;
+    meta.priority = split.priority;
+    // A higher-priority step outranks any step an earlier function proposed.
+    meta.proposed_step = slinky::expr();
+    return;
+  }
+  if (meta.priority != ynn::step_priority::optional || !cur_step.defined() ||
+      !split.step.defined()) {
     return;
   }
   // Only a pure dim's step is free to change. A partial reduction's "r" loop
@@ -866,7 +888,7 @@ slinky::loop_nest ynn_runtime::schedule() {
       const ynn::scheduling_split& dim = loop_splits[j];
       assert(!f.outputs().empty());
       cur = loops.add_loop(cur, {f.outputs()[0].buffer, dim.var}, dim.step);
-      loop_meta.push_back({dim.extent, dim.step_is_required, /*funcs_count=*/0,
+      loop_meta.push_back({dim.extent, dim.priority, /*funcs_count=*/0,
                            loop_source_region(&f, dim.var, source_regions)});
     }
 

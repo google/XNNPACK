@@ -2101,7 +2101,7 @@ static void init_f32_elu_config(void) {
       f32_elu_config.init = (xnn_init_unary_uparams_fn) xnn_init_f32_elu_scalar_params;
     }
   #elif XNN_ARCH_ARM64
-    f32_elu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f32_velu_ukernel__neonfma_rr1_lut16_p3_u16);
+    f32_elu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f32_velu_ukernel__neonfma_rr1_p6_u16);
     f32_elu_config.element_tile = 16;
     f32_elu_config.init = (xnn_init_unary_uparams_fn) xnn_init_f32_elu_scalar_params;
   #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
@@ -2983,7 +2983,7 @@ static void init_f32_sigmoid_config_impl(struct xnn_unary_elementwise_config* co
       config->element_tile = 2;
     }
   #elif XNN_ARCH_ARM64
-    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f32_vsigmoid_ukernel__neonfma_rr1_lut64_p2_nr2recps_u16);
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f32_vsigmoid_ukernel__aarch64_neonfma_rr1_p5_div_u16);
     config->element_tile = 16;
   #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -3065,7 +3065,10 @@ const struct xnn_unary_elementwise_config* xnn_init_f16_silu_config(void) {
           xnn_f16_vsilu_ukernel__neonfp16arith_rr2_p2_nr1fma_u32,
       .element_tile = 32,
   };
-  if (xnn_init_hardware_config()->arch_flags & xnn_arch_arm_neon_fp16_arith) {
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  if (hardware_config != NULL &&
+      xnn_is_f16_compatible_config(hardware_config)) {
     return &config;
   }
 #endif
@@ -3076,7 +3079,7 @@ const struct xnn_unary_elementwise_config* xnn_init_f32_silu_config(void) {
 #if XNN_ARCH_ARM64
   static const struct xnn_unary_elementwise_config config = {
       .ukernel = (xnn_vunary_ukernel_fn)
-          xnn_f32_vsilu_ukernel__neonfma_rr1_lut64_p2_nr2recps_u16,
+          xnn_f32_vsilu_ukernel__aarch64_neonfma_rr1_p5_div_u16,
       .element_tile = 16,
   };
   return &config;

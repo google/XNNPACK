@@ -21,7 +21,6 @@ const UnaryOpInfo* GetUnaryOpInfo(xnn_unary_operator op) {
   static Negate negate;
   static ReciprocalSquareRoot reciprocal_square_root;
   static Sigmoid sigmoid;
-  static SiLU silu;
   static Square square;
   static SquareRoot square_root;
   static TanH tanh;
@@ -69,8 +68,6 @@ const UnaryOpInfo* GetUnaryOpInfo(xnn_unary_operator op) {
       return &reciprocal_square_root;
     case xnn_unary_sigmoid:
       return &sigmoid;
-    case xnn_unary_silu:
-      return &silu;
     case xnn_unary_square:
       return &square;
     case xnn_unary_square_root:

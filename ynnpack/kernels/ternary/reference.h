@@ -54,6 +54,15 @@ struct multiply {
 
 struct multiply_add {
   float operator()(float a, float b, float c) const { return a * b + c; }
+  float operator()(int32_t a, float b, float c) const {
+    return static_cast<float>(a) * b + c;
+  }
+  float operator()(int32_t a, bfloat16 b, float c) const {
+    return static_cast<float>(a) * static_cast<float>(b) + c;
+  }
+  float operator()(int32_t a, half b, float c) const {
+    return static_cast<float>(a) * static_cast<float>(b) + c;
+  }
   double operator()(double a, double b, double c) const { return a * b + c; }
   int32_t operator()(int32_t a, int32_t b, int32_t c) const {
     return narrow(widen(a) * widen(b) + widen(c));

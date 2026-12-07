@@ -17,6 +17,51 @@ cc_library(
 )
 
 cc_library(
+    name = "anonymous_memory",
+    srcs = ["anonymous_memory.cc"],
+    hdrs = ["anonymous_memory.h"],
+)
+
+cc_test(
+    name = "anonymous_memory_test",
+    srcs = ["anonymous_memory_test.cc"],
+    deps = [
+        ":anonymous_memory",
+        "@com_google_googletest//:gtest",
+        "@com_google_googletest//:gtest_main",  # gunit
+    ],
+)
+
+cc_library(
+    name = "mapped_file",
+    srcs = ["mapped_file.cc"],
+    hdrs = ["mapped_file.h"],
+    deps = [
+        ":anonymous_memory",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/types:span",
+    ],
+)
+
+cc_test(
+    name = "mapped_file_test",
+    srcs = ["mapped_file_test.cc"],
+    deps = [
+        ":mapped_file",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:status_matchers",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
+        "@com_google_googletest//:gtest",
+        "@com_google_googletest//:gtest_main",  # gunit
+    ],
+)
+
+cc_library(
     name = "parallel",
     srcs = ["parallel.cc"],
     hdrs = ["parallel.h"],
@@ -25,6 +70,23 @@ cc_library(
         "//conditions:default": [],
     }),
     deps = ["@pthreadpool"],
+)
+
+cc_library(
+    name = "memory_utils",
+    srcs = ["memory_utils.cc"],
+    hdrs = ["memory_utils.h"],
+    deps = [":parallel"],
+)
+
+cc_test(
+    name = "memory_utils_test",
+    srcs = ["memory_utils_test.cc"],
+    deps = [
+        ":memory_utils",
+        "@com_google_googletest//:gtest",
+        "@com_google_googletest//:gtest_main",  # gunit
+    ],
 )
 
 cc_test(

@@ -259,6 +259,13 @@ void bench_blockwise(benchmark::State& state, ynn_threadpool_t threadpool,
   }
   const size_t num_blocks = std::abs(k) / BlockSize;
 
+  // B and its blockwise scales are static.
+  const size_t b_elements = static_cast<size_t>(std::abs(k)) * std::abs(n);
+  std::vector<uint8_t> b_data(b_elements / ynn::type_element_count(TypeOfB));
+  for (size_t i = 0; i < b_data.size(); ++i) {
+    b_data[i] = static_cast<uint8_t>((i * 0x9E5F) >> 3);
+  }
+
   subgraph_ptr subgraph = create_subgraph(2);
 
   size_t a_shape[2] = {0, 0};
@@ -277,18 +284,11 @@ void bench_blockwise(benchmark::State& state, ynn_threadpool_t threadpool,
       subgraph.get(), ynn_type_fp32, 2, &output_shape[0], nullptr,
       /*flags=*/YNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id));
 
-  // B and its blockwise scales are static.
-  const size_t b_elements = static_cast<size_t>(std::abs(k)) * std::abs(n);
-  std::vector<uint8_t> b_data(b_elements / ynn::type_element_count(TypeOfB));
-  for (size_t i = 0; i < b_data.size(); ++i) {
-    b_data[i] = static_cast<uint8_t>((i * 0x9E5F) >> 3);
-  }
   const size_t b_dims[2] = {static_cast<size_t>(std::abs(k)),
                             static_cast<size_t>(std::abs(n))};
   uint32_t b_id = YNN_INVALID_VALUE_ID;
   BENCH_ASSERT_SUCCESS(ynn_define_tensor(subgraph.get(), TypeOfB, 2, &b_dims[0],
-                                         b_data.data(),
-                                         YNN_VALUE_FLAG_COPY_DATA, &b_id));
+                                         b_data.data(), /*flags=*/0, &b_id));
 
   auto b_scale_data = ones(std::abs(n) * num_blocks);
   const size_t b_scale_dims[2] = {static_cast<size_t>(std::abs(n)), num_blocks};

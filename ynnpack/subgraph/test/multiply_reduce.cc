@@ -58,7 +58,7 @@ void TestMultiplyReduceInt32Fp32(const MultiplyReduceParams& p) {
     }
   }
 
-  SubgraphBuilder subgraph(p.static_b ? 2 : 3);
+  SubgraphBuilder subgraph(p.static_b ? 2 : 3, YNN_FLAG_FAST_MATH);
   const uint32_t a_id = 0;
   const uint32_t out_id = 1;
   const uint32_t b_id = 2;
@@ -71,8 +71,7 @@ void TestMultiplyReduceInt32Fp32(const MultiplyReduceParams& p) {
 
   if (p.static_b) {
     uint32_t static_b_id = YNN_INVALID_VALUE_ID;
-    subgraph.AddTensor(type_of<float>(), b_shape, static_b_id, b.data(),
-                       YNN_VALUE_FLAG_COPY_DATA);
+    subgraph.AddTensor(type_of<float>(), b_shape, static_b_id, b.data());
     uint32_t mul_id = YNN_INVALID_VALUE_ID;
     subgraph.AddTensor(type_of<float>(), 4, mul_id);
     subgraph.AddBinary(ynn_binary_multiply, a_id, static_b_id, mul_id)
@@ -167,7 +166,7 @@ TEST(MultiplyReduceFp32Test, ColsumScaleAndSum) {
       }
     }
 
-    SubgraphBuilder subgraph(3);
+    SubgraphBuilder subgraph(3, YNN_FLAG_FAST_MATH);
     const uint32_t a_id = 0;
     const uint32_t b_id = 1;
     const uint32_t out_id = 2;

@@ -581,6 +581,16 @@ struct ynn_node {
              std::tie(b.op, b.keep_dims, b.k_dims, b.channel_dim);
     }
   };
+  struct multiply_reduce {
+    ynn::axes_set k_dims;
+    bool keep_dims;
+    friend bool operator==(const multiply_reduce& a, const multiply_reduce& b) {
+      return a.k_dims == b.k_dims && a.keep_dims == b.keep_dims;
+    }
+    friend bool operator<(const multiply_reduce& a, const multiply_reduce& b) {
+      return std::tie(a.keep_dims, a.k_dims) < std::tie(b.keep_dims, b.k_dims);
+    }
+  };
   struct dequantize_dot {
     ynn::dequantize_dot_params params;
     friend bool operator==(const dequantize_dot& a, const dequantize_dot& b) {
@@ -610,8 +620,8 @@ struct ynn_node {
                reshape, static_broadcast, static_pad, static_slice, slice_like,
                static_transpose, stencil_copy, unary_elementwise,
                binary_elementwise, ternary_elementwise, dot, iota, pack_b,
-               transpose_a, get_tensor_shape, reduce, dequantize_dot,
-               dynamic_quantization>
+               transpose_a, get_tensor_shape, reduce, multiply_reduce,
+               dequantize_dot, dynamic_quantization>
       op;
 
   const char* name() const;

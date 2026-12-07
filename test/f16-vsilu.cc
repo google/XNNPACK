@@ -46,3 +46,38 @@ TEST(ukernel, special_values) {                                                 
 #include "src/f16-vsilu/f16-vsilu.inc"
 #undef XNN_UKERNEL
 #undef XNN_QUANTIZED
+
+#if XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
+#include "src/xnnpack/buffer.h"
+#include "src/xnnpack/math.h"
+#include "src/xnnpack/vbinary.h"
+
+TEST(F16_VSILU, nr1fma_matches_sigmoid_times_input) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_neon_fp16_arith);
+  constexpr size_t count = 1 << 16;
+  constexpr size_t bytes = count * sizeof(xnn_float16);
+  xnnpack::Buffer<xnn_float16> input(count, xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<xnn_float16> sigmoid(count, xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<xnn_float16> expected(count), actual(count);
+  for (size_t i = 0; i < count; ++i) {
+    input[i] = xnn_float16_from_bits(static_cast<uint16_t>(i));
+  }
+  xnn_f16_vsigmoid_ukernel__neonfp16arith_rr2_p2_nr1fma_u32(
+      bytes, input.data(), sigmoid.data(), nullptr);
+  xnn_f16_vmul_ukernel__neonfp16arith_u16(
+      bytes, input.data(), sigmoid.data(), expected.data(), nullptr);
+  for (auto silu : {xnn_f16_vsilu_ukernel__neonfp16arith_rr2_p2_nr1fma_u8,
+                    xnn_f16_vsilu_ukernel__neonfp16arith_rr2_p2_nr1fma_u16,
+                    xnn_f16_vsilu_ukernel__neonfp16arith_rr2_p2_nr1fma_u32}) {
+    silu(bytes, input.data(), actual.data(), nullptr);
+    for (size_t i = 0; i < count; ++i) {
+      if (std::isnan(xnn_float16_to_float(expected[i]))) {
+        ASSERT_TRUE(std::isnan(xnn_float16_to_float(actual[i]))) << i;
+      } else {
+        ASSERT_EQ(xnn_float16_to_bits(actual[i]), xnn_float16_to_bits(expected[i]))
+            << i;
+      }
+    }
+  }
+}
+#endif  // XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)

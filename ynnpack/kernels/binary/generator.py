@@ -101,6 +101,11 @@ def main(argv: Sequence[str]) -> None:
           (pow_fp64, (8, 1)),
           # go/keep-sorted end
       ],
+      "x86_f16c": [
+          # go/keep-sorted start
+          (multiply_int32_fp16, (16, 1), consistent),
+          # go/keep-sorted end
+      ],
       "x86_avx512": [
           # go/keep-sorted start
           (add_fp32, (32, 1), consistent),
@@ -118,6 +123,7 @@ def main(argv: Sequence[str]) -> None:
           (multiply_bf16_fp32_bf16, (64, 1), consistent),
           (multiply_fp32, (32, 1), consistent),
           (multiply_fp64, (16, 1), consistent),
+          (multiply_int32_fp16, (16, 1), consistent),
           (multiply_int32_fp32, (32, 1), consistent),
           (pow_fp32, (32, 1), consistent),
           (pow_fp64, (16, 1)),
@@ -179,6 +185,11 @@ def main(argv: Sequence[str]) -> None:
           # go/keep-sorted start
           (divide_bf16_fp32_bf16, (16, 1)),
           (multiply_bf16_fp32_bf16, (64, 1)),
+          # go/keep-sorted end
+      ],
+      "arm_neonfp16": [
+          # go/keep-sorted start
+          (multiply_int32_fp16, (32, 1), consistent),
           # go/keep-sorted end
       ],
       "wasm_simd128": [

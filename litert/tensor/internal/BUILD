@@ -256,5 +256,6 @@ cc_library(
         ":graph",
         "//litert/tensor:buffer",
         "@abseil-cpp//absl/strings:string_view",
+        "@abseil-cpp//absl/types:span",
     ],
 )

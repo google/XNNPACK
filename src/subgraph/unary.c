@@ -434,6 +434,29 @@ static enum xnn_status setup_unary_operator(
   return xnn_setup_unary_elementwise_nc(op, input_data, output_data);
 }
 
+static enum xnn_status create_silu_operator(
+    const struct xnn_node* node, const struct xnn_runtime_value* values,
+    size_t num_values, struct xnn_operator_data* opdata,
+    xnn_weights_cache_t weights_cache) {
+  return xnn_create_silu_nc(values[node->inputs[0]].datatype, node->flags,
+                            &opdata->operator_objects[0]);
+}
+
+void xnn_init_silu_node(struct xnn_node* node, uint32_t input_id,
+                        uint32_t output_id) {
+  *node = (struct xnn_node){
+      .type = xnn_node_type_silu,
+      .id = node->id,
+      .num_inputs = 1,
+      .inputs = {input_id},
+      .num_outputs = 1,
+      .outputs = {output_id},
+      .create = create_silu_operator,
+      .reshape = reshape_unary_operator,
+      .setup = setup_unary_operator,
+  };
+}
+
 enum xnn_status xnn_define_unary(
   xnn_subgraph_t subgraph,
   enum xnn_unary_operator type,
@@ -455,7 +478,7 @@ enum xnn_status xnn_define_unary(
     return status;
   }
 
-  if (type <= xnn_unary_invalid || type > xnn_unary_silu) {
+  if (type <= xnn_unary_invalid || type > xnn_unary_sign) {
     xnn_log_error("failed to define %s node with input ID #%" PRIu32
                   " and output ID #%" PRIu32 ": invalid operator type %d",
                   xnn_node_type_to_string(xnn_node_type_unary_elementwise),

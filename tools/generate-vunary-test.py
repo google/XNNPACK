@@ -178,6 +178,24 @@ TEST_TEMPLATE = """\
   TEST(ukernel, batch_lt) { TestBatchLT<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
   TEST(ukernel, batch_gt) { TestBatchGT<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
   TEST(ukernel, inplace) { TestInPlace<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
+$if OP_TYPE == "Exp":
+  TEST(ukernel, propagates_nan) {
+    TEST_REQUIRES_ARCH_FLAGS(arch_flags);
+    const size_t n = 3 * batch_tile * get_batch_scale<datatype>() - 1;
+    const std::array<float, 4> values = {NAN, 0.0f, -NAN, 1.0f};
+    xnnpack::Buffer<datatype> inputs(n, xnnpack::XnnExtraBytes);
+    xnnpack::Buffer<datatype> outputs(n);
+    for (size_t rotation = 0; rotation < values.size(); rotation++) {
+      for (size_t i = 0; i < n; i++) {
+        inputs[i] = values[(i + rotation) % values.size()];
+      }
+      ukernel(n * sizeof(datatype), inputs.data(), outputs.data(), nullptr);
+      for (size_t i = 0; i < n; i++) {
+        EXPECT_EQ(std::fpclassify(static_cast<float>(outputs[i])), (i + rotation) % 2 == 0 ? FP_NAN : FP_NORMAL)
+            << "at " << i << ", rotation " << rotation;
+      }
+    }
+  }
 $if OP_TYPE == "Clamp":
   TEST(ukernel, clamp_min) {
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);
@@ -297,7 +315,7 @@ def main(args):
 #include <limits>
 
 #include <gtest/gtest.h>
-#include "include/xnnpack.h"
+#include "include/xnnpack.h"{extra_includes}
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/isa-checks.h"
 #include "src/xnnpack/microparams-init.h"
@@ -310,6 +328,7 @@ def main(args):
 """.format(
       copyright_notice=copyright_notice,
       microkernel=options.ukernel,
+      extra_includes='\n#include "src/xnnpack/buffer.h"' if op_type == "Exp" else "",
       generator=sys.argv[0],
       op_header=op_header,
       tester_header=tester_header,
@@ -348,6 +367,44 @@ using TestInfo = {op_type};
   )
   tests += "#undef XNN_UKERNEL\n"
   tests += "#undef XNN_QUANTIZED\n"
+
+  if options.ukernel == "f16-vsilu":
+    tests += """
+#if XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
+#include "src/xnnpack/buffer.h"
+#include "src/xnnpack/math.h"
+#include "src/xnnpack/vbinary.h"
+
+TEST(F16_VSILU, nr1fma_matches_sigmoid_times_input) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_neon_fp16_arith);
+  constexpr size_t count = 1 << 16;
+  constexpr size_t bytes = count * sizeof(xnn_float16);
+  xnnpack::Buffer<xnn_float16> input(count, xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<xnn_float16> sigmoid(count, xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<xnn_float16> expected(count), actual(count);
+  for (size_t i = 0; i < count; ++i) {
+    input[i] = xnn_float16_from_bits(static_cast<uint16_t>(i));
+  }
+  xnn_f16_vsigmoid_ukernel__neonfp16arith_rr2_p2_nr1fma_u32(
+      bytes, input.data(), sigmoid.data(), nullptr);
+  xnn_f16_vmul_ukernel__neonfp16arith_u16(
+      bytes, input.data(), sigmoid.data(), expected.data(), nullptr);
+  for (auto silu : {xnn_f16_vsilu_ukernel__neonfp16arith_rr2_p2_nr1fma_u8,
+                    xnn_f16_vsilu_ukernel__neonfp16arith_rr2_p2_nr1fma_u16,
+                    xnn_f16_vsilu_ukernel__neonfp16arith_rr2_p2_nr1fma_u32}) {
+    silu(bytes, input.data(), actual.data(), nullptr);
+    for (size_t i = 0; i < count; ++i) {
+      if (std::isnan(xnn_float16_to_float(expected[i]))) {
+        ASSERT_TRUE(std::isnan(xnn_float16_to_float(actual[i]))) << i;
+      } else {
+        ASSERT_EQ(xnn_float16_to_bits(actual[i]), xnn_float16_to_bits(expected[i]))
+            << i;
+      }
+    }
+  }
+}
+#endif  // XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
+"""
 
   xnncommon.overwrite_if_changed(options.output, tests)
 

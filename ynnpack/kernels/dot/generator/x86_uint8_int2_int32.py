@@ -35,21 +35,34 @@ class x86_uint8_int2_int32(x86):
     else:
       raise ValueError(f"Unsupported bits: {self.bits}")
 
+  def use_shift_unpack(self):
+    return False
+
   def begin_func(self, func_name):
     mm = self._mm()
     bits = self.bits
     broadcast_128 = self.broadcast_128()
-    return super().begin_func(func_name) + f"""
+    if self.use_shift_unpack():
+      mask_and_luts = f"""
+const __m{bits}i mask = {mm}_set1_epi8(static_cast<char>(0xC0));
+"""
+      force_luts = ""
+    else:
+      mask_and_luts = f"""
 const __m{bits}i mask = {mm}_set1_epi8(0x0F);
 const __m{bits}i sign_lut = {broadcast_128}(_mm_setr_epi8(0, 1, -2, -1, 0, 1, -2, -1, 0, 1, -2, -1, 0, 1, -2, -1));
 const __m{bits}i sign_lut_x4 = {broadcast_128}(_mm_setr_epi8(0, 0, 0, 0, 1, 1, 1, 1, -2, -2, -2, -2, -1, -1, -1, -1));
-const __m{bits}i shuf_a0 = {broadcast_128}(_mm_setr_epi8(0, 4, 8, 12, 0, 4, 8, 12, 0, 4, 8, 12, 0, 4, 8, 12));
-const __m{bits}i shuf_a1 = {broadcast_128}(_mm_setr_epi8(1, 5, 9, 13, 1, 5, 9, 13, 1, 5, 9, 13, 1, 5, 9, 13));
-const __m{bits}i shuf_a2 = {broadcast_128}(_mm_setr_epi8(2, 6, 10, 14, 2, 6, 10, 14, 2, 6, 10, 14, 2, 6, 10, 14));
-const __m{bits}i shuf_a3 = {broadcast_128}(_mm_setr_epi8(3, 7, 11, 15, 3, 7, 11, 15, 3, 7, 11, 15, 3, 7, 11, 15));
+"""
+      force_luts = """
 YNN_FORCE_REALIZATION(mask);
 YNN_FORCE_REALIZATION(sign_lut);
 YNN_FORCE_REALIZATION(sign_lut_x4);
+"""
+    return super().begin_func(func_name) + mask_and_luts + f"""
+const __m{bits}i shuf_a0 = {broadcast_128}(_mm_setr_epi8(0, 4, 8, 12, 0, 4, 8, 12, 0, 4, 8, 12, 0, 4, 8, 12));
+const __m{bits}i shuf_a1 = {broadcast_128}(_mm_setr_epi8(1, 5, 9, 13, 1, 5, 9, 13, 1, 5, 9, 13, 1, 5, 9, 13));
+const __m{bits}i shuf_a2 = {broadcast_128}(_mm_setr_epi8(2, 6, 10, 14, 2, 6, 10, 14, 2, 6, 10, 14, 2, 6, 10, 14));
+const __m{bits}i shuf_a3 = {broadcast_128}(_mm_setr_epi8(3, 7, 11, 15, 3, 7, 11, 15, 3, 7, 11, 15, 3, 7, 11, 15));{force_luts}
 YNN_FORCE_REALIZATION(shuf_a0);
 YNN_FORCE_REALIZATION(shuf_a1);
 YNN_FORCE_REALIZATION(shuf_a2);
@@ -59,6 +72,14 @@ YNN_FORCE_REALIZATION(shuf_a3);
   def load_b_tile(self, k, j):
     bits = self.bits
     mm = self._mm()
+    if self.use_shift_unpack():
+      return f"""
+__m{bits}i b_{k+3}_{j} = {mm}_load_si{bits}({self.b_ptr(k, j, f"__m{bits}i")});
+__m{bits}i b_{k+0}_{j} = {mm}_and_si{bits}({mm}_slli_epi32(b_{k+3}_{j}, 6), mask);
+__m{bits}i b_{k+1}_{j} = {mm}_and_si{bits}({mm}_slli_epi32(b_{k+3}_{j}, 4), mask);
+__m{bits}i b_{k+2}_{j} = {mm}_and_si{bits}({mm}_slli_epi32(b_{k+3}_{j}, 2), mask);
+b_{k+3}_{j} = {mm}_and_si{bits}(b_{k+3}_{j}, mask);
+"""
     # Unpack 2-bit data to 8-bit, leaving every 4th value of K in 4 registers.
     # sign_lut computes sign_lut[x % 4], so it ignores the upper bits (except
     # the most significant bit). sign_lut_x4 computes sign_lut[(x / 4) % 4], it
@@ -75,6 +96,11 @@ __m{bits}i b_{k+3}_{j} = {mm}_shuffle_epi8(sign_lut_x4, b_{k+2}_{j});
 b_{k+0}_{j} = {mm}_shuffle_epi8(sign_lut, b_{k+0}_{j});
 b_{k+2}_{j} = {mm}_shuffle_epi8(sign_lut, b_{k+2}_{j});
 """
+
+  def finalize_c_tile(self, i, j):
+    if self.use_shift_unpack():
+      return f"c_{i}_{j} = {self._mm()}_srai_epi32(c_{i}_{j}, 6);\n"
+    return ""
 
   def load_a_tile(self, i, k):
     # shuffle A to match this ordering, enabling 4-way dot products using either
@@ -144,6 +170,9 @@ class x86_avx512vnni_uint8_int2_int32(x86_avx512_uint8_int2_int32):
   def __init__(self, arch="avx512vnni"):
     super().__init__(arch)
 
+  def use_shift_unpack(self):
+    return True
+
   def product(self, i, j, k):
     mm = self._mm()
     return f"""
@@ -158,6 +187,19 @@ class x86_avxvnni_uint8_int2_int32(x86_avx2_uint8_int2_int32):
 
   def __init__(self, arch="avxvnni"):
     super().__init__(arch)
+    self._use_shift_unpack = False
+
+  def begin_func(self, func_name):
+    # With 8 accumulators (4x16x16) on 16-register AVX-VNNI, shift-and-mask
+    # spills an accumulator inside the K loop. Latch per-function before loop_j
+    # narrows self.block_shape for the N tail loop.
+    self._use_shift_unpack = (
+        self.block_shape[0] * (self.block_shape[1] // self.tile_shape[1]) < 8
+    )
+    return super().begin_func(func_name)
+
+  def use_shift_unpack(self):
+    return self._use_shift_unpack
 
   def product(self, i, j, k):
     mm = self._mm()

@@ -55,19 +55,19 @@ static constexpr dot_cost_models golden_cove = {
     },
 #endif  // YNN_ARCH_X86_AMXINT8
 #ifdef YNN_ARCH_X86_AVX512VNNI
-    // Ratio (predicted / actual): std=0.084, min=0.837, max=1.229 (n=119)
+    // Ratio (predicted / actual): std=0.076, min=0.849, max=1.174 (n=119)
     .x86_avx512vnni_uint8_int2_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/8.85e-11f,
-        /*load_b_cost=*/6.51e-12f,
-        /*output_c=*/3.25e-12f,
+        /*load_a_cost=*/8.37e-11f,
+        /*load_b_cost=*/6.72e-12f,
+        /*output_c=*/1.32e-11f,
     },
-    // Ratio (predicted / actual): std=0.080, min=0.804, max=1.144 (n=140)
+    // Ratio (predicted / actual): std=0.091, min=0.810, max=1.152 (n=140)
     .x86_avx512vnni_uint8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/2.99e-11f,
-        /*load_b_cost=*/1.03e-11f,
-        /*output_c=*/3.29e-11f,
+        /*load_a_cost=*/2.93e-11f,
+        /*load_b_cost=*/8.23e-12f,
+        /*output_c=*/3.76e-11f,
     },
     // Ratio (predicted / actual): std=0.151, min=0.640, max=1.407 (n=238)
     .x86_avx512vnni_uint8_int8_int32 = {
@@ -85,19 +85,19 @@ static constexpr dot_cost_models golden_cove = {
     },
 #endif  // YNN_ARCH_X86_AVX512VNNI
 #ifdef YNN_ARCH_X86_AVXVNNI
-    // Ratio (predicted / actual): std=0.071, min=0.849, max=1.115 (n=80)
+    // Ratio (predicted / actual): std=0.069, min=0.865, max=1.126 (n=80)
     .x86_avxvnni_uint8_int2_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/5.40e-11f,
+        /*load_a_cost=*/5.38e-11f,
         /*load_b_cost=*/1.12e-11f,
-        /*output_c=*/2.33e-11f,
+        /*output_c=*/2.01e-11f,
     },
-    // Ratio (predicted / actual): std=0.092, min=0.761, max=1.113 (n=80)
+    // Ratio (predicted / actual): std=0.134, min=0.673, max=1.170 (n=80)
     .x86_avxvnni_uint8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/1.73e-11f,
-        /*load_b_cost=*/1.43e-11f,
-        /*output_c=*/8.83e-11f,
+        /*load_a_cost=*/2.16e-11f,
+        /*load_b_cost=*/1.14e-11f,
+        /*output_c=*/9.29e-11f,
     },
     // Ratio (predicted / actual): std=0.128, min=0.716, max=1.344 (n=120)
     .x86_avxvnni_uint8_int8_int32 = {

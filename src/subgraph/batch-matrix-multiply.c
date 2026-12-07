@@ -383,57 +383,58 @@ static enum xnn_status reshape_batch_matrix_multiply_operator(
 
   // Propagate the reshape.
   const size_t old_workspace_size = opdata->workspace_size;
+  size_t workspace_size;
   enum xnn_status status = xnn_status_invalid_state;
   switch (opdata->operator_objects[0]->type) {
     case xnn_operator_type_batch_matrix_multiply_nc_bf16_f32:
       status = xnn_reshape_batch_matrix_multiply_nc_bf16_f32(
           opdata->operator_objects[0], num_batch_dims, padded_dims_a,
-          padded_dims_b, m, k, n, &opdata->workspace_size, threadpool);
+          padded_dims_b, m, k, n, &workspace_size, threadpool);
       break;
     case xnn_operator_type_batch_matrix_multiply_nc_f16:
       status = xnn_reshape_batch_matrix_multiply_nc_f16(
           opdata->operator_objects[0], num_batch_dims, padded_dims_a,
-          padded_dims_b, m, k, n, &opdata->workspace_size, threadpool);
+          padded_dims_b, m, k, n, &workspace_size, threadpool);
       break;
     case xnn_operator_type_batch_matrix_multiply_nc_f32:
       status = xnn_reshape_batch_matrix_multiply_nc_f32(
           opdata->operator_objects[0], num_batch_dims, padded_dims_a,
-          padded_dims_b, m, k, n, &opdata->workspace_size, threadpool);
+          padded_dims_b, m, k, n, &workspace_size, threadpool);
       break;
     case xnn_operator_type_batch_matrix_multiply_nc_f32_qc8w:
       if (xnn_value_is_static(input_b->allocation_type)) {
         status =
             xnn_reshape_batch_matrix_multiply_nc_f32_qc8w_const_weights(
                 opdata->operator_objects[0], num_batch_dims, padded_dims_a,
-                padded_dims_b, m, k, n, &opdata->workspace_size, threadpool);
+                padded_dims_b, m, k, n, &workspace_size, threadpool);
       } else {
         status = xnn_reshape_batch_matrix_multiply_nc_f32_qc8w(
             opdata->operator_objects[0], num_batch_dims, padded_dims_a,
             padded_dims_b, m, k, n, input_b->quantization.channelwise_scale,
-            &opdata->workspace_size, threadpool);
+            &workspace_size, threadpool);
       }
       break;
     case xnn_operator_type_batch_matrix_multiply_nc_pf16:
       status = xnn_reshape_batch_matrix_multiply_nc_pf16(
           opdata->operator_objects[0], num_batch_dims, padded_dims_a,
-          padded_dims_b, m, k, n, &opdata->workspace_size, threadpool);
+          padded_dims_b, m, k, n, &workspace_size, threadpool);
       break;
     case xnn_operator_type_batch_matrix_multiply_nc_pf32:
       status = xnn_reshape_batch_matrix_multiply_nc_pf32(
           opdata->operator_objects[0], num_batch_dims, padded_dims_a,
-          padded_dims_b, m, k, n, &opdata->workspace_size, threadpool);
+          padded_dims_b, m, k, n, &workspace_size, threadpool);
       break;
     case xnn_operator_type_batch_matrix_multiply_nc_qd8_f32_qc8w:
       if (xnn_value_is_static(input_b->allocation_type)) {
         status =
             xnn_reshape_batch_matrix_multiply_nc_qd8_f32_qc8w_const_weights(
                 opdata->operator_objects[0], num_batch_dims, padded_dims_a,
-                padded_dims_b, m, k, n, &opdata->workspace_size, threadpool);
+                padded_dims_b, m, k, n, &workspace_size, threadpool);
       } else {
         status = xnn_reshape_batch_matrix_multiply_nc_qd8_f32_qc8w(
             opdata->operator_objects[0], num_batch_dims, padded_dims_a,
             padded_dims_b, m, k, n, input_b->quantization.channelwise_scale,
-            &opdata->workspace_size, threadpool);
+            &workspace_size, threadpool);
       }
       break;
     case xnn_operator_type_batch_matrix_multiply_nc_qp8_f32_qc8w:
@@ -441,12 +442,12 @@ static enum xnn_status reshape_batch_matrix_multiply_operator(
         status =
             xnn_reshape_batch_matrix_multiply_nc_qp8_f32_qc8w_const_weights(
                 opdata->operator_objects[0], num_batch_dims, padded_dims_a,
-                padded_dims_b, m, k, n, &opdata->workspace_size, threadpool);
+                padded_dims_b, m, k, n, &workspace_size, threadpool);
       } else {
         status = xnn_reshape_batch_matrix_multiply_nc_qp8_f32_qc8w(
             opdata->operator_objects[0], num_batch_dims, padded_dims_a,
             padded_dims_b, m, k, n, input_b->quantization.channelwise_scale,
-            &opdata->workspace_size, threadpool);
+            &workspace_size, threadpool);
       }
       break;
     case xnn_operator_type_batch_matrix_multiply_nc_qdu8_f32_qc8w:
@@ -454,23 +455,24 @@ static enum xnn_status reshape_batch_matrix_multiply_operator(
         status =
             xnn_reshape_batch_matrix_multiply_nc_qdu8_f32_qc8w_const_weights(
                 opdata->operator_objects[0], num_batch_dims, padded_dims_a,
-                padded_dims_b, m, k, n, &opdata->workspace_size, threadpool);
+                padded_dims_b, m, k, n, &workspace_size, threadpool);
       } else {
         status = xnn_reshape_batch_matrix_multiply_nc_qdu8_f32_qc8w(
             opdata->operator_objects[0], num_batch_dims, padded_dims_a,
             padded_dims_b, m, k, n, input_b->quantization.channelwise_scale,
-            &opdata->workspace_size, threadpool);
+            &workspace_size, threadpool);
       }
       break;
     case xnn_operator_type_batch_matrix_multiply_nc_qs8:
       if (xnn_value_is_static(input_b->allocation_type)) {
+        workspace_size = 0;
         status = xnn_reshape_batch_matrix_multiply_nc_qs8_const_weights(
             opdata->operator_objects[0], num_batch_dims, padded_dims_a,
             padded_dims_b, m, k, n, threadpool);
       } else {
         status = xnn_reshape_batch_matrix_multiply_nc_qs8(
             opdata->operator_objects[0], num_batch_dims, padded_dims_a,
-            padded_dims_b, m, k, n, &opdata->workspace_size, threadpool);
+            padded_dims_b, m, k, n, &workspace_size, threadpool);
       }
       break;
     default:
@@ -496,6 +498,7 @@ static enum xnn_status reshape_batch_matrix_multiply_operator(
         output_id);
     return xnn_status_out_of_memory;
   }
+  opdata->workspace_size = workspace_size;
   if (new_size > output->size || opdata->workspace_size > old_workspace_size) {
     output->size = new_size;
     return xnn_status_reallocation_required;

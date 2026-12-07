@@ -34,12 +34,14 @@
 #include "kai/ukernels/matmul/pack/kai_rhs_imatmul_pack_kxn_x32p2vlx1b_x32_x32_sme.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_f32p2vlx1biasf32_f32_f32_sme.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi4c32p_qsu4c32s1s0.h"
+#include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi4cxp_qs4cxs1s0.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp2vlx4sb_qs8cx_f32_i32_sme.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_qsi8cxp_qsi8cx_neon.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_kxn_x16p2vlx2b_x16_x16_sme.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_f32p2vlx1biasf32_f32_f32_sme.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0.h"
+#include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxp_qs4cxs1s0.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi4cxps1s0_qsu4cxs1s0_neon.h"
 #include "kai/ukernels/matmul/pack/kai_rhs_pack_nxk_qsi8cxp_qsi8cx_neon.h"
@@ -3661,6 +3663,7 @@ void xnn_pack_kai_qb4_weights_and_biases(
     kai_params.lhs_zero_point = xnn_params->input_zero_point;
     kai_params.rhs_zero_point = xnn_params->kernel_zero_point;
     kai_params.scale_dt = kai_datatype::kai_dt_bf16;
+
     kai_run_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0(
         groups, output_channels, input_channels, nr, kr, sr,
         /*bl=*/block_size,
@@ -3682,16 +3685,156 @@ void xnn_pack_kai_qb4_weights_and_biases(
   const size_t weights_stride = xnn_packed_stride_kai_qb4_weights_and_biases(
       gemm_config, input_channels, block_size, packed_k_stride, 0);
   if (accumulator_init != NULL) {
-    void* weights_start =
-        (void*)((uintptr_t)packed_weights_ptr +
-                nr * (sizeof(float) + (block_size * sizeof(int8_t) / 2)));
-    weights_start = (void*)((uintptr_t)packed_weights_ptr +
-                            nr * (weights_stride - sizeof(float)));
+    void* weights_start = (void*)((uintptr_t)packed_weights_ptr +
+                                  nr * (weights_stride - sizeof(float)));
     xnn_init_qs8_qc8w_scale_fp32_params(
         output_channels, nr, nr * weights_stride,
         (const float*)accumulator_init, weights_start);
   }
 }
+
+#if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_KLEIDIAI
+size_t xnn_packed_stride_kai_qb4_weights_and_biases_sme2(
+    const struct xnn_gemm_config* gemm_config, size_t k, size_t block_size,
+    size_t unused_k_stride, size_t extra_bytes) {
+  (void)unused_k_stride;
+  (void)extra_bytes;
+  if (gemm_config == nullptr || gemm_config->log2_kr >= 32 ||
+      gemm_config->log2_sr >= 32) {
+    return SIZE_MAX;
+  }
+  const uint32_t kr = UINT32_C(1) << gemm_config->log2_kr;
+  const uint32_t sr = UINT32_C(1) << gemm_config->log2_sr;
+  const uint32_t nr = gemm_config->nr;
+  // TODO: Remove this pre-check once upstream KleidiAI guards
+  // kai_get_rhs_packed_stride_rhs_pack_nxk_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon
+  // against size_t overflow when scaling by nr.
+  if (nr == 0 || (nr % 4) != 0 || block_size == 0 || (block_size % 32) != 0 ||
+      (block_size % kr) != 0 || (k % block_size) != 0) {
+    return SIZE_MAX;
+  }
+  const size_t num_blocks_per_row = k / block_size;
+  size_t bytes_per_block = 0;
+  size_t blocks_bytes = 0;
+  size_t per_row_bytes = 0;
+  size_t nr_scaled_bytes = 0;
+  if (!xnn_safe_add(block_size / 2, sizeof(uint16_t), &bytes_per_block) ||
+      !xnn_safe_mul(bytes_per_block, num_blocks_per_row, &blocks_bytes) ||
+      !xnn_safe_add(blocks_bytes, 2 * sizeof(float), &per_row_bytes) ||
+      !xnn_safe_mul(per_row_bytes, nr, &nr_scaled_bytes)) {
+    return SIZE_MAX;
+  }
+  return kai_get_rhs_packed_stride_rhs_pack_nxk_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon(
+             k, nr, kr, sr, block_size, kai_datatype::kai_dt_bf16) /
+         nr;
+}
+
+void xnn_pack_kai_qb4_weights_and_biases_sme2(
+    uint32_t flags, const struct xnn_gemm_config* gemm_config,
+    size_t input_channels, size_t output_channels, size_t groups,
+    size_t block_size, size_t k_stride, const void* accumulator_init,
+    const void* weights, xnn_init_scale_params_fn init_extra_data0_fn,
+    const void* extra_data0, size_t extra_data0_element_size,
+    xnn_init_scale_params_fn init_extra_data1_fn, const void* extra_data1,
+    size_t extra_data1_element_size, void* packed_weights_ptr,
+    const void* params) {
+  (void)init_extra_data0_fn;
+  (void)extra_data0;
+  (void)extra_data0_element_size;
+  (void)init_extra_data1_fn;
+  (void)extra_data1_element_size;
+  const uint32_t nr = gemm_config->nr;
+  const uint32_t kr = UINT32_C(1) << gemm_config->log2_kr;
+  const uint32_t sr = UINT32_C(1) << gemm_config->log2_sr;
+  const struct xnn_qs8_qc4w_packing_params* xnn_params =
+      reinterpret_cast<const struct xnn_qs8_qc4w_packing_params*>(params);
+  if (groups != 1) {
+    assert(groups == 1);
+    xnn_log_error(
+        "KleidiAI QP8/F32/QB4W SME2 packing requires groups == 1, got %zu",
+        groups);
+    return;
+  }
+  // TODO: Support signed int4 (kernel_zero_point == 0) directly once upstream
+  // KleidiAI provides native qsi4c32 s1s0 blockwise packers.
+  if (xnn_params == nullptr || xnn_params->kernel_zero_point != 8) {
+    assert(xnn_params != nullptr && xnn_params->kernel_zero_point == 8);
+    xnn_log_error(
+        "KleidiAI QP8/F32/QB4W SME2 packing requires unsigned weights "
+        "(kernel_zero_point == 8)");
+    return;
+  }
+  if (extra_data1 == nullptr || block_size == 0) {
+    assert(extra_data1 != nullptr && block_size != 0);
+    xnn_log_error(
+        "KleidiAI QP8/F32/QB4W SME2 packing requires scales and non-zero "
+        "block_size");
+    return;
+  }
+
+  const size_t rhs_stride = divide_round_up(k_stride, 2);
+  const size_t blocks_per_row = divide_round_up(input_channels, block_size);
+  const size_t scale_stride = blocks_per_row * sizeof(uint16_t);
+  const uint8_t* weights_u8 = reinterpret_cast<const uint8_t*>(weights);
+  const uint16_t* scales_u16 = reinterpret_cast<const uint16_t*>(extra_data1);
+  const float* bias = reinterpret_cast<const float*>(accumulator_init);
+
+  if (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) {
+    if (nr == 0 || (nr % 16) != 0) {
+      assert(nr != 0 && (nr % 16) == 0);
+      xnn_log_error(
+          "KleidiAI QP8/F32/QB4W SME2 KxN packing requires nr to be a "
+          "non-zero multiple of 16, got %zu",
+          static_cast<size_t>(nr));
+      return;
+    }
+    // TODO: Allow unpadded transposed n_stride (k_stride = output_channels)
+    // once upstream KleidiAI fixes
+    // kai_run_rhs_pack_kxn_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon to guard partial
+    // 16-column tail iterations instead of issuing unconditional 8-byte
+    // vld1_u8 loads at clamped n - 1 (which over-reads by up to 7 bytes when
+    // output_channels % nr != 0).
+    size_t min_rhs_stride = 0;
+    if (!xnn_safe_mul(divide_round_up(output_channels, nr), nr / 2,
+                      &min_rhs_stride) ||
+        rhs_stride < min_rhs_stride) {
+      assert(false && "KleidiAI QB4 SME2 KxN packing requires padded k_stride");
+      xnn_log_error(
+          "KleidiAI QP8/F32/QB4W SME2 KxN packing requires k_stride >= "
+          "round_up(output_channels=%zu, nr=%zu), got rhs_stride=%zu",
+          output_channels, static_cast<size_t>(nr), rhs_stride);
+      return;
+    }
+    struct kai_rhs_pack_kxn_qsi4c32p_qsu4c32s1s0_params kai_params;
+    kai_params.lhs_zero_point = xnn_params->input_zero_point;
+    kai_params.rhs_zero_point = xnn_params->kernel_zero_point;
+    kai_params.scale_dt = kai_datatype::kai_dt_bf16;
+    kai_run_rhs_pack_kxn_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon(
+        groups, output_channels, input_channels, nr, kr, sr,
+        /*bl=*/block_size,
+        /*rhs=*/weights_u8, rhs_stride,
+        /*bias=*/bias,
+        /*scale=*/scales_u16,
+        /*scale_stride=*/scale_stride,
+        /*rhs_packed=*/packed_weights_ptr,
+        /*extra_bytes=*/0, &kai_params);
+  } else {
+    struct kai_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0_params kai_params;
+    kai_params.lhs_zero_point = xnn_params->input_zero_point;
+    kai_params.rhs_zero_point = xnn_params->kernel_zero_point;
+    kai_params.scale_dt = kai_datatype::kai_dt_bf16;
+    kai_run_rhs_pack_nxk_qsi4c32ps1s0nrx4_qsu4c32s1s0_neon(
+        groups, output_channels, input_channels, nr, kr, sr,
+        /*bl=*/block_size,
+        /*rhs=*/weights_u8, rhs_stride,
+        /*bias=*/bias,
+        /*scale=*/scales_u16,
+        /*scale_stride=*/scale_stride,
+        /*rhs_packed=*/packed_weights_ptr,
+        /*extra_bytes=*/0, &kai_params);
+  }
+}
+#endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_KLEIDIAI
 
 void xnn_pack_kai_f16_conv_goki_w_sme(size_t g, size_t nc, size_t ks, size_t kc,
                                       size_t nr, size_t kr, size_t sr,
@@ -4168,6 +4311,56 @@ void xnn_pack_f16_conv_goki_w(size_t g, size_t nc, size_t ks, size_t kc,
   } while (--g != 0);
 }
 
+void xnn_pack_bf16_f32_conv_goki_w(size_t g, size_t nc, size_t ks, size_t kc,
+                                   size_t nr, size_t kr, size_t sr,
+                                   const uint16_t* k, const float* b,
+                                   const void* scale, void* packed_weights,
+                                   size_t extra_bytes, const void* params) {
+  assert(g != 0);
+  assert(nr >= sr);
+  assert(k != nullptr);
+  assert(packed_weights != nullptr);
+
+  const size_t skr = sr * kr;
+  do {
+    for (size_t nr_block_start = 0; nr_block_start < nc; nr_block_start += nr) {
+      const size_t nr_block_size = min(nc - nr_block_start, nr);
+      copy_bias(b, nr_block_start, nr_block_size, (float*)packed_weights);
+      uint16_t* packed_k =
+          (uint16_t*)((uintptr_t)packed_weights + nr * sizeof(float));
+
+      for (size_t ki = 0; ki < ks; ki++) {
+        for (size_t kr_block_start = 0; kr_block_start < round_up_po2(kc, skr);
+             kr_block_start += kr) {
+          for (size_t nr_block_offset = 0; nr_block_offset < nr_block_size;
+               nr_block_offset++) {
+            const size_t kc_begin =
+                round_down_po2(kr_block_start, skr) +
+                ((kr_block_start + nr_block_offset * kr) & (skr - 1));
+            const size_t kc_end = std::min(kc, kc_begin + kr);
+            uint16_t* end = packed_k + kr;
+            if (kc_begin < kc_end) {
+              std::copy_n(
+                  &k[((nr_block_start + nr_block_offset) * ks + ki) * kc +
+                     kc_begin],
+                  kc_end - kc_begin, packed_k);
+              packed_k += kc_end - kc_begin;
+            }
+            std::fill(packed_k, end, UINT16_C(0));
+            packed_k = end;
+          }
+          packed_k += (nr - nr_block_size) * kr;
+        }
+      }
+      packed_weights = (void*)((uintptr_t)packed_k + extra_bytes);
+    }
+    k += ks * kc * nc;
+    if XNN_UNPREDICTABLE (b != nullptr) {
+      b += nc;
+    }
+  } while (--g != 0);
+}
+
 void xnn_pack_f32_to_f16_conv_goki_w(size_t g, size_t nc, size_t ks, size_t kc,
                                      size_t nr, size_t kr, size_t sr,
                                      const float* k, const float* b,
@@ -4456,6 +4649,44 @@ void xnn_pack_f16_conv_kgo_w(size_t g, size_t nc, size_t ks, size_t nr,
         }
       }
       packed_weights = (uint16_t*)((uintptr_t)packed_weights + extra_bytes);
+    }
+    k += nc;
+    if XNN_UNPREDICTABLE (b != nullptr) {
+      b += nc;
+    }
+  }
+}
+
+void xnn_pack_bf16_f32_conv_kgo_w(size_t g, size_t nc, size_t ks, size_t nr,
+                                  size_t kr, size_t sr, const uint16_t* k,
+                                  const float* b, const void* scale,
+                                  void* packed_weights, size_t extra_bytes,
+                                  const void* params) {
+  assert(g != 0);
+  assert(nr >= sr);
+  assert(k != nullptr);
+  assert(packed_weights != nullptr);
+
+  for (size_t i = 0; i < g; i++) {
+    for (size_t nr_block_start = 0; nr_block_start < nc; nr_block_start += nr) {
+      const size_t nr_block_size = min(nc - nr_block_start, nr);
+      copy_bias(b, nr_block_start, nr_block_size, (float*)packed_weights);
+      uint16_t* packed_k =
+          (uint16_t*)((uintptr_t)packed_weights + nr * sizeof(float));
+
+      for (size_t ki = 0; ki < ks; ki++) {
+        for (size_t sr_block_offset = 0; sr_block_offset < sr;
+             sr_block_offset++) {
+          std::fill_n(packed_k, nr * kr, UINT16_C(0));
+          for (size_t nr_block_offset = (-sr_block_offset) & (sr - 1);
+               nr_block_offset < nr_block_size; nr_block_offset += sr) {
+            packed_k[nr_block_offset * kr] =
+                k[ki * g * nc + (nr_block_start + nr_block_offset)];
+          }
+          packed_k += nr * kr;
+        }
+      }
+      packed_weights = (void*)((uintptr_t)packed_k + extra_bytes);
     }
     k += nc;
     if XNN_UNPREDICTABLE (b != nullptr) {
@@ -5098,6 +5329,43 @@ void xnn_pack_f16_dwconv_ghw_w(size_t primary_tile, size_t h, size_t w,
   }
 }
 
+void xnn_pack_bf16_f32_dwconv_ghw_w(size_t primary_tile, size_t h, size_t w,
+                                    size_t c, size_t channel_tile,
+                                    const uint16_t* k, const float* b,
+                                    const void* scale, void* packed_weights,
+                                    size_t per_tile_extra_bytes,
+                                    const void* params) {
+  assert(k != nullptr);
+  assert(packed_weights != nullptr);
+  const size_t kernel_size = h * w;
+  assert(kernel_size <= primary_tile);
+
+  for (size_t cr_block_start = 0; cr_block_start < c;
+       cr_block_start += channel_tile) {
+    const size_t cr_block_size = min(c - cr_block_start, channel_tile);
+    float* packed_b = (float*)packed_weights;
+    copy_bias(b, cr_block_start, cr_block_size, packed_b);
+    uint16_t* packed_k = (uint16_t*)(packed_b + channel_tile);
+
+    // Stores the x and y index that should be processed next.
+    size_t x = 0;
+    size_t y = 0;
+    for (size_t i = 0; i < kernel_size; i++) {
+      for (size_t cr_block_offset = 0; cr_block_offset < cr_block_size;
+           cr_block_offset++) {
+        packed_k[cr_block_offset] =
+            k[((cr_block_start + cr_block_offset) * h + y) * w + x];
+      }
+      packed_k += channel_tile;
+      advance_x_y(h, &x, &y);
+    }
+    std::fill_n(packed_k, (primary_tile - kernel_size) * channel_tile,
+                UINT16_C(0));
+    packed_k += (primary_tile - kernel_size) * channel_tile;
+    packed_weights = (void*)((uintptr_t)packed_k + per_tile_extra_bytes);
+  }
+}
+
 void xnn_pack_f32_to_f16_dwconv_ghw_w(size_t primary_tile, size_t h, size_t w,
                                       size_t c, size_t channel_tile,
                                       const float* k, const float* b,
@@ -5358,6 +5626,43 @@ void xnn_pack_f16_dwconv_hwg_w(size_t primary_tile, size_t h, size_t w,
     std::fill_n(packed_weights, (primary_tile - kernel_size) * channel_tile,
                 UINT16_C(0));
     packed_weights += (primary_tile - kernel_size) * cr_block_size;
+  }
+}
+
+void xnn_pack_bf16_f32_dwconv_hwg_w(size_t primary_tile, size_t h, size_t w,
+                                    size_t c, size_t channel_tile,
+                                    const uint16_t* k, const float* b,
+                                    const void* scale, void* packed_weights,
+                                    size_t per_tile_extra_bytes,
+                                    const void* params) {
+  assert(k != nullptr);
+  assert(packed_weights != nullptr);
+  const size_t kernel_size = h * w;
+  assert(kernel_size <= primary_tile);
+
+  for (size_t cr_block_start = 0; cr_block_start < c;
+       cr_block_start += channel_tile) {
+    const size_t cr_block_size = min(c - cr_block_start, channel_tile);
+    float* packed_b = (float*)packed_weights;
+    copy_bias(b, cr_block_start, cr_block_size, packed_b);
+    uint16_t* packed_k = (uint16_t*)(packed_b + channel_tile);
+
+    // Stores the x and y index that should be processed next.
+    size_t x = 0;
+    size_t y = 0;
+    for (size_t i = 0; i < kernel_size; i++) {
+      for (size_t cr_block_offset = 0; cr_block_offset < cr_block_size;
+           cr_block_offset++) {
+        packed_k[cr_block_offset] =
+            k[(y * w + x) * c + (cr_block_start + cr_block_offset)];
+      }
+      packed_k += channel_tile;
+      advance_x_y(h, &x, &y);
+    }
+    std::fill_n(packed_k, (primary_tile - kernel_size) * channel_tile,
+                UINT16_C(0));
+    packed_k += (primary_tile - kernel_size) * channel_tile;
+    packed_weights = (void*)((uintptr_t)packed_k + per_tile_extra_bytes);
   }
 }
 

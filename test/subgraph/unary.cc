@@ -450,14 +450,6 @@ INSTANTIATE_TEST_SUITE_P(UnaryTest, RealOps,
                                      ValuesIn(all_real_ops), all_ranks)),
                          [](const auto& info) { return info.param.Name(); });
 
-#ifndef XNNPACK_USE_YNNPACK
-INSTANTIATE_TEST_SUITE_P(SiLU, RealOps,
-                         testing::ConvertGenerator<Param::TupleT>(Combine(
-                             testing::Values(xnn_datatype_fp16, xnn_datatype_fp32),
-                             testing::Values(xnn_unary_silu), all_ranks)),
-                         [](const auto& info) { return info.param.Name(); });
-#endif
-
 INSTANTIATE_TEST_SUITE_P(UnaryTest, Convert,
                          testing::ConvertGenerator<ConvertParam::TupleT>(
                              Combine(ValuesIn(all_datatypes),
@@ -509,7 +501,7 @@ TEST(UnaryDefine, InvalidOperator) {
   EXPECT_EQ(
       DefineUnary(xnn_unary_invalid, xnn_datatype_fp32, xnn_datatype_fp32),
       xnn_status_invalid_parameter);
-  EXPECT_EQ(DefineUnary(static_cast<xnn_unary_operator>(xnn_unary_silu + 1),
+  EXPECT_EQ(DefineUnary(static_cast<xnn_unary_operator>(xnn_unary_sign + 1),
                         xnn_datatype_fp32, xnn_datatype_fp32),
             xnn_status_invalid_parameter);
 }
@@ -517,14 +509,6 @@ TEST(UnaryDefine, InvalidOperator) {
 TEST(UnaryDefine, MismatchingDatatypes) {
   EXPECT_EQ(DefineUnary(xnn_unary_abs, xnn_datatype_fp32, xnn_datatype_int32),
             xnn_status_invalid_parameter);
-}
-
-TEST(UnaryDefine, SiLUWithFP16Hint) {
-  SubgraphTester tester(2);
-  tester.AddInputTensorF32({19}, 0).AddOutputTensorF32({19}, 1).AddUnary(
-      xnn_unary_silu, nullptr, 0, 1);
-  EXPECT_EQ(tester.CreateRuntime(nullptr, XNN_FLAG_HINT_FP16_INFERENCE),
-            xnn_status_success);
 }
 
 TEST(UnaryDefine, UnsupportedDatatype) {

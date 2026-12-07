@@ -1,12 +1,8 @@
 // Copyright 2019 Google LLC
-$OP = globals().get("OP", "SIGMOID")
-$if OP == "SILU":
-  // Copyright (c) 2026 Meta Platforms, Inc. and affiliates.
 //
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
-$assert OP in ("SIGMOID", "SILU")
 $assert BATCH_TILE % 4 == 0
 $assert BATCH_TILE >= 4
 $assert DIV_ALGO in ["div", "nr2fma", "nr2recps", "nr1recps1fma"]
@@ -26,7 +22,7 @@ $VMULSUBQ_F32 = "vfmsq_f32" if FMA else "vmlsq_f32"
 extern XNN_INTERNAL const uint32_t xnn_table_exp2minus_k_over_64[64];
 
 $ISA = ("aarch64_" if DIV_ALGO == "div" else "") + ("neonfma" if FMA else "neon")
-void xnn_f32_v${OP.lower()}_ukernel__${ISA}_rr${1 if FMA else 2}_lut64_p2_${DIV_ALGO}_u${BATCH_TILE}(
+void xnn_f32_vsigmoid_ukernel__${ISA}_rr${1 if FMA else 2}_lut64_p2_${DIV_ALGO}_u${BATCH_TILE}(
     size_t batch,
     const float* input,
     float* output,
@@ -147,8 +143,6 @@ void xnn_f32_v${OP.lower()}_ukernel__${ISA}_rr${1 if FMA else 2}_lut64_p2_${DIV_
 
       $for N in range(0, BATCH_TILE, 4):
         vf${ABC[N:N+4]} = vbslq_f32(vm${ABC[N:N+4]}, vf${ABC[N:N+4]}, vsubq_f32(vone, vf${ABC[N:N+4]}));
-        $if OP == "SILU":
-          vf${ABC[N:N+4]} = vmulq_f32(vx${ABC[N:N+4]}, vf${ABC[N:N+4]});
 
       $for N in range(0, BATCH_TILE, 4):
         vst1q_f32(output, vf${ABC[N:N+4]}); output += 4;
@@ -201,8 +195,6 @@ void xnn_f32_v${OP.lower()}_ukernel__${ISA}_rr${1 if FMA else 2}_lut64_p2_${DIV_
     vf = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vf), vcagtq_f32(vx, vdenorm_cutoff)));
     const uint32x4_t vm = vcltq_f32(vx, vmovq_n_f32(0.0f));
     vf = vbslq_f32(vm, vf, vsubq_f32(vone, vf));
-    $if OP == "SILU":
-      vf = vmulq_f32(vx, vf);
 
     vst1q_f32(output, vf); output += 4;
   }
@@ -254,8 +246,6 @@ void xnn_f32_v${OP.lower()}_ukernel__${ISA}_rr${1 if FMA else 2}_lut64_p2_${DIV_
     vf = vreinterpretq_f32_u32(vbicq_u32(vreinterpretq_u32_f32(vf), vcagtq_f32(vx, vdenorm_cutoff)));
     const uint32x4_t vm = vcltq_f32(vx, vmovq_n_f32(0.0f));
     vf = vbslq_f32(vm, vf, vsubq_f32(vone, vf));
-    $if OP == "SILU":
-      vf = vmulq_f32(vx, vf);
 
     float32x2_t vf_lo = vget_low_f32(vf);
     if (batch & (2 * sizeof(float))) {

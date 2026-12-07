@@ -17,6 +17,8 @@
 
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
+#include "src/xnnpack/internal.h"
+#include "src/xnnpack/operator.h"
 #include "test/operators/batch-matrix-multiply-operator-tester.h"
 
 struct BatchMatMulTesterParams {
@@ -414,6 +416,64 @@ TEST(BatchMatMulTest, const_weights_aligned_size_overflow_fails) {
       scale_b, /*flags=*/0, &batch_matrix_multiply_op);
   EXPECT_EQ(status, xnn_status_out_of_memory);
   EXPECT_EQ(batch_matrix_multiply_op, nullptr);
+}
+
+TEST(BatchMatMulTest, const_weights_reshape_sets_workspace_size) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  constexpr size_t kK = 23;
+  constexpr size_t kN = 19;
+  const std::vector<float> input_b(kK * kN, 1.0f);
+  xnn_operator_t op = nullptr;
+  const xnn_status status =
+      xnn_create_batch_matrix_multiply_nc_f32_const_weights(
+          /*batch_size_b=*/1, kK, kN, input_b.data(), /*flags=*/0, &op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP() << "F32 GEMM is unavailable on this target";
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+
+  const size_t batch_dims[1] = {1};
+  size_t workspace_size = 12345;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_batch_matrix_multiply_nc_f32(
+                op, /*num_batch_dims=*/1, batch_dims, batch_dims, /*m=*/17, kK,
+                kN, &workspace_size, /*threadpool=*/nullptr));
+  EXPECT_EQ(workspace_size, 0u);
+}
+
+TEST(BatchMatMulTest, const_weights_reshape_workspace_size_is_stable) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  constexpr size_t kM = 67;
+  constexpr size_t kK = 37;
+  constexpr size_t kN = 19;
+  const std::vector<float> input_b(kK * kN, 1.0f);
+  xnn_operator_t op = nullptr;
+  const xnn_status status =
+      xnn_create_batch_matrix_multiply_nc_pf32_const_weights(
+          /*batch_size_b=*/1, kK, kN, input_b.data(),
+          XNN_FLAG_INLINE_LHS_PACKING, &op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP() << "PF32 GEMM is unavailable on this target";
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+
+  const size_t batch_dims[1] = {1};
+  size_t workspace_size = 0;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_batch_matrix_multiply_nc_pf32(
+                op, /*num_batch_dims=*/1, batch_dims, batch_dims, kM, kK, kN,
+                &workspace_size, /*threadpool=*/nullptr));
+  const size_t first_workspace_size = workspace_size;
+  ASSERT_GT(first_workspace_size, 0u);
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_batch_matrix_multiply_nc_pf32(
+                op, /*num_batch_dims=*/1, batch_dims, batch_dims, kM, kK, kN,
+                &workspace_size, /*threadpool=*/nullptr));
+  EXPECT_EQ(workspace_size, first_workspace_size);
 }
 
 TEST(BatchMatMulTest, const_weights_stride_overflow_fails) {

@@ -85,6 +85,14 @@ def multiply_int32_fp32(a, b, x):
   return store(cast(Float(32), load(a)) * load(b), x)
 
 
+@const_buffer("a", Int(32))
+@const_buffer("b", Float(16))
+@buffer("x", Float(32))
+@operator_name("multiply")
+def multiply_int32_fp16(a, b, x):
+  return store(cast(Float(32), load(a)) * load(b), x)
+
+
 @const_buffer("a", BFloat(16))
 @const_buffer("b", Float(32))
 @buffer("x", Float(32))

@@ -14,44 +14,53 @@
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
 #include "src/xnnpack/buffer.h"
-#include "src/xnnpack/config.h"
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/hardware-config.h"
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/node-type.h"
 #include "src/xnnpack/subgraph.h"
 #include "test/subgraph/runtime-tester.h"
 #include "test/subgraph/subgraph-tester.h"
+#include "test/unary-ops.h"
 
 namespace xnnpack {
 
 TEST(FP32_SILU, fuse_both_multiply_orders) {
-#if XNN_ARCH_ARM64
+  const TensorShape shape = {1, 3, 11};
   for (bool swap : {false, true}) {
     RuntimeTester tester(3);
-    tester.AddInputTensorF32({1, 3, 11}, 0)
-        .AddDynamicTensorF32({1, 3, 11}, 1)
-        .AddOutputTensorF32({1, 3, 11}, 2)
+    tester.AddInputTensorF32(shape, 0)
+        .AddDynamicTensorF32(shape, 1)
+        .AddOutputTensorF32(shape, 2)
         .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
         .AddMultiply(swap ? 1 : 0, swap ? 0 : 1, 2);
+    float* input = tester.GetExternalTensorDataF32(0);
+    std::iota(input, input + shape.NumElements(), -16.0f);
     const auto expected = tester.RunWithoutFusion<float>();
     ASSERT_EQ(tester.NumOperators(), 2);
-    EXPECT_EQ(tester.RunWithFusion<float>(), expected);
+    const auto actual = tester.RunWithFusion<float>();
+#if XNN_ARCH_ARM64
     ASSERT_EQ(tester.NumOperators(), 1);
-    EXPECT_EQ(tester.Node(0)->unary_operator, xnn_unary_silu);
-  }
+    EXPECT_EQ(tester.Node(0)->type, xnn_node_type_silu);
 #else
-  GTEST_SKIP() << "The FP32 SiLU fusion requires an optimized kernel.";
+    ASSERT_EQ(tester.NumOperators(), 2);
 #endif
+    ASSERT_EQ(actual.size(), expected.size());
+    for (size_t i = 0; i < actual.size(); ++i) {
+      const float ulp = std::nextafter(expected[i], INFINITY) - expected[i];
+      EXPECT_NEAR(actual[i], expected[i], 8 * ulp) << "input " << input[i];
+    }
+  }
 }
 
 TEST(FP16_SILU, fuse_both_multiply_orders) {
-  // Include every binary16 encoding, including signed zeros and NaNs.
   constexpr size_t count = 1 << 16;
-  xnnpack::Buffer<xnn_float16> input(count +
-                                     XNN_EXTRA_BYTES / sizeof(xnn_float16));
+  Buffer<xnn_float16> input(count, XnnExtraBytes);
   for (size_t i = 0; i < count; ++i) {
     input[i] = xnn_float16_from_bits(static_cast<uint16_t>(i));
   }
   for (bool swap : {false, true}) {
+    SCOPED_TRACE(swap);
     auto define_graph = [&](RuntimeTester& tester) {
       tester.AddInputTensor({count}, input.data(), 0)
           .AddDynamicTensor({count}, 1, xnn_datatype_fp16)
@@ -63,28 +72,59 @@ TEST(FP16_SILU, fuse_both_multiply_orders) {
     RuntimeTester control(3), candidate(3);
     define_graph(control);
     define_graph(candidate);
-    const auto expected = control.RunWithoutFusion<uint16_t>();
-    const auto actual = candidate.RunWithFusion<uint16_t>();
-    if (xnn_init_f16_silu_config() == nullptr) {
-      EXPECT_EQ(candidate.NumOperators(), control.NumOperators());
-    } else {
+    const auto expected = control.RunWithoutFusion<xnn_float16>();
+    const auto actual = candidate.RunWithFusion<xnn_float16>();
+    if (XNN_ARCH_ARM64 &&
+        xnn_is_f16_compatible_config(xnn_init_hardware_config())) {
       ASSERT_EQ(control.NumOperators(), 2);
       ASSERT_EQ(candidate.NumOperators(), 1);
-      EXPECT_EQ(candidate.Node(0)->unary_operator, xnn_unary_silu);
+      ASSERT_EQ(candidate.Node(0)->type, xnn_node_type_silu);
+      EXPECT_EQ(candidate.Value(candidate.Node(0)->inputs[0])->datatype,
+                xnn_datatype_fp16);
+
+      candidate.CreateRuntime(XNN_FLAG_NO_OPERATOR_FUSION);
+      ASSERT_EQ(candidate.NumOperators(), 2);
+      EXPECT_EQ(candidate.Value(candidate.Node(0)->outputs[0])->datatype,
+                xnn_datatype_fp16);
+    } else {
+      EXPECT_EQ(candidate.NumOperators(), control.NumOperators());
     }
     for (size_t i = 0; i < count; ++i) {
-      if (std::isnan(
-              xnn_float16_to_float(xnn_float16_from_bits(expected[i])))) {
-        // Multiplication may propagate either operand's NaN sign and payload.
-        ASSERT_TRUE(
-            std::isnan(xnn_float16_to_float(xnn_float16_from_bits(actual[i]))))
+      const float ref = xnn_float16_to_float(expected[i]);
+      const float result = xnn_float16_to_float(actual[i]);
+      if (std::isnan(ref)) {
+        ASSERT_TRUE(std::isnan(result)) << i;
+      } else if (std::isinf(ref) || xnn_float16_to_float(input[i]) == 0.0f) {
+        ASSERT_EQ(xnn_float16_to_bits(actual[i]),
+                  xnn_float16_to_bits(expected[i]))
             << i;
       } else {
-        ASSERT_EQ(actual[i], expected[i]) << i;
+        ASSERT_NEAR(result, ref, SiLU().Tolerance(ref, xnn_datatype_fp16)) << i;
       }
     }
   }
 }
+
+#if XNN_ARCH_ARM64
+TEST(FP32_SILU, recompile_for_fp16) {
+  if (!xnn_is_f16_compatible_config(xnn_init_hardware_config())) {
+    GTEST_SKIP() << "FP16 inference requires FP16 arithmetic.";
+  }
+  RuntimeTester tester(3);
+  tester.AddInputTensorF32({31}, 0)
+      .AddDynamicTensorF32({31}, 1)
+      .AddOutputTensorF32({31}, 2)
+      .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
+      .AddMultiply(1, 0, 2);
+  tester.CreateRuntime(0);
+  ASSERT_EQ(tester.Node(0)->type, xnn_node_type_silu);
+  tester.CreateRuntime(XNN_FLAG_FORCE_FP16_INFERENCE);
+  ASSERT_EQ(tester.NumOperators(), 3);
+  ASSERT_EQ(tester.Node(1)->type, xnn_node_type_silu);
+  EXPECT_EQ(tester.Value(tester.Node(1)->inputs[0])->datatype,
+            xnn_datatype_fp16);
+}
+#endif
 
 TEST(FP32_SILU, keep_shared_sigmoid) {
   RuntimeTester tester(4);
@@ -178,6 +218,32 @@ TEST(CLAMP_THEN_CLAMP, fusion) {
   ASSERT_EQ(tester.NumOperators(), 1);
   ASSERT_EQ(tester.Node(0)->activation.output_min, output_min);
   ASSERT_EQ(tester.Node(0)->activation.output_max, output_max);
+  ASSERT_EQ(tester.Node(0)->outputs[0], output_id);
+
+  ASSERT_EQ(unoptimized_output, optimized_output);
+}
+
+TEST(CLAMP_THEN_CLAMP_THEN_NOOP_CLAMP, fusion) {
+  RuntimeTester tester(4);
+  const float inf = std::numeric_limits<float>::infinity();
+  uint32_t input_id = 0;
+  uint32_t intermediate_id1 = 1;
+  uint32_t intermediate_id2 = 2;
+  uint32_t output_id = 3;
+  tester.AddInputTensorF32({1, 10, 10, 3}, input_id)
+      .AddDynamicTensorF32({1, 10, 10, 3}, intermediate_id1)
+      .AddDynamicTensorF32({1, 10, 10, 3}, intermediate_id2)
+      .AddOutputTensorF32({1, 10, 10, 3}, output_id)
+      .AddClamp(0.0f, inf, input_id, intermediate_id1)
+      .AddClamp(-0.5f, 0.5f, intermediate_id1, intermediate_id2)
+      .AddClamp(-inf, inf, intermediate_id2, output_id);
+
+  xnnpack::Buffer<float> unoptimized_output = tester.RunWithoutFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 3);
+
+  xnnpack::Buffer<float> optimized_output = tester.RunWithFusion<float>();
+
+  ASSERT_EQ(tester.NumOperators(), 1);
   ASSERT_EQ(tester.Node(0)->outputs[0], output_id);
 
   ASSERT_EQ(unoptimized_output, optimized_output);
