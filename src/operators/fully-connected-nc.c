@@ -3696,9 +3696,11 @@ reshape_fully_connected_nc_with_pack_lh_config(
             batch_size, /*k=*/input_channels, mr_packed, kr, sr);
 
         // Set up the LHS packing as a separate compute.
+        // The LHS rows are laid out with the input stride, not the
+        // plane-rounded channel count used for the packed K domain.
         size_t lhs_stride;
         if (!xnn_safe_mul(
-                input_channels,
+                fully_connected_op->input_pixel_stride,
                 (size_t)1 << packed_lh_config->log2_input_element_size,
                 &lhs_stride)) {
           xnn_log_error(
