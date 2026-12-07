@@ -116,7 +116,7 @@ void xnn_f32_raddstoreexpminusmax_ukernel__${"neonfma" if FMA else "neon"}_rr${1
         vst1q_f32(output, vf${ABC[N:N+4]}); output += 4;
 
       $for N in range(0, BATCH_TILE, 4):
-        vacc${(N // 4) % ACCUMULATORS} = vaddq_f32(vacc${(N // 4) % ACCUMULATORS}, vf${ABC[N:N+4]});
+        vacc${N % ACCUMULATORS} = vaddq_f32(vacc${N % ACCUMULATORS}, vf${ABC[N:N+4]});
     }
     $if ACCUMULATORS > 1:
       $ACC_SLICE = 1

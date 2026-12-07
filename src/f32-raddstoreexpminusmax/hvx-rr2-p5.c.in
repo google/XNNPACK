@@ -121,7 +121,7 @@ void xnn_f32_raddstoreexpminusmax_ukernel__hvx_rr2_p5_u${BATCH_TILE}${"" if ACCU
       output += ${BATCH_TILE};
 
       $for N in range(0, BATCH_TILE, 32):
-        vacc${(N // 32) % ACCUMULATORS} = xnn_add_f32(vacc${(N // 32) % ACCUMULATORS}, vf${int(N/32)});
+        vacc${N % ACCUMULATORS} = xnn_add_f32(vacc${N % ACCUMULATORS}, vf${int(N/32)});
     }
     $if ACCUMULATORS > 1:
       $ACC_SLICE = 1

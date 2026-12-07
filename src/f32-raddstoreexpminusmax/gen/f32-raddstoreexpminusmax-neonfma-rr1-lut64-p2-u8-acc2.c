@@ -110,7 +110,7 @@ void xnn_f32_raddstoreexpminusmax_ukernel__neonfma_rr1_lut64_p2_u8_acc2(
     vst1q_f32(output, vf4567); output += 4;
 
     vacc0 = vaddq_f32(vacc0, vf0123);
-    vacc1 = vaddq_f32(vacc1, vf4567);
+    vacc0 = vaddq_f32(vacc0, vf4567);
   }
   vacc0 = vaddq_f32(vacc0, vacc1);
 
