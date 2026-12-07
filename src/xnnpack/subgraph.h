@@ -535,8 +535,10 @@ struct xnn_runtime {
 enum xnn_status xnn_insert_clamp_node(xnn_subgraph_t subgraph, float output_min,
                                       float output_max, uint32_t node_id);
 
+// Requires SSA rewriting and producer analysis. Flags describe packed grouping.
 enum xnn_status xnn_insert_pack_lh_node(xnn_subgraph_t subgraph,
-                                        uint32_t input_id, uint32_t* new_id);
+                                        uint32_t input_id, uint32_t flags,
+                                        uint32_t* new_id);
 
 enum xnn_status xnn_subgraph_reserve_values(xnn_subgraph_t subgraph,
                                             size_t num_values);
