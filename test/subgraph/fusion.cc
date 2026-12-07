@@ -3,6 +3,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <cstdint>
@@ -13,6 +14,8 @@
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
 #include "src/xnnpack/buffer.h"
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/hardware-config.h"
 #include "src/xnnpack/node-type.h"
 #include "src/xnnpack/subgraph.h"
 #include "test/subgraph/runtime-tester.h"
@@ -21,24 +24,50 @@
 namespace xnnpack {
 
 TEST(FP32_SILU, fuse_both_multiply_orders) {
-#if XNN_ARCH_ARM64
+  const TensorShape shape = {1, 3, 11};
   for (bool swap : {false, true}) {
     RuntimeTester tester(3);
-    tester.AddInputTensorF32({1, 3, 11}, 0)
-        .AddDynamicTensorF32({1, 3, 11}, 1)
-        .AddOutputTensorF32({1, 3, 11}, 2)
+    tester.AddInputTensorF32(shape, 0)
+        .AddDynamicTensorF32(shape, 1)
+        .AddOutputTensorF32(shape, 2)
         .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
         .AddMultiply(swap ? 1 : 0, swap ? 0 : 1, 2);
+    float* input = tester.GetExternalTensorDataF32(0);
+    std::iota(input, input + shape.NumElements(), -16.0f);
     const auto expected = tester.RunWithoutFusion<float>();
     ASSERT_EQ(tester.NumOperators(), 2);
-    EXPECT_EQ(tester.RunWithFusion<float>(), expected);
+    const auto actual = tester.RunWithFusion<float>();
+#if XNN_ARCH_ARM64
     ASSERT_EQ(tester.NumOperators(), 1);
-    EXPECT_EQ(tester.Node(0)->unary_operator, xnn_unary_silu);
-  }
+    EXPECT_EQ(tester.Node(0)->type, xnn_node_type_silu);
 #else
-  GTEST_SKIP() << "The FP32 SiLU fusion requires an optimized kernel.";
+    ASSERT_EQ(tester.NumOperators(), 2);
 #endif
+    ASSERT_EQ(actual.size(), expected.size());
+    for (size_t i = 0; i < actual.size(); ++i) {
+      const float ulp = std::nextafter(expected[i], INFINITY) - expected[i];
+      EXPECT_NEAR(actual[i], expected[i], 8 * ulp) << "input " << input[i];
+    }
+  }
 }
+
+#if XNN_ARCH_ARM64
+TEST(FP32_SILU, recompile_for_fp16) {
+  if (!xnn_is_f16_compatible_config(xnn_init_hardware_config())) {
+    GTEST_SKIP() << "FP16 inference requires FP16 arithmetic.";
+  }
+  RuntimeTester tester(3);
+  tester.AddInputTensorF32({31}, 0)
+      .AddDynamicTensorF32({31}, 1)
+      .AddOutputTensorF32({31}, 2)
+      .AddUnary(xnn_unary_sigmoid, nullptr, 0, 1)
+      .AddMultiply(1, 0, 2);
+  tester.CreateRuntime(0);
+  ASSERT_EQ(tester.Node(0)->type, xnn_node_type_silu);
+  tester.CreateRuntime(XNN_FLAG_FORCE_FP16_INFERENCE);
+  EXPECT_EQ(tester.NumOperators(), 4);
+}
+#endif
 
 TEST(FP32_SILU, keep_shared_sigmoid) {
   RuntimeTester tester(4);

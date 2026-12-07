@@ -360,12 +360,6 @@ struct SigmoidOp {
   }
 };
 
-struct SiLUOp {
-  explicit SiLUOp(const xnn_unary_uparams* params) : sigmoid(params) {}
-  float operator()(float x) const { return x * sigmoid(x); }
-  SigmoidOp<float> sigmoid;
-};
-
 template <typename T>
 struct SquareOp {
   explicit SquareOp(const xnn_unary_uparams*) {}
@@ -549,9 +543,6 @@ const xnn_unary_elementwise_config* get_config(xnn_unary_operator op,
       DISPATCH_OPERATOR_FOR_DATATYPE(datatype, NegateOp);
     case xnn_unary_sigmoid:
       DISPATCH_OPERATOR_FOR_REAL_DATATYPE(datatype, SigmoidOp);
-    case xnn_unary_silu:
-      return datatype == xnn_datatype_fp32 ? get_config<SiLUOp>(float())
-                                           : nullptr;
     case xnn_unary_square:
       DISPATCH_OPERATOR_FOR_DATATYPE(datatype, SquareOp);
     case xnn_unary_square_root:

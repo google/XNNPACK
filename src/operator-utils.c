@@ -244,8 +244,6 @@ const char* xnn_unary_operator_to_string(enum xnn_unary_operator op)
       return "reciprocal_square_root";
     case xnn_unary_sigmoid:
       return "sigmoid";
-    case xnn_unary_silu:
-      return "silu";
     case xnn_unary_square:
       return "square";
     case xnn_unary_square_root:
@@ -438,8 +436,6 @@ const char* xnn_operator_type_to_string_v2(xnn_operator_t op) {
           return "Reciprocal Square Root (NC)";
         case xnn_unary_sigmoid:
           return "Sigmoid (NC)";
-        case xnn_unary_silu:
-          return "SiLU (NC)";
         case xnn_unary_square:
           return "Square (NC)";
         case xnn_unary_square_root:

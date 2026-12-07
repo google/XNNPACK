@@ -243,8 +243,6 @@ static const struct xnn_unary_elementwise_config* get_config(
         return xnn_init_f32_rsqrt_config(flags);
       case xnn_unary_sigmoid:
         return xnn_init_f32_sigmoid_config(flags);
-      case xnn_unary_silu:
-        return xnn_init_f32_silu_config();
       case xnn_unary_sine:
         return xnn_init_f32_sine_config(flags);
       case xnn_unary_square_root:
@@ -662,6 +660,15 @@ static enum xnn_status create_unary_elementwise_nc(
     operator_type, unary_elementwise_config, unary_elementwise_op);
 
   *unary_elementwise_op_out = unary_elementwise_op;
+  return xnn_status_success;
+}
+
+enum xnn_status xnn_create_silu_nc_f32(uint32_t flags, xnn_operator_t* op_out) {
+  XNN_RETURN_IF_ERROR(
+      create_unary_elementwise_nc(flags, xnn_init_f32_silu_config(), NULL, 0,
+                                  xnn_operator_type_silu_nc_f32, op_out));
+  (*op_out)->unary_elementwise.log2_input_size = XNN_LOG2_SIZEOF_FLOAT;
+  (*op_out)->unary_elementwise.log2_output_size = XNN_LOG2_SIZEOF_FLOAT;
   return xnn_status_success;
 }
 

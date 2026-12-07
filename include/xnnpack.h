@@ -599,7 +599,6 @@ enum xnn_unary_operator {
   xnn_unary_cube_root,
   xnn_unary_popcount,
   xnn_unary_sign,
-  xnn_unary_silu,
 };
 
 /// Parameters for xnn_define_unary
