@@ -3062,7 +3062,7 @@ const struct xnn_unary_elementwise_config* xnn_init_f32_silu_config(void) {
 #if XNN_ARCH_ARM64
   static const struct xnn_unary_elementwise_config config = {
       .ukernel = (xnn_vunary_ukernel_fn)
-          xnn_f32_vsilu_ukernel__neonfma_rr1_lut64_p2_nr2recps_u16,
+          xnn_f32_vsilu_ukernel__aarch64_neonfma_rr1_p5_div_u16,
       .element_tile = 16,
   };
   return &config;

@@ -34,6 +34,7 @@ PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS = [
     "src/f32-spmm/gen/f32-spmm-32x2-minmax-aarch64-neonfma.c",
     "src/f32-spmm/gen/f32-spmm-32x4-minmax-aarch64-neonfma.c",
     "src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u16.c",
+    "src/f32-vsilu/gen/f32-vsilu-aarch64-neonfma-rr1-p5-div-u16.c",
 ]
 
 NON_PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS = [
@@ -145,6 +146,8 @@ NON_PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS = [
     "src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u4.c",
     "src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u8.c",
     "src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u12.c",
+    "src/f32-vsilu/gen/f32-vsilu-aarch64-neonfma-rr1-p5-div-u4.c",
+    "src/f32-vsilu/gen/f32-vsilu-aarch64-neonfma-rr1-p5-div-u8.c",
 ]
 
 ALL_NEONFMA_AARCH64_MICROKERNEL_SRCS = PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS + NON_PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS
