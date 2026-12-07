@@ -661,7 +661,6 @@ enum xnn_status xnn_subgraph_rewrite_for_row_sum(xnn_subgraph_t subgraph);
 // per-tensor scale of `b` is broadcast to a per-channel scale array.
 enum xnn_status xnn_subgraph_rewrite_dequant_bmm(xnn_subgraph_t subgraph);
 
-enum xnn_status xnn_subgraph_fusion(xnn_subgraph_t subgraph);
 enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph, uint32_t flags);
 
 void xnn_subgraph_rewrite_for_nchw(xnn_subgraph_t subgraph);

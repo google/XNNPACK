@@ -507,9 +507,16 @@ TEST(CONSTANT_PAD_THEN_CONVOLUTION, not_fused_due_to_padding_value_not_zero) {
   ASSERT_EQ(tester.NumOperators(), 2);
 }
 
-static xnn_status FuseNodes(xnn_subgraph_t subgraph) {
-  xnn_subgraph_clean_up(subgraph);
-  return xnn_subgraph_fusion(subgraph);
+static std::vector<const xnn_node*> NodesOfType(const SubgraphTester& tester,
+                                                xnn_node_type type) {
+  std::vector<const xnn_node*> nodes;
+  for (uint32_t i = 0; i < tester.NumNodes(); ++i) {
+    const xnn_node* node = tester.Node(i);
+    if (node->type == type) {
+      nodes.push_back(node);
+    }
+  }
+  return nodes;
 }
 
 TEST(CONSTANT_PAD_THEN_CONVOLUTION, fusion_fp16) {
@@ -543,16 +550,17 @@ TEST(CONSTANT_PAD_THEN_CONVOLUTION, fusion_fp16) {
               /*group_input_channels=*/3,
               /*group_output_channels=*/32,
           },
-          intermediate_id, filter_id, bias_id, output_id);
+          intermediate_id, filter_id, bias_id, output_id)
+      .Optimize();
 
-  ASSERT_EQ(FuseNodes(tester.Subgraph()), xnn_status_success);
-  ASSERT_EQ(tester.Node(0)->type, xnn_node_type_invalid);
-  ASSERT_EQ(tester.Node(1)->type, xnn_node_type_convolution_2d);
-  ASSERT_EQ(tester.Node(1)->params.convolution_2d.input_padding_top, 2);
-  ASSERT_EQ(tester.Node(1)->params.convolution_2d.input_padding_left, 4);
-  ASSERT_EQ(tester.Node(1)->params.convolution_2d.input_padding_right, 8);
-  ASSERT_EQ(tester.Node(1)->params.convolution_2d.input_padding_bottom, 6);
-  ASSERT_EQ(tester.Node(1)->inputs[0], input_id);
+  EXPECT_TRUE(NodesOfType(tester, xnn_node_type_static_constant_pad).empty());
+  const auto conv_nodes = NodesOfType(tester, xnn_node_type_convolution_2d);
+  ASSERT_EQ(conv_nodes.size(), 1u);
+  const auto& params = conv_nodes.front()->params.convolution_2d;
+  EXPECT_EQ(params.input_padding_top, 2);
+  EXPECT_EQ(params.input_padding_left, 4);
+  EXPECT_EQ(params.input_padding_right, 8);
+  EXPECT_EQ(params.input_padding_bottom, 6);
 }
 
 TEST(CONSTANT_PAD_THEN_CONVOLUTION,
@@ -587,13 +595,17 @@ TEST(CONSTANT_PAD_THEN_CONVOLUTION,
               /*group_input_channels=*/3,
               /*group_output_channels=*/32,
           },
-          intermediate_id, filter_id, bias_id, output_id);
+          intermediate_id, filter_id, bias_id, output_id)
+      .Optimize();
 
-  ASSERT_EQ(FuseNodes(tester.Subgraph()), xnn_status_success);
-  ASSERT_EQ(tester.Node(0)->type, xnn_node_type_static_constant_pad);
-  ASSERT_EQ(tester.Node(1)->type, xnn_node_type_convolution_2d);
-  ASSERT_EQ(tester.Node(1)->params.convolution_2d.input_padding_top, 0);
-  ASSERT_EQ(tester.Node(1)->inputs[0], intermediate_id);
+  EXPECT_EQ(NodesOfType(tester, xnn_node_type_static_constant_pad).size(), 1u);
+  const auto conv_nodes = NodesOfType(tester, xnn_node_type_convolution_2d);
+  ASSERT_EQ(conv_nodes.size(), 1u);
+  const auto& params = conv_nodes.front()->params.convolution_2d;
+  EXPECT_EQ(params.input_padding_top, 0);
+  EXPECT_EQ(params.input_padding_left, 0);
+  EXPECT_EQ(params.input_padding_right, 0);
+  EXPECT_EQ(params.input_padding_bottom, 0);
 }
 
 TEST(CONSTANT_PAD_THEN_CONVOLUTION, fp16_combined_padding_exceeds_uint32) {
@@ -609,11 +621,14 @@ TEST(CONSTANT_PAD_THEN_CONVOLUTION, fp16_combined_padding_exceeds_uint32) {
           ConvolutionParams{Padding{UINT32_MAX, 0, 0, 0}, Kernel{1, 1},
                             Subsampling{UINT32_MAX, 1}, Dilation{1, 1}, 1, 1,
                             1},
-          1, 2, XNN_INVALID_VALUE_ID, 3);
-  ASSERT_EQ(FuseNodes(tester.Subgraph()), xnn_status_success);
-  EXPECT_EQ(tester.Node(0)->type, xnn_node_type_static_constant_pad);
-  ASSERT_EQ(tester.Node(1)->type, xnn_node_type_convolution_2d);
-  EXPECT_EQ(tester.Node(1)->inputs[0], 1u);
+          1, 2, XNN_INVALID_VALUE_ID, 3)
+      .Optimize();
+
+  EXPECT_EQ(NodesOfType(tester, xnn_node_type_static_constant_pad).size(), 1u);
+  const auto conv_nodes = NodesOfType(tester, xnn_node_type_convolution_2d);
+  ASSERT_EQ(conv_nodes.size(), 1u);
+  EXPECT_EQ(conv_nodes.front()->params.convolution_2d.input_padding_top,
+            UINT32_MAX);
 }
 
 template <typename T, typename Y>
@@ -779,20 +794,18 @@ TEST(CONSTANT_PAD_THEN_DEPTHWISE_CONVOLUTION, fusion_fp16) {
                                      Subsampling{1, 1}, Dilation{1, 1},
                                      /*depth_multiplier=*/1,
                                      /*input_channels=*/4},
-          intermediate_id, filter_id, bias_id, output_id);
+          intermediate_id, filter_id, bias_id, output_id)
+      .Optimize();
 
-  ASSERT_EQ(FuseNodes(tester.Subgraph()), xnn_status_success);
-  ASSERT_EQ(tester.Node(0)->type, xnn_node_type_invalid);
-  ASSERT_EQ(tester.Node(1)->type, xnn_node_type_depthwise_convolution_2d);
-  ASSERT_EQ(tester.Node(1)->params.depthwise_convolution_2d.input_padding_top,
-            2);
-  ASSERT_EQ(tester.Node(1)->params.depthwise_convolution_2d.input_padding_left,
-            4);
-  ASSERT_EQ(tester.Node(1)->params.depthwise_convolution_2d.input_padding_right,
-            8);
-  ASSERT_EQ(
-      tester.Node(1)->params.depthwise_convolution_2d.input_padding_bottom, 6);
-  ASSERT_EQ(tester.Node(1)->inputs[0], input_id);
+  EXPECT_TRUE(NodesOfType(tester, xnn_node_type_static_constant_pad).empty());
+  const auto conv_nodes =
+      NodesOfType(tester, xnn_node_type_depthwise_convolution_2d);
+  ASSERT_EQ(conv_nodes.size(), 1u);
+  const auto& params = conv_nodes.front()->params.depthwise_convolution_2d;
+  EXPECT_EQ(params.input_padding_top, 2);
+  EXPECT_EQ(params.input_padding_left, 4);
+  EXPECT_EQ(params.input_padding_right, 8);
+  EXPECT_EQ(params.input_padding_bottom, 6);
 }
 
 TEST(CONSTANT_PAD_THEN_DEPTHWISE_CONVOLUTION,
