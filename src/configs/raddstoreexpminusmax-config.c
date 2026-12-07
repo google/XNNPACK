@@ -105,7 +105,7 @@ static void init_f32_raddstoreexpminusmax_config_impl(struct xnn_raddstoreexpmin
     }
   #elif XNN_ARCH_ARM64
     config->ukernel =
-      XNN_INIT_RADDSTOREEXPMINUSMAX_UKERNEL(xnn_f32_raddstoreexpminusmax_ukernel__neonfma_rr1_p5_u16_acc2);
+      XNN_INIT_RADDSTOREEXPMINUSMAX_UKERNEL(xnn_f32_raddstoreexpminusmax_ukernel__neonfma_rr1_lut64_p2_u16_acc2);
   #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
