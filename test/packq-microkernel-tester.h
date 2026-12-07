@@ -55,6 +55,20 @@ class PackQMicrokernelTester {
 
   size_t sr() const { return this->sr_; }
 
+  PackQMicrokernelTester& m_idx_start(size_t m_idx_start) {
+    this->m_idx_start_ = m_idx_start;
+    return *this;
+  }
+
+  size_t m_idx_start() const { return this->m_idx_start_; }
+
+  PackQMicrokernelTester& packed_offset(size_t packed_offset) {
+    this->packed_offset_ = packed_offset;
+    return *this;
+  }
+
+  size_t packed_offset() const { return this->packed_offset_; }
+
   size_t packed_k() const { return round_up_po2(k(), kr() * sr()); }
 
   size_t packed_m() const { return round_up(m(), mr()); }
@@ -82,6 +96,8 @@ class PackQMicrokernelTester {
   size_t mr_{1};
   size_t kr_{1};
   size_t sr_{1};
+  size_t m_idx_start_{0};
+  size_t packed_offset_{0};
   bool nullbias_{false};
   float input_offset_{0.0f};
 };

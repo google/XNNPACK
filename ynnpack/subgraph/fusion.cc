@@ -710,12 +710,17 @@ bool is_broadcast_noop(const ynn_subgraph& subgraph, const ynn_node& node,
   } else if (const auto* g = std::get_if<ynn_node::gather>(&node.op)) {
     const ynn_value& table = subgraph.value(node.inputs[0]);
     if (table.rank() == 1 && g->axes.size() == 1 && g->axes[0] == 0 &&
-        input_id == node.inputs[1]) {
+        input_id == node.inputs[1] && input_id != node.inputs[0]) {
       return true;
     }
   } else if (const auto* t =
                  std::get_if<ynn_node::static_transpose>(&node.op)) {
     assert(input_id == node.inputs[0]);
+    if (type_element_count(subgraph.value(input_id).type) != 1 &&
+        !t->permutation.empty() && t->permutation[0] > 0 &&
+        axes[t->permutation[0]]) {
+      return false;
+    }
     std::copy_n(t->permutation.begin(),
                 std::min(perm.size(), t->permutation.size()), perm.begin());
     return true;
@@ -759,45 +764,73 @@ bool move_broadcast_to_output(ynn_subgraph& subgraph, ynn_node& broadcast,
   const ynn::axes_set axes = get_broadcast_axes(subgraph, broadcast);
   if (!axes.any()) return false;
 
-  const ynn_value& input = subgraph.value(broadcast.inputs[0]);
   uint32_t broadcast_id = broadcast.outputs[0];
 
   // Do not retype/reshape a value that is visible to the caller.
   if (subgraph.value(broadcast_id).is_external_output()) return false;
 
-  ynn_node* consumer = analysis.single_consumer_of(broadcast_id);
-  if (!consumer) return false;
-
-  // Currently we don't handle any ops with more than one output.
-  if (consumer->outputs.size() != 1) return false;
-
-  const ynn_value& consumer_output = subgraph.value(consumer->outputs[0]);
-  std::vector<int32_t> perm(consumer_output.rank());
-  if (!is_broadcast_noop(subgraph, *consumer, broadcast_id, axes, perm)) {
-    // This consumer needs this broadcast.
-    return false;
-  }
-
-  // Currently we have consumer(broadcast(x)), we want broadcast(consumer(x)).
-  for (uint32_t& input_id : consumer->inputs) {
-    if (input_id == broadcast_id) {
-      // Consume the broadcast input instead.
-      input_id = broadcast.inputs[0];
+  std::vector<ynn_node> new_broadcasts;
+  for (ynn_node* consumer : analysis.consumers[broadcast_id]) {
+    if (consumer->outputs.size() != 1) continue;
+    if (std::find(consumer->inputs.begin(), consumer->inputs.end(),
+                  broadcast_id) == consumer->inputs.end()) {
+      continue;
     }
+
+    uint32_t consumer_output_id = consumer->outputs[0];
+    const ynn_value& consumer_output = subgraph.value(consumer_output_id);
+    std::vector<int32_t> perm(consumer_output.rank());
+    if (!is_broadcast_noop(subgraph, *consumer, broadcast_id, axes, perm)) {
+      continue;
+    }
+
+    uint32_t input_id = broadcast.inputs[0];
+    ynn_type new_type = consumer_output.type;
+    std::vector<slinky::expr> new_extents;
+    if (std::holds_alternative<ynn_node::static_transpose>(consumer->op)) {
+      new_extents =
+          permute(perm, subgraph.value(input_id).extents, slinky::expr{});
+    } else {
+      new_extents = consumer_output.extents;
+      const std::vector<slinky::expr>& input_extents =
+          subgraph.value(input_id).extents;
+      for (size_t d = 0; d < new_extents.size(); ++d) {
+        if (axes[d]) {
+          new_extents[d] =
+              d < input_extents.size() ? input_extents[d] : slinky::expr{};
+        }
+      }
+    }
+    std::vector<slinky::expr> output_extents = consumer_output.extents;
+
+    // Create a new internal value for the unbroadcasted consumer output.
+    // new_internal_value() may reallocate subgraph.values, so do not hold
+    // references into subgraph.values across this call.
+    ynn_value& new_value = subgraph.new_internal_value();
+    new_value.type = new_type;
+    new_value.extents = std::move(new_extents);
+    uint32_t new_value_id = new_value.id;
+
+    for (uint32_t& id : consumer->inputs) {
+      if (id == broadcast_id) {
+        id = input_id;
+      }
+    }
+    consumer->outputs[0] = new_value_id;
+
+    ynn_node new_broadcast;
+    define_static_broadcast(subgraph, new_broadcast, std::move(output_extents),
+                            new_value_id, &consumer_output_id);
+    new_broadcasts.push_back(std::move(new_broadcast));
   }
 
-  // A static_broadcast learns its shape from its output value, which is the
-  // original output of the consumer after this rewrite.
-  ynn_value& broadcast_output = subgraph.value(broadcast.outputs[0]);
-  broadcast_output.type = consumer_output.type;
-  broadcast_output.extents = permute(perm, input.extents, slinky::expr{});
+  if (new_broadcasts.empty()) return false;
 
-  broadcast.inputs[0] = broadcast.outputs[0];
-
-  std::swap(consumer->outputs[0], broadcast.outputs[0]);
+  for (ynn_node& new_broadcast : new_broadcasts) {
+    subgraph.add_node(std::move(new_broadcast));
+  }
   subgraph.topological_sort();
   analysis.invalidate();
-
   return true;
 }
 
@@ -1175,6 +1208,90 @@ bool rewrite_reduce_sum_of_squared(ynn_subgraph& subgraph, ynn_node& node,
 
   YNN_LOG_DEBUG() << "Rewriting reduce_sum(x*x) to reduce_sum_squared(x)";
   reduce_op->op = ynn_reduce_sum_squared;
+  return true;
+}
+
+// Rewrites reduce_sum(multiply(a, b)) to multiply_reduce(a, b) when the
+// innermost dimension is not reduced and a matching multiply_add ternary
+// kernel is available.
+bool rewrite_reduce_multiply(ynn_subgraph& subgraph, ynn_node& node,
+                             subgraph_analysis& analysis) {
+  const ynn_node::reduce* reduce_op = std::get_if<ynn_node::reduce>(&node.op);
+  if (reduce_op == nullptr || reduce_op->op != ynn_reduce_sum ||
+      reduce_op->k_dims.none() || reduce_op->k_dims[0]) {
+    return false;
+  }
+
+  const ynn_value& output = subgraph.value(node.outputs[0]);
+  if (!type_is_integral(output.type) &&
+      (subgraph.flags & YNN_FLAG_FAST_MATH) == 0) {
+    return false;
+  }
+  if (reduce_op->keep_dims) {
+    for (size_t i = 0; i < output.extents.size(); ++i) {
+      if (reduce_op->k_dims[i] && output.extents[i].defined()) {
+        // Partial reduction: output extent along a k_dim is non-trivial.
+        return false;
+      }
+    }
+  }
+
+  ynn_node* mul_node = analysis.producer_of(node.inputs[0]);
+  if (mul_node == nullptr || !is_binary_node(*mul_node, ynn_binary_multiply)) {
+    return false;
+  }
+
+  const ynn_value& mul_out = subgraph.value(mul_node->outputs[0]);
+  if (analysis.consumers[mul_out.id].size() != 1 ||
+      mul_out.is_external_output()) {
+    return false;
+  }
+
+  // Skip trivial extent-1 reductions: multiply_reduce zero-initializes and
+  // read-modify-writes the output, whereas a plain multiply writes once.
+  bool trivial_reduction = true;
+  for (size_t i = 0; i < mul_out.extents.size(); ++i) {
+    if (reduce_op->k_dims[i] && mul_out.extents[i].defined()) {
+      auto ext = slinky::as_constant(mul_out.extents[i]);
+      if (!ext || *ext > 1) {
+        trivial_reduction = false;
+        break;
+      }
+    }
+  }
+  if (trivial_reduction) {
+    return false;
+  }
+
+  uint32_t a_id = mul_node->inputs[0];
+  uint32_t b_id = mul_node->inputs[1];
+  const ynn_value& a = subgraph.value(a_id);
+  const ynn_value& b = subgraph.value(b_id);
+
+  const uint32_t required_flags = ternary_flags(subgraph);
+  ternary_kernel_fn kernel =
+      get_ternary_kernel(ternary_op::multiply_add, a.type, b.type, output.type,
+                         output.type, required_flags);
+  if (!kernel) {
+    kernel = get_ternary_kernel(ternary_op::multiply_add, b.type, a.type,
+                                output.type, output.type, required_flags);
+    if (!kernel) {
+      return false;
+    }
+    std::swap(a_id, b_id);
+  }
+
+  const ynn::axes_set k_dims = reduce_op->k_dims;
+  const bool keep_dims = reduce_op->keep_dims;
+  uint32_t init_c_id = node.inputs[1];
+  uint32_t output_id = node.outputs[0];
+
+  YNN_LOG_DEBUG() << "Rewriting reduce_sum(multiply(a, b)) to "
+                     "multiply_reduce(a, b)";
+  analysis.update_node(node, [&]() {
+    define_multiply_reduce(subgraph, node, k_dims, a_id, b_id, init_c_id,
+                           &output_id, keep_dims, kernel);
+  });
   return true;
 }
 
@@ -2740,6 +2857,7 @@ ynn_status ynn_subgraph::fusion() {
                                                               analysis) ||
                 ynn::rewrite_transpose_stencil_copy(*this, node, analysis) ||
                 ynn::rewrite_reduce_sum_of_squared(*this, node, analysis) ||
+                ynn::rewrite_reduce_multiply(*this, node, analysis) ||
                 ynn::rewrite_reduce_convert(*this, node, analysis) ||
                 ynn::rewrite_reduce_static_transpose(*this, node, analysis) ||
                 ynn::rewrite_reduce_gather(*this, node, analysis) ||

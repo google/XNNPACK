@@ -16,19 +16,19 @@ namespace ynn {
 
 static constexpr dot_cost_models cascade_lake = {
 #ifdef YNN_ARCH_X86_AVX512VNNI
-    // Ratio (predicted / actual): std=0.099, min=0.662, max=1.217 (n=119)
+    // Ratio (predicted / actual): std=0.070, min=0.826, max=1.112 (n=119)
     .x86_avx512vnni_uint8_int2_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/1.07e-10f,
-        /*load_b_cost=*/7.12e-12f,
-        /*output_c=*/3.11e-11f,
+        /*load_a_cost=*/9.93e-11f,
+        /*load_b_cost=*/7.84e-12f,
+        /*output_c=*/3.36e-11f,
     },
-    // Ratio (predicted / actual): std=0.083, min=0.701, max=1.160 (n=140)
+    // Ratio (predicted / actual): std=0.076, min=0.765, max=1.154 (n=140)
     .x86_avx512vnni_uint8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/3.69e-11f,
-        /*load_b_cost=*/1.15e-11f,
-        /*output_c=*/6.40e-11f,
+        /*load_a_cost=*/3.64e-11f,
+        /*load_b_cost=*/9.56e-12f,
+        /*output_c=*/7.51e-11f,
     },
     // Ratio (predicted / actual): std=0.100, min=0.512, max=1.220 (n=238)
     .x86_avx512vnni_uint8_int8_int32 = {

@@ -16,97 +16,90 @@ namespace ynn {
 
 static constexpr dot_cost_models cortex_a720 = {
 #ifdef YNN_ARCH_ARM64_NEONI8MM
-    // Ratio (predicted / actual): std=0.098, min=0.673, max=1.189 (n=140)
-    .arm64_neoni8mm_int8_int2_int32 = {
-        /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/2.53e-11f,
-        /*load_b_cost=*/8.06e-11f,
-        /*output_c=*/1.32e-10f,
-    },
-    // Ratio (predicted / actual): std=0.159, min=0.627, max=1.325 (n=140)
+    // Ratio (predicted / actual): std=0.160, min=0.621, max=1.226 (n=140)
     .arm64_neoni8mm_int8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,
         /*load_a_cost=*/2.73e-11f,
-        /*load_b_cost=*/7.14e-11f,
-        /*output_c=*/1.34e-10f,
+        /*load_b_cost=*/4.29e-11f,
+        /*output_c=*/1.93e-10f,
     },
-    // Ratio (predicted / actual): std=0.201, min=0.613, max=1.426 (n=140)
+    // Ratio (predicted / actual): std=0.185, min=0.703, max=1.324 (n=140)
     .arm64_neoni8mm_int8_int8_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/3.42e-11f,
-        /*load_b_cost=*/1.63e-11f,
-        /*output_c=*/1.43e-10f,
+        /*load_a_cost=*/2.89e-11f,
+        /*load_b_cost=*/1.44e-11f,
+        /*output_c=*/1.19e-10f,
     },
 #endif  // YNN_ARCH_ARM64_NEONI8MM
 #ifdef YNN_ARCH_ARM_NEONBF16
-    // Ratio (predicted / actual): std=0.192, min=0.636, max=1.491 (n=140)
+    // Ratio (predicted / actual): std=0.184, min=0.702, max=1.324 (n=140)
     .arm_neonbf16_bf16_bf16_fp32_k4 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/6.92e-11f,
-        /*load_b_cost=*/3.23e-11f,
-        /*output_c=*/1.38e-10f,
+        /*load_a_cost=*/5.81e-11f,
+        /*load_b_cost=*/2.87e-11f,
+        /*output_c=*/1.18e-10f,
     },
-    // Ratio (predicted / actual): std=0.134, min=0.735, max=1.296 (n=140)
+    // Ratio (predicted / actual): std=0.116, min=0.773, max=1.232 (n=140)
     .arm_neonbf16_bf16_bf16_fp32_k2 = {
-        /*block_overhead=*/2.82e-09f,
-        /*load_a_cost=*/2.31e-10f,
-        /*load_b_cost=*/5.53e-11f,
-        /*output_c=*/2.65e-11f,
+        /*block_overhead=*/2.09e-09f,
+        /*load_a_cost=*/2.01e-10f,
+        /*load_b_cost=*/4.71e-11f,
+        /*output_c=*/2.76e-11f,
     },
 #endif  // YNN_ARCH_ARM_NEONBF16
 #ifdef YNN_ARCH_ARM64_NEON
-    // Ratio (predicted / actual): std=0.209, min=0.600, max=1.467 (n=198)
+    // Ratio (predicted / actual): std=0.193, min=0.574, max=1.377 (n=198)
     .arm64_neon_fp32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/2.48e-10f,
-        /*load_b_cost=*/1.13e-10f,
-        /*output_c=*/1.30e-10f,
+        /*load_a_cost=*/2.29e-10f,
+        /*load_b_cost=*/9.27e-11f,
+        /*output_c=*/1.13e-10f,
     },
-    // Ratio (predicted / actual): std=0.195, min=0.658, max=1.439 (n=200)
+    // Ratio (predicted / actual): std=0.191, min=0.661, max=1.375 (n=200)
     .arm64_neon_fp64 = {
-        /*block_overhead=*/1.38e-09f,
-        /*load_a_cost=*/2.47e-10f,
-        /*load_b_cost=*/2.35e-10f,
-        /*output_c=*/1.62e-10f,
+        /*block_overhead=*/4.79e-10f,
+        /*load_a_cost=*/2.24e-10f,
+        /*load_b_cost=*/1.91e-10f,
+        /*output_c=*/1.63e-10f,
     },
-    // Ratio (predicted / actual): std=0.145, min=0.647, max=1.345 (n=200)
+    // Ratio (predicted / actual): std=0.135, min=0.696, max=1.289 (n=200)
     .arm64_neon_bf16_bf16_fp32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/3.47e-10f,
-        /*load_b_cost=*/1.85e-10f,
-        /*output_c=*/9.04e-11f,
+        /*load_a_cost=*/3.19e-10f,
+        /*load_b_cost=*/1.54e-10f,
+        /*output_c=*/8.67e-11f,
     },
 #endif  // YNN_ARCH_ARM64_NEON
 #ifdef YNN_ARCH_ARM_NEONDOT
-    // Ratio (predicted / actual): std=0.132, min=0.656, max=1.279 (n=120)
+    // Ratio (predicted / actual): std=0.128, min=0.757, max=1.196 (n=120)
     .arm_neondot_int8_int2_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/7.31e-11f,
-        /*load_b_cost=*/4.33e-11f,
-        /*output_c=*/5.35e-11f,
+        /*load_a_cost=*/6.23e-11f,
+        /*load_b_cost=*/3.66e-11f,
+        /*output_c=*/8.62e-11f,
     },
-    // Ratio (predicted / actual): std=0.161, min=0.706, max=1.362 (n=160)
+    // Ratio (predicted / actual): std=0.185, min=0.684, max=1.346 (n=160)
     .arm_neondot_int8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/8.33e-11f,
-        /*load_b_cost=*/6.55e-11f,
-        /*output_c=*/5.52e-11f,
+        /*load_a_cost=*/7.23e-11f,
+        /*load_b_cost=*/4.32e-11f,
+        /*output_c=*/1.42e-10f,
     },
-    // Ratio (predicted / actual): std=0.223, min=0.598, max=1.508 (n=180)
+    // Ratio (predicted / actual): std=0.208, min=0.663, max=1.357 (n=160)
     .arm_neondot_int8_int8_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/6.74e-11f,
-        /*load_b_cost=*/2.78e-11f,
-        /*output_c=*/1.22e-10f,
+        /*load_a_cost=*/5.18e-11f,
+        /*load_b_cost=*/2.49e-11f,
+        /*output_c=*/9.26e-11f,
     },
 #endif  // YNN_ARCH_ARM_NEONDOT
 #ifdef YNN_ARCH_ARM_NEON
-    // Ratio (predicted / actual): std=0.185, min=0.620, max=1.369 (n=200)
+    // Ratio (predicted / actual): std=0.213, min=0.681, max=1.579 (n=200)
     .arm_neon_int8_int8_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/4.50e-10f,
-        /*load_b_cost=*/2.42e-10f,
-        /*output_c=*/2.30e-10f,
+        /*load_a_cost=*/4.46e-10f,
+        /*load_b_cost=*/1.53e-10f,
+        /*output_c=*/2.44e-10f,
     },
 #endif  // YNN_ARCH_ARM_NEON
 };

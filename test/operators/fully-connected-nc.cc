@@ -18,10 +18,13 @@
 
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
+#include "src/xnnpack/cache.h"
 #include "src/xnnpack/common.h"
+#include "src/xnnpack/config.h"
 #include "src/xnnpack/internal.h"
 #include "src/xnnpack/isa-checks.h"
 #include "src/xnnpack/math.h"
+#include "src/xnnpack/params.h"
 #include "test/operators/fully-connected-operator-tester.h"
 
 TEST(FULLY_CONNECTED_NC_QS8, unit_batch) {
@@ -3431,6 +3434,324 @@ TEST(FULLY_CONNECTED_NC_QP8_F32_QB4W, small_batch_with_output_stride) {
       .kernel_zero_point(8)
       .output_stride(29)
       .TestQP8F32QB4W();
+}
+
+TEST(FULLY_CONNECTED_NC_QP8_F32_QB4W, signed_weights_bl_bias) {
+  for (size_t ic = 32; ic <= 256; ic *= 2) {
+    for (size_t bs = 32; bs <= ic; bs *= 2) {
+      FullyConnectedOperatorTester()
+          .has_bias(true)
+          .batch_size(1)
+          .output_channels(19)
+          .input_channels(ic)
+          .block_size(bs)
+          .kernel_zero_point(0)
+          .TestQP8F32QB4W();
+    }
+  }
+}
+
+TEST(FULLY_CONNECTED_NC_QP8_F32_QB4W, signed_weights_multi_tile_no_bias) {
+  FullyConnectedOperatorTester()
+      .has_bias(false)
+      .batch_size(19)
+      .output_channels(133)
+      .input_channels(64)
+      .block_size(32)
+      .kernel_zero_point(0)
+      .TestQP8F32QB4W();
+}
+
+TEST(FULLY_CONNECTED_NC_QP8_F32_QB4W, signed_weights_transpose_w) {
+  for (bool has_bias : {false, true}) {
+    FullyConnectedOperatorTester()
+        .transpose_weights(true)
+        .has_bias(has_bias)
+        .batch_size(12)
+        .output_channels(70)
+        .input_channels(64)
+        .block_size(32)
+        .kernel_zero_point(0)
+        .TestQP8F32QB4W();
+  }
+}
+
+TEST(FULLY_CONNECTED_NC_QP8_F32_QB4W, transpose_w_tail_sizes) {
+  for (uint8_t kernel_zero_point : {uint8_t{0}, uint8_t{8}}) {
+    for (size_t output_channels : {1, 16, 63, 64, 65, 70}) {
+      FullyConnectedOperatorTester()
+          .transpose_weights(true)
+          .has_bias(true)
+          .batch_size(4)
+          .output_channels(output_channels)
+          .input_channels(64)
+          .block_size(32)
+          .kernel_zero_point(kernel_zero_point)
+          .TestQP8F32QB4W();
+    }
+  }
+}
+
+TEST(FULLY_CONNECTED_NC_QP8_F32_QB4W, packing_scratch_oom) {
+  class FailingAllocateGuard {
+   public:
+    explicit FailingAllocateGuard(size_t fail_at)
+        : fail_at_(fail_at), saved_allocator_(xnn_params.allocator) {
+      xnn_params.allocator.context = this;
+      xnn_params.allocator.allocate = Allocate;
+      xnn_params.allocator.reallocate = Reallocate;
+      xnn_params.allocator.deallocate = Deallocate;
+      xnn_params.allocator.aligned_allocate = AlignedAllocate;
+      xnn_params.allocator.aligned_deallocate = AlignedDeallocate;
+    }
+    ~FailingAllocateGuard() { xnn_params.allocator = saved_allocator_; }
+
+    FailingAllocateGuard(const FailingAllocateGuard&) = delete;
+    FailingAllocateGuard& operator=(const FailingAllocateGuard&) = delete;
+
+    size_t live_allocations() const { return live_allocations_; }
+    size_t live_aligned_allocations() const {
+      return live_aligned_allocations_;
+    }
+
+   private:
+    static void* Allocate(void* context, size_t size) {
+      auto* self = static_cast<FailingAllocateGuard*>(context);
+      if (self->allocate_count_++ == self->fail_at_) {
+        return nullptr;
+      }
+      void* ptr =
+          self->saved_allocator_.allocate(self->saved_allocator_.context, size);
+      if (ptr != nullptr) {
+        self->live_allocations_++;
+      }
+      return ptr;
+    }
+    static void* Reallocate(void* context, void* ptr, size_t size) {
+      auto* self = static_cast<FailingAllocateGuard*>(context);
+      void* new_ptr = self->saved_allocator_.reallocate(
+          self->saved_allocator_.context, ptr, size);
+      if (ptr == nullptr && new_ptr != nullptr) {
+        self->live_allocations_++;
+      }
+      return new_ptr;
+    }
+    static void Deallocate(void* context, void* ptr) {
+      auto* self = static_cast<FailingAllocateGuard*>(context);
+      if (ptr != nullptr) {
+        self->live_allocations_--;
+      }
+      self->saved_allocator_.deallocate(self->saved_allocator_.context, ptr);
+    }
+    static void* AlignedAllocate(void* context, size_t alignment, size_t size) {
+      auto* self = static_cast<FailingAllocateGuard*>(context);
+      void* ptr = self->saved_allocator_.aligned_allocate(
+          self->saved_allocator_.context, alignment, size);
+      if (ptr != nullptr) {
+        self->live_aligned_allocations_++;
+      }
+      return ptr;
+    }
+    static void AlignedDeallocate(void* context, void* ptr) {
+      auto* self = static_cast<FailingAllocateGuard*>(context);
+      if (ptr != nullptr) {
+        self->live_aligned_allocations_--;
+      }
+      self->saved_allocator_.aligned_deallocate(self->saved_allocator_.context,
+                                                ptr);
+    }
+
+    const size_t fail_at_;
+    size_t allocate_count_ = 0;
+    size_t live_allocations_ = 0;
+    size_t live_aligned_allocations_ = 0;
+    const struct xnn_allocator saved_allocator_;
+  };
+
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  if (xnn_init_qp8_f32_qb4w_gemm_config() == nullptr) {
+    GTEST_SKIP();
+  }
+
+  constexpr size_t kInputChannels = 64;
+  constexpr size_t kOutputChannels = 70;
+  constexpr size_t kBlockSize = 32;
+  constexpr size_t kNumBlocks = kInputChannels / kBlockSize;
+  const std::vector<uint8_t> kernel(
+      kInputChannels * ((kOutputChannels + 1) / 2), 0x88);
+  const std::vector<uint16_t> scales(kOutputChannels * kNumBlocks,
+                                     math_cvt_bf16_fp32(1.0f));
+  const std::vector<float> bias(kOutputChannels, 0.0f);
+
+  // Warm up fingerprint cache so allocation counts reflect operator creation.
+  {
+    xnn_operator_t warmup_op = nullptr;
+    ASSERT_EQ(
+        xnn_status_success,
+        xnn_create_fully_connected_nc_qp8_f32_qb4w(
+            kInputChannels, kOutputChannels, kInputChannels, kOutputChannels,
+            kBlockSize, /*kernel_zero_point=*/8, scales.data(), kernel.data(),
+            bias.data(), -std::numeric_limits<float>::infinity(),
+            +std::numeric_limits<float>::infinity(), /*flags=*/0,
+            /*weights_cache=*/nullptr, &warmup_op));
+    ASSERT_EQ(xnn_status_success, xnn_delete_operator(warmup_op));
+  }
+
+  struct Case {
+    uint8_t kernel_zero_point;
+    uint32_t flags;
+  };
+  for (const Case test_case : {Case{0, 0}, Case{0, XNN_FLAG_TRANSPOSE_WEIGHTS},
+                               Case{8, XNN_FLAG_TRANSPOSE_WEIGHTS}}) {
+    size_t fail_idx = 0;
+    for (; fail_idx < 16; ++fail_idx) {
+      xnn_weights_cache_t weights_cache = nullptr;
+      ASSERT_EQ(xnn_status_success, xnn_create_weights_cache(&weights_cache));
+      std::unique_ptr<xnn_weights_cache_provider,
+                      decltype(&xnn_delete_weights_cache)>
+          auto_cache(weights_cache, xnn_delete_weights_cache);
+      auto* internal_cache = static_cast<struct xnn_internal_weights_cache*>(
+          weights_cache->context);
+
+      xnn_operator_t op = nullptr;
+      xnn_status status = xnn_status_invalid_state;
+      size_t live_allocs = 0;
+      size_t live_aligned = 0;
+      {
+        FailingAllocateGuard guard(fail_idx);
+        status = xnn_create_fully_connected_nc_qp8_f32_qb4w(
+            kInputChannels, kOutputChannels, kInputChannels, kOutputChannels,
+            kBlockSize, test_case.kernel_zero_point, scales.data(),
+            kernel.data(), bias.data(), -std::numeric_limits<float>::infinity(),
+            +std::numeric_limits<float>::infinity(), test_case.flags,
+            weights_cache, &op);
+        if (status == xnn_status_success) {
+          ASSERT_EQ(xnn_status_success, xnn_delete_operator(op));
+        }
+        live_allocs = guard.live_allocations();
+        live_aligned = guard.live_aligned_allocations();
+      }
+
+      if (status == xnn_status_success) {
+        EXPECT_EQ(internal_cache->cache.num_entries, 1u);
+        break;
+      }
+      ASSERT_EQ(status, xnn_status_out_of_memory);
+      EXPECT_EQ(op, nullptr);
+      EXPECT_EQ(internal_cache->cache.num_entries, 0u);
+      EXPECT_EQ(internal_cache->cache.weights.size, 0u);
+      EXPECT_EQ(live_allocs, 0u);
+      EXPECT_EQ(live_aligned, 0u);
+    }
+    // compute, convolution_op, and qb4_scratch each perform an allocation.
+    EXPECT_GE(fail_idx, 3u);
+    EXPECT_LT(fail_idx, 16u);
+  }
+}
+
+TEST(FULLY_CONNECTED_NC_QP8_F32_QB4W, overflow_create_weights_stride) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  const struct xnn_gemm_config* gemm_config =
+      xnn_init_qp8_f32_qb4w_gemm_config();
+  if (gemm_config == nullptr || gemm_config->nr < 16 || sizeof(size_t) != 8) {
+    GTEST_SKIP();
+  }
+  const size_t k =
+      static_cast<size_t>(UINT64_C(1) << 63) / (gemm_config->nr / 4);
+  const uint16_t scale = math_cvt_bf16_fp32(1.0f);
+  const uint8_t kernel = 0x88;
+  const float bias = 0.0f;
+  xnn_operator_t op = nullptr;
+  ASSERT_EQ(xnn_status_out_of_memory,
+            xnn_create_fully_connected_nc_qp8_f32_qb4w(
+                /*input_channels=*/k, /*output_channels=*/1, /*input_stride=*/k,
+                /*output_stride=*/1, /*block_size=*/k, /*kernel_zero_point=*/8,
+                &scale, &kernel, &bias, -std::numeric_limits<float>::infinity(),
+                +std::numeric_limits<float>::infinity(), /*flags=*/0,
+                /*weights_cache=*/nullptr, &op));
+  EXPECT_EQ(op, nullptr);
+}
+
+TEST(FULLY_CONNECTED_NC_QP8_F32_QB4W, weights_cache_seed_includes_zero_point) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  if (xnn_init_qp8_f32_qb4w_gemm_config() == nullptr) {
+    GTEST_SKIP();
+  }
+  xnn_weights_cache_t base_cache = nullptr;
+  ASSERT_EQ(xnn_status_success, xnn_create_weights_cache(&base_cache));
+  std::unique_ptr<xnn_weights_cache_provider,
+                  decltype(&xnn_delete_weights_cache)>
+      auto_cache(base_cache, xnn_delete_weights_cache);
+
+  struct RecordingCache {
+    xnn_weights_cache_t base;
+    std::vector<uint32_t> lookup_seeds;
+    std::vector<uint32_t> insert_seeds;
+  } recording{base_cache, {}, {}};
+
+  xnn_weights_cache_provider provider{};
+  provider.context = &recording;
+  provider.look_up = [](void* ctx,
+                        const struct xnn_weights_cache_look_up_key* key) {
+    auto* rec = static_cast<RecordingCache*>(ctx);
+    rec->lookup_seeds.push_back(key->seed);
+    return rec->base->look_up(rec->base->context, key);
+  };
+  provider.reserve_space = [](void* ctx, size_t n) {
+    auto* rec = static_cast<RecordingCache*>(ctx);
+    return rec->base->reserve_space(rec->base->context, n);
+  };
+  provider.look_up_or_insert =
+      [](void* ctx, const struct xnn_weights_cache_look_up_key* key, void* ptr,
+         size_t size) {
+        auto* rec = static_cast<RecordingCache*>(ctx);
+        rec->insert_seeds.push_back(key->seed);
+        return rec->base->look_up_or_insert(rec->base->context, key, ptr, size);
+      };
+  provider.is_finalized = [](void* ctx) {
+    auto* rec = static_cast<RecordingCache*>(ctx);
+    return rec->base->is_finalized(rec->base->context);
+  };
+  provider.offset_to_addr = [](void* ctx, size_t offset) {
+    auto* rec = static_cast<RecordingCache*>(ctx);
+    return rec->base->offset_to_addr(rec->base->context, offset);
+  };
+  provider.delete_cache = [](void* ctx) {
+    auto* rec = static_cast<RecordingCache*>(ctx);
+    return rec->base->delete_cache(rec->base->context);
+  };
+
+  constexpr size_t kInputChannels = 64;
+  constexpr size_t kOutputChannels = 16;
+  constexpr size_t kBlockSize = 32;
+  const std::vector<uint8_t> kernel(kInputChannels * kOutputChannels / 2, 0x12);
+  const std::vector<uint16_t> scales(
+      kOutputChannels * (kInputChannels / kBlockSize),
+      math_cvt_bf16_fp32(1.0f));
+  const std::vector<float> bias(kOutputChannels, 0.0f);
+
+  for (const uint32_t flags :
+       {uint32_t{0}, uint32_t{XNN_FLAG_TRANSPOSE_WEIGHTS}}) {
+    for (const uint8_t zp : {uint8_t{8}, uint8_t{0}}) {
+      xnn_operator_t op = nullptr;
+      ASSERT_EQ(
+          xnn_status_success,
+          xnn_create_fully_connected_nc_qp8_f32_qb4w(
+              kInputChannels, kOutputChannels, kInputChannels, kOutputChannels,
+              kBlockSize, zp, scales.data(), kernel.data(), bias.data(),
+              -std::numeric_limits<float>::infinity(),
+              +std::numeric_limits<float>::infinity(), flags, &provider, &op));
+      ASSERT_EQ(xnn_status_success, xnn_delete_operator(op));
+    }
+  }
+
+  ASSERT_EQ(recording.lookup_seeds.size(), 4u);
+  EXPECT_EQ(recording.lookup_seeds, recording.insert_seeds);
+  for (size_t i = 0; i < recording.lookup_seeds.size(); ++i) {
+    for (size_t j = i + 1; j < recording.lookup_seeds.size(); ++j) {
+      EXPECT_NE(recording.lookup_seeds[i], recording.lookup_seeds[j]);
+    }
+  }
 }
 
 TEST(FULLY_CONNECTED_NC_QP8_F32_QC8W, unit_batch) {

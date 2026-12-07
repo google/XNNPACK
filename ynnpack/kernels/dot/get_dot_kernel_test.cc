@@ -269,7 +269,9 @@ TEST(get_dot_kernel, int4_amxint8) {
     EXPECT_EQ(get_name(uint8_int4, {4, 4096, 32}, packed_shape),
               "dot_uint8_int4_int32_4x32x8_1x16x8_avx512vnni");
     EXPECT_EQ(get_name(uint8_int4, {4, 4096, 5376}, packed_shape),
-              "dot_uint8_int4_int32_16x32x64_16x16x8_amxint8");
+              cost_models == &golden_cove
+                  ? "dot_uint8_int4_int32_16x32x64_16x16x8_amxint8"
+                  : "dot_uint8_int4_int32_4x32x8_1x16x8_avx512vnni");
     EXPECT_EQ(get_name(uint8_int4, {8, 4096, 5376}, packed_shape),
               "dot_uint8_int4_int32_16x32x64_16x16x8_amxint8");
     EXPECT_EQ(get_name(uint8_int4, {16, 4096, 5376}, packed_shape),

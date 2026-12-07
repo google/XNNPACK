@@ -32,11 +32,14 @@
 // f16-qc8w-gemm) by using HVX to unpack/dequantize 4-bit and 8-bit weights into
 // the VTCM FP16 weight buffers in parallel with HMX 32x32x2 tile execution.
 
+#if __HEXAGON_ARCH__ >= 73
+
 // HMX activation/weight operand sizes are limited to 64 KB (16-bit byte count),
 // i.e. 32 rows x 1024 FP16 elements per issue on Hexagon V81; earlier
 // generations (V73 simulator) stall above ~32 KB, so `max_k_chunk` is chosen at
 // init. Larger K is split into chunks accumulated in FP16.
-#define XNN_HMX_MAX_K_CHUNK 1024
+#define XNN_F16_HMX_MAX_K_CHUNK 1024
+#define XNN_F16_HMX_AUTONOMOUS_PREEMPT_MASK (2U | 4U | 8U)
 
 static const uint8_t k_vrdelta_controls_out[128] XNN_ALIGN(128) = {
     0x00, 0x00, 0x40, 0x40, 0x42, 0x42, 0x02, 0x02, 0x44, 0x44, 0x04, 0x04,
@@ -76,11 +79,43 @@ static const uint8_t k_vdelta_controls_out[128] XNN_ALIGN(128) = {
 // TODO(b/574286664): Add multi-threading support (e.g., overlapping HVX
 // LHS/RHS VTCM staging across worker threads with HMX tile execution, or
 // pipelining threads across VTCM buffers) to improve performance.
-struct xnn_hmx_vtcm_context {
+#ifdef HAP_COMPUTE_RES_AUTONOMOUS_PREEMPTION
+typedef compute_res_hmx_mutex_t xnn_f16_hmx_crm_mutex_t;
+#else
+typedef enum {
+  HAP_COMPUTE_RES_PREEMPTION_CAPABILITY = 1,
+} xnn_f16_compute_res_capability_id_t;
+typedef struct {
+  void* mutex;
+  void (*lock)(void* mutex);
+  void (*unlock)(void* mutex);
+} xnn_f16_hmx_crm_mutex_t;
+int __attribute__((weak)) crm_query_capability(
+    xnn_f16_compute_res_capability_id_t capability_id, unsigned int* data);
+int __attribute__((weak)) crm_hmx_lock3(unsigned int context_id,
+                                        compute_res_hmx_type_t type,
+                                        xnn_f16_hmx_crm_mutex_t* mutex,
+                                        unsigned int timeout_us);
+int __attribute__((weak)) crm_hmx_unlock3(unsigned int context_id,
+                                          compute_res_hmx_type_t type,
+                                          xnn_f16_hmx_crm_mutex_t* mutex);
+#endif
+
+enum xnn_f16_hmx_lock_mode {
+  XNN_F16_HMX_LOCK_NONE = 0,
+  XNN_F16_HMX_LOCK_SHARED_V3 = 1,
+  XNN_F16_HMX_LOCK_SHARED_V2 = 2,
+  XNN_F16_HMX_LOCK_SINGLE_THREAD = 3,
+};
+
+// Shared between f16-gemm and f16-igemm via a distinct weak symbol so its
+// layout does not collide with qs8/qd8's `xnn_hmx_ctx`. Keep identical to
+// `src/f16-igemm/c2-hmx.c.in`.
+struct xnn_f16_hmx_vtcm_context {
   pthread_mutex_t mutex;
   bool initialized;
   bool init_failed;
-  bool shared_lock;
+  enum xnn_f16_hmx_lock_mode lock_mode;
   uint32_t context_id;
   int power_ctx;
   uint8_t* vtcm_base;
@@ -90,25 +125,48 @@ struct xnn_hmx_vtcm_context {
   uint8_t* vtcm_wgt;
   uint8_t* vtcm_wgt_pong;
   size_t max_k_chunk;
+  qurt_thread_t locked_tids[64];
+  xnn_f16_hmx_crm_mutex_t locked_crm_mutex[64];
+  size_t num_locked_tids;
 };
 
-static struct xnn_hmx_vtcm_context xnn_hmx_ctx = {
+__attribute__((weak)) struct xnn_f16_hmx_vtcm_context xnn_f16_hmx_ctx = {
     .mutex = PTHREAD_MUTEX_INITIALIZER,
 };
 
-static _Thread_local bool xnn_hmx_thread_locked;
-
-// Must be called with `xnn_hmx_ctx.mutex` held.
-static bool xnn_hmx_lock_thread(void) {
-  if (xnn_hmx_thread_locked) {
-    return true;
+// Must be called with `xnn_f16_hmx_ctx.mutex` held.
+static bool xnn_f16_hmx_lock_thread(xnn_f16_hmx_crm_mutex_t* out_crm_mutex) {
+  const qurt_thread_t tid = qurt_thread_get_id();
+  for (size_t i = 0; i < xnn_f16_hmx_ctx.num_locked_tids; ++i) {
+    if (xnn_f16_hmx_ctx.locked_tids[i] == tid) {
+      *out_crm_mutex = xnn_f16_hmx_ctx.locked_crm_mutex[i];
+      return true;
+    }
   }
-  if (!xnn_hmx_ctx.shared_lock ||
-      HAP_compute_res_hmx_lock2(xnn_hmx_ctx.context_id,
-                                HAP_COMPUTE_RES_HMX_SHARED) != 0) {
-    return false;
+  xnn_f16_hmx_crm_mutex_t crm_mutex = {0};
+  switch (xnn_f16_hmx_ctx.lock_mode) {
+    case XNN_F16_HMX_LOCK_SHARED_V3:
+      if (crm_hmx_lock3 == NULL ||
+          crm_hmx_lock3(xnn_f16_hmx_ctx.context_id, HAP_COMPUTE_RES_HMX_SHARED,
+                        &crm_mutex, 100000) != 0) {
+        return false;
+      }
+      break;
+    case XNN_F16_HMX_LOCK_SHARED_V2:
+      if (HAP_compute_res_hmx_lock2(xnn_f16_hmx_ctx.context_id,
+                                    HAP_COMPUTE_RES_HMX_SHARED) != 0) {
+        return false;
+      }
+      break;
+    default:
+      return false;
   }
-  xnn_hmx_thread_locked = true;
+  if (xnn_f16_hmx_ctx.num_locked_tids < 64) {
+    const size_t idx = xnn_f16_hmx_ctx.num_locked_tids++;
+    xnn_f16_hmx_ctx.locked_tids[idx] = tid;
+    xnn_f16_hmx_ctx.locked_crm_mutex[idx] = crm_mutex;
+  }
+  *out_crm_mutex = crm_mutex;
   return true;
 }
 
@@ -258,6 +316,12 @@ static XNN_INLINE HVX_VectorPair deinterleave_out_pair(
   return Q6_W_vshuff_VVR(v9, v8, -64);
 }
 
+// Hexagon Tools v8.8 lowers `Q6_Vhf_vadd_VhfVhf` to `V6_vadd_hf_hf`, which
+// returns wrong results on V81+ hardware; go through `qf16` like v19.0.
+static XNN_INLINE HVX_Vector hvx_add_hf(HVX_Vector a, HVX_Vector b) {
+  return Q6_Vhf_equals_Vqf16(Q6_Vqf16_vadd_VhfVhf(a, b));
+}
+
 static XNN_INLINE void store_out_pair(
     size_t i,
     size_t mr,
@@ -269,7 +333,7 @@ static XNN_INLINE void store_out_pair(
     HVX_Vector v_bias,
     HVX_Vector v_min,
     HVX_Vector v_max) {
-  v_even = Q6_Vhf_vadd_VhfVhf(v_even, v_bias);
+  v_even = hvx_add_hf(v_even, v_bias);
   v_even = Q6_Vhf_vmin_VhfVhf(Q6_Vhf_vmax_VhfVhf(v_even, v_min), v_max);
   xnn_float16* c_even = (xnn_float16*) ((uintptr_t) c + (2 * i) * cm_stride);
   if (step_nc >= 64) {
@@ -278,7 +342,7 @@ static XNN_INLINE void store_out_pair(
     Q6_V_vstu_variable(c_even, step_nc * sizeof(xnn_float16), v_even);
   }
   if (2 * i + 1 < mr) {
-    v_odd = Q6_Vhf_vadd_VhfVhf(v_odd, v_bias);
+    v_odd = hvx_add_hf(v_odd, v_bias);
     v_odd = Q6_Vhf_vmin_VhfVhf(Q6_Vhf_vmax_VhfVhf(v_odd, v_min), v_max);
     xnn_float16* c_odd =
         (xnn_float16*) ((uintptr_t) c + (2 * i + 1) * cm_stride);
@@ -290,88 +354,226 @@ static XNN_INLINE void store_out_pair(
   }
 }
 
-// Must be called with `xnn_hmx_ctx.mutex` held.
-static bool xnn_init_hmx_vtcm(void) {
+// Must be called with `xnn_f16_hmx_ctx.mutex` held.
+static bool xnn_init_f16_hmx_vtcm(void) {
   HAP_power_request_t request = {
       .type = HAP_power_set_apptype,
       .apptype = HAP_POWER_COMPUTE_CLIENT_CLASS,
   };
-  HAP_power_set(&xnn_hmx_ctx.power_ctx, &request);
+  HAP_power_set(&xnn_f16_hmx_ctx.power_ctx, &request);
+
+  request = (HAP_power_request_t) {
+      .type = HAP_power_set_DCVS_v3,
+      .dcvs_v3 = {
+          .set_dcvs_enable = 1,
+          .dcvs_enable = 1,
+          .dcvs_option = HAP_DCVS_V2_PERFORMANCE_MODE,
+          .set_latency = 1,
+          .latency = 100,
+          .set_core_params = 1,
+          .core_params = {
+              .min_corner = HAP_DCVS_VCORNER_MAX,
+              .max_corner = HAP_DCVS_VCORNER_MAX,
+              .target_corner = HAP_DCVS_VCORNER_MAX,
+          },
+          .set_bus_params = 1,
+          .bus_params = {
+              .min_corner = HAP_DCVS_VCORNER_MAX,
+              .max_corner = HAP_DCVS_VCORNER_MAX,
+              .target_corner = HAP_DCVS_VCORNER_MAX,
+          },
+          .set_sleep_disable = 1,
+          .sleep_disable = HAP_DCVS_LPM_LEVEL1,
+      },
+  };
+  if (HAP_power_set(&xnn_f16_hmx_ctx.power_ctx, &request) != 0) {
+    request = (HAP_power_request_t) {
+        .type = HAP_power_set_DCVS_v2,
+        .dcvs_v2 = {
+            .dcvs_enable = 1,
+            .dcvs_option = HAP_DCVS_V2_PERFORMANCE_MODE,
+            .set_latency = 1,
+            .latency = 100,
+            .set_dcvs_params = 1,
+            .dcvs_params = {
+                .min_corner = HAP_DCVS_VCORNER_MAX,
+                .max_corner = HAP_DCVS_VCORNER_MAX,
+                .target_corner = HAP_DCVS_VCORNER_MAX,
+            },
+        },
+    };
+    HAP_power_set(&xnn_f16_hmx_ctx.power_ctx, &request);
+  }
 
   request = (HAP_power_request_t) {
       .type = HAP_power_set_HVX,
       .hvx.power_up = 1,
   };
-  HAP_power_set(&xnn_hmx_ctx.power_ctx, &request);
+  HAP_power_set(&xnn_f16_hmx_ctx.power_ctx, &request);
 
   request = (HAP_power_request_t) {
       .type = HAP_power_set_HMX,
       .hmx.power_up = 1,
   };
-  if (HAP_power_set(&xnn_hmx_ctx.power_ctx, &request) != 0) {
+  if (HAP_power_set(&xnn_f16_hmx_ctx.power_ctx, &request) != 0) {
+    HAP_power_destroy(&xnn_f16_hmx_ctx.power_ctx);
     return false;
   }
 
+  // Pad `compute_res_attr_t` (64B in SDK v5, 160B in SDK v6) so binaries built
+  // against older headers do not overflow stack on newer DSP firmware.
   const unsigned int required_vtcm_bytes = 384 * 1024;
-  compute_res_attr_t compute_res;
-  HAP_compute_res_attr_init(&compute_res);
-  HAP_compute_res_attr_set_vtcm_param(&compute_res, required_vtcm_bytes, 1);
-  HAP_compute_res_attr_set_hmx_param(&compute_res, 1);
-  xnn_hmx_ctx.context_id = HAP_compute_res_acquire(&compute_res, 100000);
-  if (xnn_hmx_ctx.context_id == 0) {
-    return false;
+  union {
+    compute_res_attr_t attr;
+    unsigned long long pad[24];
+  } compute_res;
+
+  unsigned int preempt_caps = 0;
+  const bool has_auto_preempt =
+      (crm_query_capability != NULL && crm_hmx_lock3 != NULL &&
+       crm_query_capability(HAP_COMPUTE_RES_PREEMPTION_CAPABILITY,
+                            &preempt_caps) == 0 &&
+       (preempt_caps & XNN_F16_HMX_AUTONOMOUS_PREEMPT_MASK) != 0);
+
+  if (has_auto_preempt) {
+    memset(&compute_res, 0, sizeof(compute_res));
+    HAP_compute_res_attr_init(&compute_res.attr);
+    HAP_compute_res_attr_set_vtcm_param(&compute_res.attr, required_vtcm_bytes,
+                                        1);
+    xnn_f16_hmx_ctx.context_id =
+        HAP_compute_res_acquire(&compute_res.attr, 100000);
+    if (xnn_f16_hmx_ctx.context_id != 0) {
+      uint8_t* vtcm =
+          (uint8_t*) HAP_compute_res_attr_get_vtcm_ptr(&compute_res.attr);
+      xnn_f16_hmx_crm_mutex_t crm_mutex = {0};
+      if (vtcm != NULL &&
+          crm_hmx_lock3(xnn_f16_hmx_ctx.context_id, HAP_COMPUTE_RES_HMX_SHARED,
+                        &crm_mutex, 100000) == 0) {
+        xnn_f16_hmx_ctx.vtcm_base = vtcm;
+        xnn_f16_hmx_ctx.lock_mode = XNN_F16_HMX_LOCK_SHARED_V3;
+        xnn_f16_hmx_ctx.locked_crm_mutex[0] = crm_mutex;
+      } else {
+        HAP_compute_res_release(xnn_f16_hmx_ctx.context_id);
+        xnn_f16_hmx_ctx.context_id = 0;
+      }
+    }
   }
-  xnn_hmx_ctx.vtcm_base =
-      (uint8_t*) HAP_compute_res_attr_get_vtcm_ptr(&compute_res);
-  if (xnn_hmx_ctx.vtcm_base == NULL) {
-    HAP_compute_res_release(xnn_hmx_ctx.context_id);
-    xnn_hmx_ctx.context_id = 0;
-    return false;
+
+  if (xnn_f16_hmx_ctx.context_id == 0) {
+    memset(&compute_res, 0, sizeof(compute_res));
+    HAP_compute_res_attr_init(&compute_res.attr);
+    HAP_compute_res_attr_set_vtcm_param(&compute_res.attr, required_vtcm_bytes,
+                                        1);
+    HAP_compute_res_attr_set_hmx_param(&compute_res.attr, 1);
+    xnn_f16_hmx_ctx.context_id =
+        HAP_compute_res_acquire(&compute_res.attr, 100000);
+    if (xnn_f16_hmx_ctx.context_id == 0) {
+      HAP_power_destroy(&xnn_f16_hmx_ctx.power_ctx);
+      return false;
+    }
+    xnn_f16_hmx_ctx.vtcm_base =
+        (uint8_t*) HAP_compute_res_attr_get_vtcm_ptr(&compute_res.attr);
+    if (xnn_f16_hmx_ctx.vtcm_base == NULL) {
+      HAP_compute_res_release(xnn_f16_hmx_ctx.context_id);
+      xnn_f16_hmx_ctx.context_id = 0;
+      HAP_power_destroy(&xnn_f16_hmx_ctx.power_ctx);
+      return false;
+    }
+    if (HAP_compute_res_hmx_lock2(xnn_f16_hmx_ctx.context_id,
+                                  HAP_COMPUTE_RES_HMX_SHARED) == 0) {
+      xnn_f16_hmx_ctx.lock_mode = XNN_F16_HMX_LOCK_SHARED_V2;
+    } else if (HAP_compute_res_hmx_lock(xnn_f16_hmx_ctx.context_id) == 0) {
+      xnn_f16_hmx_ctx.lock_mode = XNN_F16_HMX_LOCK_SINGLE_THREAD;
+    } else {
+      HAP_compute_res_release(xnn_f16_hmx_ctx.context_id);
+      xnn_f16_hmx_ctx.context_id = 0;
+      xnn_f16_hmx_ctx.vtcm_base = NULL;
+      HAP_power_destroy(&xnn_f16_hmx_ctx.power_ctx);
+      return false;
+    }
   }
-  if (HAP_compute_res_hmx_lock2(xnn_hmx_ctx.context_id,
-                                HAP_COMPUTE_RES_HMX_SHARED) == 0) {
-    xnn_hmx_ctx.shared_lock = true;
-  } else if (HAP_compute_res_hmx_lock(xnn_hmx_ctx.context_id) != 0) {
-    HAP_compute_res_release(xnn_hmx_ctx.context_id);
-    xnn_hmx_ctx.context_id = 0;
-    xnn_hmx_ctx.vtcm_base = NULL;
-    return false;
-  }
-  xnn_hmx_thread_locked = true;
-  memset(xnn_hmx_ctx.vtcm_base, 0, required_vtcm_bytes);
+
+  xnn_f16_hmx_ctx.locked_tids[0] = qurt_thread_get_id();
+  xnn_f16_hmx_ctx.num_locked_tids = 1;
+  memset(xnn_f16_hmx_ctx.vtcm_base, 0, required_vtcm_bytes);
 
   qurt_arch_version_t arch = {0};
   const unsigned int arch_version =
       (qurt_sysenv_get_arch_version(&arch) == QURT_EOK)
           ? (arch.arch_version & 0xFF)
           : 0;
-  xnn_hmx_ctx.max_k_chunk = arch_version >= 0x81 ? XNN_HMX_MAX_K_CHUNK
-                                                 : XNN_HMX_MAX_K_CHUNK / 2;
+  xnn_f16_hmx_ctx.max_k_chunk = arch_version >= 0x81
+                                    ? XNN_F16_HMX_MAX_K_CHUNK
+                                    : XNN_F16_HMX_MAX_K_CHUNK / 2;
 
-  // VTCM layout for XNN_HMX_MAX_K_CHUNK = 1024:
+  // VTCM layout for XNN_F16_HMX_MAX_K_CHUNK = 1024 (2048B-aligned):
   //   [0 .. 2KB):       bias/shift/scale table (2 KB)
   //   [2KB .. 6KB):     2 x 32x32 FP16 output tiles (4 KB)
   //   [6KB .. 70KB):    32 x 1024 FP16 activation buffer (64 KB)
   //   [70KB .. 198KB):  1024 x 64 FP16 weight buffer 0 (128 KB)
   //   [198KB .. 326KB): 1024 x 64 FP16 weight buffer 1 (128 KB, ping-pong)
-  xnn_hmx_ctx.vtcm_bias_shift_scale = xnn_hmx_ctx.vtcm_base;
-  xnn_hmx_ctx.vtcm_out = xnn_hmx_ctx.vtcm_base + 2048;
-  xnn_hmx_ctx.vtcm_act = xnn_hmx_ctx.vtcm_base + 6144;
-  xnn_hmx_ctx.vtcm_wgt =
-      xnn_hmx_ctx.vtcm_act + 32 * XNN_HMX_MAX_K_CHUNK * sizeof(xnn_float16);
-  xnn_hmx_ctx.vtcm_wgt_pong =
-      xnn_hmx_ctx.vtcm_wgt + 64 * XNN_HMX_MAX_K_CHUNK * sizeof(xnn_float16);
+  uint8_t* const vtcm_aligned =
+      (uint8_t*) (((uintptr_t) xnn_f16_hmx_ctx.vtcm_base + 2047) &
+                  ~(uintptr_t) 2047);
+  xnn_f16_hmx_ctx.vtcm_bias_shift_scale = vtcm_aligned;
+  xnn_f16_hmx_ctx.vtcm_out = vtcm_aligned + 2048;
+  xnn_f16_hmx_ctx.vtcm_act = vtcm_aligned + 6144;
+  xnn_f16_hmx_ctx.vtcm_wgt =
+      xnn_f16_hmx_ctx.vtcm_act +
+      32 * XNN_F16_HMX_MAX_K_CHUNK * sizeof(xnn_float16);
+  xnn_f16_hmx_ctx.vtcm_wgt_pong =
+      xnn_f16_hmx_ctx.vtcm_wgt +
+      64 * XNN_F16_HMX_MAX_K_CHUNK * sizeof(xnn_float16);
 
-  HVX_Vector* dst_vec = (HVX_Vector*) xnn_hmx_ctx.vtcm_bias_shift_scale;
+  HVX_Vector* dst_vec = (HVX_Vector*) xnn_f16_hmx_ctx.vtcm_bias_shift_scale;
   dst_vec[0] = Q6_V_vsplat_R(0x00003c00);  // 1.0 in IEEE FP16 (0x3c00)
   dst_vec[1] = Q6_V_vzero();
 
-  xnn_hmx_ctx.initialized = true;
+  xnn_f16_hmx_ctx.initialized = true;
   return true;
 }
 
-// Must be called with `xnn_hmx_ctx.mutex` held and the HMX lock taken by this
-// thread.
+__attribute__((destructor)) static void xnn_deinit_f16_hmx_vtcm(void) {
+  if (!xnn_f16_hmx_ctx.initialized && !xnn_f16_hmx_ctx.init_failed) {
+    return;
+  }
+  const bool was_initialized = xnn_f16_hmx_ctx.initialized;
+  xnn_f16_hmx_ctx.initialized = false;
+  xnn_f16_hmx_ctx.init_failed = false;
+  if (was_initialized) {
+    if (xnn_f16_hmx_ctx.num_locked_tids > 0 &&
+        xnn_f16_hmx_ctx.locked_tids[0] == qurt_thread_get_id()) {
+      switch (xnn_f16_hmx_ctx.lock_mode) {
+        case XNN_F16_HMX_LOCK_SHARED_V3:
+          if (crm_hmx_unlock3 != NULL) {
+            crm_hmx_unlock3(xnn_f16_hmx_ctx.context_id,
+                            HAP_COMPUTE_RES_HMX_SHARED,
+                            &xnn_f16_hmx_ctx.locked_crm_mutex[0]);
+          }
+          break;
+        case XNN_F16_HMX_LOCK_SHARED_V2:
+          HAP_compute_res_hmx_unlock2(xnn_f16_hmx_ctx.context_id,
+                                      HAP_COMPUTE_RES_HMX_SHARED);
+          break;
+        case XNN_F16_HMX_LOCK_SINGLE_THREAD:
+          HAP_compute_res_hmx_unlock(xnn_f16_hmx_ctx.context_id);
+          break;
+        default:
+          break;
+      }
+    }
+    if (xnn_f16_hmx_ctx.context_id != 0) {
+      HAP_compute_res_release(xnn_f16_hmx_ctx.context_id);
+      xnn_f16_hmx_ctx.context_id = 0;
+    }
+    HAP_power_destroy(&xnn_f16_hmx_ctx.power_ctx);
+    xnn_f16_hmx_ctx.vtcm_base = NULL;
+    xnn_f16_hmx_ctx.lock_mode = XNN_F16_HMX_LOCK_NONE;
+    xnn_f16_hmx_ctx.num_locked_tids = 0;
+  }
+}
+
+// Must be called with `xnn_f16_hmx_ctx.mutex` (and any CRM mutex) held.
 static void xnn_f16_gemm_minmax_32x64c2__hmx_locked(
     size_t mr,
     size_t nc,
@@ -391,16 +593,16 @@ static void xnn_f16_gemm_minmax_32x64c2__hmx_locked(
   const HVX_Vector v_vrdelta_out =
       *((const HVX_Vector*) k_vrdelta_controls_out);
   const HVX_Vector v_vdelta_out = *((const HVX_Vector*) k_vdelta_controls_out);
-  const HVX_Vector* vtcm_out0 = (const HVX_Vector*) xnn_hmx_ctx.vtcm_out;
+  const HVX_Vector* vtcm_out0 = (const HVX_Vector*) xnn_f16_hmx_ctx.vtcm_out;
   const HVX_Vector* vtcm_out1 =
-      (const HVX_Vector*) (xnn_hmx_ctx.vtcm_out + 2048);
+      (const HVX_Vector*) (xnn_f16_hmx_ctx.vtcm_out + 2048);
 
   const uint16_t min_bits = *((const uint16_t*) &params->scalar.min);
   const uint16_t max_bits = *((const uint16_t*) &params->scalar.max);
   const HVX_Vector v_min = Q6_Vh_vsplat_R(min_bits);
   const HVX_Vector v_max = Q6_Vh_vsplat_R(max_bits);
 
-  const size_t max_k_chunk = xnn_hmx_ctx.max_k_chunk;
+  const size_t max_k_chunk = xnn_f16_hmx_ctx.max_k_chunk;
   if XNN_UNLIKELY(k_elems > max_k_chunk) {
     do {
       const size_t step_nc = min(nc, 64);
@@ -417,19 +619,19 @@ static void xnn_f16_gemm_minmax_32x64c2__hmx_locked(
         const uint32_t wgt_ctrl = wgt_size - 1;
 
         transfer_lhs_to_vtcm(mr, chunk_k, chunk_padded, a + k_base, a_stride,
-                             xnn_hmx_ctx.vtcm_act);
+                             xnn_f16_hmx_ctx.vtcm_act);
         transfer_rhs_to_vtcm_range(0, chunk_padded >> 1, (chunk_k + 1) >> 1,
                                    chunk_padded, w_ptr + 64 * k_base,
-                                   xnn_hmx_ctx.vtcm_wgt);
-        hmx_issue_mpy_hf_32x32(xnn_hmx_ctx.vtcm_act, act_ctrl,
-                               xnn_hmx_ctx.vtcm_wgt, wgt_ctrl,
-                               xnn_hmx_ctx.vtcm_bias_shift_scale);
-        hmx_store_cvt_hf_32x32(xnn_hmx_ctx.vtcm_out, 0);
+                                   xnn_f16_hmx_ctx.vtcm_wgt);
+        hmx_issue_mpy_hf_32x32(xnn_f16_hmx_ctx.vtcm_act, act_ctrl,
+                               xnn_f16_hmx_ctx.vtcm_wgt, wgt_ctrl,
+                               xnn_f16_hmx_ctx.vtcm_bias_shift_scale);
+        hmx_store_cvt_hf_32x32(xnn_f16_hmx_ctx.vtcm_out, 0);
         if (step_nc > 32) {
-          hmx_issue_mpy_hf_32x32(xnn_hmx_ctx.vtcm_act, act_ctrl,
-                                 xnn_hmx_ctx.vtcm_wgt + wgt_size, wgt_ctrl,
-                                 xnn_hmx_ctx.vtcm_bias_shift_scale);
-          hmx_store_cvt_hf_32x32(xnn_hmx_ctx.vtcm_out + 2048, 0);
+          hmx_issue_mpy_hf_32x32(xnn_f16_hmx_ctx.vtcm_act, act_ctrl,
+                                 xnn_f16_hmx_ctx.vtcm_wgt + wgt_size, wgt_ctrl,
+                                 xnn_f16_hmx_ctx.vtcm_bias_shift_scale);
+          hmx_store_cvt_hf_32x32(xnn_f16_hmx_ctx.vtcm_out + 2048, 0);
         }
 
         for (size_t i = 0; i < 16 && 2 * i < mr; ++i) {
@@ -437,12 +639,12 @@ static void xnn_f16_gemm_minmax_32x64c2__hmx_locked(
               i, step_nc, vtcm_out0, vtcm_out1, v_vrdelta_out, v_vdelta_out);
           acc_even[i] =
               (k_base == 0) ? Q6_V_lo_W(v_rows)
-                            : Q6_Vhf_vadd_VhfVhf(acc_even[i], Q6_V_lo_W(v_rows));
+                            : hvx_add_hf(acc_even[i], Q6_V_lo_W(v_rows));
           if (2 * i + 1 < mr) {
             acc_odd[i] =
                 (k_base == 0)
                     ? Q6_V_hi_W(v_rows)
-                    : Q6_Vhf_vadd_VhfVhf(acc_odd[i], Q6_V_hi_W(v_rows));
+                    : hvx_add_hf(acc_odd[i], Q6_V_hi_W(v_rows));
           }
         }
       }
@@ -467,13 +669,13 @@ static void xnn_f16_gemm_minmax_32x64c2__hmx_locked(
   const size_t k_pairs_padded = k_padded >> 1;
   const size_t half_pairs = k_pairs_total >> 1;
   uint8_t* const vtcm_bufs[2] = {
-      xnn_hmx_ctx.vtcm_wgt,
-      xnn_hmx_ctx.vtcm_wgt_pong,
+      xnn_f16_hmx_ctx.vtcm_wgt,
+      xnn_f16_hmx_ctx.vtcm_wgt_pong,
   };
 
   l2fetch_2d(w, 256, 256, (uint32_t) (k_pairs_total + 1));
   transfer_lhs_to_vtcm(mr, k_elems, k_padded, a, a_stride,
-                       xnn_hmx_ctx.vtcm_act);
+                       xnn_f16_hmx_ctx.vtcm_act);
   if (nc > 64) {
     l2fetch_2d(w + panel_w_stride, 256, 256,
                (uint32_t) (k_pairs_total + 1));
@@ -496,18 +698,18 @@ static void xnn_f16_gemm_minmax_32x64c2__hmx_locked(
 
     const HVX_Vector v_bias = *((const HVX_Vector*) w);
 
-    hmx_issue_mpy_hf_32x32(xnn_hmx_ctx.vtcm_act, act_ctrl, cur_vtcm_wgt,
-                           wgt_ctrl, xnn_hmx_ctx.vtcm_bias_shift_scale);
+    hmx_issue_mpy_hf_32x32(xnn_f16_hmx_ctx.vtcm_act, act_ctrl, cur_vtcm_wgt,
+                           wgt_ctrl, xnn_f16_hmx_ctx.vtcm_bias_shift_scale);
     if (has_next_panel) {
       transfer_rhs_to_vtcm_range(0, half_pairs, k_pairs_total, k_padded,
                                  w + panel_w_stride + 64, next_vtcm_wgt);
     }
-    hmx_store_cvt_hf_32x32(xnn_hmx_ctx.vtcm_out, 0);
+    hmx_store_cvt_hf_32x32(xnn_f16_hmx_ctx.vtcm_out, 0);
 
     if (step_nc > 32) {
-      hmx_issue_mpy_hf_32x32(xnn_hmx_ctx.vtcm_act, act_ctrl,
+      hmx_issue_mpy_hf_32x32(xnn_f16_hmx_ctx.vtcm_act, act_ctrl,
                              cur_vtcm_wgt + wgt_size, wgt_ctrl,
-                             xnn_hmx_ctx.vtcm_bias_shift_scale);
+                             xnn_f16_hmx_ctx.vtcm_bias_shift_scale);
     }
     if (has_next_panel) {
       transfer_rhs_to_vtcm_range(half_pairs, k_pairs_padded, k_pairs_total,
@@ -515,7 +717,7 @@ static void xnn_f16_gemm_minmax_32x64c2__hmx_locked(
                                  next_vtcm_wgt);
     }
     if (step_nc > 32) {
-      hmx_store_cvt_hf_32x32(xnn_hmx_ctx.vtcm_out + 2048, 0);
+      hmx_store_cvt_hf_32x32(xnn_f16_hmx_ctx.vtcm_out + 2048, 0);
     }
 
     for (size_t i = 0; i < 16 && 2 * i < mr; ++i) {
@@ -531,6 +733,8 @@ static void xnn_f16_gemm_minmax_32x64c2__hmx_locked(
     nc = nc > 64 ? nc - 64 : 0;
   } while (nc != 0);
 }
+
+#endif  // __HEXAGON_ARCH__ >= 73
 
 static void xnn_f16_gemm_minmax_hvx_fallback(
     size_t mr,
@@ -620,23 +824,36 @@ void xnn_f16_gemm_minmax_ukernel_32x64c2__hmx(
   assert(w != NULL);
   assert(c != NULL);
 
-  pthread_mutex_lock(&xnn_hmx_ctx.mutex);
+#if __HEXAGON_ARCH__ >= 73
+  xnn_f16_hmx_crm_mutex_t crm_mutex = {0};
+  pthread_mutex_lock(&xnn_f16_hmx_ctx.mutex);
   // A failed HMX/VTCM acquisition is not retried: every attempt may block for
   // the acquire timeout, and the HVX fallback keeps the results correct.
-  if XNN_UNLIKELY(!xnn_hmx_ctx.initialized && !xnn_hmx_ctx.init_failed) {
-    xnn_hmx_ctx.init_failed = !xnn_init_hmx_vtcm();
+  if XNN_UNLIKELY(!xnn_f16_hmx_ctx.initialized &&
+                  !xnn_f16_hmx_ctx.init_failed) {
+    xnn_f16_hmx_ctx.init_failed = !xnn_init_f16_hmx_vtcm();
   }
-  const bool hmx_ready = xnn_hmx_ctx.initialized && xnn_hmx_lock_thread();
+  const bool hmx_ready =
+      xnn_f16_hmx_ctx.initialized && xnn_f16_hmx_lock_thread(&crm_mutex);
   if XNN_LIKELY(hmx_ready) {
+    if (crm_mutex.lock != NULL) {
+      crm_mutex.lock(crm_mutex.mutex);
+    }
     xnn_f16_gemm_minmax_32x64c2__hmx_locked(
         mr, nc, kc, a, a_stride, w, c, cm_stride, cn_stride, params);
+    if (crm_mutex.unlock != NULL) {
+      crm_mutex.unlock(crm_mutex.mutex);
+    }
   }
-  pthread_mutex_unlock(&xnn_hmx_ctx.mutex);
+  pthread_mutex_unlock(&xnn_f16_hmx_ctx.mutex);
 
-  if XNN_UNLIKELY(!hmx_ready) {
-    // HMX/VTCM could not be acquired (e.g. held by another client) or this
-    // thread cannot lock HMX: compute on HVX with the same packed weights.
-    xnn_f16_gemm_minmax_hvx_fallback(
-        mr, nc, kc, a, a_stride, w, c, cm_stride, cn_stride, params);
+  if XNN_LIKELY(hmx_ready) {
+    return;
   }
+#endif  // __HEXAGON_ARCH__ >= 73
+
+  // HMX/VTCM could not be acquired (e.g. held by another client) or this
+  // thread cannot lock HMX: compute on HVX with the same packed weights.
+  xnn_f16_gemm_minmax_hvx_fallback(
+      mr, nc, kc, a, a_stride, w, c, cm_stride, cn_stride, params);
 }

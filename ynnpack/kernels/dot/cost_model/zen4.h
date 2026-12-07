@@ -16,19 +16,19 @@ namespace ynn {
 
 static constexpr dot_cost_models zen4 = {
 #ifdef YNN_ARCH_X86_AVX512VNNI
-    // Ratio (predicted / actual): std=0.091, min=0.763, max=1.206 (n=119)
+    // Ratio (predicted / actual): std=0.093, min=0.768, max=1.186 (n=119)
     .x86_avx512vnni_uint8_int2_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/1.36e-10f,
-        /*load_b_cost=*/8.27e-12f,
-        /*output_c=*/1.66e-11f,
+        /*load_a_cost=*/1.30e-10f,
+        /*load_b_cost=*/6.70e-12f,
+        /*output_c=*/2.06e-11f,
     },
-    // Ratio (predicted / actual): std=0.111, min=0.697, max=1.225 (n=140)
+    // Ratio (predicted / actual): std=0.124, min=0.709, max=1.200 (n=140)
     .x86_avx512vnni_uint8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/4.89e-11f,
-        /*load_b_cost=*/1.00e-11f,
-        /*output_c=*/4.81e-11f,
+        /*load_a_cost=*/5.57e-11f,
+        /*load_b_cost=*/7.41e-12f,
+        /*output_c=*/4.80e-11f,
     },
     // Ratio (predicted / actual): std=0.207, min=0.573, max=1.535 (n=238)
     .x86_avx512vnni_uint8_int8_int32 = {

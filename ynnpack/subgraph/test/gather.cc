@@ -684,5 +684,74 @@ TEST(GatherTestStandalone, LeadingUnitInputAndOutputRankMismatch) {
   }
 }
 
+TEST(GatherTestStandalone, GatherBroadcastAxes) {
+  // Explicit broadcast dimension (extent 1) on gathered axis.
+  TestGather<float, int32_t>(
+      /*axes=*/{-2}, /*input_shape=*/{1, 3},
+      /*input_data=*/{10.0f, 20.0f, 30.0f},
+      /*index_shape=*/{4, 1}, /*index_data=*/{0, 2, 1, 3},
+      /*expected_output_shape=*/{4, 3},
+      /*expected_output_data=*/
+      {10.0f, 20.0f, 30.0f, 10.0f, 20.0f, 30.0f, 10.0f, 20.0f, 30.0f, 10.0f,
+       20.0f, 30.0f});
+
+  // Implicit leading broadcast dimension (negative axis beyond input rank).
+  TestGather<float, int32_t>(
+      /*axes=*/{-2}, /*input_shape=*/{3}, /*input_data=*/{10.0f, 20.0f, 30.0f},
+      /*index_shape=*/{4, 1}, /*index_data=*/{0, 2, 1, 3},
+      /*expected_output_shape=*/{4, 3},
+      /*expected_output_data=*/
+      {10.0f, 20.0f, 30.0f, 10.0f, 20.0f, 30.0f, 10.0f, 20.0f, 30.0f, 10.0f,
+       20.0f, 30.0f});
+
+  // Scalar input gathered along an implicit broadcast dimension.
+  TestGather<float, int32_t>(
+      /*axes=*/{-2}, /*input_shape=*/{}, /*input_data=*/{7.0f},
+      /*index_shape=*/{4, 1}, /*index_data=*/{0, 2, 1, 3},
+      /*expected_output_shape=*/{4, 1},
+      /*expected_output_data=*/{7.0f, 7.0f, 7.0f, 7.0f});
+
+  // `output_rank < input.rank()` with a broadcast gathered axis.
+  TestGather<float, int32_t>(
+      /*axes=*/{0}, /*input_shape=*/{1, 3},
+      /*input_data=*/{10.0f, 20.0f, 30.0f},
+      /*index_shape=*/{3}, /*index_data=*/{0, 2, 1},
+      /*expected_output_shape=*/{3},
+      /*expected_output_data=*/{10.0f, 20.0f, 30.0f});
+
+  TestGather<float, int32_t>(
+      /*axes=*/{0}, /*input_shape=*/{1}, /*input_data=*/{7.0f},
+      /*index_shape=*/{}, /*index_data=*/{2},
+      /*expected_output_shape=*/{},
+      /*expected_output_data=*/{7.0f});
+
+  // Dynamic coordinate dimension check is still enforced when all gathered axes
+  // are broadcasts.
+  {
+    SubgraphBuilder subgraph(3);
+    const uint32_t input_id = 0;
+    const uint32_t index_id = 1;
+    uint32_t output_id = 2;
+    subgraph.AddInput(ynn_type_fp32, {1, 3}, input_id)
+        .AddInput(ynn_type_int32, TensorShape(3), index_id)
+        .AddOutput(ynn_type_fp32, TensorShape(2), output_id);
+    const int32_t axis = 0;
+    ASSERT_EQ(ynn_define_gather(subgraph.GetSubgraph(), /*num_axes=*/1, &axis,
+                                /*output_rank=*/2, input_id, index_id,
+                                &output_id, /*flags=*/0),
+              ynn_status_success);
+
+    Runtime runtime(subgraph.GetSubgraph());
+    ASSERT_EQ(runtime.Status(), ynn_status_success);
+    std::vector<float> input_data = {10.0f, 20.0f, 30.0f};
+    std::vector<int32_t> index_data(2 * 4 * 1, 0);
+    runtime.ReshapeExternalTensor({1, 3}, input_data.data(), input_id);
+    // Leading coord dim is 2 != num_axes (1).
+    runtime.ReshapeExternalTensor({2, 4, 1}, index_data.data(), index_id);
+    runtime.ReshapeRuntime();
+    EXPECT_NE(runtime.Status(), ynn_status_success);
+  }
+}
+
 }  // namespace
 }  // namespace ynn

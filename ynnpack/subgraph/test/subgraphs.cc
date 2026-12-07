@@ -58,35 +58,35 @@ TEST(subgraphs, static_tensor_cache) {
   uint32_t id4 = YNN_INVALID_VALUE_ID;
 #endif
 
-  float data1[] = {1.0f, 2.0f, 3.0f};
-  float data2[] = {1.0f, 2.0f, 3.0f};
-  float data3[] = {1.0f, 2.0f, 4.0f};
+  static constexpr float data1[] = {1.0f, 2.0f, 3.0f};
+  static constexpr float data2[] = {1.0f, 2.0f, 3.0f};
+  static constexpr float data3[] = {1.0f, 2.0f, 4.0f};
 
-  builder.AddTensor(ynn_type_fp32, {3}, id1, data1, YNN_VALUE_FLAG_COPY_DATA);
-  builder.AddTensor(ynn_type_fp32, {3}, id2, data2, YNN_VALUE_FLAG_COPY_DATA);
-  builder.AddTensor(ynn_type_fp32, {3}, id3, data3, YNN_VALUE_FLAG_COPY_DATA);
+  builder.AddTensor(ynn_type_fp32, {3}, id1, data1);
+  builder.AddTensor(ynn_type_fp32, {3}, id2, data2);
+  builder.AddTensor(ynn_type_fp32, {3}, id3, data3);
 
   EXPECT_EQ(id1, id2);
   EXPECT_NE(id1, id3);
 
 #ifdef YNN_ENABLE_FP64
-  double data4[] = {1.0f, 2.0f, 3.0f};
-  builder.AddTensor(ynn_type_fp64, {3}, id4, data4, YNN_VALUE_FLAG_COPY_DATA);
+  static constexpr double data4[] = {1.0f, 2.0f, 3.0f};
+  builder.AddTensor(ynn_type_fp64, {3}, id4, data4);
   EXPECT_NE(id1, id4);
 #endif
 
   // Test with dims = nullptr (scalar)
   uint32_t id5 = YNN_INVALID_VALUE_ID;
   uint32_t id6 = YNN_INVALID_VALUE_ID;
-  float scalar1 = 5.0f;
-  float scalar2 = 5.0f;
-  float scalar3 = 6.0f;
-  builder.AddTensor(ynn_type_fp32, {}, id5, &scalar1, YNN_VALUE_FLAG_COPY_DATA);
-  builder.AddTensor(ynn_type_fp32, {}, id6, &scalar2, YNN_VALUE_FLAG_COPY_DATA);
+  static constexpr float scalar1 = 5.0f;
+  static constexpr float scalar2 = 5.0f;
+  static constexpr float scalar3 = 6.0f;
+  builder.AddTensor(ynn_type_fp32, {}, id5, &scalar1);
+  builder.AddTensor(ynn_type_fp32, {}, id6, &scalar2);
   EXPECT_EQ(id5, id6);
 
   uint32_t id7 = YNN_INVALID_VALUE_ID;
-  builder.AddTensor(ynn_type_fp32, {}, id7, &scalar3, YNN_VALUE_FLAG_COPY_DATA);
+  builder.AddTensor(ynn_type_fp32, {}, id7, &scalar3);
   EXPECT_NE(id5, id7);
 }
 

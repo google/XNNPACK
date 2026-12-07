@@ -6,6 +6,7 @@
 #include "src/xnnpack/common.h"
 
 #if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+#include <arm_neon.h>
 #include <arm_sme.h>
 #include <assert.h>
 #include <stddef.h>
@@ -14,6 +15,269 @@
 
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/pack-lh.h"
+
+#if XNN_COMPILER_HAS_ATTRIBUTE(no_builtin)
+#define XNN_NO_MEMSET_BUILTIN __attribute__((no_builtin("memset")))
+#else
+#define XNN_NO_MEMSET_BUILTIN
+#endif
+
+static XNN_INLINE void x8_packlh_neon_transpose_4x4(
+    int8x16_t r0, int8x16_t r1, int8x16_t r2, int8x16_t r3,
+    int8_t* dst, size_t group_bytes, size_t n_groups) {
+  const uint32x4_t v0 = vreinterpretq_u32_s8(r0);
+  const uint32x4_t v1 = vreinterpretq_u32_s8(r1);
+  const uint32x4_t v2 = vreinterpretq_u32_s8(r2);
+  const uint32x4_t v3 = vreinterpretq_u32_s8(r3);
+  const uint64x2_t t0 = vreinterpretq_u64_u32(vtrn1q_u32(v0, v1));
+  const uint64x2_t t1 = vreinterpretq_u64_u32(vtrn2q_u32(v0, v1));
+  const uint64x2_t t2 = vreinterpretq_u64_u32(vtrn1q_u32(v2, v3));
+  const uint64x2_t t3 = vreinterpretq_u64_u32(vtrn2q_u32(v2, v3));
+  vst1q_s8(dst + 0 * group_bytes, vreinterpretq_s8_u64(vtrn1q_u64(t0, t2)));
+  if (n_groups > 1) {
+    vst1q_s8(dst + 1 * group_bytes, vreinterpretq_s8_u64(vtrn1q_u64(t1, t3)));
+    if (n_groups > 2) {
+      vst1q_s8(dst + 2 * group_bytes, vreinterpretq_s8_u64(vtrn2q_u64(t0, t2)));
+      if (n_groups > 3) {
+        vst1q_s8(dst + 3 * group_bytes,
+                 vreinterpretq_s8_u64(vtrn2q_u64(t1, t3)));
+      }
+    }
+  }
+}
+
+static XNN_INLINE void x8_packlh_neon_transpose_4x2(
+    int8x8_t r0, int8x8_t r1, int8x8_t r2, int8x8_t r3,
+    int8_t* dst, size_t group_bytes, size_t n_groups) {
+  const uint32x2_t v0 = vreinterpret_u32_s8(r0);
+  const uint32x2_t v1 = vreinterpret_u32_s8(r1);
+  const uint32x2_t v2 = vreinterpret_u32_s8(r2);
+  const uint32x2_t v3 = vreinterpret_u32_s8(r3);
+  const uint32x2_t a0 = vtrn1_u32(v0, v1);
+  const uint32x2_t a1 = vtrn1_u32(v2, v3);
+  vst1q_s8(dst + 0 * group_bytes, vreinterpretq_s8_u32(vcombine_u32(a0, a1)));
+  if (n_groups > 1) {
+    const uint32x2_t b0 = vtrn2_u32(v0, v1);
+    const uint32x2_t b1 = vtrn2_u32(v2, v3);
+    vst1q_s8(dst + 1 * group_bytes, vreinterpretq_s8_u32(vcombine_u32(b0, b1)));
+  }
+}
+
+// Packs one block of at most `mr` rows without entering streaming mode.
+static XNN_NO_MEMSET_BUILTIN void x8_packlh_neon_block(
+    size_t m, size_t k, size_t mr, const int8_t* XNN_RESTRICT lhs,
+    size_t lhs_stride, int8_t* XNN_RESTRICT lhs_packed) {
+  assert(mr % 4 == 0);
+  // Each group holds 4 consecutive bytes from each of the `mr` rows.
+  const size_t group_bytes = mr * 4;
+  const int8x16_t vzero = vdupq_n_s8(0);
+  size_t k_idx = 0;
+
+  if (k >= 16) {
+    for (; k_idx + 16 <= k; k_idx += 16) {
+      int8_t* dst = lhs_packed + (k_idx / 4) * group_bytes;
+      const int8_t* src = lhs + k_idx;
+      size_t r = 0;
+      for (; r + 4 <= m; r += 4) {
+        const int8x16_t r0 = vld1q_s8(src + 0 * lhs_stride);
+        const int8x16_t r1 = vld1q_s8(src + 1 * lhs_stride);
+        const int8x16_t r2 = vld1q_s8(src + 2 * lhs_stride);
+        const int8x16_t r3 = vld1q_s8(src + 3 * lhs_stride);
+        src += 4 * lhs_stride;
+        x8_packlh_neon_transpose_4x4(r0, r1, r2, r3, dst + r * 4, group_bytes,
+                                     4);
+      }
+      if (r < m) {
+        const size_t rem = m - r;
+        const int8x16_t r0 = vld1q_s8(src + 0 * lhs_stride);
+        const int8x16_t r1 = rem > 1 ? vld1q_s8(src + 1 * lhs_stride) : vzero;
+        const int8x16_t r2 = rem > 2 ? vld1q_s8(src + 2 * lhs_stride) : vzero;
+        x8_packlh_neon_transpose_4x4(r0, r1, r2, vzero, dst + r * 4,
+                                     group_bytes, 4);
+        r += 4;
+      }
+      for (; r < mr; r += 4) {
+        int8_t* d = dst + r * 4;
+        vst1q_s8(d + 0 * group_bytes, vzero);
+        vst1q_s8(d + 1 * group_bytes, vzero);
+        vst1q_s8(d + 2 * group_bytes, vzero);
+        vst1q_s8(d + 3 * group_bytes, vzero);
+      }
+    }
+    if (k_idx < k) {
+      // Overlapped in-bounds 16-byte load at `k - 16`, shifted left and
+      // zero-padded via TBL.
+      static const uint8_t kShiftMask16[32] = {
+          0,   1,   2,   3,   4,   5,   6,   7,   8,   9,   10,
+          11,  12,  13,  14,  15,  255, 255, 255, 255, 255, 255,
+          255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+      };
+      const size_t k_rem = k - k_idx;
+      const size_t n_groups = (k_rem + 3) / 4;
+      const uint8x16_t vmask = vld1q_u8(kShiftMask16 + (16 - k_rem));
+      int8_t* dst = lhs_packed + (k_idx / 4) * group_bytes;
+      const int8_t* src = lhs + (k - 16);
+      size_t r = 0;
+      for (; r + 4 <= m; r += 4) {
+        const int8x16_t r0 = vqtbl1q_s8(vld1q_s8(src + 0 * lhs_stride), vmask);
+        const int8x16_t r1 = vqtbl1q_s8(vld1q_s8(src + 1 * lhs_stride), vmask);
+        const int8x16_t r2 = vqtbl1q_s8(vld1q_s8(src + 2 * lhs_stride), vmask);
+        const int8x16_t r3 = vqtbl1q_s8(vld1q_s8(src + 3 * lhs_stride), vmask);
+        src += 4 * lhs_stride;
+        x8_packlh_neon_transpose_4x4(r0, r1, r2, r3, dst + r * 4, group_bytes,
+                                     n_groups);
+      }
+      if (r < m) {
+        const size_t rem = m - r;
+        const int8x16_t r0 = vqtbl1q_s8(vld1q_s8(src + 0 * lhs_stride), vmask);
+        const int8x16_t r1 =
+            rem > 1 ? vqtbl1q_s8(vld1q_s8(src + 1 * lhs_stride), vmask) : vzero;
+        const int8x16_t r2 =
+            rem > 2 ? vqtbl1q_s8(vld1q_s8(src + 2 * lhs_stride), vmask) : vzero;
+        x8_packlh_neon_transpose_4x4(r0, r1, r2, vzero, dst + r * 4,
+                                     group_bytes, n_groups);
+        r += 4;
+      }
+      for (; r < mr; r += 4) {
+        int8_t* d = dst + r * 4;
+        vst1q_s8(d + 0 * group_bytes, vzero);
+        if (n_groups > 1) {
+          vst1q_s8(d + 1 * group_bytes, vzero);
+          if (n_groups > 2) {
+            vst1q_s8(d + 2 * group_bytes, vzero);
+            if (n_groups > 3) {
+              vst1q_s8(d + 3 * group_bytes, vzero);
+            }
+          }
+        }
+      }
+    }
+    return;
+  }
+
+  if (k >= 8) {
+    const int8x8_t vzero8 = vdup_n_s8(0);
+    {
+      int8_t* dst = lhs_packed;
+      const int8_t* src = lhs;
+      size_t r = 0;
+      for (; r + 4 <= m; r += 4) {
+        const int8x8_t r0 = vld1_s8(src + 0 * lhs_stride);
+        const int8x8_t r1 = vld1_s8(src + 1 * lhs_stride);
+        const int8x8_t r2 = vld1_s8(src + 2 * lhs_stride);
+        const int8x8_t r3 = vld1_s8(src + 3 * lhs_stride);
+        src += 4 * lhs_stride;
+        x8_packlh_neon_transpose_4x2(r0, r1, r2, r3, dst + r * 4, group_bytes,
+                                     2);
+      }
+      if (r < m) {
+        const size_t rem = m - r;
+        const int8x8_t r0 = vld1_s8(src + 0 * lhs_stride);
+        const int8x8_t r1 = rem > 1 ? vld1_s8(src + 1 * lhs_stride) : vzero8;
+        const int8x8_t r2 = rem > 2 ? vld1_s8(src + 2 * lhs_stride) : vzero8;
+        x8_packlh_neon_transpose_4x2(r0, r1, r2, vzero8, dst + r * 4,
+                                     group_bytes, 2);
+        r += 4;
+      }
+      for (; r < mr; r += 4) {
+        int8_t* d = dst + r * 4;
+        vst1q_s8(d + 0 * group_bytes, vzero);
+        vst1q_s8(d + 1 * group_bytes, vzero);
+      }
+    }
+    if (k > 8) {
+      static const int8_t kShiftMask8[16] = {
+          0, 1, 2, 3, 4, 5, 6, 7, -1, -1, -1, -1, -1, -1, -1, -1,
+      };
+      const size_t k_rem = k - 8;
+      const size_t n_groups = (k_rem + 3) / 4;
+      const int8x8_t vmask = vld1_s8(kShiftMask8 + (8 - k_rem));
+      int8_t* dst = lhs_packed + 2 * group_bytes;
+      const int8_t* src = lhs + (k - 8);
+      size_t r = 0;
+      for (; r + 4 <= m; r += 4) {
+        const int8x8_t r0 = vtbl1_s8(vld1_s8(src + 0 * lhs_stride), vmask);
+        const int8x8_t r1 = vtbl1_s8(vld1_s8(src + 1 * lhs_stride), vmask);
+        const int8x8_t r2 = vtbl1_s8(vld1_s8(src + 2 * lhs_stride), vmask);
+        const int8x8_t r3 = vtbl1_s8(vld1_s8(src + 3 * lhs_stride), vmask);
+        src += 4 * lhs_stride;
+        x8_packlh_neon_transpose_4x2(r0, r1, r2, r3, dst + r * 4, group_bytes,
+                                     n_groups);
+      }
+      if (r < m) {
+        const size_t rem = m - r;
+        const int8x8_t r0 = vtbl1_s8(vld1_s8(src + 0 * lhs_stride), vmask);
+        const int8x8_t r1 =
+            rem > 1 ? vtbl1_s8(vld1_s8(src + 1 * lhs_stride), vmask) : vzero8;
+        const int8x8_t r2 =
+            rem > 2 ? vtbl1_s8(vld1_s8(src + 2 * lhs_stride), vmask) : vzero8;
+        x8_packlh_neon_transpose_4x2(r0, r1, r2, vzero8, dst + r * 4,
+                                     group_bytes, n_groups);
+        r += 4;
+      }
+      for (; r < mr; r += 4) {
+        int8_t* d = dst + r * 4;
+        vst1q_s8(d + 0 * group_bytes, vzero);
+        if (n_groups > 1) {
+          vst1q_s8(d + 1 * group_bytes, vzero);
+        }
+      }
+    }
+    return;
+  }
+
+  if (k >= 4) {
+    int8_t* dst = lhs_packed;
+    const int8_t* src = lhs;
+    for (size_t r = 0; r < m; r++) {
+      memcpy(dst + r * 4, src + r * lhs_stride, 4);
+    }
+    for (size_t r = m; r < mr; r++) {
+      int8_t* dz = dst + r * 4;
+      dz[0] = 0;
+      dz[1] = 0;
+      dz[2] = 0;
+      dz[3] = 0;
+    }
+    k_idx = 4;
+  }
+  if (k_idx < k) {
+    const size_t k_rem = k - k_idx;
+    int8_t* dst = lhs_packed + (k_idx / 4) * group_bytes;
+    const int8_t* src = lhs + k_idx;
+    if (k_rem == 1) {
+      for (size_t r = 0; r < m; r++) {
+        int8_t* d = dst + r * 4;
+        d[0] = src[r * lhs_stride];
+        d[1] = 0;
+        d[2] = 0;
+        d[3] = 0;
+      }
+    } else if (k_rem == 2) {
+      for (size_t r = 0; r < m; r++) {
+        int8_t* d = dst + r * 4;
+        memcpy(d, src + r * lhs_stride, 2);
+        d[2] = 0;
+        d[3] = 0;
+      }
+    } else {
+      for (size_t r = 0; r < m; r++) {
+        int8_t* d = dst + r * 4;
+        const int8_t* s = src + r * lhs_stride;
+        memcpy(d, s, 2);
+        d[2] = s[2];
+        d[3] = 0;
+      }
+    }
+    for (size_t r = m; r < mr; r++) {
+      int8_t* dz = dst + r * 4;
+      dz[0] = 0;
+      dz[1] = 0;
+      dz[2] = 0;
+      dz[3] = 0;
+    }
+  }
+}
 
 size_t xnn_x8_pack_lh_size__sme(size_t m, size_t k, size_t mr_packed,
                                 size_t kr, size_t sr) {
@@ -390,6 +654,9 @@ void xnn_x8_pack_lh_ukernel__sme(
     for (size_t row = 0; row < m; row++) {
       memcpy(out + row * k, lhs + row * lhs_stride, k * sizeof(int8_t));
     }
+  } else if (m <= mr && k <= 64) {
+    // A single small block is faster with NEON than entering streaming mode.
+    x8_packlh_neon_block(m, k, mr, lhs, lhs_stride, (int8_t*) lhs_packed);
   } else {
     x8_packlh_m_large_sme_impl(m, k, lhs, lhs_stride, (int8_t*) lhs_packed);
   }

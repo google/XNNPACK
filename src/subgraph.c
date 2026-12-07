@@ -3362,6 +3362,7 @@ static enum xnn_status optimize_common_subgraphs_merge_clamps(
 
   // Elide the `clamp` node by just skipping it.
   input_producer_node->outputs[0] = node->outputs[0];
+  subgraph->values[node->outputs[0]].producer = input_producer_node->id;
   xnn_node_clear(node);
   xnn_log_info("Merged clamp[#%u](%s[#%u](...)) into clamping %s[#%u](...).",
                node_id, xnn_node_type_to_string(input_producer_node->type),
@@ -4337,9 +4338,8 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
             } else if (output_datatype == xnn_datatype_fp32) {
               switch (kernel_datatype) {
                 case xnn_datatype_qbint4:
-                  // The qp8_f32_qb4w kernels only support unsigned 4-bit
-                  // weights.
-                  if (kernel_value->quantization.zero_point == 8 &&
+                  if ((kernel_value->quantization.zero_point == 8 ||
+                       kernel_value->quantization.zero_point == 0) &&
                       (gemm_config = xnn_init_qp8_f32_qb4w_gemm_config())) {
                     assumed_datatype = xnn_datatype_qpint8;
                   }
