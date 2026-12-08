@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -15,6 +16,7 @@
 
 #include <gtest/gtest.h>
 #include "ynnpack/base/arch.h"  // IWYU pragma: keep
+#include "ynnpack/base/arithmetic.h"
 #include "ynnpack/base/bfloat16.h"
 #include "ynnpack/base/fp8.h"
 #include "ynnpack/base/half.h"
@@ -455,6 +457,221 @@ TEST_P(Dot, Conv2D) {
                                flags,                                       \
                                multi_type_of(a_type(), b_type(), c_type())}));
 #include "ynnpack/kernels/dot/kernels.inc"
+#undef YNN_DOT_KERNEL
+
+struct ScaledK2KernelInfo {
+  uint64_t arch_flags;
+  dot_kernel_fn kernel;
+  DotShape block_shape;
+  size_t tile_m;
+  size_t tile_n;
+  size_t tile_k;
+  uint32_t flags;
+  ynn_type a_type;
+  ynn_type b_type;
+};
+
+template <typename AT, typename BT, typename ScaleT>
+void TestScaledK2MatMul(
+    AT, BT, ScaleT, size_t m, size_t n, size_t k2, size_t k1,
+    const ScaledK2KernelInfo& kernel, bool init_zero = false,
+    std::optional<typename type_info<AT>::element_type> init_a = std::nullopt,
+    std::optional<typename type_info<BT>::element_type> init_b = std::nullopt) {
+  using B_info = type_info<BT>;
+  ReplicableRandomDevice rng;
+
+  const size_t tile_n = kernel.tile_n;
+  const size_t tile_k = kernel.tile_k;
+  const bool scale_fp16 = (kernel.flags & dot_flag::scale_fp16) != 0;
+
+  Tensor<AT> a({m, k2, k1});
+  Tensor<BT> b({k2, k1, n}, Alignment{.bytes = tile_n * sizeof(BT)});
+  // `dot_flag::scale_fp16` kernels read whole tiles of scales even in the tail.
+  const size_t scale_n = scale_fp16 ? align_up(n, tile_n) : n;
+  Tensor<ScaleT> scales({k2, scale_n});
+  scales.fill(static_cast<ScaleT>(0.0f));
+  Tensor<float> c({m, n});
+  Tensor<float> expected;
+
+  const float max_c = 10.0f;
+  const float max_scale = 2.0f;
+  if (init_zero) {
+    expected = Tensor<float>({m, n});
+    expected.fill(0.0f);
+  } else {
+    fill_random(c.data(), c.size(), rng, -max_c, max_c);
+    expected = c.deep_copy();
+  }
+  if (init_a) {
+    a.fill(*init_a);
+  } else {
+    fill_random(a.data(), a.size(), rng);
+  }
+  if (init_b) {
+    b.fill(*init_b);
+  } else {
+    fill_random(b.data(), b.size(), rng);
+  }
+  for (size_t b_idx = 0; b_idx < k2; ++b_idx) {
+    fill_random(&scales(b_idx, 0), n, rng, -max_scale, max_scale);
+  }
+
+  Tensor<BT> packed_b = pack_b(b, tile_k, tile_n);
+
+  dot_kernel_state kernel_state = {};
+  dot_scaled_k2_params* params = kernel_state.as<dot_scaled_k2_params>();
+  params->scale = scales.base();
+  params->scale_stride_k2 = scales.stride_bytes(0);
+
+  kernel.kernel(m, n, /*k3=*/1, k2, k1, a.stride_bytes(0), /*a_stride_k3=*/0,
+                a.stride_bytes(1), a.base(), /*b_stride_k3=*/0,
+                packed_b.stride_bytes(0), packed_b.stride_bytes(1) / tile_k,
+                packed_b.base(), c.stride_bytes(0),
+                init_zero ? nullptr : c.base(), c.stride_bytes(0), c.base(),
+                &kernel_state);
+
+  for (size_t i = 0; i < m; ++i) {
+    for (size_t j = 0; j < n; ++j) {
+      double acc = expected(i, j);
+      double magnitude = std::abs(acc);
+      for (size_t k2_i = 0; k2_i < k2; ++k2_i) {
+        int32_t block_sum = 0;
+        for (size_t k1_i = 0; k1_i < k1; ++k1_i) {
+          const int32_t a_val = static_cast<int32_t>(a(i, k2_i, k1_i));
+          const int32_t b_val = static_cast<int32_t>(
+              B_info::get(address_of(b(k2_i, k1_i, 0)), j));
+          block_sum += a_val * b_val;
+        }
+        const double term = static_cast<double>(block_sum) *
+                            static_cast<double>(scales(k2_i, j));
+        acc += term;
+        magnitude += std::abs(term);
+      }
+      const float tolerance =
+          type_info<float>::epsilon() * (k2 + 1) * magnitude * 4.0f + 1e-6f;
+      ASSERT_NEAR(c(i, j), static_cast<float>(acc), tolerance)
+          << m << "x" << n << "x(" << k2 << "x" << k1 << ") at (" << i << ", "
+          << j << ")";
+    }
+  }
+}
+
+template <typename Fn>
+void DispatchScaledK2(const ScaledK2KernelInfo& kernel, Fn&& fn) {
+  const bool scale_fp16 = (kernel.flags & dot_flag::scale_fp16) != 0;
+  if (kernel.a_type == ynn_type_uint8 && kernel.b_type == ynn_type_int4) {
+    if (scale_fp16) {
+      fn(uint8_t{}, int4x2{}, half{});
+    } else {
+      fn(uint8_t{}, int4x2{}, float{});
+    }
+  } else if (kernel.a_type == ynn_type_int8 && kernel.b_type == ynn_type_int8) {
+    if (scale_fp16) {
+      fn(int8_t{}, int8_t{}, half{});
+    } else {
+      fn(int8_t{}, int8_t{}, float{});
+    }
+  } else {
+    FAIL() << "Unsupported scaled_k2 types: " << kernel.a_type << ", "
+           << kernel.b_type;
+  }
+}
+
+class ScaledK2Dot : public ::testing::TestWithParam<ScaledK2KernelInfo> {};
+
+TEST_P(ScaledK2Dot, Block) {
+  const ScaledK2KernelInfo kernel = GetParam();
+  if (!is_arch_supported(kernel.arch_flags)) GTEST_SKIP();
+  const DotShape& block = kernel.block_shape;
+  DispatchScaledK2(kernel, [&](auto a_type, auto b_type, auto scale_type) {
+    for (size_t k2 : {1, 3}) {
+      for (bool init_zero : {false, true}) {
+        TestScaledK2MatMul(a_type, b_type, scale_type, block.m, block.n, k2,
+                           block.k, kernel, init_zero);
+      }
+    }
+  });
+}
+
+TEST_P(ScaledK2Dot, BlockOverflow) {
+  const ScaledK2KernelInfo kernel = GetParam();
+  if (!is_arch_supported(kernel.arch_flags)) GTEST_SKIP();
+  const DotShape& block = kernel.block_shape;
+  DispatchScaledK2(kernel, [&](auto a_type, auto b_type, auto scale_type) {
+    using AT = decltype(a_type);
+    using BT = decltype(b_type);
+    auto a_min = type_info<AT>::min();
+    auto a_max = type_info<AT>::max();
+    auto b_min = type_info<BT>::min();
+    auto b_max = type_info<BT>::max();
+    TestScaledK2MatMul(a_type, b_type, scale_type, block.m, block.n, /*k2=*/2,
+                       block.k, kernel, /*init_zero=*/false, a_min, b_min);
+    TestScaledK2MatMul(a_type, b_type, scale_type, block.m, block.n, /*k2=*/2,
+                       block.k, kernel, /*init_zero=*/false, a_min, b_max);
+    TestScaledK2MatMul(a_type, b_type, scale_type, block.m, block.n, /*k2=*/2,
+                       block.k, kernel, /*init_zero=*/false, a_max, b_min);
+    TestScaledK2MatMul(a_type, b_type, scale_type, block.m, block.n, /*k2=*/2,
+                       block.k, kernel, /*init_zero=*/false, a_max, b_max);
+  });
+}
+
+TEST_P(ScaledK2Dot, AlignedNAndK) {
+  const ScaledK2KernelInfo kernel = GetParam();
+  if (!is_arch_supported(kernel.arch_flags)) GTEST_SKIP();
+  const DotShape& block = kernel.block_shape;
+  DispatchScaledK2(kernel, [&](auto a_type, auto b_type, auto scale_type) {
+    TestScaledK2MatMul(a_type, b_type, scale_type, block.m, block.n * 2,
+                       /*k2=*/3, block.k * 2, kernel, /*init_zero=*/false);
+    TestScaledK2MatMul(a_type, b_type, scale_type, block.m, block.n * 3,
+                       /*k2=*/2, block.k + kernel.tile_k, kernel,
+                       /*init_zero=*/true);
+  });
+}
+
+TEST_P(ScaledK2Dot, UnalignedM) {
+  const ScaledK2KernelInfo kernel = GetParam();
+  if (!is_arch_supported(kernel.arch_flags)) GTEST_SKIP();
+  const DotShape& block = kernel.block_shape;
+  DispatchScaledK2(kernel, [&](auto a_type, auto b_type, auto scale_type) {
+    for (size_t m = 1; m < block.m; ++m) {
+      TestScaledK2MatMul(a_type, b_type, scale_type, m, block.n, /*k2=*/3,
+                         block.k, kernel, /*init_zero=*/false);
+    }
+  });
+}
+
+TEST_P(ScaledK2Dot, UnalignedN) {
+  const ScaledK2KernelInfo kernel = GetParam();
+  if (!is_arch_supported(kernel.arch_flags)) GTEST_SKIP();
+  const DotShape& block = kernel.block_shape;
+  DispatchScaledK2(kernel, [&](auto a_type, auto b_type, auto scale_type) {
+    const size_t align_n = type_element_count(type_of<decltype(b_type)>());
+    for (size_t n = align_n; n < 2 * block.n; n += align_n) {
+      for (bool init_zero : {false, true}) {
+        TestScaledK2MatMul(a_type, b_type, scale_type, block.m, n, /*k2=*/3,
+                           block.k, kernel, init_zero);
+      }
+    }
+  });
+}
+
+#define YNN_DOT_KERNEL(arch_flags, name, block_m, block_n, block_k, tile_m, \
+                       tile_n, tile_k, flags, a_type, b_type, c_type,       \
+                       cost_model)                                          \
+  INSTANTIATE_TEST_SUITE_P(                                                 \
+      name, ScaledK2Dot,                                                    \
+      testing::Values(ScaledK2KernelInfo{                                   \
+          arch_flags,                                                       \
+          name,                                                             \
+          {block_m, block_n, block_k},                                      \
+          tile_m,                                                           \
+          tile_n,                                                           \
+          tile_k,                                                           \
+          flags,                                                            \
+          type_of<a_type>(),                                                \
+          type_of<b_type>(),                                                \
+      }));
+#include "ynnpack/kernels/dot/kernels_scaled_k2.inc"
 #undef YNN_DOT_KERNEL
 
 }  // namespace ynn

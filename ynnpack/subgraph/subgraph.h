@@ -531,11 +531,16 @@ struct ynn_node {
     // For `transpose = false`, the first two dimensions of the input are n, k1.
     // For `transpose = true`, the first two dimensions of the input are k1, n.
     bool transpose = false;
+    size_t tile_k = 0;
+    slinky::expr block_n;
     friend bool operator==(const pack_b& a, const pack_b& b) {
-      return a.transpose == b.transpose;
+      return a.transpose == b.transpose && a.tile_k == b.tile_k &&
+             slinky::match(a.block_n, b.block_n);
     }
     friend bool operator<(const pack_b& a, const pack_b& b) {
-      return a.transpose < b.transpose;
+      if (a.transpose != b.transpose) return a.transpose < b.transpose;
+      if (a.tile_k != b.tile_k) return a.tile_k < b.tile_k;
+      return slinky::compare(a.block_n, b.block_n) < 0;
     }
   };
   struct transpose_a {

@@ -41,9 +41,31 @@ enum {
   // This kernel assumes that the values in B do not include the most negative
   // value, i.e. -b does not overflow.
   symmetric_b = 1 << 3,
+
+  // This kernel scales the dot of each k2 slice by `scale(k2, j)`, i.e. it
+  // computes `C_out(i, j) += sum_k2 scale(k2, j) * dot_k3k1(A, B)(i, j)` with
+  // `scale` given by a `dot_scaled_k2_params` in the kernel's `state`. The
+  // kernel's `k3` must be 1. This is used for blockwise quantized dots, where
+  // k2 indexes the blocks.
+  scaled_k2 = 1 << 4,
+
+  // The scales of this `scaled_k2` kernel are fp16 instead of fp32. The kernel
+  // reads whole tiles of scales, even in the tail of n, so the scales must be
+  // padded like a packed B.
+  scale_fp16 = 1 << 5,
 };
 
 }  // namespace dot_flag
+
+// The parameters of `dot_flag::scaled_k2` kernels, stored in the
+// `dot_kernel_state` passed to each call of the kernel.
+struct dot_scaled_k2_params {
+  // `scale(k2, j)` is at `scale + j` advanced by `k2 * scale_stride_k2` bytes,
+  // where `j` is relative to the first column of the call. The scales are fp32
+  // or, for `dot_flag::scale_fp16` kernels, fp16.
+  const void* scale;
+  size_t scale_stride_k2;
+};
 
 // Generic stack storage for kernel-specific execution state (e.g. AMX
 // configuration). Kernels should set the `destroy` function if they allocate
@@ -110,6 +132,7 @@ typedef void (*dot_kernel_fn)(size_t m, size_t n, size_t k3, size_t k2,
             const void* c_in, size_t c_out_stride_m, void* c_out,             \
             dot_kernel_state* state = nullptr);
 #include "ynnpack/kernels/dot/kernels.inc"
+#include "ynnpack/kernels/dot/kernels_scaled_k2.inc"
 #undef YNN_DOT_KERNEL
 
 struct dot_type {
