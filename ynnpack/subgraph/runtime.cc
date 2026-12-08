@@ -15,6 +15,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -809,6 +810,9 @@ slinky::loop_nest ynn_runtime::schedule() {
       external_output_syms.insert(value.symbol);
     }
   }
+  // The same goes for the buffers passed between segments, which are outputs of
+  // the pipeline of the segment that produces them.
+  external_output_syms.insert(boundary_syms.begin(), boundary_syms.end());
 
   for (int i = static_cast<int>(funcs.size()) - 1; i >= 0; --i) {
     const slinky::func& f = funcs[i].func;
@@ -984,6 +988,219 @@ bool check_required_strides(const ynn_runtime_value& value, StrideFn stride) {
   return valid;
 }
 
+// Whether the output of `node` has a layout that is specific to it (e.g. the
+// packed layout of the `b` operand of a dot), unlike the dense buffers the
+// runtime allocates for the values passed between segments.
+bool has_custom_layout(const ynn_node& node) {
+  return std::holds_alternative<ynn_node::pack_b>(node.op) ||
+         std::holds_alternative<ynn_node::transpose_a>(node.op);
+}
+
+// Whether `node` only moves data, so its output may be an alias of its input,
+// unless it is the output of a pipeline.
+bool is_data_movement(const ynn_node& node) {
+  return std::holds_alternative<ynn_node::copy>(node.op) ||
+         std::holds_alternative<ynn_node::reshape>(node.op) ||
+         std::holds_alternative<ynn_node::static_transpose>(node.op) ||
+         std::holds_alternative<ynn_node::static_slice>(node.op) ||
+         std::holds_alternative<ynn_node::static_broadcast>(node.op) ||
+         std::holds_alternative<ynn_node::static_pad>(node.op) ||
+         std::holds_alternative<ynn_node::slice_like>(node.op) ||
+         std::holds_alternative<ynn_node::stencil_copy>(node.op) ||
+         std::holds_alternative<ynn_node::concatenate>(node.op) ||
+         std::holds_alternative<ynn_node::stack>(node.op) ||
+         std::holds_alternative<ynn_node::even_split>(node.op);
+}
+
+// Splits the valid nodes of `subgraph` (in order) into segments of about
+// `target_size` nodes. Returns the segment of each node (-1 for invalid nodes).
+//
+// Each value computed in one segment and used in a later one is an output of
+// the pipeline of its segment, so it can't be fused into its consumers, and it
+// must be allocated separately. So we cut where few values are live, which in
+// typical models (e.g. transformers) is between layers.
+std::vector<int> find_segments(const ynn_subgraph& subgraph,
+                               size_t target_size) {
+  const auto& nodes = subgraph.nodes;
+  std::vector<int> segment_of(nodes.size(), -1);
+  std::vector<size_t> order;
+  order.reserve(nodes.size());
+  for (size_t i = 0; i < nodes.size(); ++i) {
+    if (nodes[i].is_valid()) order.push_back(i);
+  }
+  const size_t n = order.size();
+  if (target_size == 0 || n < 2 * target_size) {
+    for (size_t i : order) segment_of[i] = 0;
+    return segment_of;
+  }
+
+  const size_t num_values = subgraph.values.size();
+  std::vector<int> producer(num_values, -1);
+  for (size_t t = 0; t < n; ++t) {
+    for (uint32_t id : nodes[order[t]].outputs) {
+      if (id < num_values) producer[id] = t;
+    }
+  }
+
+  // Short chains of nodes computing values that no other node uses (e.g. the
+  // updates of the states of a model), which may be far from the nodes
+  // computing their inputs (e.g. at the end of the subgraph), run in the
+  // segment of the last node computing one of their inputs, so their inputs
+  // aren't passed to later segments. `position[t]` is the position of the node
+  // `order[t]` among the nodes that don't move.
+  std::vector<std::vector<size_t>> consumers(num_values);
+  for (size_t t = 0; t < n; ++t) {
+    for (uint32_t id : nodes[order[t]].inputs) {
+      if (id < num_values) consumers[id].push_back(t);
+    }
+  }
+  // The length of the longest chain of consumers of each node.
+  std::vector<size_t> height(n, 0);
+  for (size_t t = n; t-- > 0;) {
+    for (uint32_t id : nodes[order[t]].outputs) {
+      if (id >= num_values) continue;
+      for (size_t c : consumers[id]) {
+        height[t] = std::max(height[t], height[c] + 1);
+      }
+    }
+  }
+  constexpr size_t max_moved_height = 8;
+  const size_t min_move = std::max<size_t>(target_size / 4, 1);
+  std::vector<size_t> position(n);
+  std::vector<bool> moved(n, false);
+  // Returns the position of the last node computing an input of `order[t]`,
+  // or -1 if no node does.
+  auto earliest_position = [&](size_t t) {
+    int64_t result = -1;
+    for (uint32_t id : nodes[order[t]].inputs) {
+      if (id < num_values && producer[id] >= 0) {
+        result = std::max<int64_t>(result, position[producer[id]]);
+      }
+    }
+    return result;
+  };
+  for (size_t t = 0; t < n; ++t) {
+    const int64_t earliest = earliest_position(t);
+    moved[t] = height[t] <= max_moved_height && earliest >= 0 &&
+               earliest + min_move <= t;
+    position[t] = moved[t] ? earliest : t;
+  }
+  for (size_t t = n; t-- > 0;) {
+    if (!moved[t]) continue;
+    for (uint32_t id : nodes[order[t]].outputs) {
+      if (id >= num_values) continue;
+      for (size_t c : consumers[id]) {
+        moved[t] = moved[t] && moved[c];
+      }
+    }
+  }
+  for (size_t t = 0; t < n; ++t) {
+    position[t] = moved[t] ? earliest_position(t) : t;
+  }
+  std::vector<int> last_use(num_values, -1);
+  for (size_t t = 0; t < n; ++t) {
+    for (uint32_t id : nodes[order[t]].inputs) {
+      if (id < num_values) {
+        last_use[id] = std::max<int>(last_use[id], position[t]);
+      }
+    }
+  }
+
+  // The values computed by one segment and used by later segments are outputs
+  // of the pipeline of their segment, which we weigh by what they cost (0 for
+  // values that are external outputs anyways).
+  constexpr int64_t forbidden = int64_t{1} << 40;
+  std::vector<std::vector<std::pair<uint32_t, int64_t>>> produced(n);
+  for (uint32_t id = 0; id < num_values; ++id) {
+    const ynn_value& value = subgraph.values[id];
+    if (!value.is_valid() || producer[id] < 0) continue;
+    const size_t produced_at = position[producer[id]];
+    if (last_use[id] <= static_cast<int>(produced_at)) continue;
+    int64_t cost;
+    const ynn_node& node = nodes[order[producer[id]]];
+    if (value.is_external_output()) {
+      cost = 0;
+    } else if (!value.is_internal()) {
+      continue;
+    } else if (has_custom_layout(node)) {
+      cost = forbidden;
+    } else if (is_data_movement(node)) {
+      // This value must be copied, instead of aliasing its input.
+      cost = 4;
+    } else if (std::holds_alternative<ynn_node::unary_elementwise>(node.op) ||
+               std::holds_alternative<ynn_node::binary_elementwise>(node.op) ||
+               std::holds_alternative<ynn_node::ternary_elementwise>(node.op)) {
+      // This value could otherwise be fused into its consumers.
+      cost = 2;
+    } else {
+      cost = 1;
+    }
+    produced[produced_at].push_back({id, cost});
+  }
+
+  // The positions after which the segments end.
+  std::vector<size_t> cuts;
+  std::vector<int64_t> cut_cost;
+  size_t begin = 0;
+  while (n - begin > target_size + target_size / 2) {
+    // Find the cheapest cut among the ones that make segments of [1/2, 3/2]
+    // times the target size, preferring the ones closer to the target size.
+    // Cutting after the position `t` costs the values computed in the
+    // segment that are used after `t` (the values computed by earlier
+    // segments are already passed to the next segment).
+    const size_t first = begin + target_size / 2;
+    const size_t last = begin + target_size + target_size / 2;
+    cut_cost.assign(last - begin + 1, 0);
+    for (size_t t = begin; t < last; ++t) {
+      for (const auto& [id, cost] : produced[t]) {
+        cut_cost[t - begin] += cost;
+        if (static_cast<size_t>(last_use[id]) < last) {
+          cut_cost[last_use[id] - begin] -= cost;
+        }
+      }
+    }
+    for (size_t i = 1; i < cut_cost.size(); ++i) {
+      cut_cost[i] += cut_cost[i - 1];
+    }
+    const size_t ideal = begin + target_size - 1;
+    size_t best = 0;
+    int64_t best_cost = forbidden;
+    size_t best_distance = 0;
+    for (size_t t = first; t < last; ++t) {
+      const int64_t cost = cut_cost[t - begin];
+      const size_t distance = t > ideal ? t - ideal : ideal - t;
+      if (cost < best_cost || (cost == best_cost && distance < best_distance)) {
+        best = t;
+        best_cost = cost;
+        best_distance = distance;
+      }
+    }
+    if (best_cost >= forbidden) break;
+    cuts.push_back(best);
+    begin = best + 1;
+  }
+  for (size_t t = 0; t < n; ++t) {
+    segment_of[order[t]] =
+        std::lower_bound(cuts.begin(), cuts.end(), position[t]) - cuts.begin();
+  }
+  return segment_of;
+}
+
+// The maximum number of nodes of a subgraph that run in one pipeline, which
+// the environment variable `YNN_MAX_SEGMENT_NODES` overrides (0 disables
+// segments).
+size_t max_segment_size() {
+  if (const char* s = std::getenv("YNN_MAX_SEGMENT_NODES")) {
+    int64_t value = 0;
+    std::istringstream iss(s);
+    if (iss >> value && value > 0) {
+      return static_cast<size_t>(value);
+    }
+    return 0;
+  }
+  return 128;
+}
+
 // This generates a call that populates all the shapes of the xnn_values using
 // the forward bounds expressions.
 auto make_reshape_impl(ynn_runtime* runtime) {
@@ -1031,6 +1248,18 @@ auto make_reshape_impl(ynn_runtime* runtime) {
       }
       compute_required_strides(i, ctx);
     }
+    for (ynn_runtime::boundary_value& i : runtime->boundary_values) {
+      const ynn_runtime_value& value = runtime->value(i.value_id);
+      for (size_t d = 0; d < i.buffer->rank; ++d) {
+        if (i.broadcast[d]) {
+          i.buffer->dims[d] = slinky::dim::broadcast();
+        } else {
+          i.buffer->dims[d] =
+              slinky::dim(0, evaluate(value.physical_extent(d), ctx) - 1);
+        }
+      }
+      ynn::init_buffer_strides(*i.buffer);
+    }
     return 0;
   };
 }
@@ -1060,6 +1289,56 @@ void init_context(slinky::eval_context& ctx) {
   // CPU core. To avoid this, do it when we create a new context.
   ctx.user_data =
       const_cast<ynn::dot_cost_models*>(&ynn::get_dot_cost_models());
+}
+
+// Creates the funcs of `node` in `runtime`.
+ynn_status create_node(const ynn_node& node, ynn_runtime& runtime) {
+  ynn_status status = node.create(node, runtime);
+  if (status != ynn_status_success) {
+    return status;
+  }
+
+  for (uint32_t j : node.outputs) {
+    ynn_runtime_value& value = runtime.value(j);
+    if (!value.is_valid()) continue;
+    assert(value.buffer->elem_size().defined());
+    if (value.is_external() &&
+        (!value.data || value.data->rank != value.rank())) {
+      value.data = slinky::raw_buffer::make(
+          value.rank(), *as_constant(value.buffer->elem_size()));
+    }
+  }
+  return ynn_status_success;
+}
+
+void init_external_output_broadcasts(ynn_runtime_value& value) {
+  // This should be assert(value.data), but let's do that in a follow-up.
+  if (value.data) {
+    for (size_t d = 0; d < std::min(value.extents.size(), value.data->rank);
+         ++d) {
+      if (!value.extents[d].defined() ||
+          slinky::is_constant(value.extents[d], 1)) {
+        value.data->mutable_dim(d) = slinky::dim::broadcast();
+      }
+    }
+  }
+}
+
+slinky::build_options make_build_options(uint32_t flags) {
+  slinky::build_options options;
+  if ((flags & YNN_FLAG_ENABLE_SLINKY_TRACE) != 0) {
+    options.trace = true;
+  }
+#ifdef YNN_ENABLE_PERFETTO
+  options.trace = options.trace || get_trace_filename() != nullptr;
+#endif
+#ifdef YNN_ENABLE_TSL_PROFILER
+  options.trace = options.trace || ynn_traceme_enabled();
+#endif
+#ifdef NDEBUG
+  options.no_checks = true;
+#endif
+  return options;
 }
 
 }  // namespace
@@ -1159,85 +1438,71 @@ ynn_runtime::ynn_runtime(ynn::ref_count<const ynn_subgraph> subgraph,
 
 // This function takes the subgraph and turns it into a slinky pipeline.
 ynn_status ynn_runtime::build() {
-  std::vector<slinky::buffer_expr_ptr> inputs;
-  std::vector<slinky::buffer_expr_ptr> outputs;
   funcs.clear();
-  for (ynn_runtime_value& value : values) {
-    if (!value.is_valid()) {
-      // This value was removed or never defined.
-      continue;
-    }
-    if (value.is_static()) {
-      assert(value.buffer);
-      assert(value.buffer->constant());
-    } else if (value.is_external_input()) {
-      assert(value.buffer);
-      inputs.push_back(value.buffer);
-    }
-  }
+  segments.clear();
+  boundary_values.clear();
+  boundary_syms.clear();
+  boundary_values_allocated = false;
 
-  for (const ynn_node& i : subgraph->nodes) {
-    if (!i.is_valid()) continue;
-    ynn_status status = i.create(i, *this);
+  const slinky::build_options options = make_build_options(flags);
+
+  const std::vector<int> segment_of =
+      find_segments(*subgraph, max_segment_size());
+  int num_segments = 0;
+  for (int i : segment_of) {
+    num_segments = std::max(num_segments, i + 1);
+  }
+  if (num_segments > 1) {
+    ynn_status status = build_segments(segment_of, num_segments, options);
     if (status != ynn_status_success) {
       return status;
     }
-
-    for (uint32_t j : i.outputs) {
-      ynn_runtime_value& value = values[j];
-      if (!value.is_valid()) continue;
-      assert(value.buffer->elem_size().defined());
-      if (value.is_external() &&
-          (!value.data || value.data->rank != value.rank())) {
-        value.data = slinky::raw_buffer::make(
-            value.rank(), *as_constant(value.buffer->elem_size()));
+  } else {
+    std::vector<slinky::buffer_expr_ptr> inputs;
+    std::vector<slinky::buffer_expr_ptr> outputs;
+    for (ynn_runtime_value& value : values) {
+      if (!value.is_valid()) {
+        // This value was removed or never defined.
+        continue;
+      }
+      if (value.is_static()) {
+        assert(value.buffer);
+        assert(value.buffer->constant());
+      } else if (value.is_external_input()) {
+        assert(value.buffer);
+        inputs.push_back(value.buffer);
       }
     }
-  }
 
-  for (ynn_runtime_value& value : values) {
-    if (!value.is_valid()) {
-      // This value was removed or never defined.
-      continue;
-    }
-    if (value.is_external_output()) {
-      assert(value.buffer);
-      outputs.push_back(value.buffer);
-
-      // This should be assert(value.data), but let's do that in a follow-up.
-      if (value.data) {
-        for (size_t d = 0;
-             d < std::min(value.extents.size(), value.data->rank); ++d) {
-          if (!value.extents[d].defined() ||
-              slinky::is_constant(value.extents[d], 1)) {
-            value.data->mutable_dim(d) = slinky::dim::broadcast();
-          }
-        }
+    for (const ynn_node& i : subgraph->nodes) {
+      if (!i.is_valid()) continue;
+      ynn_status status = create_node(i, *this);
+      if (status != ynn_status_success) {
+        return status;
       }
     }
-  }
 
-  slinky::loop_nest loops;
-  if ((flags & YNN_RUNTIME_FLAG_NO_SCHEDULE) == 0) {
-    loops = schedule();
-  }
+    for (ynn_runtime_value& value : values) {
+      if (!value.is_valid()) {
+        // This value was removed or never defined.
+        continue;
+      }
+      if (value.is_external_output()) {
+        assert(value.buffer);
+        outputs.push_back(value.buffer);
+        init_external_output_broadcasts(value);
+      }
+    }
 
-  slinky::build_options options;
-  if ((flags & YNN_FLAG_ENABLE_SLINKY_TRACE) != 0) {
-    options.trace = true;
-  }
-#ifdef YNN_ENABLE_PERFETTO
-  options.trace = options.trace || get_trace_filename() != nullptr;
-#endif
-#ifdef YNN_ENABLE_TSL_PROFILER
-  options.trace = options.trace || ynn_traceme_enabled();
-#endif
-#ifdef NDEBUG
-  options.no_checks = true;
-#endif
+    slinky::loop_nest loops;
+    if ((flags & YNN_RUNTIME_FLAG_NO_SCHEDULE) == 0) {
+      loops = schedule();
+    }
 
-  pipeline = slinky::build_pipeline(globals.symbols, {}, inputs, outputs, loops,
-                                    globals.lets, options);
+    pipeline = slinky::build_pipeline(globals.symbols, {}, inputs, outputs,
+                                      loops, globals.lets, options);
+  }
+  // The pipelines don't need the funcs once they are built.
   funcs.clear();
 
   external_output_ids.clear();
@@ -1314,7 +1579,333 @@ ynn_status ynn_runtime::build() {
                                           std::move(reshape_impl));
   }
   pipeline.setup(input_bufs, output_bufs, eval_context);
+  if (!segments.empty()) {
+    external_input_buffers = std::move(input_bufs);
+    external_output_buffers = std::move(output_bufs);
+    for (std::unique_ptr<segment>& seg : segments) {
+      seg->input_buffers.clear();
+      seg->output_buffers.clear();
+      for (const buffer_binding& i : seg->inputs) {
+        seg->input_buffers.push_back(bound_buffer(i));
+      }
+      for (const buffer_binding& i : seg->outputs) {
+        seg->output_buffers.push_back(bound_buffer(i));
+      }
+    }
+  }
   return ynn_status_success;
+}
+
+ynn_status ynn_runtime::build_segments(const std::vector<int>& segment_of,
+                                       int num_segments,
+                                       const slinky::build_options& options) {
+  const auto& nodes = subgraph->nodes;
+  std::vector<std::vector<size_t>> segment_nodes(num_segments);
+  // The last segment that uses each value.
+  std::vector<int> last_use(values.size(), -1);
+  for (size_t i = 0; i < nodes.size(); ++i) {
+    if (segment_of[i] < 0) continue;
+    segment_nodes[segment_of[i]].push_back(i);
+    for (uint32_t id : nodes[i].inputs) {
+      if (id < values.size()) {
+        last_use[id] = std::max(last_use[id], segment_of[i]);
+      }
+    }
+  }
+
+  // The buffers that are inputs of the segments (the buffers of external
+  // inputs, and the buffers the consumers of values computed by earlier
+  // segments use), and what they are bound to.
+  std::vector<slinky::buffer_expr_ptr> external_inputs;
+  std::map<const slinky::buffer_expr*, buffer_binding> input_buffers;
+  for (uint32_t id = 0; id < values.size(); ++id) {
+    const ynn_runtime_value& value = values[id];
+    if (!value.is_valid() || value.is_static() || !value.is_external_input()) {
+      continue;
+    }
+    assert(value.buffer);
+    external_inputs.push_back(value.buffer);
+    input_buffers[value.buffer] = {id, -1};
+  }
+  // The buffers of the external outputs, in the segments that compute them.
+  std::vector<slinky::buffer_expr_ptr> external_output_exprs(values.size());
+
+  std::vector<std::vector<slinky::buffer_expr_ptr>> segment_inputs(
+      num_segments);
+  std::vector<std::vector<slinky::buffer_expr_ptr>> segment_outputs(
+      num_segments);
+  // The range of `funcs` that each segment creates.
+  std::vector<std::pair<size_t, size_t>> segment_funcs(num_segments);
+  segments.clear();
+  for (int k = 0; k < num_segments; ++k) {
+    segments.push_back(std::make_unique<segment>());
+    segment& seg = *segments.back();
+
+    const size_t funcs_begin = funcs.size();
+    for (size_t i : segment_nodes[k]) {
+      ynn_status status = create_node(nodes[i], *this);
+      if (status != ynn_status_success) {
+        return status;
+      }
+    }
+    segment_funcs[k] = {funcs_begin, funcs.size()};
+
+    // The inputs of the segment are the buffers its funcs use that aren't
+    // computed by a func or constant. (The pipeline may also use the shapes of
+    // other external inputs, which `invoke` binds.)
+    std::set<const slinky::buffer_expr*> seen_inputs;
+    for (size_t f = funcs_begin; f < funcs.size(); ++f) {
+      for (const slinky::func::input& input : funcs[f].func.inputs()) {
+        const slinky::buffer_expr_ptr& buffer = input.buffer;
+        if (!buffer || buffer->producer() || buffer->constant() ||
+            !seen_inputs.insert(buffer).second) {
+          continue;
+        }
+        auto binding = input_buffers.find(buffer);
+        if (binding == input_buffers.end()) {
+          YNN_LOG_ERROR() << "Buffer " << globals.symbols.name(buffer->sym())
+                          << " of segment " << k << " is not bound";
+          return ynn_status_error;
+        }
+        segment_inputs[k].push_back(buffer);
+        seg.inputs.push_back(binding->second);
+      }
+    }
+    // The pipeline may also use the shapes of the other external inputs.
+    for (const slinky::buffer_expr_ptr& buffer : external_inputs) {
+      if (seen_inputs.insert(buffer).second) {
+        segment_inputs[k].push_back(buffer);
+        seg.inputs.push_back(input_buffers[buffer]);
+      }
+    }
+
+    // Find the buffers computed by this segment that are external outputs, or
+    // that later segments use. Several values may share a buffer (e.g. when a
+    // node aliases its output to its input).
+    struct output_info {
+      uint32_t external_id = YNN_INVALID_VALUE_ID;
+      uint32_t owner_id = YNN_INVALID_VALUE_ID;
+      int last_use = -1;
+    };
+    std::vector<slinky::buffer_expr_ptr> produced;
+    std::map<const slinky::buffer_expr*, output_info> produced_info;
+    std::vector<uint32_t> used_later;
+    for (size_t i : segment_nodes[k]) {
+      for (uint32_t id : nodes[i].outputs) {
+        if (id >= values.size() || !values[id].is_valid()) continue;
+        ynn_runtime_value& value = values[id];
+        const bool external = value.is_external_output();
+        if (!external && last_use[id] <= k) continue;
+        auto [info, inserted] = produced_info.try_emplace(
+            static_cast<const slinky::buffer_expr*>(value.buffer));
+        if (inserted) produced.push_back(value.buffer);
+        if (external) {
+          external_output_exprs[id] = value.buffer;
+          if (info->second.external_id == YNN_INVALID_VALUE_ID) {
+            info->second.external_id = id;
+          }
+        }
+        if (info->second.owner_id == YNN_INVALID_VALUE_ID) {
+          info->second.owner_id = id;
+        }
+        info->second.last_use = std::max(info->second.last_use, last_use[id]);
+        if (last_use[id] > k) used_later.push_back(id);
+      }
+    }
+    // A buffer has the shape of the value that owns it, which may be larger
+    // than the shapes of its aliases.
+    for (size_t i : segment_nodes[k]) {
+      for (uint32_t id : nodes[i].outputs) {
+        if (id >= values.size() || !values[id].is_valid()) continue;
+        const ynn_runtime_value& value = values[id];
+        if (!value.buffer || value.symbol != value.buffer->sym()) continue;
+        auto info = produced_info.find(value.buffer);
+        if (info != produced_info.end()) {
+          info->second.owner_id = id;
+        }
+      }
+    }
+
+    std::map<const slinky::buffer_expr*, slinky::buffer_expr_ptr> replacements;
+    for (const slinky::buffer_expr_ptr& buffer : produced) {
+      const output_info& info =
+          produced_info[static_cast<const slinky::buffer_expr*>(buffer)];
+      buffer_binding binding;
+      if (info.external_id != YNN_INVALID_VALUE_ID) {
+        binding.value_id = info.external_id;
+      } else if (buffer->producer()) {
+        const ynn_runtime_value& owner = values[info.owner_id];
+        std::optional<slinky::index_t> elem_size =
+            slinky::as_constant(buffer->elem_size());
+        boundary_value boundary;
+        boundary.value_id = info.owner_id;
+        boundary.first_segment = k;
+        boundary.last_segment = info.last_use;
+        boundary.buffer = slinky::raw_buffer::make(
+            buffer->rank(),
+            elem_size ? *elem_size : ynn::type_size_bytes(owner.type));
+        boundary.broadcast.resize(buffer->rank());
+        for (size_t d = 0; d < buffer->rank(); ++d) {
+          boundary.broadcast[d] = d >= owner.extents.size() ||
+                                  !owner.extents[d].defined() ||
+                                  slinky::is_constant(owner.extents[d], 1);
+          boundary.buffer->dims[d] = slinky::dim::broadcast();
+        }
+        binding.boundary_index = boundary_values.size();
+        boundary_values.push_back(std::move(boundary));
+        boundary_syms.push_back(buffer->sym());
+      } else {
+        // This buffer is an alias of a buffer that isn't computed by this
+        // segment, which the later segments can use directly.
+        continue;
+      }
+      segment_outputs[k].push_back(buffer);
+      seg.outputs.push_back(binding);
+
+      if (info.last_use > k) {
+        // The consumers of this buffer in later segments use another buffer
+        // with the same symbol, without a producer, which is an input of their
+        // segments.
+        slinky::buffer_expr_ptr passed = ynn::make_buffer_expr(
+            buffer->sym(), buffer->rank(), buffer->elem_size());
+        for (size_t d = 0; d < buffer->rank(); ++d) {
+          passed->dim(d) = buffer->dim(d);
+        }
+        input_buffers[static_cast<const slinky::buffer_expr*>(passed)] =
+            binding;
+        replacements[static_cast<const slinky::buffer_expr*>(buffer)] = passed;
+      }
+    }
+    for (uint32_t id : used_later) {
+      auto replacement = replacements.find(
+          static_cast<const slinky::buffer_expr*>(values[id].buffer));
+      if (replacement != replacements.end()) {
+        values[id].buffer = replacement->second;
+      }
+    }
+  }
+
+  // The external values, which `pipeline` binds to `eval_context` (to reshape
+  // the runtime).
+  pipeline = slinky::pipeline();
+  for (const slinky::buffer_expr_ptr& i : external_inputs) {
+    pipeline.inputs.push_back(i->sym());
+  }
+  for (uint32_t id = 0; id < values.size(); ++id) {
+    ynn_runtime_value& value = values[id];
+    if (!value.is_valid() || !value.is_external_output()) continue;
+    const slinky::buffer_expr_ptr& buffer =
+        external_output_exprs[id] ? external_output_exprs[id] : value.buffer;
+    assert(buffer);
+    pipeline.outputs.push_back(buffer->sym());
+    init_external_output_broadcasts(value);
+  }
+
+  // `schedule` builds the loop nest of all of `funcs`, so we schedule the funcs
+  // of each segment on their own: the pipeline of a segment only computes the
+  // funcs of the segment.
+  std::vector<slinky::loop_nest> segment_loops(num_segments);
+  if ((flags & YNN_RUNTIME_FLAG_NO_SCHEDULE) == 0) {
+    std::vector<scheduled_func> all_funcs = std::move(funcs);
+    for (int k = 0; k < num_segments; ++k) {
+      const auto [begin, end] = segment_funcs[k];
+      funcs.clear();
+      funcs.reserve(end - begin);
+      for (size_t f = begin; f < end; ++f) {
+        funcs.push_back(std::move(all_funcs[f]));
+      }
+      segment_loops[k] = schedule();
+      for (size_t f = begin; f < end; ++f) {
+        all_funcs[f] = std::move(funcs[f - begin]);
+      }
+    }
+    funcs = std::move(all_funcs);
+  }
+
+  // The pipelines of the segments are independent, so we build them in
+  // parallel, the largest first (so the threads finish at about the same
+  // time). The builder adds symbols to the context it uses, so each pipeline
+  // uses its own copy of `globals.symbols`: the symbols they add may have the
+  // same ids, see `invoke`.
+  std::vector<int> build_order(num_segments);
+  std::iota(build_order.begin(), build_order.end(), 0);
+  std::stable_sort(build_order.begin(), build_order.end(), [&](int a, int b) {
+    return segment_nodes[a].size() > segment_nodes[b].size();
+  });
+  auto build_segment = [&](size_t i) {
+    const int k = build_order[i];
+    slinky::node_context symbols = globals.symbols;
+    segments[k]->pipeline = slinky::build_pipeline(
+        symbols, {}, segment_inputs[k], segment_outputs[k], segment_loops[k],
+        globals.lets, options);
+  };
+  if (threadpool()) {
+    threadpool()->parallel_for(num_segments, build_segment);
+  } else {
+    for (int i = 0; i < num_segments; ++i) {
+      build_segment(i);
+    }
+  }
+  return ynn_status_success;
+}
+
+const slinky::raw_buffer* ynn_runtime::bound_buffer(
+    const buffer_binding& binding) const {
+  if (binding.boundary_index >= 0) {
+    return boundary_values[binding.boundary_index].buffer.get();
+  }
+  return values[binding.value_id].data.get();
+}
+
+void ynn_runtime::allocate_boundary_values() {
+  constexpr size_t alignment = YNN_ALLOCATION_ALIGNMENT;
+  const size_t n = boundary_values.size();
+  // Pad the buffers by `alignment`, so kernels may read past their ends.
+  std::vector<size_t> sizes(n);
+  for (size_t i = 0; i < n; ++i) {
+    sizes[i] = (boundary_values[i].buffer->size_bytes() + 2 * alignment - 1) /
+               alignment * alignment;
+  }
+  // Place the largest buffers first, at the lowest offsets where they don't
+  // overlap buffers that are live in the same segments.
+  std::vector<size_t> order(n);
+  std::iota(order.begin(), order.end(), 0);
+  std::stable_sort(order.begin(), order.end(),
+                   [&](size_t a, size_t b) { return sizes[a] > sizes[b]; });
+  std::vector<size_t> offsets(n, 0);
+  std::vector<size_t> placed;
+  size_t total_size = 0;
+  for (size_t i : order) {
+    const boundary_value& value = boundary_values[i];
+    std::vector<std::pair<size_t, size_t>> used;
+    for (size_t j : placed) {
+      const boundary_value& other = boundary_values[j];
+      if (value.first_segment <= other.last_segment &&
+          other.first_segment <= value.last_segment) {
+        used.push_back({offsets[j], offsets[j] + sizes[j]});
+      }
+    }
+    std::sort(used.begin(), used.end());
+    size_t offset = 0;
+    for (const auto& [begin, end] : used) {
+      if (offset + sizes[i] <= begin) break;
+      offset = std::max(offset, end);
+    }
+    offsets[i] = offset;
+    total_size = std::max(total_size, offset + sizes[i]);
+    placed.push_back(i);
+  }
+  if (total_size > boundary_memory_size) {
+    boundary_memory.reset(new char[total_size + alignment]);
+    boundary_memory_size = total_size;
+  }
+  char* base = reinterpret_cast<char*>(
+      (reinterpret_cast<uintptr_t>(boundary_memory.get()) + alignment - 1) /
+      alignment * alignment);
+  for (size_t i = 0; i < n; ++i) {
+    boundary_values[i].buffer->base = base + offsets[i];
+  }
+  boundary_values_allocated = true;
 }
 
 ynn_status ynn_runtime::reshape() {
@@ -1330,6 +1921,9 @@ ynn_status ynn_runtime::reshape() {
   slinky::index_t result = slinky::evaluate(reshape_impl, eval_context);
   is_reshaped = result == 0;
   static_assert(ynn_status_success == 0, "");
+  if (result == 0 && !boundary_values.empty()) {
+    allocate_boundary_values();
+  }
   return static_cast<ynn_status>(result);
 }
 
@@ -1364,6 +1958,33 @@ ynn_status ynn_update_runtime_with_threadpool(ynn_runtime_t runtime,
 }
 
 ynn_status ynn_runtime::invoke() {
+  if (!segments.empty()) {
+    if (!boundary_values_allocated) {
+      ynn_status status = reshape();
+      if (status != ynn_status_success) {
+        return status;
+      }
+    }
+    init_context(eval_context);
+    slinky::index_t result = 0;
+    for (std::unique_ptr<segment>& seg : segments) {
+      if (!seg->pipeline.body.defined()) continue;
+      // The pipelines of the segments may reuse the ids of each other's
+      // symbols, so each one binds its inputs, outputs and constants right
+      // before it runs. It may also use the shapes of external values that
+      // aren't its inputs or outputs.
+      pipeline.setup(external_input_buffers, external_output_buffers,
+                     eval_context);
+      seg->pipeline.setup(seg->input_buffers, seg->output_buffers,
+                          eval_context);
+      result = seg->pipeline.evaluate(eval_context, /*is_set_up=*/true);
+      if (result) break;
+    }
+    // Heap blocks are reused within an evaluation, but not kept between
+    // invokes.
+    eval_context.free_pool();
+    return result ? ynn_status_error : ynn_status_success;
+  }
   if (!pipeline.body.defined()) {
     // This pipeline is a no-op.
     return ynn_status_success;
@@ -1519,6 +2140,11 @@ int32_t get_max_concurrency(const ynn_runtime& runtime) {
   } v(runtime);
   if (runtime.pipeline.body.defined()) {
     runtime.pipeline.body.accept(&v);
+  }
+  for (const std::unique_ptr<ynn_runtime::segment>& seg : runtime.segments) {
+    if (seg->pipeline.body.defined()) {
+      seg->pipeline.body.accept(&v);
+    }
   }
   return v.result;
 }
