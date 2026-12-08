@@ -3,7 +3,9 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <cstddef>
 #include <cstdint>
+#include <utility>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -373,6 +375,52 @@ TEST(eliminate_common_subgraphs,
   subgraph.invalidate_dead_values();
 
   EXPECT_THAT(ProducerOf(output_id, subgraph), InputsAre(scale1_id, scale2_id));
+}
+
+TEST(eliminate_common_subgraphs, no_merge_pack_b_different_layout) {
+  const uint32_t b_id = 0;
+  const uint32_t out1_id = 1;
+  const uint32_t out2_id = 2;
+  const uint32_t out3_id = 3;
+  const uint32_t out4_id = 4;
+
+  SubgraphBuilder builder(5);
+  builder.AddInput(ynn_type_int8, {16, 32}, b_id)
+      .AddOutput(ynn_type_int8, 4, out1_id)
+      .AddOutput(ynn_type_int8, 4, out2_id)
+      .AddOutput(ynn_type_int8, 4, out3_id)
+      .AddOutput(ynn_type_int8, 4, out4_id);
+
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+  auto add_pack_b = [&](size_t tile_k, int block_n) -> uint32_t {
+    ynn_value& packed = subgraph.new_internal_value(ynn_type_int8);
+    packed.extents = {tile_k, block_n, 4, 2};
+    ynn_node node;
+    node.inputs = {b_id};
+    node.outputs = {packed.id};
+    node.op = ynn_node::pack_b{/*transpose=*/false, tile_k, block_n};
+    subgraph.add_node(std::move(node));
+    return packed.id;
+  };
+
+  const uint32_t packed_a1 = add_pack_b(/*tile_k=*/4, /*block_n=*/16);
+  const uint32_t packed_a2 = add_pack_b(/*tile_k=*/4, /*block_n=*/16);
+  const uint32_t packed_diff_k = add_pack_b(/*tile_k=*/8, /*block_n=*/16);
+  const uint32_t packed_diff_n = add_pack_b(/*tile_k=*/4, /*block_n=*/32);
+
+  builder.AddCopy(packed_a1, out1_id)
+      .AddCopy(packed_a2, out2_id)
+      .AddCopy(packed_diff_k, out3_id)
+      .AddCopy(packed_diff_n, out4_id);
+
+  subgraph.eliminate_common_subgraphs();
+  subgraph.invalidate_dead_values();
+
+  // Identical pack_b layouts merge; distinct tile_k or block_n stay separate.
+  EXPECT_THAT(ProducerOf(out1_id, subgraph), InputsAre(packed_a1));
+  EXPECT_THAT(ProducerOf(out2_id, subgraph), InputsAre(packed_a1));
+  EXPECT_THAT(ProducerOf(out3_id, subgraph), InputsAre(packed_diff_k));
+  EXPECT_THAT(ProducerOf(out4_id, subgraph), InputsAre(packed_diff_n));
 }
 
 }  // namespace ynn
