@@ -146,8 +146,12 @@ YNN_ADD_DOT_KERNELS(x86_bf16_bf16_fp32_k1
 YNN_ADD_DOT_KERNELS(x86_int8_int8_int32
   x86_avx2 x86_avx2_int8_int8_int32
   x86_avx2 x86_avx2_int8_int8_int32_symmetric_b
+  x86_avx2 x86_avx2_int8_int8_fp32_k2scaled
+  x86_avx2 x86_avx2_int8_int8_fp32_k2scaled_fp16
   x86_avx512 x86_avx512_int8_int8_int32
   x86_avx512 x86_avx512_int8_int8_int32_symmetric_b
+  x86_avx512 x86_avx512_int8_int8_fp32_k2scaled
+  x86_avx512 x86_avx512_int8_int8_fp32_k2scaled_fp16
 )
 
 YNN_ADD_DOT_KERNELS(x86_int8_int8_int32_k1
@@ -177,9 +181,16 @@ YNN_ADD_DOT_KERNELS(x86_uint8_int2_int32
 
 YNN_ADD_DOT_KERNELS(x86_uint8_int4_int32
   x86_avx2 x86_avx2_uint8_int4_int32
+  x86_avx2 x86_avx2_uint8_int4_fp32_k2scaled
+  x86_avx2 x86_avx2_uint8_int4_fp32_k2scaled_fp16
   x86_avx512 x86_avx512_uint8_int4_int32
+  x86_avx512 x86_avx512_uint8_int4_fp32_k2scaled
+  x86_avx512 x86_avx512_uint8_int4_fp32_k2scaled_fp16
   x86_avx512vnni x86_avx512vnni_uint8_int4_int32
+  x86_avx512vnni x86_avx512vnni_uint8_int4_fp32_k2scaled
+  x86_avx512vnni x86_avx512vnni_uint8_int4_fp32_k2scaled_fp16
   x86_avxvnni x86_avxvnni_uint8_int4_int32
+  x86_avxvnni x86_avxvnni_uint8_int4_fp32_k2scaled
 )
 
 YNN_ADD_DOT_SRC(x86_amxbf16 x86_amxbf16.cc)

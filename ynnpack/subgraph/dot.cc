@@ -1017,7 +1017,8 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
   ynn_node node;
   node.inputs = {input_b_id};
   node.outputs = {packed_b_id};
-  node.op = ynn_node::pack_b{transpose};
+  node.op = ynn_node::pack_b{transpose, static_cast<size_t>(kernel.tile_k),
+                             packed_b.extents[1]};
   node.create = [](const ynn_node& node, ynn_runtime& runtime) {
     const ynn_node::pack_b& op = std::get<ynn_node::pack_b>(node.op);
     const ynn_runtime_value& input = runtime.value(node.inputs[0]);
