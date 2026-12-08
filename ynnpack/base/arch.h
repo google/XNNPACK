@@ -39,6 +39,9 @@ enum {
   ace = 1 << 18,
 
   avx2_fma3 = avx2 | fma3,
+  // AVX2 kernels that also use F16C (e.g. to read fp16 parameters), which they
+  // enable with a `target` attribute.
+  avx2_f16c = avx2 | f16c,
   sse2_fma = sse2,
   avx512 = avx512f | avx512bw | avx512vl | avx512dq,
 #endif  // YNN_ARCH_X86

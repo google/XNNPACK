@@ -458,6 +458,15 @@ dot_kernel get_dot_kernel(const dot_cost_models& cost_models,
     disallowed_flags |= dot_flag::symmetric_b;
   }
 
+  if ((required_flags & dot_flag::scaled_k2) == 0) {
+    // Only use kernels that scale their k2 slices if the caller asked for it.
+    disallowed_flags |= dot_flag::scaled_k2;
+  }
+  if ((required_flags & dot_flag::scale_fp16) == 0) {
+    // The type of the scales must match.
+    disallowed_flags |= dot_flag::scale_fp16;
+  }
+
   if (transpose_a.has_value()) {
     // We need the kernel to match the requested transpose_a.
     if (*transpose_a) {
@@ -491,6 +500,7 @@ dot_kernel get_dot_kernel(const dot_cost_models& cost_models,
               name, cost_model, #name);                                       \
   }
 #include "ynnpack/kernels/dot/kernels.inc"
+#include "ynnpack/kernels/dot/kernels_scaled_k2.inc"
 #undef YNN_DOT_KERNEL
 
 #if YNN_LOG_LEVEL >= YNN_LOG_LEVEL_DEBUG
@@ -543,11 +553,13 @@ dot_kernel get_dot_kernel(const dot_type& type,
     GET_DOT_KERNEL_CASE(half, half, float);
     GET_DOT_KERNEL_CASE(bfloat16, bfloat16, float);
     GET_DOT_KERNEL_CASE(int8_t, int8_t, int32_t);
+    GET_DOT_KERNEL_CASE(int8_t, int8_t, float);
     GET_DOT_KERNEL_CASE(uint8_t, int8_t, int32_t);
     GET_DOT_KERNEL_CASE(int8_t, int2x4, int32_t);
     GET_DOT_KERNEL_CASE(uint8_t, int2x4, int32_t);
     GET_DOT_KERNEL_CASE(int8_t, int4x2, int32_t);
     GET_DOT_KERNEL_CASE(uint8_t, int4x2, int32_t);
+    GET_DOT_KERNEL_CASE(uint8_t, int4x2, float);
     GET_DOT_KERNEL_CASE(fp8_e5m2, fp8_e5m2, float);
     GET_DOT_KERNEL_CASE(fp8_e4m3, fp8_e4m3, float);
     default:

@@ -429,13 +429,16 @@ struct dot_mask<dot_mode::ragged> {
 };
 
 // The wrapper for the kernel we use when we actually want to run a dot kernel
-// on some buffers.
+// on some buffers. If `block_size` is not 0, the dot is a blockwise dot with a
+// 4th input of scales indexed by [k / block_size, n] (fp16 if `scale_fp16`,
+// fp32 otherwise), which runs on kernels with `dot_flag::scaled_k2` and k2 =
+// the blocks, k1 = `block_size`.
 template <dot_mode Mode = dot_mode::normal>
-slinky::call_stmt::callable make_dot_impl(dot_type type,
-                                          bool consistent_arithmetic,
-                                          bool symmetric_b, bool transposed_a,
-                                          bool pack_b, size_t num_k_dims,
-                                          int thread_count) {
+slinky::call_stmt::callable make_dot_impl(
+    dot_type type, bool consistent_arithmetic, bool symmetric_b,
+    bool transposed_a, bool pack_b, size_t num_k_dims, int thread_count,
+    index_t block_size = 0, bool scale_fp16 = false) {
+  const bool scaled_k2 = block_size != 0;
   uint32_t kernel_flags = 0;
   if (consistent_arithmetic) {
     kernel_flags |= dot_flag::consistent_arithmetic;
@@ -446,11 +449,18 @@ slinky::call_stmt::callable make_dot_impl(dot_type type,
   if (!pack_b) {
     kernel_flags |= dot_flag::unaligned_b;
   }
+  if (scaled_k2) {
+    kernel_flags |= dot_flag::scaled_k2;
+    if (scale_fp16) {
+      kernel_flags |= dot_flag::scale_fp16;
+    }
+  }
   uint64_t arch_flags = get_supported_arch_flags();
 
   return [type, kernel_flags, transposed_a, pack_b, num_k_dims, arch_flags,
-          thread_count](const slinky::call_stmt* call,
-                        const slinky::eval_context& ctx) -> index_t {
+          thread_count, block_size,
+          scaled_k2](const slinky::call_stmt* call,
+                     const slinky::eval_context& ctx) -> index_t {
     slinky::raw_buffer a = *ctx.lookup_buffer(call->inputs[0]);
     slinky::raw_buffer b = *ctx.lookup_buffer(call->inputs[1]);
     slinky::raw_buffer init_c = *ctx.lookup_buffer(call->inputs[2]);
@@ -760,6 +770,110 @@ slinky::call_stmt::callable make_dot_impl(dot_type type,
     dot_loop loops_storage[std::size(cache_budgets) + 3];
     dot_loop loops_tail_storage[std::size(cache_budgets) + 3];
 
+    if (scaled_k2) {
+      // The scales are indexed by [k / block_size, n], and are broadcast in
+      // any other dimensions. We run this as a dot with k2 = the blocks, and
+      // k1 = `block_size` (see `dot_flag::scaled_k2`), which `define_dot` only
+      // does for dots with one reduction dimension that aren't split.
+      assert(num_k_dims == 1);
+      assert(r_k1.min() == 0);
+      assert(k1_tail == 0);
+      assert(k1 % block_size == 0);
+      assert(block_size % tile_k == 0);
+      // The scales are packed like B, to [n / block_n, blocks, block_n], i.e.
+      // the dimensions of the buffer are {1, block_n, blocks, n / block_n}.
+      // Like for B, the last dimension is missing (a broadcast) if there is
+      // only one block of n. The scales are fp32, or fp16 for kernels with
+      // `dot_flag::scale_fp16`.
+      const slinky::raw_buffer& scale = *ctx.lookup_buffer(call->inputs[3]);
+      assert(scale.rank == 3 || scale.rank == 4);
+      [[maybe_unused]] const slinky::dim& scale_ni = scale.dim(1);
+      const slinky::dim& scale_k2 = scale.dim(2);
+      const slinky::dim& scale_no = scale.dim(3);
+      assert(scale.elem_size ==
+             ((kernel_flags & dot_flag::scale_fp16) ? 2 : sizeof(float)));
+      assert(scale_ni.extent() == block_n);
+      assert(scale_ni.extent() == 1 ||
+             scale_ni.stride() == static_cast<index_t>(scale.elem_size));
+      assert(scale_k2.min() == 0);
+      assert(scale_k2.extent() * block_size >= k1);
+      const void* scale_base = scale.base;
+      if (scale.rank > 3) {
+        scale_base =
+            offset_bytes(scale_base, (c_min_n / block_n - scale_no.min()) *
+                                         scale_no.stride());
+      }
+      const size_t scale_stride_k2 = scale_k2.stride();
+      const index_t scale_stride_no = scale_no.stride();
+
+      const std::array<size_t, 3> blocks_k = {
+          static_cast<size_t>(block_size),
+          static_cast<size_t>(k1 / block_size),
+          1,
+      };
+      const std::array<size_t, 3> blocks_a_k_strides = {
+          a_k_strides[0],
+          static_cast<size_t>(block_size) * a_k_strides[0],
+          0,
+      };
+      const std::array<size_t, 3> blocks_b_k_strides = {
+          b_k_strides[0],
+          static_cast<size_t>(block_size) * b_k_strides[0],
+          0,
+      };
+
+      // `schedule_dot` puts the loops at the beginning of `loops_storage`.
+      const size_t num_loops =
+          schedule_dot(cache_budgets, m, n, blocks_k, block_m, block_n,
+                       a.elem_size, b.elem_size, loops_storage)
+              .size();
+      // Splitting k1 would split the blocks that the scales apply to.
+      dot_loop* loops_end = std::remove_if(
+          loops_storage, loops_storage + num_loops,
+          [](const dot_loop& loop) { return loop.dim == dot_loop::k; });
+      if (loops_end == loops_storage) {
+        *loops_end++ = dot_loop{dot_loop::m, static_cast<size_t>(block_m)};
+      }
+      const span<dot_loop> loops = {loops_storage, loops_end};
+
+      slinky::for_each_element(
+          [=, &kernel_state](void* c, const void* a, const void* b,
+                             const void* init_c) {
+            // Without k loops, `run_dot` only moves `b` along n, which tells
+            // us the column of the scales for each kernel call.
+            const uintptr_t b_n0 = reinterpret_cast<uintptr_t>(b);
+            auto call_scaled_kernel =
+                [&](index_t m, index_t n, span<const size_t> k, const void* a,
+                    size_t a_stride_m, span<const size_t> a_k_strides,
+                    const void* b, span<const size_t> b_k_strides,
+                    index_t init_c_stride_m, const void* init_c, void* c,
+                    dot_kernel_state* state = nullptr) {
+                  assert(state);
+                  // `run_dot` calls the kernel for whole packed blocks of n.
+                  // (`b_stride_n` is 0 if there is only one block of n.)
+                  const index_t j =
+                      b_stride_n == 0
+                          ? 0
+                          : (reinterpret_cast<uintptr_t>(b) - b_n0) /
+                                b_stride_n;
+                  assert(j % block_n == 0);
+                  dot_scaled_k2_params* params =
+                      state->as<dot_scaled_k2_params>();
+                  params->scale =
+                      offset_bytes(scale_base, j / block_n * scale_stride_no);
+                  params->scale_stride_k2 = scale_stride_k2;
+                  call_kernel(m, n, k, a, a_stride_m, a_k_strides, b,
+                              b_k_strides, init_c_stride_m, init_c, c, state);
+                };
+            run_dot(loops, m, n, blocks_k, a_stride_m, blocks_a_k_strides, a,
+                    blocks_b_k_strides, b_stride_n, b, init_c_stride_m, init_c,
+                    c_stride_m, c_stride_n, c, call_scaled_kernel,
+                    &kernel_state);
+          },
+          c, a, b, init_c);
+      return 0;
+    }
+
     const index_t a_elem_size = a.elem_size;
     const index_t b_elem_size = b.elem_size;
     const index_t a_padded_stride_m = a_elem_size * tile_k;
@@ -950,26 +1064,12 @@ size_t get_dot_l1_l2_budget() {
   return std::min(cache_sizes[0] * 4, cache_sizes[1] / 4);
 }
 
-}  // namespace
-
-// Packing means transposing
-// b(n, k, ...) => b(k%tile_k, n%nr, k/tile_k, n/tile_n, ...)
-// where tile_n is a multiple of the kernel's tile_n, but not greater than the
-// kernel's block_n.
-uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
-                       const dot_kernel& kernel, size_t num_k_dims,
-                       uint32_t input_b_id, bool transpose) {
-  const ynn_value& b = subgraph.value(input_b_id);
-
-  ynn_value& packed_b = subgraph.new_internal_value();
-  packed_b.type = b.type;
-  uint32_t packed_b_id = packed_b.id;
-
-  slinky::expr n = transpose ? b.extent(1) : b.extent(0);
-  slinky::expr k1 = transpose ? b.extent(0) : b.extent(1);
-  slinky::expr k2 = num_k_dims >= 2 ? b.extent(2) : 1;
-  slinky::expr k3 = num_k_dims >= 3 ? b.extent(3) : 1;
-
+// Chooses the block size of n of the packing of `b` for `kernel`, for a dot
+// with reduction depth `k`.
+slinky::expr choose_packed_block_n(ynn_subgraph& subgraph, const ynn_value& b,
+                                   const dot_kernel& kernel,
+                                   const slinky::expr& n,
+                                   const slinky::expr& k) {
   // When choosing block_n, we want to make the block at least as large as the
   // kernel's `max_block_n` (which is a power-of-2 multiple of all compatible
   // `tile_n`) so any compatible kernel can run without splitting a packed block
@@ -991,7 +1091,7 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
         std::min(get_dot_l1_l2_budget(), max_dot_block_bytes);
     const int cache_elements = cache_size * 8 / type_size_bits(b.type);
     slinky::expr cache_blocks_n = slinky::floor_div<slinky::expr>(
-        cache_elements, kernel.max_block_n * max(1, k1 * k2 * k3));
+        cache_elements, kernel.max_block_n * max(1, k));
     block_n = kernel.max_block_n * max(1, cache_blocks_n);
   }
 
@@ -1003,6 +1103,35 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
   // but keep the max outside it, so slinky can learn bounds from it
   // (hacky...).
   block_n = max(kernel.tile_n, subgraph.globals.get(block_n, "block_n"));
+  return block_n;
+}
+
+}  // namespace
+
+// Packing means transposing
+// b(n, k, ...) => b(k%tile_k, n%nr, k/tile_k, n/tile_n, ...)
+// where tile_n is a multiple of the kernel's tile_n, but not greater than the
+// kernel's block_n.
+uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
+                       const dot_kernel& kernel, size_t num_k_dims,
+                       uint32_t input_b_id, bool transpose,
+                       slinky::expr block_n_override) {
+  const ynn_value& b = subgraph.value(input_b_id);
+
+  ynn_value& packed_b = subgraph.new_internal_value();
+  packed_b.type = b.type;
+  uint32_t packed_b_id = packed_b.id;
+
+  slinky::expr n = transpose ? b.extent(1) : b.extent(0);
+  slinky::expr k1 = transpose ? b.extent(0) : b.extent(1);
+  slinky::expr k2 = num_k_dims >= 2 ? b.extent(2) : 1;
+  slinky::expr k3 = num_k_dims >= 3 ? b.extent(3) : 1;
+
+  const slinky::expr block_n =
+      block_n_override.defined()
+          ? block_n_override
+          : choose_packed_block_n(subgraph, b, kernel, n, k1 * k2 * k3);
+
   slinky::expr tiles_k = slinky::ceil_div<slinky::expr>(k1, kernel.tile_k);
   slinky::expr blocks_n = slinky::ceil_div(n, block_n);
 
@@ -1930,36 +2059,97 @@ ynn_type deduce_output_type(ynn_type a_type, ynn_type b_type) {
   }
 }
 
+// The block size of a blockwise dot of `b` [k, n] with scales [k / block_size,
+// ..., n], or 0 if the extents are not known or compatible.
+index_t get_scaled_dot_block_size(const ynn_value& b, const ynn_value& scale) {
+  const std::optional<index_t> k = as_constant(b.extent(1));
+  const std::optional<index_t> blocks = as_constant(scale.extents.back());
+  if (!k || !blocks || *blocks <= 0 || *k % *blocks != 0) {
+    return 0;
+  }
+  return *k / *blocks;
+}
+
+// Packs `input_scale_id` [blocks, ..., n] into the same blocks of n as B, i.e.
+// to [n / block_n, blocks, block_n], so each kernel call reads its scales
+// contiguously and pads the last block of n (required by `scale_fp16` kernels).
+uint32_t define_pack_scale(ynn_subgraph& subgraph, uint32_t input_scale_id,
+                           slinky::expr block_n) {
+  const int scale_rank = subgraph.value(input_scale_id).rank();
+  const ynn_type scale_type = subgraph.value(input_scale_id).type;
+  uint32_t scale_2d_id = YNN_INVALID_VALUE_ID;
+  ynn_node drop_unit_dims;
+  define_static_transpose(subgraph, drop_unit_dims, {0, scale_rank - 1},
+                          input_scale_id, &scale_2d_id);
+  if (scale_2d_id != input_scale_id) {
+    subgraph.add_node(std::move(drop_unit_dims));
+  }
+  dot_kernel scale_kernel = {};
+  scale_kernel.tile_k = 1;
+  scale_kernel.tile_n = 1;
+  scale_kernel.max_block_n = 1;
+  return define_pack_b(subgraph, {scale_type, scale_type, scale_type},
+                       scale_kernel, /*num_k_dims=*/1, scale_2d_id,
+                       /*transpose=*/false, std::move(block_n));
+}
+
+// Builds the slinky input for packed scales of a `scaled_k2` dot.
+slinky::func::input make_scaled_dot_scale_input(
+    const ynn_runtime_value& input_scale, slinky::var j) {
+  assert(input_scale.rank() == 4);
+  slinky::box_expr scale_bounds = {
+      all_bounds(input_scale.physical_extent(0)),
+      all_bounds(input_scale.physical_extent(1)),
+      all_bounds(input_scale.physical_extent(2)),
+      slinky::point(j) / input_scale.physical_extent(1),
+  };
+  return {input_scale.buffer, std::move(scale_bounds)};
+}
+
+// Broadcasts a scalar `a` to [1, k...], where k... are the k dimensions of `b`.
+uint32_t broadcast_scalar_a(ynn_subgraph& subgraph, size_t num_k_dims,
+                            uint32_t input_a_id, uint32_t input_b_id) {
+  std::vector<slinky::expr> output_extents(num_k_dims + 1);
+  for (size_t d = 0; d < num_k_dims; ++d) {
+    output_extents[d] = subgraph.value(input_b_id).extent(d + 1);
+  }
+  uint32_t broadcast_a_id = YNN_INVALID_VALUE_ID;
+  ynn_node broadcast;
+  define_static_broadcast(subgraph, broadcast, std::move(output_extents),
+                          input_a_id, &broadcast_a_id);
+  if (broadcast.is_valid()) {
+    subgraph.add_node(std::move(broadcast));
+  }
+  return broadcast_a_id;
+}
+
+// If `input_scale_id` is valid, the dot is a blockwise dot with scales indexed
+// by [k / block_size, n] (see `define_scaled_dot`), and the output is fp32.
 ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
                       uint32_t input_a_id, uint32_t input_b_id,
                       uint32_t input_c_id, uint32_t row_group_id,
-                      uint32_t* output_id, uint32_t flags) {
+                      uint32_t* output_id, uint32_t flags,
+                      uint32_t input_scale_id = YNN_INVALID_VALUE_ID) {
   assert(subgraph.is_valid_value(input_a_id));
   assert(subgraph.is_valid_value(input_b_id));
   assert(output_id);
   if (subgraph.value(input_a_id).rank() == 0) {
-    // We could support broadcasting `a` more generally. For now, broadcast a
-    // scalar `a` to [1, k...], where k... are the k dimensions of `b`.
-    std::vector<slinky::expr> output_extents(num_k_dims + 1);
-    for (size_t d = 0; d < num_k_dims; ++d) {
-      output_extents[d] = subgraph.value(input_b_id).extent(d + 1);
-    }
-    uint32_t broadcast_a_id = YNN_INVALID_VALUE_ID;
-    ynn_node broadcast;
-    define_static_broadcast(subgraph, broadcast, std::move(output_extents),
-                            input_a_id, &broadcast_a_id);
-    if (broadcast.is_valid()) {
-      subgraph.add_node(std::move(broadcast));
-    }
-    input_a_id = broadcast_a_id;
+    input_a_id = broadcast_scalar_a(subgraph, num_k_dims, input_a_id,
+                                    input_b_id);
   }
+  const bool scaled_k2 = input_scale_id != YNN_INVALID_VALUE_ID;
   const bool b_transposed =
       always_alias_transpose(subgraph, input_b_id, 0, 1) == ynn_status_success;
   const bool is_ragged = row_group_id != YNN_INVALID_VALUE_ID;
 
   const ynn_value& a = subgraph.value(input_a_id);
   const ynn_value& b = subgraph.value(input_b_id);
-  const ynn_type c_type = deduce_output_type(a.type, b.type);
+  const index_t block_size =
+      scaled_k2 ? get_scaled_dot_block_size(b, subgraph.value(input_scale_id))
+                : 0;
+  assert(!scaled_k2 || (num_k_dims == 1 && block_size > 0));
+  const ynn_type c_type =
+      scaled_k2 ? ynn_type_fp32 : deduce_output_type(a.type, b.type);
   ynn_value& c = subgraph.get_output_value(output_id, c_type);
   if (input_c_id != YNN_INVALID_VALUE_ID) {
     const ynn_value& init_c = subgraph.value(input_c_id);
@@ -1998,10 +2188,12 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
       (!type_is_integral(a.type) || !type_is_integral(b.type)) &&
       (subgraph.flags & YNN_FLAG_CONSISTENT_ARITHMETIC) != 0;
   uint32_t kernel_flags =
-      consistent_arithmetic ? dot_flag::consistent_arithmetic : 0;
-  if (symmetric_b) {
-    kernel_flags |= dot_flag::symmetric_b;
-  }
+      (consistent_arithmetic ? dot_flag::consistent_arithmetic : 0) |
+      (symmetric_b ? dot_flag::symmetric_b : 0) |
+      (scaled_k2 ? dot_flag::scaled_k2 : 0);
+  const bool scale_fp16 =
+      scaled_k2 && subgraph.value(input_scale_id).type == ynn_type_fp16;
+  if (scale_fp16) kernel_flags |= dot_flag::scale_fp16;
   const dot_cost_models& cost_models = ynn::get_dot_cost_models();
 
   // Dot kernel cost models are fit on small tiles that fit in L1 cache. We also
@@ -2012,6 +2204,10 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
   shape.m = std::min<size_t>(shape.m, 480);
   shape.n = std::min<size_t>(shape.n, 384);
   shape.k1 = std::min<size_t>(shape.k1, 256);
+  if (scaled_k2) {
+    // The kernels run each block as a k2 slice of depth `block_size`.
+    shape.k1 = block_size;
+  }
 
   const bool a_broadcast_m =
       slinky::is_one(a.extent(num_k_dims)) &&
@@ -2055,6 +2251,13 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
     kernel = unpacked_kernel;
   }
   const bool transpose_a = (kernel.flags & dot_flag::transpose_a) != 0;
+
+  uint32_t packed_scale_id = input_scale_id;
+  if (scaled_k2) {
+    assert(pack_b);
+    packed_scale_id = define_pack_scale(
+        subgraph, input_scale_id, subgraph.value(packed_b_id).extents[1]);
+  }
 
   ynn_node node;
   if (is_ragged) {
@@ -2156,6 +2359,9 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
   // TODO(dsharlet): With a better API for `infer_elementwise_shape`, we
   // wouldn't need to put input_b into the inputs in the first place.
   node.inputs[1] = packed_b_id;
+  if (scaled_k2) {
+    node.inputs.push_back(packed_scale_id);
+  }
 
   if (transpose_a) {
     // The kernel we want to use has a transposed a.
@@ -2178,14 +2384,14 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
       (static_cast<float>(std::max<size_t>(1, shape.m)) *
        std::max<size_t>(1, shape.n) * std::max<size_t>(1, shape.k1));
   node.create = [block_n_unpacked, seconds_per_mac, tile_k = kernel.tile_k,
-                 tile_m = kernel.tile_m](const ynn_node& node,
-                                         ynn_runtime& runtime) {
+                 tile_m = kernel.tile_m, scaled_k2, block_size,
+                 scale_fp16](const ynn_node& node, ynn_runtime& runtime) {
     const ynn_node::dot& op = std::get<ynn_node::dot>(node.op);
     const size_t num_k_dims = op.num_k_dims;
     const bool symmetric_b = op.symmetric_b;
     const bool pack_b = op.pack_b;
     const bool transpose_a = op.transpose_a;
-    const bool is_ragged = node.inputs.size() > 3;
+    const bool is_ragged = !scaled_k2 && node.inputs.size() > 3;
     ynn_runtime_value& input_a = runtime.value(node.inputs[0]);
     ynn_runtime_value& input_b = runtime.value(node.inputs[1]);
     ynn_runtime_value input_c;
@@ -2203,6 +2409,9 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
       require_contiguous(*input_b.buffer, 3);
     } else {
       require_contiguous(*input_b.buffer, 1);
+    }
+    if (scaled_k2) {
+      require_contiguous(*runtime.value(node.inputs[3]).buffer, 3);
     }
     output.make_buffer(runtime);
 
@@ -2398,8 +2607,13 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
                                              symmetric_b, transpose_a, pack_b,
                                              num_k_dims, thread_count);
     } else {
+      if (scaled_k2) {
+        inputs.push_back(
+            make_scaled_dot_scale_input(runtime.value(node.inputs[3]), j));
+      }
       impl = make_dot_impl(dot_type, consistent_arithmetic, symmetric_b,
-                           transpose_a, pack_b, num_k_dims, thread_count);
+                           transpose_a, pack_b, num_k_dims, thread_count,
+                           block_size, scale_fp16);
     }
     auto func = slinky::func(std::move(impl), std::move(inputs),
                              {{output.buffer, output_dims},
@@ -2442,7 +2656,9 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
         seconds_per_mac, input_a.is_internal(), num_groups, reduced_batch);
 
     const int rank = output.rank();
-    const bool is_split_k = slinky::prove_true(split_k < k);
+    // Scaled dots can't split k1, which would split the blocks that the scales
+    // apply to.
+    const bool is_split_k = !scaled_k2 && slinky::prove_true(split_k < k);
     std::vector<int> loop_order;
     // We need to choose whether m or n is an outermost loop. n outermost allows
     // fusing producers of B, while m outermost allows fusing producers of A.
@@ -2708,6 +2924,59 @@ ynn_status define_dot_api(const char* name, ynn_subgraph_t subgraph,
 }
 
 }  // namespace
+
+bool can_define_scaled_dot(const ynn_subgraph& subgraph, ynn_type a_type,
+                           uint32_t input_b_id, uint32_t input_scale_id) {
+  const ynn_value& b = subgraph.value(input_b_id);
+  const ynn_value& scale = subgraph.value(input_scale_id);
+  if (b.rank() != 2 ||
+      (scale.type != ynn_type_fp32 && scale.type != ynn_type_fp16) ||
+      scale.rank() < 2 || !slinky::prove_true(scale.extent(0) == b.extent(0))) {
+    // TODO: Support batch dimensions.
+    return false;
+  }
+  for (int d = 1; d + 1 < scale.rank(); ++d) {
+    if (scale.extent(d).defined() &&
+        !slinky::prove_true(scale.extent(d) == 1)) {
+      return false;
+    }
+  }
+  const index_t block_size = get_scaled_dot_block_size(b, scale);
+  if (block_size == 0) {
+    return false;
+  }
+  dot_shape shape;
+  learn_shape_from_b(shape, /*num_k_dims=*/1, b);
+  shape.m = std::min<size_t>(shape.m, 480);
+  shape.n = std::min<size_t>(shape.n, 384);
+  shape.k1 = block_size;
+  const uint32_t kernel_flags =
+      dot_flag::scaled_k2 |
+      (scale.type == ynn_type_fp16 ? dot_flag::scale_fp16 : 0);
+  const dot_kernel kernel = get_dot_kernel(
+      {a_type, b.type, ynn_type_fp32}, ynn::get_dot_cost_models(), shape,
+      /*dot_packed_shape=*/{}, kernel_flags);
+  // The kernels can't handle blocks that are not aligned to tile_k.
+  return kernel.kernel && block_size % kernel.tile_k == 0;
+}
+
+ynn_status define_scaled_dot(ynn_subgraph& subgraph, uint32_t input_a_id,
+                             uint32_t input_b_id, uint32_t input_scale_id,
+                             uint32_t input_c_id, uint32_t* output_id,
+                             uint32_t flags) {
+  const ynn_value& a = subgraph.value(input_a_id);
+  if (a.rank() < 2 ||
+      !can_define_scaled_dot(subgraph, a.type, input_b_id, input_scale_id)) {
+    return ynn_status_unsupported_parameter;
+  }
+  if (input_c_id != YNN_INVALID_VALUE_ID &&
+      subgraph.value(input_c_id).type != ynn_type_fp32) {
+    return ynn_status_unsupported_parameter;
+  }
+  return define_dot(subgraph, /*num_k_dims=*/1, input_a_id, input_b_id,
+                    input_c_id, /*row_group_id=*/YNN_INVALID_VALUE_ID,
+                    output_id, flags, input_scale_id);
+}
 
 extern "C" {
 

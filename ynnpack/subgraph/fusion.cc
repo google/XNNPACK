@@ -2730,6 +2730,197 @@ bool rewrite_sum_to_dot(ynn_subgraph& subgraph, ynn_node& node,
   return true;
 }
 
+// Rewrite the blocks of a blockwise quantized dot (see `define_blockwise_dot`),
+//
+//   a_blocks = transpose(split(a[m, k]))           [blocks, m, k1]
+//   b_blocks = split(b[k, n])                      [blocks, k1, n]
+//   d = dot(a_blocks, b_blocks)                    [blocks, m, n] (int32)
+//   output = reduce_sum(multiply(d, scale[blocks, 1, n]), blocks)
+//
+// to a scaled dot (see `define_scaled_dot`), which applies the scales in the
+// dot kernels, without computing and storing the int32 dot of each block:
+//
+//   output[m, n] = scaled_dot(a[m, k], b[k, n], scale)
+//
+// The scales are fp32, or a conversion of fp16 scales to fp32, in which case
+// the scaled dot reads the fp16 scales.
+bool rewrite_blockwise_dot(ynn_subgraph& subgraph, ynn_node& node,
+                           subgraph_analysis& analysis) {
+  const ynn_node::reduce* reduce_op = std::get_if<ynn_node::reduce>(&node.op);
+  if (!reduce_op || reduce_op->op != ynn_reduce_sum || reduce_op->keep_dims) {
+    return false;
+  }
+  if (node.inputs.size() > 1 && node.inputs[1] != YNN_INVALID_VALUE_ID) {
+    return false;
+  }
+  // The blocks are dimension 2 of the [blocks, m, n] dot.
+  if (reduce_op->k_dims.count() != 1 || !reduce_op->k_dims[2]) {
+    return false;
+  }
+  const ynn_value& output = subgraph.value(node.outputs[0]);
+  if (output.type != ynn_type_fp32) {
+    return false;
+  }
+
+  ynn_node* mul_node = analysis.producer_of(node.inputs[0]);
+  if (!mul_node || !is_binary_node(*mul_node, ynn_binary_multiply) ||
+      analysis.consumers[mul_node->outputs[0]].size() != 1 ||
+      subgraph.value(mul_node->outputs[0]).is_external_output()) {
+    return false;
+  }
+
+  for (int i : {0, 1}) {
+    uint32_t dot_output_id = mul_node->inputs[i];
+    uint32_t scale_id = mul_node->inputs[1 - i];
+    if (const ynn_node* convert = analysis.producer_of(scale_id);
+        convert && is_unary_node(*convert, ynn_unary_convert) &&
+        subgraph.value(convert->inputs[0]).type == ynn_type_fp16 &&
+        analysis.consumers[scale_id].size() == 1 &&
+        !subgraph.value(scale_id).is_external_output()) {
+      // Look through a conversion of fp16 scales to fp32, which the scaled dot
+      // kernels can read directly.
+      scale_id = convert->inputs[0];
+    }
+    ynn_node* dot_node = analysis.producer_of(dot_output_id);
+    if (dot_node && is_unary_node(*dot_node, ynn_unary_convert) &&
+        analysis.consumers[dot_output_id].size() == 1 &&
+        !subgraph.value(dot_output_id).is_external_output()) {
+      // Look through a conversion of the int32 dot to fp32, which multiplies by
+      // scales of other types (e.g. bf16) need.
+      dot_output_id = dot_node->inputs[0];
+      dot_node = analysis.producer_of(dot_output_id);
+    }
+    if (!dot_node) continue;
+    const ynn_node::dot* dot_op = std::get_if<ynn_node::dot>(&dot_node->op);
+    if (!dot_op || dot_op->num_k_dims != 1 || dot_node->inputs.size() != 3 ||
+        dot_node->inputs[2] != YNN_INVALID_VALUE_ID) {
+      continue;
+    }
+    if (analysis.consumers[dot_output_id].size() != 1 ||
+        subgraph.value(dot_output_id).is_external_output()) {
+      continue;
+    }
+    // Any dimensions of the dot after [blocks, m, n] are batch dimensions of
+    // A, which the scales are broadcast over.
+    const ynn_value& dot_output = subgraph.value(dot_output_id);
+    const ynn_value& scale = subgraph.value(scale_id);
+    if (dot_output.type != ynn_type_int32 || dot_output.rank() < 3 ||
+        (scale.type != ynn_type_fp32 && scale.type != ynn_type_fp16) ||
+        scale.rank() != 3) {
+      continue;
+    }
+    // The scales must be [blocks, 1, n].
+    if (!scale.extent(0).defined() || !scale.extent(2).defined() ||
+        (scale.extent(1).defined() &&
+         !slinky::prove_true(scale.extent(1) == 1))) {
+      continue;
+    }
+
+    // The dot's B is a split of b[k, n] into [blocks, k1, n] (and then
+    // packed), and A is a split of a[..., m, k] into [..., m, blocks, k1],
+    // transposed to [..., blocks, m, k1]. The scaled dot uses a and b directly.
+    uint32_t b_split_id = dot_node->inputs[1];
+    if (const ynn_node* pack = analysis.producer_of(b_split_id);
+        pack && std::holds_alternative<ynn_node::pack_b>(pack->op)) {
+      b_split_id = pack->inputs[0];
+    }
+    const ynn_node* b_split = analysis.producer_of(b_split_id);
+    const ynn_node* a_transpose = analysis.producer_of(dot_node->inputs[0]);
+    if (!b_split || !std::holds_alternative<ynn_node::reshape>(b_split->op) ||
+        !a_transpose ||
+        !std::holds_alternative<ynn_node::static_transpose>(a_transpose->op)) {
+      continue;
+    }
+    std::vector<int32_t> swap_blocks_and_m(
+        subgraph.value(dot_node->inputs[0]).rank());
+    std::iota(swap_blocks_and_m.begin(), swap_blocks_and_m.end(), 0);
+    if (swap_blocks_and_m.size() < 3) continue;
+    std::swap(swap_blocks_and_m[1], swap_blocks_and_m[2]);
+    if (std::get<ynn_node::static_transpose>(a_transpose->op).permutation !=
+        swap_blocks_and_m) {
+      continue;
+    }
+    const ynn_node* a_split = analysis.producer_of(a_transpose->inputs[0]);
+    if (!a_split || !std::holds_alternative<ynn_node::reshape>(a_split->op)) {
+      continue;
+    }
+    const uint32_t a_id = a_split->inputs[0];
+    const uint32_t b_id = b_split->inputs[0];
+    const ynn_value& a = subgraph.value(a_id);
+    const ynn_value& b = subgraph.value(b_id);
+    const ynn_value& a_blocks = subgraph.value(a_split->outputs[0]);
+    const ynn_value& b_blocks = subgraph.value(b_split_id);
+    // The reshapes imply that k = blocks * k1 for both a and b, if the other
+    // dimensions and the block sizes match.
+    if (a.rank() < 2 || a_blocks.rank() != a.rank() + 1 || b.rank() != 2 ||
+        b_blocks.rank() != 3 ||
+        !slinky::prove_true(a.extent(1) == a_blocks.extent(2) &&
+                            b.extent(0) == b_blocks.extent(0) &&
+                            a_blocks.extent(0) == b_blocks.extent(1) &&
+                            scale.extent(0) == b_blocks.extent(0) &&
+                            scale.extent(2) == b_blocks.extent(2))) {
+      continue;
+    }
+    bool same_batch_dims = true;
+    for (int d = 2; d < a.rank(); ++d) {
+      same_batch_dims =
+          same_batch_dims &&
+          slinky::prove_true(a.extent(d) == a_blocks.extent(d + 1));
+    }
+    if (!same_batch_dims) continue;
+    if (!can_define_scaled_dot(subgraph, a.type, b_id, scale_id)) {
+      YNN_LOG_DEBUG() << "Not rewriting blockwise dot, no scaled dot kernel";
+      continue;
+    }
+
+    YNN_LOG_DEBUG() << "Rewriting reduce_sum(multiply(dot, scale)) to a scaled "
+                       "dot";
+
+    uint32_t output_id = node.outputs[0];
+    const size_t num_nodes = subgraph.nodes.size();
+    const ynn_status status =
+        define_scaled_dot(subgraph, a_id, b_id, scale_id, YNN_INVALID_VALUE_ID,
+                          &output_id, /*flags=*/0);
+    assert(status == ynn_status_success);
+    (void)status;
+    assert(output_id == node.outputs[0]);
+
+    // Update the analysis instead of invalidating it, which would make
+    // `fusion` rebuild it and start over for each blockwise dot. The new nodes
+    // replace `node`, and are at the end of the subgraph, which `fusion` sorts
+    // topologically afterwards. The nodes that only computed the blocks are
+    // dead, which other rewrites need to know.
+    analysis.invalidate_node(node);
+    for (size_t i = num_nodes; i < subgraph.nodes.size(); ++i) {
+      analysis.add_node(subgraph.nodes[i]);
+    }
+    std::vector<ynn_node*> maybe_dead = {mul_node};
+    while (!maybe_dead.empty()) {
+      ynn_node* n = maybe_dead.back();
+      maybe_dead.pop_back();
+      if (!n->is_valid()) continue;
+      const bool dead =
+          std::all_of(n->outputs.begin(), n->outputs.end(), [&](uint32_t id) {
+            if (id == YNN_INVALID_VALUE_ID) return true;
+            if (subgraph.value(id).is_external_output()) return false;
+            auto consumers = analysis.consumers.find(id);
+            return consumers == analysis.consumers.end() ||
+                   consumers->second.empty();
+          });
+      if (!dead) continue;
+      for (uint32_t id : n->inputs) {
+        if (id == YNN_INVALID_VALUE_ID) continue;
+        if (ynn_node* producer = analysis.producer_of(id)) {
+          maybe_dead.push_back(producer);
+        }
+      }
+      analysis.invalidate_node(*n);
+    }
+    return true;
+  }
+  return false;
+}
+
 bool rewrite_fast_math(ynn_subgraph& subgraph, ynn_node& node,
                        subgraph_analysis& analysis) {
   if ((subgraph.flags & YNN_FLAG_FAST_MATH) == 0) return false;
@@ -2827,7 +3018,12 @@ ynn_status ynn_subgraph::fusion() {
   do {
     subgraph_analysis analysis(*this);
     changed = false;
-    for (ynn_node& node : nodes) {
+    // Some rewrites add nodes to the end of the subgraph without invalidating
+    // the analysis, which invalidates iterators of `nodes` (but not
+    // references), so we index it instead.
+    const size_t num_nodes = nodes.size();
+    for (size_t i = 0; i < nodes.size(); ++i) {
+      ynn_node& node = nodes[i];
       if (!node.is_valid()) continue;
 
       changed = ynn::fold_unary_input(*this, node, analysis) ||
@@ -2841,6 +3037,7 @@ ynn_status ynn_subgraph::fusion() {
                 ynn::rewrite_transpose_transpose(*this, node, analysis) ||
                 ynn::rewrite_divide_sqrt(*this, node, analysis) ||
                 ynn::rewrite_multiply_reciprocal(*this, node, analysis) ||
+                ynn::rewrite_blockwise_dot(*this, node, analysis) ||
                 ynn::rewrite_sum_to_dot(*this, node, analysis) ||
                 ynn::rewrite_ternary(*this, node, analysis) ||
                 ynn::rewrite_binary_convert(*this, node, analysis) ||
@@ -2870,6 +3067,11 @@ ynn_status ynn_subgraph::fusion() {
       if (!analysis.is_valid) {
         break;
       }
+    }
+    if (nodes.size() != num_nodes) {
+      // Nodes added to the end of the subgraph may produce the inputs of
+      // earlier nodes.
+      topological_sort();
     }
     if (changed) invalidate_dead_values();
   } while (changed);

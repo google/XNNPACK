@@ -92,6 +92,7 @@ cc_test(
         ":composites",
         "//ynnpack",
         "//ynnpack/base",
+        "//ynnpack/subgraph",
     ] + ynn_test_deps(),
 )
 
