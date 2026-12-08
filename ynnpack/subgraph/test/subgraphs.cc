@@ -3,6 +3,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -11,6 +12,7 @@
 
 #include <gtest/gtest.h>
 #include "ynnpack/include/ynnpack.h"
+#include "ynnpack/subgraph/subgraph.h"
 #include "ynnpack/subgraph/test/subgraph_builder.h"
 
 namespace ynn {
@@ -88,6 +90,46 @@ TEST(subgraphs, static_tensor_cache) {
   uint32_t id7 = YNN_INVALID_VALUE_ID;
   builder.AddTensor(ynn_type_fp32, {}, id7, &scalar3);
   EXPECT_NE(id5, id7);
+}
+
+TEST(subgraphs, topological_sort_reversed_and_cycles) {
+  const uint32_t x_id = 0;
+  const uint32_t out_id = 1;
+  SubgraphBuilder builder(2);
+  builder.AddInput(ynn_type_fp32, {4}, x_id)
+      .AddOutput(ynn_type_fp32, {4}, out_id);
+
+  constexpr int kChainLen = 8;
+  uint32_t prev = x_id;
+  std::vector<uint32_t> expected_outputs;
+  for (int i = 0; i < kChainLen; ++i) {
+    uint32_t next = (i + 1 == kChainLen) ? out_id : YNN_INVALID_VALUE_ID;
+    if (next == YNN_INVALID_VALUE_ID) {
+      builder.AddTensor(ynn_type_fp32, {4}, next);
+    }
+    builder.AddUnary(ynn_unary_negate, prev, next);
+    expected_outputs.push_back(next);
+    prev = next;
+  }
+
+  // Add an invalid node and a 2-node cycle, then reverse all nodes.
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+  uint32_t c0 = YNN_INVALID_VALUE_ID;
+  uint32_t c1 = YNN_INVALID_VALUE_ID;
+  builder.AddTensor(ynn_type_fp32, {4}, c0)
+      .AddTensor(ynn_type_fp32, {4}, c1);
+  builder.AddUnary(ynn_unary_abs, c1, c0);
+  builder.AddUnary(ynn_unary_abs, c0, c1);
+  subgraph.nodes.emplace_back();
+  subgraph.nodes.back().invalidate();
+  std::reverse(subgraph.nodes.begin(), subgraph.nodes.end());
+
+  subgraph.topological_sort();
+
+  ASSERT_EQ(subgraph.nodes.size(), expected_outputs.size());
+  for (size_t i = 0; i < expected_outputs.size(); ++i) {
+    EXPECT_EQ(subgraph.nodes[i].outputs[0], expected_outputs[i]);
+  }
 }
 
 }  // namespace ynn

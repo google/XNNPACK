@@ -15,6 +15,7 @@
 #include <functional>
 #include <iomanip>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -1140,54 +1141,78 @@ ynn_status ynn_subgraph::eliminate_common_subgraphs() {
 }
 
 void ynn_subgraph::topological_sort() {
-  std::vector<bool> value_ready(values.size(), false);
-  for (uint32_t i = 0; i < values.size(); ++i) {
-    if (values[i].is_external_input() || values[i].is_static()) {
-      value_ready[i] = true;
+  constexpr uint32_t no_producer = std::numeric_limits<uint32_t>::max();
+  std::vector<uint32_t> producer(values.size(), no_producer);
+  size_t num_valid = 0;
+  for (uint32_t i = 0; i < nodes.size(); ++i) {
+    if (!nodes[i].is_valid()) continue;
+    ++num_valid;
+    for (uint32_t output_id : nodes[i].outputs) {
+      if (output_id != YNN_INVALID_VALUE_ID) {
+        producer[output_id] = i;
+      }
+    }
+  }
+  auto is_ready = [&](uint32_t id) {
+    return id == YNN_INVALID_VALUE_ID || values[id].is_external_input() ||
+           values[id].is_static();
+  };
+
+  enum : uint8_t { unvisited, visiting, emitted, failed };
+  std::vector<uint8_t> state(nodes.size(), unvisited);
+  std::vector<uint32_t> order;
+  order.reserve(num_valid);
+  // (node, index of the next input to visit)
+  std::vector<std::pair<uint32_t, size_t>> stack;
+  for (uint32_t root = 0; root < nodes.size(); ++root) {
+    if (!nodes[root].is_valid() || state[root] != unvisited) continue;
+    state[root] = visiting;
+    stack.push_back({root, 0});
+    while (!stack.empty()) {
+      const uint32_t n = stack.back().first;
+      const ynn_node& node = nodes[n];
+      if (stack.back().second < node.inputs.size()) {
+        const uint32_t id = node.inputs[stack.back().second++];
+        if (is_ready(id)) continue;
+        const uint32_t p = producer[id];
+        if (p != no_producer && state[p] == unvisited) {
+          state[p] = visiting;
+          stack.push_back({p, 0});
+        }
+        continue;
+      }
+      stack.pop_back();
+      const bool inputs_emitted =
+          std::all_of(node.inputs.begin(), node.inputs.end(), [&](uint32_t id) {
+            return is_ready(id) || (producer[id] != no_producer &&
+                                    state[producer[id]] == emitted);
+          });
+      state[n] = inputs_emitted ? emitted : failed;
+      if (inputs_emitted) {
+        order.push_back(n);
+      }
     }
   }
 
-  // This topological sort implementation would be inefficient if the nodes were
-  // not already mostly sorted.
-  size_t begin = 0;
-  size_t invalid_count = 0;
-  bool changed;
-  do {
-    changed = false;
-    for (size_t i = begin; i < nodes.size(); ++i) {
-      if (!nodes[i].is_valid()) {
-        ++invalid_count;
-        continue;
-      }
-
-      const bool node_is_ready = std::all_of(
-          nodes[i].inputs.begin(), nodes[i].inputs.end(), [&](uint32_t id) {
-            return id == YNN_INVALID_VALUE_ID || value_ready[id];
-          });
-
-      if (!node_is_ready) continue;
-
-      if (i > begin) {
-        std::rotate(nodes.begin() + begin, nodes.begin() + i,
-                    nodes.begin() + i + 1);
-      }
-      for (uint32_t output_id : nodes[begin].outputs) {
-        if (output_id != YNN_INVALID_VALUE_ID) {
-          value_ready[output_id] = true;
-        }
-      }
-      begin++;
-      changed = true;
-    }
-  } while (changed && begin < nodes.size());
-
-  if (begin + invalid_count < nodes.size()) {
+  if (order.size() < num_valid) {
     YNN_LOG_WARNING()
         << "Failed to topologically sort subgraph; graph may have "
            "cycles.";
   }
 
-  nodes.resize(begin);
+  bool sorted = order.size() == nodes.size();
+  for (size_t i = 0; sorted && i < order.size(); ++i) {
+    sorted = order[i] == i;
+  }
+  if (sorted) return;
+
+  std::vector<ynn_node> sorted_nodes;
+  sorted_nodes.reserve(order.size());
+  for (uint32_t i : order) {
+    sorted_nodes.push_back(std::move(nodes[i]));
+  }
+  nodes.resize(sorted_nodes.size());
+  std::move(sorted_nodes.begin(), sorted_nodes.end(), nodes.begin());
 }
 
 ynn_status ynn_subgraph::optimize(slinky::thread_pool* threadpool) {
