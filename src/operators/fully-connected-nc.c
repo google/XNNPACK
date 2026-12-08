@@ -1737,7 +1737,7 @@ static enum xnn_status setup_variant_and_gemm_config(
   switch (context->operator_type) {
     case xnn_operator_type_fully_connected_nc_f16:
       *variant = &f16_variant;
-      context->gemm_config = xnn_init_f16_gemm_config();
+      context->gemm_config = xnn_init_f16_gemm_config(context->flags);
       context->fingerprint_id =
           xnn_fingerprint_id_fully_connected_nc_f16_f16_f16;
       break;
