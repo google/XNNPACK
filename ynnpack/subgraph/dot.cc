@@ -982,6 +982,20 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
     // in some cases, so as a workaround, we only do this for 8-bit or smaller
     // types.
     block_n = kernel.max_block_n;
+#ifdef YNN_ARCH_X86
+    // Shallow int4 dots, such as the blocks of blockwise quantized dots, spend
+    // much of their time in kernel call overhead, so use wider blocks. Wider
+    // blocks than this slow down dots with one row that stream B from memory,
+    // because the kernel's loads of B get further apart.
+    constexpr index_t max_shallow_k = 64;
+    constexpr index_t shallow_block_n = 64;
+    if (type_size_bits(b.type) == 4 && kernel.max_block_n < shallow_block_n) {
+      block_n =
+          slinky::select(k1 * k2 * k3 <= max_shallow_k,
+                         align_up<index_t>(shallow_block_n, kernel.max_block_n),
+                         kernel.max_block_n);
+    }
+#endif  // YNN_ARCH_X86
   } else {
     // - We want to maximize block_n if the block will fit in cache.
     // Set a maximum block size to prevent `block_n` from being too large that
