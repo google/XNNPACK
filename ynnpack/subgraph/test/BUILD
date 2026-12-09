@@ -149,7 +149,7 @@ cc_test(
     malloc = ynn_binary_malloc(),
     shard_count = 36,
     tags = ["nowasm"],  # b/525770952
-    deps = TEST_DEPS,
+    deps = TEST_DEPS + ["//ynnpack/kernels/dot"],
 )
 
 cc_test(

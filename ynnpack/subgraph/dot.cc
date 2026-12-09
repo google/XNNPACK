@@ -2018,7 +2018,7 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
       input_c_id != YNN_INVALID_VALUE_ID &&
       subgraph.value(input_c_id).rank() >= 2 &&
       !slinky::is_one(subgraph.value(input_c_id).extent(1));
-  const std::optional<bool> require_transpose_a =
+  std::optional<bool> require_transpose_a =
       (is_ragged || a_broadcast_m) ? std::make_optional(false) : std::nullopt;
   dot_kernel kernel = get_dot_kernel(type, cost_models, shape, packed_shape,
                                      kernel_flags, require_transpose_a);
@@ -2026,6 +2026,19 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
     YNN_LOG_ERROR() << "Unsupported dot type {" << a.type << ", " << b.type
                     << ", " << c.type << "}";
     return ynn_status_unsupported_parameter;
+  }
+  if ((kernel.flags & dot_flag::transpose_a) &&
+      !is_constant(subgraph, input_a_id)) {
+    const dot_kernel kernel_no_transpose_a =
+        get_dot_kernel(type, cost_models, shape, packed_shape, kernel_flags,
+                       /*transpose_a=*/false);
+    // Transposing A adds a pass over A. It only pays off if the kernel without
+    // a transpose would read A more than once, when n spans multiple blocks.
+    if (kernel_no_transpose_a.kernel &&
+        shape.n <= static_cast<size_t>(kernel_no_transpose_a.block_n)) {
+      kernel = kernel_no_transpose_a;
+      require_transpose_a = false;
+    }
   }
   dot_kernel unpacked_kernel;
   if (b_transposed) {
