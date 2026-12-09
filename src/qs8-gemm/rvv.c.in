@@ -91,8 +91,6 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${LMUL
       const int32_t output_zero_point = params->${PARAMS_STRUCT}.output_zero_point;
   $if DATATYPE == "QU8":
     const int32_t vb_zero_point = params->${PARAMS_STRUCT}.kernel_zero_point;
-  $elif DATATYPE == "QC4_F32":
-    kc = round_up_po2(kc, 2);
   do {
     if XNN_UNLIKELY(nc < nr) {
       vl = __riscv_vsetvl_e32${LMUL32}(nc);
@@ -129,6 +127,18 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${LMUL
           vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc0, vl);
           vint16${LMUL16}_t va${M}bc1 = __riscv_vwmul(vbc1, va${M}c1, vl);
           vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc1, vl);
+      }
+      if XNN_UNLIKELY(k != 0) {
+        $for M in range(MR):
+          const int8_t va${M}c0 = a${M}[0];
+          a${M} += 1;
+        const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
+        w = (const uint8_t*) w + nr;
+        const vint8${LMUL8}_t vbc0 = __riscv_vsll(vbi, 4, vl);
+
+        $for M in range(MR):
+          vint16${LMUL16}_t va${M}bc0 = __riscv_vwmul(vbc0, va${M}c0, vl);
+          vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc0, vl);
       }
     $else:
       do {
