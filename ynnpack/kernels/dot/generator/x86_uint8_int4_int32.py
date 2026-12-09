@@ -12,6 +12,8 @@ from ynnpack.kernels.dot.generator.dot_base import generate_dot_kernels
 from ynnpack.kernels.dot.generator.x86 import x86
 from ynnpack.kernels.dot.generator.x86 import x86_avx
 from ynnpack.kernels.dot.generator.x86 import x86_avx512
+from ynnpack.kernels.dot.generator.x86 import x86_avx512_k2scaled
+from ynnpack.kernels.dot.generator.x86 import x86_avx_k2scaled
 
 
 class x86_uint8_int4_int32(x86):
@@ -217,6 +219,136 @@ c_{i}_{j+4} = {mm}_dpbusd_avx_epi32(c_{i}_{j+4}, a_{i}_{k}, b_{k}_{j+4});
 """
 
 
+class x86_uint8_int4_fp32_k2scaled:
+  """The parts of the `x86_k2scaled` kernels of `x86_uint8_int4_int32`."""
+
+  def p_tiles(self, i, j):
+    n = self.tile_shape[1] // 2
+    return [f"p_{i}_{j+0}", f"p_{i}_{j+n}"]
+
+  def combine_p(self, i, j):
+    mm = self._mm()
+    n = self.tile_shape[1] // 2
+    hadd = f"{mm}_hadd_epi32(p_{i}_{j+0}, p_{i}_{j+n})"
+    if self.use_shift_unpack():
+      return f"{mm}_srai_epi32({hadd}, 4)"
+    return hadd
+
+  def product(self, i, j, k):
+    """Emits the inner product update for a tile of `a` and `b`."""
+    mm = self._mm()
+    n = self.tile_shape[1] // 2
+    a_ik = f"a_{i}_{k}"
+    b_kj0 = f"b_{k}_{j+0}"
+    b_kjn = f"b_{k}_{j+n}"
+    p_ij0 = f"p_{i}_{j+0}"
+    p_ijn = f"p_{i}_{j+n}"
+    if k == 0:
+      result = f"""
+__m{self.bits}i {p_ij0}_block = {mm}_maddubs_epi16({a_ik}, {b_kj0});
+__m{self.bits}i {p_ijn}_block = {mm}_maddubs_epi16({a_ik}, {b_kjn});
+"""
+    else:
+      # See `x86_uint8_int4_int32.product`.
+      assert k <= 32
+      result = f"""
+{p_ij0}_block = {mm}_add_epi16({p_ij0}_block, {mm}_maddubs_epi16({a_ik}, {b_kj0}));
+{p_ijn}_block = {mm}_add_epi16({p_ijn}_block, {mm}_maddubs_epi16({a_ik}, {b_kjn}));
+"""
+    if k + self.tile_shape[2] == self.block_shape[2]:
+      result += f"""
+{p_ij0} = {mm}_sub_epi32({p_ij0}, {mm}_madd_epi16({p_ij0}_block, {mm}_set1_epi16(-1)));
+{p_ijn} = {mm}_sub_epi32({p_ijn}, {mm}_madd_epi16({p_ijn}_block, {mm}_set1_epi16(-1)));
+"""
+    return result
+
+
+def k2scaled_kind(scale_type):
+  """The kind of `uint8_int4_fp32_k2scaled` kernels with `scale_type` scales."""
+  suffix = "" if scale_type == "fp32" else "_" + scale_type
+  return "uint8_int4_fp32_k2scaled" + suffix
+
+
+class x86_avx2_uint8_int4_fp32_k2scaled(
+    x86_uint8_int4_fp32_k2scaled, x86_avx_k2scaled, x86_avx2_uint8_int4_int32
+):
+
+  def __init__(self, scale_type="fp32"):
+    super().__init__(
+        k2scaled_kind(scale_type), "x86_avx2_uint8_int4_int32", scale_type
+    )
+    if scale_type == "fp16":
+      self.arch = "avx2_f16c"
+
+
+class x86_avx2_uint8_int4_fp32_k2scaled_fp16(x86_avx2_uint8_int4_fp32_k2scaled):
+
+  def __init__(self):
+    super().__init__(scale_type="fp16")
+
+
+class x86_avx512_uint8_int4_fp32_k2scaled(
+    x86_uint8_int4_fp32_k2scaled,
+    x86_avx512_k2scaled,
+    x86_avx512_uint8_int4_int32,
+):
+
+  def __init__(self, scale_type="fp32"):
+    super().__init__(
+        k2scaled_kind(scale_type), "x86_avx512_uint8_int4_int32", scale_type
+    )
+
+
+class x86_avx512_uint8_int4_fp32_k2scaled_fp16(
+    x86_avx512_uint8_int4_fp32_k2scaled
+):
+
+  def __init__(self):
+    super().__init__(scale_type="fp16")
+
+
+class x86_avx512vnni_uint8_int4_fp32_k2scaled(
+    x86_uint8_int4_fp32_k2scaled,
+    x86_avx512_k2scaled,
+    x86_avx512vnni_uint8_int4_int32,
+):
+
+  def __init__(self, scale_type="fp32"):
+    super().__init__(
+        k2scaled_kind(scale_type), "x86_avx512vnni_uint8_int4_int32", scale_type
+    )
+
+  def product(self, i, j, k):
+    return f"""
+p_{i}_{j+0} = _mm512_dpbusd_epi32(p_{i}_{j+0}, a_{i}_{k}, b_{k}_{j+0});
+p_{i}_{j+8} = _mm512_dpbusd_epi32(p_{i}_{j+8}, a_{i}_{k}, b_{k}_{j+8});
+"""
+
+
+class x86_avx512vnni_uint8_int4_fp32_k2scaled_fp16(
+    x86_avx512vnni_uint8_int4_fp32_k2scaled
+):
+
+  def __init__(self):
+    super().__init__(scale_type="fp16")
+
+
+class x86_avxvnni_uint8_int4_fp32_k2scaled(
+    x86_uint8_int4_fp32_k2scaled,
+    x86_avx_k2scaled,
+    x86_avxvnni_uint8_int4_int32,
+):
+
+  def __init__(self):
+    super().__init__("uint8_int4_fp32_k2scaled", "x86_avxvnni_uint8_int4_int32")
+
+  def product(self, i, j, k):
+    return f"""
+p_{i}_{j+0} = _mm256_dpbusd_avx_epi32(p_{i}_{j+0}, a_{i}_{k}, b_{k}_{j+0});
+p_{i}_{j+4} = _mm256_dpbusd_avx_epi32(p_{i}_{j+4}, a_{i}_{k}, b_{k}_{j+4});
+"""
+
+
 generate_dot_kernels(
     x86_avx2_uint8_int4_int32(),
     [
@@ -262,5 +394,94 @@ generate_dot_kernels(
         (3, 8, 8),
         (4, 8, 8),
         (5, 8, 8),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx2_uint8_int4_fp32_k2scaled(),
+    [
+        (1, 16, 32),
+        (2, 16, 32),
+        (3, 16, 32),
+        (1, 8, 32),
+        (3, 8, 32),
+        (4, 8, 32),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx512_uint8_int4_fp32_k2scaled(),
+    [
+        (1, 32, 32),
+        (2, 32, 32),
+        (3, 32, 32),
+        (4, 32, 32),
+        (1, 16, 32),
+        (4, 16, 32),
+        (8, 16, 32),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx512vnni_uint8_int4_fp32_k2scaled(),
+    [
+        (1, 32, 8),
+        (2, 32, 8),
+        (3, 32, 8),
+        (4, 32, 8),
+        (1, 16, 8),
+        (4, 16, 8),
+        (8, 16, 8),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avxvnni_uint8_int4_fp32_k2scaled(),
+    [
+        (1, 16, 8),
+        (2, 16, 8),
+        (3, 16, 8),
+        (1, 8, 8),
+        (3, 8, 8),
+        (4, 8, 8),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx2_uint8_int4_fp32_k2scaled_fp16(),
+    # The 3x16 kernel's accumulators exceed the 16 AVX2 registers, and it is
+    # slower than the others in models, despite the cost model.
+    [
+        (1, 16, 32),
+        (2, 16, 32),
+        (1, 8, 32),
+        (3, 8, 32),
+        (4, 8, 32),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx512_uint8_int4_fp32_k2scaled_fp16(),
+    [
+        (1, 32, 32),
+        (2, 32, 32),
+        (3, 32, 32),
+        (4, 32, 32),
+        (1, 16, 32),
+        (4, 16, 32),
+        (8, 16, 32),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx512vnni_uint8_int4_fp32_k2scaled_fp16(),
+    [
+        (1, 32, 8),
+        (2, 32, 8),
+        (3, 32, 8),
+        (4, 32, 8),
+        (1, 16, 8),
+        (4, 16, 8),
+        (8, 16, 8),
     ],
 )

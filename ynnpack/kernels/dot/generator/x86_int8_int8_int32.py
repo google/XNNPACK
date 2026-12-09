@@ -12,6 +12,8 @@ from ynnpack.kernels.dot.generator.dot_base import generate_dot_kernels
 from ynnpack.kernels.dot.generator.x86 import x86
 from ynnpack.kernels.dot.generator.x86 import x86_avx
 from ynnpack.kernels.dot.generator.x86 import x86_avx512
+from ynnpack.kernels.dot.generator.x86 import x86_avx512_k2scaled
+from ynnpack.kernels.dot.generator.x86 import x86_avx_k2scaled
 
 
 class x86_avx2_int8_int8_int32(x86_avx):
@@ -304,6 +306,79 @@ YNN_INTRINSIC bool all(__m512i x) {
 """
 
 
+def k2scaled_kind(scale_type):
+  """The kind of `int8_int8_fp32_k2scaled` kernels with `scale_type` scales."""
+  suffix = "" if scale_type == "fp32" else "_" + scale_type
+  return "int8_int8_fp32_k2scaled" + suffix
+
+
+class x86_avx2_int8_int8_fp32_k2scaled(
+    x86_avx_k2scaled, x86_avx2_int8_int8_int32
+):
+  """Blockwise quantized dots of int8 x int8, see `x86_k2scaled`."""
+
+  def __init__(self, scale_type="fp32"):
+    super().__init__(
+        k2scaled_kind(scale_type), "x86_avx2_int8_int8_int32", scale_type
+    )
+    if scale_type == "fp16":
+      self.arch = "avx2_f16c"
+
+  def p_tiles(self, i, j):
+    return [f"p_{i}_{j+0}", f"p_{i}_{j+4}"]
+
+  def combine_p(self, i, j):
+    # See `x86_avx2_int8_int8_int32.finalize_c_tile`.
+    return (
+        f"_mm256_permute4x64_epi64(_mm256_hadd_epi32(p_{i}_{j+0},"
+        f" p_{i}_{j+4}), 216)"
+    )
+
+  def product(self, i, j, k):
+    return f"""
+p_{i}_{j+0} = _mm256_add_epi32(p_{i}_{j+0}, _mm256_madd_epi16(a_{i}_{k}, b_{k}_{j+0}));
+p_{i}_{j+4} = _mm256_add_epi32(p_{i}_{j+4}, _mm256_madd_epi16(a_{i}_{k}, b_{k}_{j+4}));
+"""
+
+
+class x86_avx512_int8_int8_fp32_k2scaled(
+    x86_avx512_k2scaled, x86_avx512_int8_int8_int32
+):
+  """Blockwise quantized dots of int8 x int8, see `x86_k2scaled`."""
+
+  def __init__(self, scale_type="fp32"):
+    super().__init__(
+        k2scaled_kind(scale_type), "x86_avx512_int8_int8_int32", scale_type
+    )
+
+  def p_tiles(self, i, j):
+    return [f"p_{i}_{j+0}", f"p_{i}_{j+8}"]
+
+  def combine_p(self, i, j):
+    # See `x86_avx512_int8_int8_int32.finalize_c_tile`.
+    return f"_mm512_hadd_epi32(p_{i}_{j+0}, p_{i}_{j+8})"
+
+  def product(self, i, j, k):
+    return f"""
+p_{i}_{j+0} = _mm512_add_epi32(p_{i}_{j+0}, _mm512_madd_epi16(a_{i}_{k}, b_{k}_{j+0}));
+p_{i}_{j+8} = _mm512_add_epi32(p_{i}_{j+8}, _mm512_madd_epi16(a_{i}_{k}, b_{k}_{j+8}));
+"""
+
+
+class x86_avx2_int8_int8_fp32_k2scaled_fp16(x86_avx2_int8_int8_fp32_k2scaled):
+
+  def __init__(self):
+    super().__init__(scale_type="fp16")
+
+
+class x86_avx512_int8_int8_fp32_k2scaled_fp16(
+    x86_avx512_int8_int8_fp32_k2scaled
+):
+
+  def __init__(self):
+    super().__init__(scale_type="fp16")
+
+
 generate_dot_kernels(
     x86_avx2_int8_int8_int32(),
     [
@@ -352,5 +427,53 @@ generate_dot_kernels(
         # the overhead of emulating _mm512_sign_epi8
         (1, 64, 4),
         (1, 32, 4),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx2_int8_int8_fp32_k2scaled(),
+    [
+        (1, 32, 4),
+        (1, 16, 4),
+        (2, 16, 4),
+        (1, 8, 4),
+        (3, 8, 4),
+        (4, 8, 4),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx512_int8_int8_fp32_k2scaled(),
+    [
+        (1, 64, 4),
+        (1, 32, 4),
+        (3, 32, 4),
+        (4, 32, 4),
+        (1, 16, 4),
+        (8, 16, 4),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx2_int8_int8_fp32_k2scaled_fp16(),
+    [
+        (1, 32, 4),
+        (1, 16, 4),
+        (2, 16, 4),
+        (1, 8, 4),
+        (3, 8, 4),
+        (4, 8, 4),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx512_int8_int8_fp32_k2scaled_fp16(),
+    [
+        (1, 64, 4),
+        (1, 32, 4),
+        (3, 32, 4),
+        (4, 32, 4),
+        (1, 16, 4),
+        (8, 16, 4),
     ],
 )

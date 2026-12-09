@@ -350,3 +350,232 @@ class x86_avx512(x86):
         raise ValueError(f"Unsupported c_type: {self.c_type}")
     result += "N = 0;\n"
     return result
+
+
+class x86_k2scaled:
+  """Blockwise quantized dots, see `dot_flag::scaled_k2`.
+
+  A mixin for integer dot kernel generators. These kernels compute the int32
+  dot of each k2 slice (a block of the reduction) in `p` accumulators, like the
+  corresponding int32 kernels compute their `c` accumulators, and then
+  accumulate it into float `c` accumulators, scaled by `S(k2, j)`.
+
+  Subclasses implement `p_tiles(i, j)`, the names of the `p` accumulators of
+  tile (i, j) that `product` accumulates, `combine_p(i, j)`, which combines them
+  into one vector of int32 values of the tile's columns, the masked loads of the
+  fp32 scales of the tail (`scale_mask`, `masked_load_scale`), and the loads of
+  fp16 scales (`load_scale_fp16`).
+
+  With `scale_type="fp16"`, the scales are fp16 (see `dot_flag::scale_fp16`).
+  These kernels read whole tiles of scales, even in the tail, which the packing
+  of the scales allows.
+  """
+
+  def __init__(self, kind, int32_cost_model, scale_type="fp32"):
+    super().__init__()
+    self.kind = kind
+    self.c_type = "float"
+    self.scale_type = scale_type
+    self.flags += ["dot_flag::scaled_k2"]
+    if scale_type == "fp16":
+      self.flags += ["dot_flag::scale_fp16"]
+    else:
+      assert scale_type == "fp32"
+    # The integer part of these kernels is the same as the int32 kernels.
+    self.dot_cost_model = int32_cost_model
+
+  def scale_ctype(self):
+    return "uint16_t" if self.scale_type == "fp16" else "float"
+
+  def p_tiles(self, i, j):
+    raise NotImplementedError()
+
+  def combine_p(self, i, j):
+    raise NotImplementedError()
+
+  def scale_mask(self, j, valid):
+    """Declares S_mask_j, a mask of the first `valid` of `tile_n` lanes."""
+    raise NotImplementedError()
+
+  def masked_load_scale(self, ptr, j):
+    """Loads the scales at `ptr` that S_mask_j indicates."""
+    raise NotImplementedError()
+
+  def load_scale_fp16(self, ptr):
+    """Loads a tile of fp16 scales at `ptr`, converted to fp32."""
+    raise NotImplementedError()
+
+  def header(self):
+    # The kernels read their scales from the `dot_kernel_state`.
+    return (
+        '#include "ynnpack/kernels/dot/dot.h"\n'
+        + super().header()
+    )
+
+  def begin_func(self, func_name):
+    # `dot.h` declares this function with the default argument already.
+    result = (
+        super()
+        .begin_func(func_name)
+        .replace("dot_kernel_state* = nullptr", "dot_kernel_state* state")
+    )
+    result += f"""
+  assert(K3 == 1);
+  assert(state);
+  const {self.scale_ctype()}* S = static_cast<const {self.scale_ctype()}*>(
+      state->as<dot_scaled_k2_params>()->scale);
+  const std::size_t S_stride_k2 =
+      state->as<dot_scaled_k2_params>()->scale_stride_k2;
+"""
+    return result
+
+  def init_c_tile(self, i, j):
+    return x86.init_c_tile(self, i, j)
+
+  def finalize_c_tile(self, i, j):
+    return ""
+
+  def init_p_block(self):
+    mm = self._mm()
+    result = ""
+    for i in range(0, self.block_shape[0], self.tile_shape[0]):
+      for j in range(0, self.block_shape[1], self.tile_shape[1]):
+        for p in self.p_tiles(i, j):
+          result += f"__m{self.bits}i {p} = {mm}_setzero_si{self.bits}();\n"
+    return result
+
+  def scale_p_block(self):
+    """Accumulates the int32 dot of a k2 slice into c, scaled by S(k2, j)."""
+    mm = self._mm()
+    result = ""
+    for j in range(0, self.block_shape[1], self.tile_shape[1]):
+      jo = (j // self.b_chunk_n) * self.b_chunk_n
+      ji = j - jo
+      if self.scale_type == "fp16":
+        load = self.load_scale_fp16(f"S_k2_{jo} + {ji}")
+      elif self.handle_tail:
+        # Unlike B, the scales might not be padded.
+        load = self.masked_load_scale(f"S_k2_{jo} + {ji}", j)
+      else:
+        load = f"{mm}_loadu_ps(S_k2_{jo} + {ji})"
+      result += f"const __m{self.bits} s_{j} = {load};\n"
+    for i in range(0, self.block_shape[0], self.tile_shape[0]):
+      for j in range(0, self.block_shape[1], self.tile_shape[1]):
+        # Use non-FMA add+mul across both AVX2 and AVX512 so all `scaled_k2`
+        # kernels match bit-for-bit (`dot_flag::consistent_arithmetic`).
+        result += (
+            f"c_{i}_{j} = {mm}_add_ps(c_{i}_{j},"
+            f" {mm}_mul_ps({mm}_cvtepi32_ps({self.combine_p(i, j)}), s_{j}));\n"
+        )
+    return result
+
+  def loop_k2(self):
+    result = ""
+    scale_ctype = self.scale_ctype()
+    for j in range(0, self.block_shape[1], self.b_chunk_n):
+      result += f"const void* B_k2_{j} = B_k3_{j};\n"
+      # Like B, don't read scales of columns past the end of the row of scales
+      # in tail cases.
+      if j == 0:
+        result += f"const {scale_ctype}* S_k2_0 = S;\n"
+      else:
+        result += f"const {scale_ctype}* S_k2_{j} = N <= {j} ? S : S + {j};\n"
+    if self.handle_tail and self.scale_type != "fp16":
+      tile_n = self.tile_shape[1]
+      for j in range(0, self.block_shape[1], tile_n):
+        result += self.scale_mask(j, f"(N > {j} ? min({tile_n}, N - {j}) : 0)")
+    result += """const void *A_k2 = A_k3;
+std::size_t k2 = K2;
+do {
+"""
+    body = self.init_p_block()
+    body += self.loop_k1()
+    body += self.scale_p_block()
+    body += "k2 -= 1;\n"
+    for j in range(0, self.block_shape[1], self.b_chunk_n):
+      body += f"B_k2_{j} = offset_bytes(B_k2_{j}, B_stride_k2);\n"
+      body += f"S_k2_{j} = offset_bytes(S_k2_{j}, S_stride_k2);\n"
+    body += "A_k2 = offset_bytes(A_k2, A_stride_k2);\n"
+
+    result += indent(body, "  ")
+    result += "\n} while (k2 > 0);\n"
+    return result
+
+  def add_c(self, handle_tail):
+    # Like `dot_base.add_c`, but also advances the scales to the next block.
+    block_n = self.block_shape[1]
+    block = self.add_c_block()
+    block += "\n"
+    block += f"N -= {block_n};\n"
+    block += f"B = offset_bytes(B, {self.b_tile_stride_n()} * {block_n});\n"
+    block += f"S += {block_n};\n"
+    block += (
+        f"C_in = C_in ? offset_bytes(C_in, {block_n} *"
+        f" sizeof({self.c_type})) : nullptr;\n"
+    )
+    block += (
+        f"C_out = offset_bytes(C_out, {block_n} * sizeof({self.c_type}));\n"
+    )
+
+    if not handle_tail:
+      return block
+    result = f"if (N >= {block_n}) {{\n"
+    result += indent(block, "  ")
+    result += "\n} else {\n"
+    result += indent(self.add_c_block_tail(), "  ")
+    result += "\n}"
+    return result
+
+
+class x86_avx_k2scaled(x86_k2scaled):
+  """`x86_k2scaled` for 256-bit vectors."""
+
+  def begin_func(self, func_name):
+    result = super().begin_func(func_name)
+    if self.scale_type == "fp16" and "avx512" not in self.arch:
+      # These kernels are compiled for AVX2, which doesn't imply F16C on
+      # GCC/Clang (see `arch_flag::avx2_f16c`); MSVC enables F16C under
+      # `/arch:AVX2` and does not support `__attribute__((target(...)))`.
+      result = result.replace(
+          "\nvoid ",
+          "\n#if defined(__GNUC__) || defined(__clang__)\n"
+          '__attribute__((target("f16c")))\n'
+          "#endif\n"
+          "void ",
+          1,
+      )
+    return result
+
+  def scale_mask(self, j, valid):
+    return (
+        f"const __m256i S_mask_{j} = _mm256_loadu_si256("
+        f"reinterpret_cast<const __m256i*>(&mask_table[8 - {valid}]));\n"
+    )
+
+  def masked_load_scale(self, ptr, j):
+    return f"_mm256_maskload_ps({ptr}, S_mask_{j})"
+
+  def load_scale_fp16(self, ptr):
+    return (
+        "_mm256_cvtph_ps(_mm_loadu_si128(reinterpret_cast<const"
+        f" __m128i*>({ptr})))"
+    )
+
+
+class x86_avx512_k2scaled(x86_k2scaled):
+  """`x86_k2scaled` for 512-bit vectors."""
+
+  def scale_mask(self, j, valid):
+    return (
+        f"const __mmask16 S_mask_{j} = _cvtu32_mask16((1u << {valid}) - 1);\n"
+    )
+
+  def masked_load_scale(self, ptr, j):
+    return f"_mm512_maskz_loadu_ps(S_mask_{j}, {ptr})"
+
+  def load_scale_fp16(self, ptr):
+    # AVX512F implies F16C.
+    return (
+        "_mm512_cvtph_ps(_mm256_loadu_si256(reinterpret_cast<const"
+        f" __m256i*>({ptr})))"
+    )

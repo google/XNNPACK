@@ -3,18 +3,27 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include "ynnpack/subgraph/dot.h"
+
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <random>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include "ynnpack/base/arch.h"
 #include "ynnpack/base/bfloat16.h"
+#include "ynnpack/base/half.h"
+#include "ynnpack/base/type.h"
 #include "ynnpack/composites/composites.h"
 #include "ynnpack/composites/util.h"
 #include "ynnpack/include/ynnpack.h"
+#include "ynnpack/subgraph/subgraph.h"
 
 namespace ynn {
 namespace {
@@ -604,6 +613,216 @@ TEST(DotTest, BlockwiseDotWithFloatZeroPoints) {
       }
     }
   }
+}
+
+// Returns the number of valid dot nodes with scales (see `define_scaled_dot`),
+// and the number of valid reduce nodes in `subgraph`.
+std::pair<int, int> CountScaledDotsAndReduces(const ynn_subgraph& subgraph) {
+  int scaled_dots = 0;
+  int reduces = 0;
+  for (const ynn_node& node : subgraph.nodes) {
+    if (!node.is_valid()) continue;
+    if (std::holds_alternative<ynn_node::dot>(node.op) &&
+        node.inputs.size() == 4) {
+      ++scaled_dots;
+    }
+    if (std::holds_alternative<ynn_node::reduce>(node.op)) {
+      ++reduces;
+    }
+  }
+  return {scaled_dots, reduces};
+}
+
+// Blockwise dots of `a_type` x `b_type` with the block size of GGUF `Q4_0` and
+// `Q8_0`, and `scale_type` (fp32 or fp16) scales, which use scaled dot kernels
+// where they exist.
+void TestBlockwiseDot(ynn_type a_type, ynn_type b_type, bool expect_fused,
+                      ynn_type scale_type = ynn_type_fp32) {
+  const size_t block_size = 32;
+  std::mt19937 rng(12345);
+  for (size_t M : {1, 2, 3, 4, 7}) {
+    for (size_t N : {2, 8, 20, 48, 70}) {
+      for (size_t num_blocks : {1, 3, 8}) {
+        for (bool has_a_zp : {false, true}) {
+          const size_t K = num_blocks * block_size;
+          SCOPED_TRACE(testing::Message() << "M=" << M << " N=" << N << " K="
+                                          << K << " has_a_zp=" << has_a_zp);
+          subgraph_ptr subgraph = create_subgraph(2, 0);
+          ASSERT_NE(subgraph, nullptr);
+
+          uint32_t a_id = 0;
+          ASSERT_EQ(
+              ynn_define_tensor(subgraph.get(), a_type, 2, nullptr, nullptr,
+                                YNN_VALUE_FLAG_EXTERNAL_INPUT, &a_id),
+              ynn_status_success);
+          uint32_t out_id = 1;
+          ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2, nullptr,
+                                      nullptr, YNN_VALUE_FLAG_EXTERNAL_OUTPUT,
+                                      &out_id),
+                    ynn_status_success);
+
+          std::uniform_int_distribution<int> a_dist(
+              a_type == ynn_type_uint8 ? 0 : -128,
+              a_type == ynn_type_uint8 ? 255 : 127);
+          std::uniform_int_distribution<int> b_dist(
+              b_type == ynn_type_int4 ? -8 : -127,
+              b_type == ynn_type_int4 ? 7 : 127);
+          std::uniform_real_distribution<float> scale_dist(0.25f, 2.0f);
+
+          std::vector<int32_t> a_values(M * K);
+          for (int32_t& a : a_values) a = a_dist(rng);
+          std::vector<uint8_t> a_data(M * K);
+          for (size_t i = 0; i < a_data.size(); ++i) {
+            a_data[i] = static_cast<uint8_t>(a_values[i]);
+          }
+          std::vector<float> a_zp_data(M);
+          std::vector<float> a_scale_data(M);
+          for (size_t m = 0; m < M; ++m) {
+            a_zp_data[m] = has_a_zp ? a_dist(rng) : 0.0f;
+            a_scale_data[m] = scale_dist(rng);
+          }
+          std::vector<int8_t> b_values(K * N);
+          for (int8_t& b : b_values) b = b_dist(rng);
+          std::vector<uint8_t> b_data;
+          if (b_type == ynn_type_int4) {
+            b_data.resize(K * N / 2);
+            for (size_t i = 0; i < b_data.size(); ++i) {
+              b_data[i] = int4x2(b_values[2 * i], b_values[2 * i + 1]).values;
+            }
+          } else {
+            b_data.assign(b_values.begin(), b_values.end());
+          }
+          std::vector<float> b_scale_data(N * num_blocks);
+          for (float& s : b_scale_data) s = scale_dist(rng) / 64.0f;
+          // The scales as defined, of `scale_type`.
+          std::vector<half> b_scale_fp16(b_scale_data.begin(),
+                                         b_scale_data.end());
+          if (scale_type == ynn_type_fp16) {
+            b_scale_data.assign(b_scale_fp16.begin(), b_scale_fp16.end());
+          }
+
+          const size_t a_zp_dims[2] = {M, 1};
+          uint32_t a_zp_id = YNN_INVALID_VALUE_ID;
+          if (has_a_zp) {
+            ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2,
+                                        a_zp_dims, a_zp_data.data(),
+                                        YNN_VALUE_FLAG_COPY_DATA, &a_zp_id),
+                      ynn_status_success);
+          }
+          uint32_t a_scale_id = YNN_INVALID_VALUE_ID;
+          ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2,
+                                      a_zp_dims, a_scale_data.data(),
+                                      YNN_VALUE_FLAG_COPY_DATA, &a_scale_id),
+                    ynn_status_success);
+          const size_t b_dims[2] = {K, N};
+          uint32_t b_id = YNN_INVALID_VALUE_ID;
+          ASSERT_EQ(
+              ynn_define_tensor(subgraph.get(), b_type, 2, b_dims,
+                                b_data.data(), YNN_VALUE_FLAG_COPY_DATA, &b_id),
+              ynn_status_success);
+          const size_t b_scale_dims[2] = {N, num_blocks};
+          uint32_t b_scale_id = YNN_INVALID_VALUE_ID;
+          ASSERT_EQ(ynn_define_tensor(
+                        subgraph.get(), scale_type, 2, b_scale_dims,
+                        scale_type == ynn_type_fp16
+                            ? static_cast<const void*>(b_scale_fp16.data())
+                            : static_cast<const void*>(b_scale_data.data()),
+                        YNN_VALUE_FLAG_COPY_DATA, &b_scale_id),
+                    ynn_status_success);
+
+          ASSERT_EQ(define_blockwise_dot(
+                        subgraph.get(), a_id, a_zp_id, a_scale_id, b_id,
+                        YNN_INVALID_VALUE_ID, b_scale_id, block_size,
+                        YNN_INVALID_VALUE_ID, ynn_type_fp32, out_id, 0),
+                    ynn_status_success);
+          ASSERT_EQ(ynn_optimize_subgraph(subgraph.get(), nullptr, 0),
+                    ynn_status_success);
+          if (expect_fused && num_blocks > 1) {
+            // The blocks should be computed by a scaled dot. (With 1 block,
+            // other rewrites remove the reduction first.)
+            EXPECT_EQ(CountScaledDotsAndReduces(*subgraph.get()),
+                      std::make_pair(1, 0));
+          }
+
+          runtime_ptr runtime = create_runtime(subgraph, nullptr, 0);
+          ASSERT_NE(runtime, nullptr);
+          const size_t a_shape[2] = {M, K};
+          ASSERT_EQ(
+              ynn_set_external_value_shape(runtime.get(), a_id, 2, a_shape),
+              ynn_status_success);
+          std::vector<float> out_data(M * N, 0.0f);
+          ASSERT_EQ(
+              ynn_set_external_value_data(runtime.get(), a_id, a_data.data()),
+              ynn_status_success);
+          ASSERT_EQ(ynn_set_external_value_data(runtime.get(), out_id,
+                                                out_data.data()),
+                    ynn_status_success);
+          ASSERT_EQ(ynn_reshape_runtime(runtime.get()), ynn_status_success);
+          ASSERT_EQ(ynn_invoke_runtime(runtime.get()), ynn_status_success);
+
+          for (size_t m = 0; m < M; ++m) {
+            for (size_t n = 0; n < N; ++n) {
+              double expected = 0.0;
+              double magnitude = 0.0;
+              for (size_t b = 0; b < num_blocks; ++b) {
+                int32_t block_sum = 0;
+                double zp_sum = 0.0;
+                for (size_t k = b * block_size; k < (b + 1) * block_size; ++k) {
+                  block_sum += a_values[m * K + k] * b_values[k * N + n];
+                  zp_sum += a_zp_data[m] * b_values[k * N + n];
+                }
+                const double b_scale = b_scale_data[n * num_blocks + b];
+                expected += (block_sum - zp_sum) * b_scale;
+                magnitude += (std::abs(block_sum) + std::abs(zp_sum)) * b_scale;
+              }
+              expected *= a_scale_data[m];
+              magnitude *= a_scale_data[m];
+              ASSERT_NEAR(out_data[m * N + n], expected,
+                          1e-5 * magnitude + 1e-5)
+                  << "at (" << m << ", " << n << ")";
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+bool HasAvx2() {
+#ifdef YNN_ARCH_X86_AVX2
+  return (get_supported_arch_flags() & arch_flag::avx2) != 0;
+#else
+  return false;
+#endif  // YNN_ARCH_X86_AVX2
+}
+
+bool HasAvx2F16c() {
+#ifdef YNN_ARCH_X86_AVX2
+  return is_arch_supported(arch_flag::avx2_f16c);
+#else
+  return false;
+#endif  // YNN_ARCH_X86_AVX2
+}
+
+TEST(DotTest, BlockwiseDotInt4) {
+  TestBlockwiseDot(ynn_type_uint8, ynn_type_int4, /*expect_fused=*/HasAvx2());
+}
+
+TEST(DotTest, BlockwiseDotInt4Fp16Scales) {
+  TestBlockwiseDot(ynn_type_uint8, ynn_type_int4,
+                   /*expect_fused=*/HasAvx2F16c(), ynn_type_fp16);
+}
+
+TEST(DotTest, BlockwiseDotInt8) {
+  // Machines that prefer uint8 x int8 dots convert A to uint8, with an
+  // initializer that the scaled dot doesn't support.
+  const bool expect_fused = HasAvx2() && !prefer_uint8_dot(ynn_type_int8);
+  TestBlockwiseDot(ynn_type_int8, ynn_type_int8, expect_fused);
+}
+
+TEST(DotTest, BlockwiseDotInt8Fp16Scales) {
+  const bool expect_fused = HasAvx2F16c() && !prefer_uint8_dot(ynn_type_int8);
+  TestBlockwiseDot(ynn_type_int8, ynn_type_int8, expect_fused, ynn_type_fp16);
 }
 
 }  // namespace

@@ -526,6 +526,10 @@ int main(int argc, char** argv) {
     register_bench("blockwise_int8_bs32",
                    ynn::bench_blockwise<32, ynn_type_int8>);
     register_bench("blockwise_int4_bs32", ynn::bench_blockwise<32>);
+    register_bench("blockwise_int4_bs32_fp32_scales",
+                   ynn::bench_blockwise<32, ynn_type_int4, ynn_type_fp32>);
+    register_bench("blockwise_int4_bs32_fp16_scales",
+                   ynn::bench_blockwise<32, ynn_type_int4, ynn_type_fp16>);
     register_bench("blockwise_int4_bs256", ynn::bench_blockwise<256>);
   }
 
