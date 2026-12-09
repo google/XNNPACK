@@ -4135,7 +4135,13 @@ void xnn_pack_qd8_qc2w_weights_and_biases(
         /*scale=*/nullptr, packed_weights_ptr, 2 * sizeof(float) * nr,
         static_cast<const struct xnn_qd8_qc2w_packing_params*>(params));
   } else {
-    xnn_pack_qd8_qc2w_gemm_goi_w(
+    // Use the packw micro-kernel from the gemm config if there is one.
+    const xnn_qd8_qc2w_packw_gemm_goi_ukernel_fn pack_gemm_goi_w =
+        gemm_config->pack_gemm_goi != nullptr
+            ? reinterpret_cast<xnn_qd8_qc2w_packw_gemm_goi_ukernel_fn>(
+                  gemm_config->pack_gemm_goi)
+            : xnn_pack_qd8_qc2w_gemm_goi_w;
+    pack_gemm_goi_w(
         /*g=*/1, output_channels, input_channels, nr, kr, sr,
         /*n_stride=*/round_up_po2(input_channels, 4),
         static_cast<const uint8_t*>(weights), /*b=*/nullptr,
