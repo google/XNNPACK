@@ -166,6 +166,50 @@ static enum xnn_uarch cpuinfo_to_xnn_uarch(enum cpuinfo_uarch uarch) {
     default: return xnn_uarch_unknown;
   }
 }
+
+static size_t get_cache_size_per_core(const struct cpuinfo_cache* cache) {
+  if (cache == NULL || cache->size == 0) {
+    return 0;
+  }
+  const uint32_t processors =
+      cache->processor_count > 1 ? cache->processor_count : 1;
+  const struct cpuinfo_processor* proc =
+      cpuinfo_get_processor(cache->processor_start);
+  const uint32_t threads_per_core =
+      (proc != NULL && proc->core != NULL && proc->core->processor_count > 1)
+          ? proc->core->processor_count
+          : 1;
+  const uint32_t cores_sharing =
+      processors / threads_per_core > 1 ? processors / threads_per_core : 1;
+  return cache->size / cores_sharing;
+}
+
+// Returns the cache descriptor with the smallest per-core size among `caches`.
+static const struct cpuinfo_cache* get_min_cache(
+    const struct cpuinfo_cache* caches, uint32_t count, size_t* per_core_out,
+    size_t* total_out) {
+  const struct cpuinfo_cache* min_cache = NULL;
+  size_t min_per_core = 0;
+  size_t min_total = 0;
+  for (uint32_t i = 0; caches != NULL && i < count; ++i) {
+    const size_t per_core = get_cache_size_per_core(&caches[i]);
+    if (per_core == 0) {
+      continue;
+    }
+    if (min_cache == NULL || per_core < min_per_core) {
+      min_cache = &caches[i];
+      min_per_core = per_core;
+    }
+    if (min_total == 0 || caches[i].size < min_total) {
+      min_total = caches[i].size;
+    }
+  }
+  *per_core_out = min_per_core;
+  if (total_out != NULL) {
+    *total_out = min_total;
+  }
+  return min_cache;
+}
 #endif  // XNN_ENABLE_CPUINFO
 
 #if XNN_ENABLE_CPUINFO && XNN_ARCH_ARM
@@ -666,46 +710,68 @@ static void init_hardware_config(void) {
           "properties.");
     } else {
       const struct cpuinfo_processor* proc_info = cpuinfo_get_processor(0);
-      if (proc_info != NULL) {
-        // Get the L1 cache information.
-        const struct cpuinfo_cache* l1_data_cache = proc_info->cache.l1d;
-        if (l1_data_cache != NULL) {
-          hardware_config.l1_data_cache_bytes = l1_data_cache->size;
-          hardware_config.l1_data_cache_line_size = l1_data_cache->line_size;
-          hardware_config.l1_data_cache_associativity =
-              l1_data_cache->associativity;
-          hardware_config.l1_data_cache_num_sets = l1_data_cache->sets;
-          xnn_log_info(
-              "l1_data_cache_bytes=%zu, l1_data_cache_line_size=%zu, "
-              "l1_data_cache_associativity=%zu, l1_data_cache_num_sets=%zu.",
-              hardware_config.l1_data_cache_bytes,
-              hardware_config.l1_data_cache_line_size,
-              hardware_config.l1_data_cache_associativity,
-              hardware_config.l1_data_cache_num_sets);
-        } else {
-          xnn_log_warning("Unable to determine L1 data cache properties.");
-        }
 
-        // Get the L2 cache information.
-        const struct cpuinfo_cache* l2_data_cache = proc_info->cache.l2;
-        if (l2_data_cache != NULL) {
-          hardware_config.l2_data_cache_bytes = l2_data_cache->size;
-          hardware_config.l2_data_cache_line_size = l2_data_cache->line_size;
-          hardware_config.l2_data_cache_associativity =
-              l2_data_cache->associativity;
-          hardware_config.l2_data_cache_num_sets = l2_data_cache->sets;
-          xnn_log_info(
-              "l2_data_cache_bytes=%zu, l2_data_cache_line_size=%zu, "
-              "l2_data_cache_associativity=%zu, l2_data_cache_num_sets=%zu.",
-              hardware_config.l2_data_cache_bytes,
-              hardware_config.l2_data_cache_line_size,
-              hardware_config.l2_data_cache_associativity,
-              hardware_config.l2_data_cache_num_sets);
-        } else {
-          xnn_log_warning("Unable to determine L2 data cache properties.");
-        }
+      // Size tiles for the smallest per-core cache across heterogeneous
+      // clusters rather than the undivided cluster cache of processor 0.
+      size_t l1_per_core = 0;
+      const struct cpuinfo_cache* l1_data_cache =
+          get_min_cache(cpuinfo_get_l1d_caches(),
+                        cpuinfo_get_l1d_caches_count(), &l1_per_core, NULL);
+      if (l1_data_cache == NULL && proc_info != NULL) {
+        l1_data_cache = proc_info->cache.l1d;
+        l1_per_core = get_cache_size_per_core(l1_data_cache);
+      }
+      if (l1_data_cache != NULL) {
+        hardware_config.l1_data_cache_bytes =
+            l1_per_core > 0 ? l1_per_core : l1_data_cache->size;
+        hardware_config.l1_data_cache_line_size = l1_data_cache->line_size;
+        hardware_config.l1_data_cache_associativity =
+            l1_data_cache->associativity;
+        hardware_config.l1_data_cache_num_sets = l1_data_cache->sets;
+        xnn_log_info(
+            "l1_data_cache_bytes=%zu, l1_data_cache_line_size=%zu, "
+            "l1_data_cache_associativity=%zu, l1_data_cache_num_sets=%zu.",
+            hardware_config.l1_data_cache_bytes,
+            hardware_config.l1_data_cache_line_size,
+            hardware_config.l1_data_cache_associativity,
+            hardware_config.l1_data_cache_num_sets);
       } else {
-        xnn_log_warning("Unable to determine L1/L2 data cache properties.");
+        xnn_log_warning("Unable to determine L1 data cache properties.");
+      }
+
+      size_t l2_per_core = 0;
+      size_t l2_total = 0;
+      const struct cpuinfo_cache* l2_data_cache =
+          get_min_cache(cpuinfo_get_l2_caches(), cpuinfo_get_l2_caches_count(),
+                        &l2_per_core, &l2_total);
+      if (l2_data_cache == NULL && proc_info != NULL) {
+        l2_data_cache = proc_info->cache.l2;
+        l2_per_core = get_cache_size_per_core(l2_data_cache);
+        l2_total = l2_data_cache != NULL ? l2_data_cache->size : 0;
+      }
+      if (l2_data_cache != NULL) {
+        size_t l2_bytes = l2_per_core;
+        if (l2_bytes <= hardware_config.l1_data_cache_bytes &&
+            l2_total > hardware_config.l1_data_cache_bytes) {
+          // Missing sysfs on containerized ARM servers can report all socket
+          // cores as sharing a private L2, dividing it below L1.
+          l2_bytes = l2_total;
+        }
+        hardware_config.l2_data_cache_bytes =
+            l2_bytes > 0 ? l2_bytes : l2_data_cache->size;
+        hardware_config.l2_data_cache_line_size = l2_data_cache->line_size;
+        hardware_config.l2_data_cache_associativity =
+            l2_data_cache->associativity;
+        hardware_config.l2_data_cache_num_sets = l2_data_cache->sets;
+        xnn_log_info(
+            "l2_data_cache_bytes=%zu, l2_data_cache_line_size=%zu, "
+            "l2_data_cache_associativity=%zu, l2_data_cache_num_sets=%zu.",
+            hardware_config.l2_data_cache_bytes,
+            hardware_config.l2_data_cache_line_size,
+            hardware_config.l2_data_cache_associativity,
+            hardware_config.l2_data_cache_num_sets);
+      } else {
+        xnn_log_warning("Unable to determine L2 data cache properties.");
       }
     }
 

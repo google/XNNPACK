@@ -96,4 +96,18 @@ TEST(HardwareConfigResetTest, F32RaddstoreexpminusmaxDetectedHardware) {
 #endif
 }
 
+TEST(HardwareConfigResetTest, DetectedDataCachePropertiesAreConsistent) {
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  ASSERT_NE(hardware_config, nullptr);
+  if (hardware_config->l1_data_cache_bytes > 0) {
+    EXPECT_GT(hardware_config->l1_data_cache_line_size, 0u);
+  }
+  if (hardware_config->l2_data_cache_bytes > 0) {
+    EXPECT_GT(hardware_config->l2_data_cache_line_size, 0u);
+    EXPECT_GE(hardware_config->l2_data_cache_bytes,
+              hardware_config->l1_data_cache_bytes);
+  }
+}
+
 }  // namespace
