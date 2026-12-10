@@ -3,7 +3,6 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
-#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -78,7 +77,9 @@ void TestImpl(const KernelInfo& kernel_info, const OpInfo& op_info, size_t m,
 
   binary_kernel_fn kernel = kernel_info.kernel;
 
-  size_t n = std::max(a_n, b_n);
+  size_t n = shape.n;
+  assert(a_n == 1 || a_n == n);
+  assert(b_n == 1 || b_n == n);
 
   Tensor<A> a({m, a_n + shape.padding_a});
   Tensor<B> b({m, b_n + shape.padding_b});
@@ -117,6 +118,12 @@ template <typename A, typename B, typename X, typename OpInfo>
 void TestOpBroadcastB(const KernelInfo& kernel_info, const OpInfo& op_info,
                       const Shape& shape, A = {}, B = {}, X = {}) {
   TestImpl<A, B, X>(kernel_info, op_info, shape.m, shape.n, 1, shape);
+}
+
+template <typename A, typename B, typename X, typename OpInfo>
+void TestOpBroadcastAB(const KernelInfo& kernel_info, const OpInfo& op_info,
+                       const Shape& shape, A = {}, B = {}, X = {}) {
+  TestImpl<A, B, X>(kernel_info, op_info, shape.m, 1, 1, shape);
 }
 
 class Reference : public testing::TestWithParam<
@@ -163,6 +170,16 @@ TEST_P(Reference, op_broadcast_b) {
   const binary_op_info& op_info = *get_binary_op_info(op);
   SwitchType(type, [&](auto type) {
     TestOpBroadcastB(kernel_info, op_info, shape, type, type, type);
+  });
+}
+TEST_P(Reference, op_broadcast_ab) {
+  ynn_type type = std::get<0>(GetParam());
+  ynn_binary_operator op = std::get<1>(GetParam());
+  const Shape& shape = std::get<2>(GetParam());
+  KernelInfo kernel_info(op, type);
+  const binary_op_info& op_info = *get_binary_op_info(op);
+  SwitchType(type, [&](auto type) {
+    TestOpBroadcastAB(kernel_info, op_info, shape, type, type, type);
   });
 }
 
@@ -251,6 +268,12 @@ const std::vector<Shape> all_shapes = []() {
     struct op op_info;                                                        \
     TestOpBroadcastB<type_a, type_b, type_x>(kernel_info, op_info,            \
                                              GetParam());                     \
+  }                                                                           \
+  TEST_P(kernel##_test, op_broadcast_ab) {                                    \
+    KernelInfo kernel_info(arch_flags, kernel);                               \
+    struct op op_info;                                                        \
+    TestOpBroadcastAB<type_a, type_b, type_x>(kernel_info, op_info,           \
+                                              GetParam());                    \
   }                                                                           \
   INSTANTIATE_TEST_SUITE_P(test, kernel##_test, ValuesIn(all_shapes),         \
                            [](const auto& i) { return to_string(i.param); });

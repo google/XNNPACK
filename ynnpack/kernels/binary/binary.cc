@@ -37,7 +37,13 @@ void binary_impl(size_t m, size_t n, size_t stride_a_m, size_t stride_a_n,
   auto x = reinterpret_cast<T*>(vx);
   Operator op;
   for (size_t i = 0; i < m; ++i) {
-    if (stride_a_n == 0) {
+    if (stride_a_n == 0 && stride_b_n == 0) {
+      const T x_0 = static_cast<T>(op(a[0], b[0]));
+      for (size_t j = 0; j < n; ++j) {
+        x[j] = x_0;
+      }
+    } else if (stride_a_n == 0) {
+      assert(stride_b_n == sizeof(T) || n == 1);
       const T a_0 = a[0];
       for (size_t j = 0; j < n; ++j) {
         x[j] = static_cast<T>(op(a_0, b[j]));
@@ -45,13 +51,14 @@ void binary_impl(size_t m, size_t n, size_t stride_a_m, size_t stride_a_n,
     } else if (stride_b_n == 0) {
       // TODO: If Operator::commutative is true, we could swap the arguments and
       // avoid the code size cost of the third variant.
+      assert(stride_a_n == sizeof(T) || n == 1);
       const T b_0 = b[0];
       for (size_t j = 0; j < n; ++j) {
         x[j] = static_cast<T>(op(a[j], b_0));
       }
     } else {
-      assert(stride_a_n == sizeof(T));
-      assert(stride_b_n == sizeof(T));
+      assert(stride_a_n == sizeof(T) || n == 1);
+      assert(stride_b_n == sizeof(T) || n == 1);
       for (size_t j = 0; j < n; ++j) {
         x[j] = static_cast<T>(op(a[j], b[j]));
       }

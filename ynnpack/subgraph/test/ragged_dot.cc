@@ -858,4 +858,54 @@ TEST(RaggedDot, UnsortedRowGroupFails) {
   }
 }
 
+TEST(RaggedDot, StaticBSingleGroupUnitN) {
+  constexpr size_t batch = 2;
+  constexpr size_t g = 1;
+  constexpr size_t m = 4;
+  constexpr size_t k = 16;
+  constexpr size_t n = 1;
+  Tensor<int8_t> a({batch, m, k});
+  Tensor<int8_t> b({g, k, n});
+  Tensor<int32_t> rg({batch, m, 1});
+  Tensor<int32_t> c_init({batch, 1, n});
+  Tensor<int32_t> expected({batch, m, n});
+  Tensor<int32_t> out({batch, m, n});
+  a.fill(1);
+  b.fill(1);
+  rg.fill(0);
+  c_init.fill(5);
+  expected.assign(c_init.broadcast_like(expected.shape()));
+
+  SubgraphBuilder subgraph(5);
+  const uint32_t a_id = 0;
+  const uint32_t b_id = 1;
+  const uint32_t c_in_id = 2;
+  const uint32_t rg_id = 3;
+  uint32_t output_id = 4;
+
+  subgraph.AddInput(ynn_type_int8, TensorShape(3), a_id)
+      .AddTensor(b, b_id)
+      .AddInput(ynn_type_int32, TensorShape({0, 1, 0}), c_in_id)
+      .AddInput(ynn_type_int32, TensorShape({0, 0, 1}), rg_id)
+      .AddOutput(ynn_type_int32, 3, output_id);
+
+  ASSERT_EQ(ynn_define_ragged_dot(subgraph.GetSubgraph(), /*num_k_dims=*/1,
+                                  a_id, b_id, c_in_id, rg_id, &output_id,
+                                  /*flags=*/0),
+            ynn_status_success);
+
+  Runtime runtime(subgraph.GetSubgraph());
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+  runtime.ReshapeExternalTensor(a.extents(), a.data(), a_id)
+      .ReshapeExternalTensor(c_init.extents(), c_init.data(), c_in_id)
+      .ReshapeExternalTensor(rg.extents(), rg.data(), rg_id)
+      .ReshapeRuntime()
+      .SetupExternalTensor(out.data(), output_id)
+      .InvokeRuntime();
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+
+  ASSERT_NO_FATAL_FAILURE(VerifyRaggedDotResults(a, b, rg, out, expected,
+                                                 {batch}, /*num_k_dims=*/1, 1));
+}
+
 }  // namespace ynn
