@@ -426,12 +426,6 @@ static enum xnn_status reshape_max_pooling2d_nhwc(
   max_pooling_op->channels = channels;
   max_pooling_op->input_pixel_stride = input_pixel_stride;
   max_pooling_op->output_pixel_stride = output_pixel_stride;
-
-  if (batch_size == 0) {
-    max_pooling_op->state = xnn_run_state_skip;
-    return xnn_status_success;
-  }
-
   max_pooling_op->convolution_op->input_height = input_height;
   max_pooling_op->convolution_op->input_width = input_width;
 
@@ -469,6 +463,11 @@ static enum xnn_status reshape_max_pooling2d_nhwc(
   }
   if (output_width_out != NULL) {
     *output_width_out = max_pooling_op->convolution_op->output_width;
+  }
+
+  if (batch_size == 0) {
+    max_pooling_op->state = xnn_run_state_skip;
+    return xnn_status_success;
   }
 
   const size_t pooling_height = max_pooling_op->convolution_op->kernel_height;

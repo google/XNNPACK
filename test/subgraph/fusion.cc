@@ -14,6 +14,7 @@
 #include "include/xnnpack.h"
 #include "src/xnnpack/buffer.h"
 #include "src/xnnpack/node-type.h"
+#include "src/xnnpack/params.h"
 #include "src/xnnpack/subgraph.h"
 #include "test/subgraph/runtime-tester.h"
 #include "test/subgraph/subgraph-tester.h"
@@ -1150,6 +1151,87 @@ TEST(UNARY_QUANTIZED_TO_LUT, binary_not_unary) {
   xnnpack::Buffer<quint8> optimized_output = tester.RunWithFusion<quint8>();
   EXPECT_EQ(tester.NumOperators(), 2);
   EXPECT_EQ(unoptimized_output, optimized_output);
+}
+
+TEST(SUBGRAPH_CLEAN_UP, oom_returns_error) {
+  struct FailOnSizeAllocatorGuard {
+    explicit FailOnSizeAllocatorGuard(size_t fail_size)
+        : fail_size_(fail_size), saved_allocator_(xnn_params.allocator) {
+      xnn_params.allocator.context = this;
+      xnn_params.allocator.allocate = &Allocate;
+      xnn_params.allocator.reallocate = &Reallocate;
+      xnn_params.allocator.deallocate = &Deallocate;
+      xnn_params.allocator.aligned_allocate = &AlignedAllocate;
+      xnn_params.allocator.aligned_deallocate = &AlignedDeallocate;
+    }
+    ~FailOnSizeAllocatorGuard() { xnn_params.allocator = saved_allocator_; }
+    FailOnSizeAllocatorGuard(const FailOnSizeAllocatorGuard&) = delete;
+    FailOnSizeAllocatorGuard& operator=(const FailOnSizeAllocatorGuard&) =
+        delete;
+    FailOnSizeAllocatorGuard(FailOnSizeAllocatorGuard&&) = delete;
+    FailOnSizeAllocatorGuard& operator=(FailOnSizeAllocatorGuard&&) = delete;
+
+    static void* Allocate(void* context, size_t size) {
+      auto* self = static_cast<FailOnSizeAllocatorGuard*>(context);
+      if (size == self->fail_size_) {
+        self->failed_ = true;
+        return nullptr;
+      }
+      return self->saved_allocator_.allocate(self->saved_allocator_.context,
+                                             size);
+    }
+    static void* Reallocate(void* context, void* pointer, size_t size) {
+      auto* self = static_cast<FailOnSizeAllocatorGuard*>(context);
+      return self->saved_allocator_.reallocate(self->saved_allocator_.context,
+                                               pointer, size);
+    }
+    static void Deallocate(void* context, void* pointer) {
+      auto* self = static_cast<FailOnSizeAllocatorGuard*>(context);
+      self->saved_allocator_.deallocate(self->saved_allocator_.context,
+                                        pointer);
+    }
+    static void* AlignedAllocate(void* context, size_t alignment, size_t size) {
+      auto* self = static_cast<FailOnSizeAllocatorGuard*>(context);
+      return self->saved_allocator_.aligned_allocate(
+          self->saved_allocator_.context, alignment, size);
+    }
+    static void AlignedDeallocate(void* context, void* pointer) {
+      auto* self = static_cast<FailOnSizeAllocatorGuard*>(context);
+      self->saved_allocator_.aligned_deallocate(self->saved_allocator_.context,
+                                                pointer);
+    }
+
+    size_t fail_size_;
+    bool failed_ = false;
+    struct xnn_allocator saved_allocator_;
+  };
+
+  SubgraphTester empty_tester(0);
+  EXPECT_EQ(xnn_subgraph_clean_up(empty_tester.Subgraph()), xnn_status_success);
+
+  SubgraphTester tester(3);
+  tester.AddInputTensorF32({1, 16, 16, 4}, 0)
+      .AddDynamicTensorF32({1, 16, 16, 4}, 1)
+      .AddOutputTensorF32({1, 16, 16, 4}, 2)
+      .AddMaxPooling2D(0, 0, 0, 0, 3, 3, 1, 1, 1, 1, 0, 1,
+                       XNN_FLAG_TENSORFLOW_SAME_PADDING)
+      .AddUnary(xnn_unary_abs, nullptr, 1, 2);
+
+  // xnn_subgraph_clean_up allocates scratch for 2 nodes and 3 values.
+  const size_t cleanup_scratch_size = 2 * sizeof(uint32_t) + 3 * sizeof(bool);
+  {
+    FailOnSizeAllocatorGuard guard(cleanup_scratch_size);
+    EXPECT_EQ(xnn_subgraph_clean_up(tester.Subgraph()),
+              xnn_status_out_of_memory);
+    EXPECT_TRUE(guard.failed_);
+
+    guard.failed_ = false;
+    EXPECT_EQ(xnn_subgraph_optimize(tester.Subgraph(), /*flags=*/0),
+              xnn_status_out_of_memory);
+    EXPECT_TRUE(guard.failed_);
+  }
+  EXPECT_EQ(xnn_subgraph_optimize(tester.Subgraph(), /*flags=*/0),
+            xnn_status_success);
 }
 
 }  // namespace xnnpack

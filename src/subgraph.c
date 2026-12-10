@@ -2252,8 +2252,7 @@ static void recursive_remove_node(xnn_subgraph_t subgraph, uint32_t node_id) {
   xnn_node_clear(node);
 }
 
-void xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
-
+enum xnn_status xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
   // Start by removing any unreferenced values and the nodes that generate them.
   bool changes;
   do {
@@ -2282,6 +2281,10 @@ void xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
     }
   } while (changes);
 
+  if (subgraph->num_nodes == 0) {
+    return xnn_status_success;
+  }
+
   // Compact the nodes and sort them hierarchically (stably), if needed. The
   // temporary memory needed for `nodes_map` and `values_ready` is allocated as
   // a single block to reduce overheads.
@@ -2293,12 +2296,12 @@ void xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
       !xnn_safe_add(nodes_map_size, values_ready_size, &total_scratch_size)) {
     xnn_log_error(
         "failed to allocate nodes_map scratch buffer: size overflows size_t");
-    return;
+    return xnn_status_out_of_memory;
   }
   uint32_t* nodes_map = xnn_allocate_memory(total_scratch_size);
   if (nodes_map == NULL) {
     xnn_log_error("failed to allocate nodes_map scratch buffer");
-    return;
+    return xnn_status_out_of_memory;
   }
   bool* values_ready = (bool*)&nodes_map[subgraph->num_nodes];
   for (uint32_t i = 0; i < subgraph->num_values; i++) {
@@ -2375,6 +2378,7 @@ void xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
 
   // Release temporarily allocated memory.
   xnn_release_memory(nodes_map);
+  return xnn_status_success;
 }
 
 static bool convert_gemm_to_qduint8(
@@ -4193,7 +4197,7 @@ enum xnn_status xnn_subgraph_optimize_common_subgraphs(
 
     // Clean up after ourselves.
     if (changes) {
-      xnn_subgraph_clean_up(subgraph);
+      XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
     } else {
       break;
     }
@@ -4549,7 +4553,7 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
 
   // Clean up after ourselves.
   if (changes) {
-    xnn_subgraph_clean_up(subgraph);
+    XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
   }
 
   return xnn_status_success;
@@ -4696,7 +4700,7 @@ enum xnn_status xnn_subgraph_rewrite_dequant_bmm(xnn_subgraph_t subgraph) {
   }
 
   if (any_changes) {
-    xnn_subgraph_clean_up(subgraph);
+    XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
   }
   return xnn_status_success;
 }
@@ -5000,7 +5004,7 @@ enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
   XNN_RETURN_IF_ERROR(xnn_subgraph_pack_static_values_to_fp16(subgraph));
 
   // Start with a clean and ordered subgraph.
-  xnn_subgraph_clean_up(subgraph);
+  XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
 
   if (!(optimization_flags & XNN_FLAG_NO_OPERATOR_FUSION)) {
     xnn_subgraph_fusion(subgraph);

@@ -6,6 +6,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +16,7 @@
 
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
+#include "src/xnnpack/buffer.h"
 #include "src/xnnpack/config.h"
 #include "test/operators/average-pooling-operator-tester.h"
 
@@ -5004,6 +5006,64 @@ TEST(AVERAGE_POOLING_NHWC_F32, create_rejects_inverted_output_range) {
                 /*output_min=*/1.0f, /*output_max=*/0.0f,
                 0, &average_pooling_op));
   EXPECT_EQ(nullptr, average_pooling_op);
+}
+
+TEST(AVERAGE_POOLING_NHWC_F32, reshape_zero_batch_preserves_zero_buffer) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  xnn_operator_t avgpool_op = nullptr;
+  ASSERT_EQ(xnn_status_success, xnn_create_average_pooling2d_nhwc_f32(
+                                    /*padding_top=*/2, /*padding_right=*/0,
+                                    /*padding_bottom=*/2, /*padding_left=*/0,
+                                    /*pooling_height=*/5, /*pooling_width=*/1,
+                                    /*stride_height=*/1, /*stride_width=*/1,
+                                    -std::numeric_limits<float>::infinity(),
+                                    +std::numeric_limits<float>::infinity(),
+                                    /*flags=*/0, &avgpool_op));
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      avgpool_op, xnn_delete_operator);
+
+  constexpr size_t kHeight = 9;
+  constexpr size_t kWidth = 11;
+  constexpr size_t kChannels = 16;
+  xnnpack::Buffer<float> input(kHeight * kWidth * kChannels, 3.0f,
+                               xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<float> output(kHeight * kWidth * kChannels, 0.0f);
+
+  size_t output_height = SIZE_MAX;
+  size_t output_width = SIZE_MAX;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_average_pooling2d_nhwc_f32(
+                avgpool_op, /*batch_size=*/1, kHeight, kWidth, kChannels,
+                kChannels, kChannels, &output_height, &output_width, nullptr));
+  ASSERT_EQ(output_height, kHeight);
+  ASSERT_EQ(output_width, kWidth);
+  ASSERT_EQ(xnn_status_success, xnn_setup_average_pooling2d_nhwc_f32(
+                                    avgpool_op, input.data(), output.data()));
+  ASSERT_EQ(xnn_status_success, xnn_run_operator(avgpool_op, nullptr));
+
+  output_height = SIZE_MAX;
+  output_width = SIZE_MAX;
+  ASSERT_EQ(xnn_status_success, xnn_reshape_average_pooling2d_nhwc_f32(
+                                    avgpool_op, /*batch_size=*/0, kHeight + 4,
+                                    kWidth + 4, kChannels, kChannels, kChannels,
+                                    &output_height, &output_width, nullptr));
+  EXPECT_EQ(output_height, kHeight + 4);
+  EXPECT_EQ(output_width, kWidth + 4);
+  ASSERT_EQ(xnn_status_success,
+            xnn_setup_average_pooling2d_nhwc_f32(avgpool_op, nullptr, nullptr));
+  ASSERT_EQ(xnn_status_success, xnn_run_operator(avgpool_op, nullptr));
+
+  std::fill(output.begin(), output.end(), 0.0f);
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_average_pooling2d_nhwc_f32(
+                avgpool_op, /*batch_size=*/1, kHeight, kWidth, kChannels,
+                kChannels, kChannels, &output_height, &output_width, nullptr));
+  ASSERT_EQ(xnn_status_success, xnn_setup_average_pooling2d_nhwc_f32(
+                                    avgpool_op, input.data(), output.data()));
+  ASSERT_EQ(xnn_status_success, xnn_run_operator(avgpool_op, nullptr));
+  for (float v : output) {
+    EXPECT_FLOAT_EQ(v, 3.0f);
+  }
 }
 
 TEST(AVERAGE_POOLING_NHWC_QS8, small_pool) {

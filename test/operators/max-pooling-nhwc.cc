@@ -1965,3 +1965,30 @@ TEST(MAX_POOLING_NHWC_F32, batch_stride_overflow) {
                 /*input_pixel_stride=*/1, /*output_pixel_stride=*/1,
                 &output_height, &output_width, /*threadpool=*/nullptr));
 }
+
+TEST(MAX_POOLING_NHWC_F32, reshape_zero_batch_writes_output_dims) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  xnn_operator_t maxpool_op = nullptr;
+  ASSERT_EQ(xnn_status_success, xnn_create_max_pooling2d_nhwc_f32(
+                                    /*padding_top=*/1, /*padding_right=*/2,
+                                    /*padding_bottom=*/1, /*padding_left=*/2,
+                                    /*pooling_height=*/3, /*pooling_width=*/5,
+                                    /*stride_height=*/2, /*stride_width=*/1,
+                                    /*dilation_height=*/1, /*dilation_width=*/1,
+                                    -std::numeric_limits<float>::infinity(),
+                                    +std::numeric_limits<float>::infinity(),
+                                    /*flags=*/0, &maxpool_op));
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      maxpool_op, xnn_delete_operator);
+
+  size_t output_height = SIZE_MAX;
+  size_t output_width = SIZE_MAX;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_max_pooling2d_nhwc_f32(
+                maxpool_op, /*batch_size=*/0, /*input_height=*/9,
+                /*input_width=*/11, /*channels=*/8, /*input_pixel_stride=*/8,
+                /*output_pixel_stride=*/8, &output_height, &output_width,
+                /*threadpool=*/nullptr));
+  EXPECT_EQ(output_height, 5u);
+  EXPECT_EQ(output_width, 11u);
+}

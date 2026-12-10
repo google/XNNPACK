@@ -1068,7 +1068,7 @@ xnn_status FallbackToFp32(xnn_subgraph_t subgraph, int optimization_flags,
   }
 
   if (changes) {
-    xnn_subgraph_clean_up(subgraph);
+    XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
   }
   return xnn_status_success;
 }

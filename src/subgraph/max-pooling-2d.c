@@ -162,7 +162,7 @@ static enum xnn_status reshape_max_pooling_operator(
   const size_t channels = input_value->shape.dim[3];
 
   enum xnn_status status = xnn_status_invalid_state;
-  size_t output_height, output_width;
+  size_t output_height = 0, output_width = 0;
   switch (opdata->operator_objects[0]->type) {
     case xnn_operator_type_max_pooling_nhwc_f16:
       status = xnn_reshape_max_pooling2d_nhwc_f16(
@@ -261,11 +261,13 @@ static enum xnn_status setup_max_pooling_operator(
 
   const struct xnn_runtime_value* input_value = values + input_id;
   const void* input_data = input_value->data;
-  assert(input_data != NULL);
+  assert(input_data != NULL ||
+         opdata->operator_objects[0]->state == xnn_run_state_skip);
 
   const struct xnn_runtime_value* output_value = values + output_id;
   void* output_data = output_value->data;
-  assert(output_data != NULL);
+  assert(output_data != NULL ||
+         opdata->operator_objects[0]->state == xnn_run_state_skip);
 
   switch (opdata->operator_objects[0]->type) {
     case xnn_operator_type_max_pooling_nhwc_f16:

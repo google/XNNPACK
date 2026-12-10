@@ -324,6 +324,7 @@ xnnpack_unit_test(
         ":subgraph_tester",
         "//:buffer",
         "//:node_type",
+        "//:params",
         "//:subgraph_h",
         "//:xnnpack_h",
     ],
