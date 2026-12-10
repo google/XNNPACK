@@ -312,4 +312,57 @@ void padded_copy(const slinky::raw_buffer& src, const slinky::raw_buffer& dst,
   }
 }
 
+namespace internal {
+
+void fuse_and_slice_leading_dims_subbyte(slinky::dim* x_dims, int x_elem_count,
+                                         slinky::raw_buffer& x,
+                                         slinky::dim* a_dims, int a_elem_count,
+                                         slinky::raw_buffer& a) {
+  assert(x.rank > 0);
+  do {
+    const slinky::dim& x_dim_0 = x.dims[0];
+    if (x_dim_0.empty()) {
+      return;
+    }
+
+    if (a.rank > 0) {
+      const slinky::dim& a_dim_0 = a.dim(0);
+      const bool same_dim0_logical_bounds =
+          x_dims[0].min() * x_elem_count == a_dims[0].min() * a_elem_count &&
+          x_dims[0].extent() * x_elem_count ==
+              a_dims[0].extent() * a_elem_count;
+      const bool x_remains_contiguous =
+          x_dim_0.is_point() ||
+          x_dim_0.stride() ==
+              x_dims[0].extent() * static_cast<slinky::index_t>(x.elem_size);
+      const bool a_remains_contiguous =
+          a_dim_0.is_point() ||
+          a_dim_0.stride() ==
+              a_dims[0].extent() * static_cast<slinky::index_t>(a.elem_size);
+      if (same_dim0_logical_bounds && same_bounds(x_dim_0, a_dim_0) &&
+          x_remains_contiguous && a_remains_contiguous &&
+          slinky::can_fuse(x_dims[0], x_dim_0) &&
+          slinky::can_fuse(a_dims[0], a_dim_0)) {
+        x_dims[0] = slinky::fuse(x_dims[0], x_dim_0);
+        --x.rank;
+        ++x.dims;
+        const slinky::dim& sliced_a_dim_0 =
+            slice_dim0(a, slinky::in_bounds{x_dim_0.min()});
+        a_dims[0] = slinky::fuse(a_dims[0], sliced_a_dim_0);
+        continue;
+      }
+    }
+
+    if (x_dim_0.is_point() && x_dim_0.fold_factor() <= 0) {
+      const slinky::index_t x_min_0 = slice_dim0(x).min();
+      a.slice(0, slinky::in_bounds{x_min_0});
+      continue;
+    }
+
+    return;
+  } while (x.rank > 0);
+}
+
+}  // namespace internal
+
 }  // namespace ynn
