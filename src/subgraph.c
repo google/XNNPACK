@@ -4992,6 +4992,202 @@ enum xnn_status xnn_subgraph_pack_static_values_to_fp16(
   return xnn_status_success;
 }
 
+static bool compute_pooling_1d_output_dim(uint64_t input_dim, uint64_t kernel,
+                                          uint64_t stride, uint64_t dilation,
+                                          uint64_t padding, bool same_padding,
+                                          uint64_t* output_dim_out) {
+  assert(input_dim > 0);
+  assert(kernel > 0);
+  assert(stride > 0);
+  if (same_padding) {
+    *output_dim_out = (input_dim - 1) / stride + 1;
+    return true;
+  }
+  if (input_dim > UINT64_MAX - padding) {
+    return false;
+  }
+  const uint64_t padded_in = input_dim + padding;
+  const uint64_t effective_kernel = (kernel - 1) * dilation + 1;
+  const uint64_t excess =
+      padded_in > effective_kernel ? padded_in - effective_kernel : 0;
+  *output_dim_out = excess / stride + 1;
+  return true;
+}
+
+static bool should_decompose_separable_pooling(
+    const struct xnn_subgraph* subgraph, const struct xnn_node* node,
+    uint32_t optimization_flags, bool* horizontal_first_out) {
+  const enum xnn_node_type type = node->type;
+  if (type != xnn_node_type_max_pooling_2d &&
+      type != xnn_node_type_average_pooling_2d) {
+    return false;
+  }
+
+  const uint32_t kh = node->params.pooling_2d.pooling_height;
+  const uint32_t kw = node->params.pooling_2d.pooling_width;
+  const uint32_t sh = node->params.pooling_2d.stride_height;
+  const uint32_t sw = node->params.pooling_2d.stride_width;
+  // Run the larger-stride axis first; on equal strides > 1, run the smaller
+  // kernel first to minimize pass2_stride * pass1_kernel + pass2_kernel.
+  const bool horizontal_first = sw != sh ? sw > sh : (sh == 1 || kw <= kh);
+  const uint64_t pooling_size = (uint64_t)kh * kw;
+  const uint64_t pass1_kernel = horizontal_first ? kw : kh;
+  const uint64_t pass2_kernel = horizontal_first ? kh : kw;
+  const uint64_t pass2_stride = horizontal_first ? sh : sw;
+
+  // Require >= 2x asymptotic tap reduction to amortize the intermediate pass.
+  if (kh < 3 || kw < 3 || pooling_size < 25 || pass2_stride == 0 ||
+      pass2_stride >= pass2_kernel ||
+      pooling_size / 2 < pass2_stride * pass1_kernel + pass2_kernel) {
+    return false;
+  }
+
+  const struct xnn_value* input_value = &subgraph->values[node->inputs[0]];
+  const bool same_padding =
+      (node->flags & XNN_FLAG_TENSORFLOW_SAME_PADDING) != 0;
+  if (type == xnn_node_type_average_pooling_2d) {
+    if ((optimization_flags & XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC) != 0 ||
+        (input_value->datatype != xnn_datatype_fp32 &&
+         input_value->datatype != xnn_datatype_fp16)) {
+      return false;
+    }
+    // One-axis-only explicit padding diverges on pixelwise divisors when
+    // input_dim < pooling_dim.
+    if (!same_padding) {
+      const bool has_vpad = (node->params.pooling_2d.padding_top |
+                             node->params.pooling_2d.padding_bottom) != 0;
+      const bool has_hpad = (node->params.pooling_2d.padding_left |
+                             node->params.pooling_2d.padding_right) != 0;
+      if (has_vpad != has_hpad) {
+        return false;
+      }
+    }
+  }
+
+  // For static spatial shapes, gate on exact total taps so global and
+  // small-output VALID pooling layers without Pass 2 overlap stay fused.
+  if (input_value->shape.num_dims == 4 && input_value->shape.dim[1] > 0 &&
+      input_value->shape.dim[2] > 0) {
+    const uint64_t pass2_in = horizontal_first ? input_value->shape.dim[1]
+                                               : input_value->shape.dim[2];
+    const uint64_t pass2_padding =
+        horizontal_first ? (uint64_t)node->params.pooling_2d.padding_top +
+                               node->params.pooling_2d.padding_bottom
+                         : (uint64_t)node->params.pooling_2d.padding_left +
+                               node->params.pooling_2d.padding_right;
+    const uint64_t pass2_dilation =
+        type == xnn_node_type_max_pooling_2d
+            ? (horizontal_first ? node->params.pooling_2d.dilation_height
+                                : node->params.pooling_2d.dilation_width)
+            : 1;
+    uint64_t pass2_out = 0;
+    if (!compute_pooling_1d_output_dim(pass2_in, pass2_kernel, pass2_stride,
+                                       pass2_dilation, pass2_padding,
+                                       same_padding, &pass2_out)) {
+      return false;
+    }
+    if (pass2_out > UINT64_MAX / pooling_size ||
+        pass2_in > UINT64_MAX / pass1_kernel ||
+        pass2_out > UINT64_MAX / pass2_kernel) {
+      return false;
+    }
+    const uint64_t direct_taps = pass2_out * pooling_size;
+    const uint64_t pass1_taps = pass2_in * pass1_kernel;
+    const uint64_t pass2_taps = pass2_out * pass2_kernel;
+    if (pass1_taps > UINT64_MAX - pass2_taps ||
+        direct_taps / 2 < pass1_taps + pass2_taps) {
+      return false;
+    }
+  }
+
+  *horizontal_first_out = horizontal_first;
+  return true;
+}
+
+static enum xnn_status decompose_separable_pooling_node(
+    xnn_subgraph_t subgraph, uint32_t node_id, uint32_t optimization_flags,
+    size_t* changes) {
+  const struct xnn_node* node = &subgraph->nodes[node_id];
+  bool horizontal_first = false;
+  if (!should_decompose_separable_pooling(subgraph, node, optimization_flags,
+                                          &horizontal_first)) {
+    return xnn_status_success;
+  }
+
+  const enum xnn_node_type type = node->type;
+  const struct xnn_value* input_value = &subgraph->values[node->inputs[0]];
+  const enum xnn_datatype datatype = input_value->datatype;
+  const int32_t zero_point = input_value->quantization.zero_point;
+  const float scale = input_value->quantization.scale;
+
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_values(subgraph, 1));
+
+  uint32_t intermediate_id = XNN_INVALID_VALUE_ID;
+  const size_t intermediate_dims[4] = {0, 0, 0, 0};
+  enum xnn_status status;
+  if (datatype == xnn_datatype_qint8 || datatype == xnn_datatype_quint8) {
+    status = xnn_define_quantized_tensor_value(
+        subgraph, datatype, zero_point, scale, /*num_dims=*/4,
+        intermediate_dims, /*data=*/NULL,
+        /*external_id=*/XNN_INVALID_VALUE_ID, /*flags=*/0, &intermediate_id);
+  } else {
+    status = xnn_define_tensor_value(
+        subgraph, datatype, /*num_dims=*/4, intermediate_dims, /*data=*/NULL,
+        /*external_id=*/XNN_INVALID_VALUE_ID, /*flags=*/0, &intermediate_id);
+  }
+  if (status != xnn_status_success) {
+    return status;
+  }
+
+  struct xnn_node* pass2 = xnn_subgraph_new_node(subgraph);
+  assert(pass2 != NULL);
+  struct xnn_node* pass1 = &subgraph->nodes[node_id];
+  xnn_node_copy(pass2, pass1);
+
+  pass1->outputs[0] = intermediate_id;
+  pass1->activation.output_min = -INFINITY;
+  pass1->activation.output_max = INFINITY;
+  pass2->inputs[0] = intermediate_id;
+
+  struct xnn_node* horiz = horizontal_first ? pass1 : pass2;
+  struct xnn_node* vert = horizontal_first ? pass2 : pass1;
+  horiz->params.pooling_2d.padding_top = 0;
+  horiz->params.pooling_2d.padding_bottom = 0;
+  horiz->params.pooling_2d.pooling_height = 1;
+  horiz->params.pooling_2d.stride_height = 1;
+  vert->params.pooling_2d.padding_left = 0;
+  vert->params.pooling_2d.padding_right = 0;
+  vert->params.pooling_2d.pooling_width = 1;
+  vert->params.pooling_2d.stride_width = 1;
+  if (type == xnn_node_type_max_pooling_2d) {
+    horiz->params.pooling_2d.dilation_height = 1;
+    vert->params.pooling_2d.dilation_width = 1;
+  }
+
+  (*changes)++;
+  return xnn_status_success;
+}
+
+static enum xnn_status xnn_subgraph_decompose_separable_pooling(
+    xnn_subgraph_t subgraph, uint32_t optimization_flags) {
+  if ((optimization_flags & XNN_FLAG_NO_OPERATOR_FUSION) != 0) {
+    return xnn_status_success;
+  }
+
+  const uint32_t num_orig_nodes = subgraph->num_nodes;
+  size_t changes = 0;
+  for (uint32_t node_id = 0; node_id < num_orig_nodes; node_id++) {
+    XNN_RETURN_IF_ERROR(decompose_separable_pooling_node(
+        subgraph, node_id, optimization_flags, &changes));
+  }
+  if (changes > 0) {
+    XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
+    xnn_subgraph_analyze_consumers_and_producers(subgraph);
+  }
+  return xnn_status_success;
+}
+
 enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
                                       uint32_t optimization_flags) {
   // If the subgraph has no nodes, then there is nothing for us to do here, but
@@ -5047,6 +5243,9 @@ enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
   // Apply some common subgraph optimizations.
   XNN_RETURN_IF_ERROR(
       xnn_subgraph_optimize_common_subgraphs(subgraph, optimization_flags));
+
+  XNN_RETURN_IF_ERROR(
+      xnn_subgraph_decompose_separable_pooling(subgraph, optimization_flags));
 
 #if XNN_ENABLE_SPARSE
   if ((optimization_flags & XNN_FLAG_HINT_SPARSE_INFERENCE) &&

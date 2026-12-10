@@ -3,6 +3,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <cstdint>
@@ -1232,6 +1233,414 @@ TEST(SUBGRAPH_CLEAN_UP, oom_returns_error) {
   }
   EXPECT_EQ(xnn_subgraph_optimize(tester.Subgraph(), /*flags=*/0),
             xnn_status_success);
+}
+
+TEST(SEPARABLE_MAX_POOLING_2D, large_kernel_horizontal_first) {
+  RuntimeTester tester(2);
+  const uint32_t input_id = 0;
+  const uint32_t output_id = 1;
+  tester.AddInputTensorF32({1, 16, 16, 7}, input_id)
+      .AddOutputTensorF32({1, 11, 11, 7}, output_id)
+      .AddMaxPooling2D(/*input_padding_top=*/1, /*input_padding_right=*/3,
+                       /*input_padding_bottom=*/2, /*input_padding_left=*/0,
+                       /*pooling_height=*/5, /*pooling_width=*/5,
+                       /*stride_height=*/1, /*stride_width=*/1,
+                       /*dilation_height=*/2, /*dilation_width=*/2, input_id,
+                       output_id);
+
+  xnnpack::Buffer<float> unoptimized_output = tester.RunWithoutFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 1);
+
+  xnnpack::Buffer<float> optimized_output = tester.RunWithFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 2);
+  ASSERT_EQ(tester.Node(0)->type, xnn_node_type_max_pooling_2d);
+  ASSERT_EQ(tester.Node(1)->type, xnn_node_type_max_pooling_2d);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.pooling_height, 1);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.pooling_width, 5);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.padding_top, 0);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.padding_right, 3);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.padding_bottom, 0);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.padding_left, 0);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.dilation_height, 1);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.dilation_width, 2);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.pooling_height, 5);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.pooling_width, 1);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.padding_top, 1);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.padding_right, 0);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.padding_bottom, 2);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.padding_left, 0);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.dilation_height, 2);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.dilation_width, 1);
+  EXPECT_EQ(tester.Node(0)->outputs[0], tester.Node(1)->inputs[0]);
+  EXPECT_EQ(tester.Node(1)->outputs[0], output_id);
+  EXPECT_EQ(unoptimized_output, optimized_output);
+}
+
+TEST(SEPARABLE_MAX_POOLING_2D, vertical_first_when_stride_h_gt_stride_w) {
+  RuntimeTester tester(2);
+  const uint32_t input_id = 0;
+  const uint32_t output_id = 1;
+  tester.AddInputTensorF32({1, 20, 16, 5}, input_id)
+      .AddOutputTensorF32({1, 10, 16, 5}, output_id)
+      .AddMaxPooling2D(/*input_padding_top=*/0, /*input_padding_right=*/0,
+                       /*input_padding_bottom=*/0, /*input_padding_left=*/0,
+                       /*pooling_height=*/5, /*pooling_width=*/5,
+                       /*stride_height=*/2, /*stride_width=*/1,
+                       /*dilation_height=*/1, /*dilation_width=*/2, input_id,
+                       output_id, XNN_FLAG_TENSORFLOW_SAME_PADDING);
+
+  xnnpack::Buffer<float> unoptimized_output = tester.RunWithoutFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 1);
+
+  xnnpack::Buffer<float> optimized_output = tester.RunWithFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 2);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.pooling_height, 5);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.pooling_width, 1);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.stride_height, 2);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.stride_width, 1);
+  EXPECT_EQ(tester.Node(0)->flags, XNN_FLAG_TENSORFLOW_SAME_PADDING);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.pooling_height, 1);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.pooling_width, 5);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.stride_height, 1);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.stride_width, 1);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.dilation_width, 2);
+  EXPECT_EQ(tester.Node(1)->flags, XNN_FLAG_TENSORFLOW_SAME_PADDING);
+  EXPECT_EQ(unoptimized_output, optimized_output);
+}
+
+TEST(SEPARABLE_MAX_POOLING_2D, small_kernel_not_decomposed) {
+  for (uint32_t k : {3u, 4u}) {
+    RuntimeTester tester(2);
+    tester.AddInputTensorF32({1, 12, 12, 4}, 0)
+        .AddOutputTensorF32({1, 12, 12, 4}, 1)
+        .AddMaxPooling2D(0, 0, 0, 0, k, k, 1, 1, 1, 1, 0, 1,
+                         XNN_FLAG_TENSORFLOW_SAME_PADDING);
+    tester.RunWithFusion<float>();
+    EXPECT_EQ(tester.NumOperators(), 1);
+  }
+}
+
+TEST(SEPARABLE_POOLING_2D, high_stride_ratio_not_decomposed) {
+  for (uint32_t stride : {2u, 5u}) {
+    RuntimeTester max_tester(2);
+    max_tester.AddInputTensorF32({1, 20, 20, 4}, 0)
+        .AddOutputTensorF32({1, 20 / stride, 20 / stride, 4}, 1)
+        .AddMaxPooling2D(0, 0, 0, 0, 5, 5, stride, stride, 1, 1, 0, 1,
+                         XNN_FLAG_TENSORFLOW_SAME_PADDING);
+    max_tester.RunWithFusion<float>();
+    EXPECT_EQ(max_tester.NumOperators(), 1);
+
+    RuntimeTester avg_tester(2);
+    avg_tester.AddInputTensorF32({1, 20, 20, 4}, 0)
+        .AddOutputTensorF32({1, 20 / stride, 20 / stride, 4}, 1)
+        .AddAveragePooling2D(0, 0, 0, 0, 5, 5, stride, stride, 0, 1,
+                             XNN_FLAG_TENSORFLOW_SAME_PADDING);
+    avg_tester.RunWithFusion<float>();
+    EXPECT_EQ(avg_tester.NumOperators(), 1);
+  }
+
+  RuntimeTester large_stride_win(2);
+  large_stride_win.AddInputTensorF32({1, 20, 20, 4}, 0)
+      .AddOutputTensorF32({1, 10, 10, 4}, 1)
+      .AddMaxPooling2D(0, 0, 0, 0, 7, 7, 2, 2, 1, 1, 0, 1,
+                       XNN_FLAG_TENSORFLOW_SAME_PADDING);
+  xnnpack::Buffer<float> unopt = large_stride_win.RunWithoutFusion<float>();
+  ASSERT_EQ(large_stride_win.NumOperators(), 1);
+  xnnpack::Buffer<float> opt = large_stride_win.RunWithFusion<float>();
+  EXPECT_EQ(large_stride_win.NumOperators(), 2);
+  EXPECT_EQ(unopt, opt);
+}
+
+TEST(SEPARABLE_MAX_POOLING_2D_THEN_CLAMP, clamp_only_on_second_pass) {
+  RuntimeTester tester(3);
+  const float output_min = -0.25f;
+  const float output_max = 0.25f;
+  const uint32_t input_id = 0;
+  const uint32_t intermediate_id = 1;
+  const uint32_t output_id = 2;
+  tester.AddInputTensorF32({1, 18, 18, 5}, input_id)
+      .AddDynamicTensorF32({1, 18, 18, 5}, intermediate_id)
+      .AddOutputTensorF32({1, 18, 18, 5}, output_id)
+      .AddMaxPooling2D(0, 0, 0, 0, 9, 9, 1, 1, 1, 1, input_id, intermediate_id,
+                       XNN_FLAG_TENSORFLOW_SAME_PADDING)
+      .AddClamp(output_min, output_max, intermediate_id, output_id);
+
+  xnnpack::Buffer<float> unoptimized_output = tester.RunWithoutFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 2);
+
+  xnnpack::Buffer<float> optimized_output = tester.RunWithFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 2);
+  EXPECT_EQ(tester.Node(0)->type, xnn_node_type_max_pooling_2d);
+  EXPECT_EQ(tester.Node(1)->type, xnn_node_type_max_pooling_2d);
+  EXPECT_EQ(tester.Node(0)->activation.output_min,
+            -std::numeric_limits<float>::infinity());
+  EXPECT_EQ(tester.Node(0)->activation.output_max,
+            std::numeric_limits<float>::infinity());
+  EXPECT_EQ(tester.Node(1)->activation.output_min, output_min);
+  EXPECT_EQ(tester.Node(1)->activation.output_max, output_max);
+  EXPECT_EQ(tester.Node(1)->outputs[0], output_id);
+  EXPECT_EQ(unoptimized_output, optimized_output);
+}
+
+TEST(SEPARABLE_MAX_POOLING_2D, quantized_qs8_and_qu8) {
+  {
+    using qint8 = xnnpack::quantized<int8_t>;
+    RuntimeTester tester(2);
+    const TensorShape dims = {1, 16, 16, 11};
+    xnn_quantization_params quantization = {0, 0.5f};
+    xnnpack::Buffer<qint8> input_data(dims.NumElements());
+    for (size_t i = 0; i < input_data.size(); ++i) {
+      input_data[i] = static_cast<int8_t>((i * 37) % 251 - 125);
+    }
+    tester.AddInputTensor<qint8>(dims, input_data.data(), quantization, 0)
+        .AddOutputTensor<qint8>(dims, quantization, 1)
+        .AddMaxPooling2D(0, 0, 0, 0, 9, 9, 1, 1, 1, 1, 0, 1,
+                         XNN_FLAG_TENSORFLOW_SAME_PADDING);
+
+    xnnpack::Buffer<qint8> unoptimized = tester.RunWithoutFusion<qint8>();
+    ASSERT_EQ(tester.NumOperators(), 1);
+    xnnpack::Buffer<qint8> optimized = tester.RunWithFusion<qint8>();
+    ASSERT_EQ(tester.NumOperators(), 2);
+    EXPECT_EQ(unoptimized, optimized);
+  }
+  {
+    using quint8 = xnnpack::quantized<uint8_t>;
+    RuntimeTester tester(2);
+    const TensorShape dims = {1, 16, 16, 11};
+    xnn_quantization_params quantization = {128, 0.5f};
+    xnnpack::Buffer<quint8> input_data(dims.NumElements());
+    for (size_t i = 0; i < input_data.size(); ++i) {
+      input_data[i] = static_cast<uint8_t>((i * 53) % 256);
+    }
+    tester.AddInputTensor<quint8>(dims, input_data.data(), quantization, 0)
+        .AddOutputTensor<quint8>(dims, quantization, 1)
+        .AddMaxPooling2D(0, 0, 0, 0, 9, 9, 1, 1, 1, 1, 0, 1,
+                         XNN_FLAG_TENSORFLOW_SAME_PADDING);
+
+    xnnpack::Buffer<quint8> unoptimized = tester.RunWithoutFusion<quint8>();
+    ASSERT_EQ(tester.NumOperators(), 1);
+    xnnpack::Buffer<quint8> optimized = tester.RunWithFusion<quint8>();
+    ASSERT_EQ(tester.NumOperators(), 2);
+    EXPECT_EQ(unoptimized, optimized);
+  }
+}
+
+TEST(SEPARABLE_AVERAGE_POOLING_2D_THEN_CLAMP, clamp_only_on_second_pass) {
+  RuntimeTester tester(3);
+  const float output_min = -0.1f;
+  const float output_max = 0.2f;
+  const uint32_t input_id = 0;
+  const uint32_t intermediate_id = 1;
+  const uint32_t output_id = 2;
+  tester.AddInputTensorF32({1, 18, 18, 7}, input_id)
+      .AddDynamicTensorF32({1, 18, 18, 7}, intermediate_id)
+      .AddOutputTensorF32({1, 18, 18, 7}, output_id)
+      .AddAveragePooling2D(0, 0, 0, 0, 7, 7, 1, 1, input_id, intermediate_id,
+                           XNN_FLAG_TENSORFLOW_SAME_PADDING)
+      .AddClamp(output_min, output_max, intermediate_id, output_id);
+
+  xnnpack::Buffer<float> unoptimized_output = tester.RunWithoutFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 2);
+
+  xnnpack::Buffer<float> optimized_output = tester.RunWithFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 2);
+  EXPECT_EQ(tester.Node(0)->type, xnn_node_type_average_pooling_2d);
+  EXPECT_EQ(tester.Node(1)->type, xnn_node_type_average_pooling_2d);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.pooling_height, 1);
+  EXPECT_EQ(tester.Node(0)->params.pooling_2d.pooling_width, 7);
+  EXPECT_EQ(tester.Node(0)->activation.output_min,
+            -std::numeric_limits<float>::infinity());
+  EXPECT_EQ(tester.Node(0)->activation.output_max,
+            std::numeric_limits<float>::infinity());
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.pooling_height, 7);
+  EXPECT_EQ(tester.Node(1)->params.pooling_2d.pooling_width, 1);
+  EXPECT_EQ(tester.Node(1)->activation.output_min, output_min);
+  EXPECT_EQ(tester.Node(1)->activation.output_max, output_max);
+  EXPECT_EQ(tester.Node(1)->outputs[0], output_id);
+  ASSERT_EQ(unoptimized_output.size(), optimized_output.size());
+  for (size_t i = 0; i < unoptimized_output.size(); ++i) {
+    EXPECT_NEAR(unoptimized_output[i], optimized_output[i], 1e-5f);
+  }
+}
+
+TEST(SEPARABLE_AVERAGE_POOLING_2D, slow_consistent_arithmetic_disables) {
+  RuntimeTester tester(2);
+  tester.AddInputTensorF32({1, 16, 16, 4}, 0)
+      .AddOutputTensorF32({1, 16, 16, 4}, 1)
+      .AddAveragePooling2D(0, 0, 0, 0, 5, 5, 1, 1, 0, 1,
+                           XNN_FLAG_TENSORFLOW_SAME_PADDING);
+  tester.CreateRuntime(XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC);
+  EXPECT_EQ(tester.NumOperators(), 1);
+}
+
+TEST(SEPARABLE_AVERAGE_POOLING_2D, quantized_not_decomposed) {
+  {
+    using qint8 = xnnpack::quantized<int8_t>;
+    RuntimeTester tester(2);
+    const TensorShape dims = {1, 16, 16, 7};
+    xnn_quantization_params quantization = {0, 0.5f};
+    xnnpack::Buffer<qint8> input_data(dims.NumElements());
+    std::iota(input_data.begin(), input_data.end(), -64);
+    tester.AddInputTensor<qint8>(dims, input_data.data(), quantization, 0)
+        .AddOutputTensor<qint8>(dims, quantization, 1)
+        .AddAveragePooling2D(0, 0, 0, 0, 9, 9, 1, 1, 0, 1,
+                             XNN_FLAG_TENSORFLOW_SAME_PADDING);
+    tester.RunWithFusion<qint8>();
+    EXPECT_EQ(tester.NumOperators(), 1);
+  }
+  {
+    using quint8 = xnnpack::quantized<uint8_t>;
+    RuntimeTester tester(2);
+    const TensorShape dims = {1, 16, 16, 7};
+    xnn_quantization_params quantization = {128, 0.5f};
+    xnnpack::Buffer<quint8> input_data(dims.NumElements());
+    std::iota(input_data.begin(), input_data.end(), 0);
+    tester.AddInputTensor<quint8>(dims, input_data.data(), quantization, 0)
+        .AddOutputTensor<quint8>(dims, quantization, 1)
+        .AddAveragePooling2D(0, 0, 0, 0, 9, 9, 1, 1, 0, 1,
+                             XNN_FLAG_TENSORFLOW_SAME_PADDING);
+    tester.RunWithFusion<quint8>();
+    EXPECT_EQ(tester.NumOperators(), 1);
+  }
+}
+
+TEST(SEPARABLE_AVERAGE_POOLING_2D, one_axis_padding_not_decomposed) {
+  RuntimeTester tester(2);
+  tester.AddInputTensorF32({1, 3, 3, 4}, 0)
+      .AddOutputTensorF32({1, 3, 1, 4}, 1)
+      .AddAveragePooling2D(/*input_padding_top=*/2, /*input_padding_right=*/0,
+                           /*input_padding_bottom=*/2, /*input_padding_left=*/0,
+                           /*pooling_height=*/5, /*pooling_width=*/5,
+                           /*stride_height=*/1, /*stride_width=*/1, 0, 1);
+
+  xnnpack::Buffer<float> unoptimized_output = tester.RunWithoutFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 1);
+  xnnpack::Buffer<float> optimized_output = tester.RunWithFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 1);
+  EXPECT_EQ(unoptimized_output, optimized_output);
+}
+
+TEST(SEPARABLE_MAX_POOLING_2D, padding_ge_kernel_size_matches_2d) {
+  RuntimeTester tester(2);
+  tester.AddInputTensorF32({1, 6, 6, 4}, 0)
+      .AddOutputTensorF32({1, 12, 12, 4}, 1)
+      .AddMaxPooling2D(/*input_padding_top=*/5, /*input_padding_right=*/5,
+                       /*input_padding_bottom=*/5, /*input_padding_left=*/5,
+                       /*pooling_height=*/5, /*pooling_width=*/5,
+                       /*stride_height=*/1, /*stride_width=*/1,
+                       /*dilation_height=*/1, /*dilation_width=*/1, 0, 1);
+
+  xnnpack::Buffer<float> unoptimized_output = tester.RunWithoutFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 1);
+  xnnpack::Buffer<float> optimized_output = tester.RunWithFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 2);
+  EXPECT_EQ(unoptimized_output, optimized_output);
+}
+
+TEST(SEPARABLE_AVERAGE_POOLING_2D, padding_ge_kernel_size_matches_2d) {
+  RuntimeTester tester(2);
+  tester.AddInputTensorF32({1, 6, 6, 4}, 0)
+      .AddOutputTensorF32({1, 12, 12, 4}, 1)
+      .AddAveragePooling2D(/*input_padding_top=*/5, /*input_padding_right=*/5,
+                           /*input_padding_bottom=*/5, /*input_padding_left=*/5,
+                           /*pooling_height=*/5, /*pooling_width=*/5,
+                           /*stride_height=*/1, /*stride_width=*/1, 0, 1);
+
+  xnnpack::Buffer<float> unoptimized_output = tester.RunWithoutFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 1);
+  xnnpack::Buffer<float> optimized_output = tester.RunWithFusion<float>();
+  ASSERT_EQ(tester.NumOperators(), 2);
+  ASSERT_EQ(unoptimized_output.size(), optimized_output.size());
+  for (size_t i = 0; i < unoptimized_output.size(); ++i) {
+    if (std::isnan(unoptimized_output[i])) {
+      EXPECT_TRUE(std::isnan(optimized_output[i])) << "at index " << i;
+    } else {
+      EXPECT_NEAR(unoptimized_output[i], optimized_output[i], 1e-5f)
+          << "at index " << i;
+    }
+  }
+}
+
+TEST(SEPARABLE_AVERAGE_POOLING_2D, global_and_small_output_not_decomposed) {
+  // MobileNet v1 global average pooling: {1, 7, 7, 16}, 7x7 stride 2 VALID
+  // (1 * 49 direct taps vs 7 * 7 + 1 * 7 = 56 separable taps).
+  {
+    RuntimeTester tester(2);
+    tester.AddInputTensorF32({1, 7, 7, 16}, 0)
+        .AddOutputTensorF32({1, 1, 1, 16}, 1)
+        .AddAveragePooling2D(0, 0, 0, 0, 7, 7, 2, 2, 0, 1);
+    xnnpack::Buffer<float> unopt = tester.RunWithoutFusion<float>();
+    ASSERT_EQ(tester.NumOperators(), 1);
+    xnnpack::Buffer<float> opt = tester.RunWithFusion<float>();
+    EXPECT_EQ(tester.NumOperators(), 1);
+    EXPECT_EQ(unopt, opt);
+  }
+  // MobileNet v3 large global average pooling: {1, 28, 28, 8}, 28x28 stride 1
+  // VALID (1 * 784 direct taps vs 28 * 28 + 1 * 28 = 812 separable taps).
+  {
+    RuntimeTester tester(2);
+    tester.AddInputTensorF32({1, 28, 28, 8}, 0)
+        .AddOutputTensorF32({1, 1, 1, 8}, 1)
+        .AddAveragePooling2D(0, 0, 0, 0, 28, 28, 1, 1, 0, 1);
+    xnnpack::Buffer<float> unopt = tester.RunWithoutFusion<float>();
+    ASSERT_EQ(tester.NumOperators(), 1);
+    xnnpack::Buffer<float> opt = tester.RunWithFusion<float>();
+    EXPECT_EQ(tester.NumOperators(), 1);
+    EXPECT_EQ(unopt, opt);
+  }
+  // Small VALID output: {1, 9, 9, 8}, 5x5 stride 1 VALID -> 5x5 output
+  // (5 * 25 = 125 direct taps vs 9 * 5 + 5 * 5 = 70 separable taps, < 2x).
+  {
+    RuntimeTester tester(2);
+    tester.AddInputTensorF32({1, 9, 9, 8}, 0)
+        .AddOutputTensorF32({1, 5, 5, 8}, 1)
+        .AddAveragePooling2D(0, 0, 0, 0, 5, 5, 1, 1, 0, 1);
+    tester.RunWithFusion<float>();
+    EXPECT_EQ(tester.NumOperators(), 1);
+  }
+  // Larger VALID output: {1, 13, 13, 8}, 5x5 stride 1 VALID -> 9x9 output
+  // (9 * 25 = 225 direct taps vs 13 * 5 + 9 * 5 = 110 separable taps, >= 2x).
+  {
+    RuntimeTester tester(2);
+    tester.AddInputTensorF32({1, 13, 13, 8}, 0)
+        .AddOutputTensorF32({1, 9, 9, 8}, 1)
+        .AddAveragePooling2D(0, 0, 0, 0, 5, 5, 1, 1, 0, 1);
+    xnnpack::Buffer<float> unopt = tester.RunWithoutFusion<float>();
+    ASSERT_EQ(tester.NumOperators(), 1);
+    xnnpack::Buffer<float> opt = tester.RunWithFusion<float>();
+    EXPECT_EQ(tester.NumOperators(), 2);
+    ASSERT_EQ(unopt.size(), opt.size());
+    for (size_t i = 0; i < unopt.size(); ++i) {
+      EXPECT_NEAR(unopt[i], opt[i], 1e-5f);
+    }
+  }
+}
+
+TEST(SEPARABLE_MAX_POOLING_2D, global_skipped_and_dynamic_spatial_decomposed) {
+  // Static global max pooling: {1, 7, 7, 8}, 7x7 stride 1 VALID -> not
+  // decomposed.
+  {
+    RuntimeTester tester(2);
+    tester.AddInputTensorF32({1, 7, 7, 8}, 0)
+        .AddOutputTensorF32({1, 1, 1, 8}, 1)
+        .AddMaxPooling2D(0, 0, 0, 0, 7, 7, 1, 1, 1, 1, 0, 1);
+    xnnpack::Buffer<float> unopt = tester.RunWithoutFusion<float>();
+    ASSERT_EQ(tester.NumOperators(), 1);
+    xnnpack::Buffer<float> opt = tester.RunWithFusion<float>();
+    EXPECT_EQ(tester.NumOperators(), 1);
+    EXPECT_EQ(unopt, opt);
+  }
+  // Dynamic spatial dimensions fall back to the stride-based tap estimate.
+  {
+    SubgraphTester tester(2);
+    tester.AddInputTensorF32({1, 0, 0, 8}, 0)
+        .AddOutputTensorF32({1, 0, 0, 8}, 1)
+        .AddMaxPooling2D(0, 0, 0, 0, 5, 5, 1, 1, 1, 1, 0, 1,
+                         XNN_FLAG_TENSORFLOW_SAME_PADDING);
+    ASSERT_EQ(xnn_subgraph_optimize(tester.Subgraph(), /*flags=*/0),
+              xnn_status_success);
+    EXPECT_EQ(tester.Subgraph()->num_nodes, 2);
+  }
 }
 
 }  // namespace xnnpack
