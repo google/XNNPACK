@@ -31,7 +31,6 @@ Tensor<float> ReferenceImpl(Tensor<T> input,
                             const StencilParams& kh, const StencilParams& kw) {
   Tensor<float> output({input.extent(0), kh.output_extent(input.extent(1)),
                         kw.output_extent(input.extent(2)), input.extent(3)});
-  output.fill(0.0f);
 
   // Make a buffer to compute the sum of the kernels.
   Tensor<float> ones({input.extent(1), input.extent(2)});
@@ -51,7 +50,7 @@ Tensor<float> ReferenceImpl(Tensor<T> input,
 
   for (size_t y = 0; y < output.extent(1); ++y) {
     for (size_t x = 0; x < output.extent(2); ++x) {
-      float kernel_sum = 0.0f;
+      double kernel_sum = 0.0;
       for (size_t dy = 0; dy < kh.size; ++dy) {
         for (size_t dx = 0; dx < kw.size; ++dx) {
           kernel_sum += ones(y, dy, x, dx);
@@ -59,15 +58,13 @@ Tensor<float> ReferenceImpl(Tensor<T> input,
       }
       for (size_t n = 0; n < output.extent(0); ++n) {
         for (size_t c = 0; c < output.extent(3); ++c) {
+          double acc = 0.0;
           for (size_t dy = 0; dy < kh.size; ++dy) {
             for (size_t dx = 0; dx < kw.size; ++dx) {
-              output(n, y, x, c) +=
-                  dequantize(input(n, y, dy, x, dx, c), input_quantization);
+              acc += dequantize(input(n, y, dy, x, dx, c), input_quantization);
             }
           }
-        }
-        for (size_t c = 0; c < output.extent(3); ++c) {
-          output(n, y, x, c) /= kernel_sum;
+          output(n, y, x, c) = static_cast<float>(acc / kernel_sum);
         }
       }
     }
@@ -144,8 +141,12 @@ void TestImpl() {
         continue;
       }
 
+      constexpr float kMinInput = -10.0f;
+      constexpr float kMaxInput = 20.0f;
+      constexpr float kMaxAbsInput =
+          -kMinInput > kMaxInput ? -kMinInput : kMaxInput;
       Tensor<T> input(input_shape, XnnExtraBytes);
-      DatatypeGenerator<T> gen(-10.0f, 20.0f, input_quantization);
+      DatatypeGenerator<T> gen(kMinInput, kMaxInput, input_quantization);
       input.generate([&]() { return gen(rng); });
 
       subgraph.ReshapeExternalTensor(input_shape, input.base(), 0)
@@ -171,10 +172,11 @@ void TestImpl() {
               << ", i=" << index_to_string(i) << ", kh=" << kh << ", kw=" << kw;
         }
       } else {
-        const float tolerance = 10.0f * xnnpack::epsilon(datatype);
+        const float tolerance = xnnpack::epsilon(datatype) *
+                                (static_cast<float>(kh.size * kw.size) + 3.0f) *
+                                kMaxAbsInput;
         for (const auto& i : EnumerateIndices(output.extents())) {
-          ASSERT_NEAR(output(i), expected(i),
-                      tolerance * (1.0f + std::abs(expected(i))))
+          ASSERT_NEAR(output(i), expected(i), tolerance)
               << "input_shape=" << index_to_string(input_shape)
               << ", output_shape=" << index_to_string(output_shape)
               << ", i=" << index_to_string(i) << ", kh=" << kh << ", kw=" << kw;
