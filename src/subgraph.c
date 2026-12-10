@@ -4427,13 +4427,24 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
               }
             } else if (output_datatype == xnn_datatype_fp32) {
               switch (kernel_datatype) {
-                case xnn_datatype_qbint4:
-                  if ((kernel_value->quantization.zero_point == 8 ||
-                       kernel_value->quantization.zero_point == 0) &&
+                case xnn_datatype_qbint4: {
+                  // On macOS, keep signed int4 (zero_point == 0) on
+                  // qd8_f32_qb4w NEON I8MM: KleidiAI SME2 is disabled on macOS
+                  // and qp8 NEON I8MM packing (nr=4) regresses cold init time.
+#if XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS
+                  const bool supported_zero_point =
+                      kernel_value->quantization.zero_point == 8;
+#else
+                  const bool supported_zero_point =
+                      kernel_value->quantization.zero_point == 8 ||
+                      kernel_value->quantization.zero_point == 0;
+#endif
+                  if (supported_zero_point &&
                       (gemm_config = xnn_init_qp8_f32_qb4w_gemm_config())) {
                     assumed_datatype = xnn_datatype_qpint8;
                   }
                   break;
+                }
                 case xnn_datatype_qcint2: {
                   bool zero_points_are_zero = true;
                   const float* zero_points =
