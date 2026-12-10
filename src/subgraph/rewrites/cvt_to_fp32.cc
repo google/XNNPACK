@@ -195,6 +195,14 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
       XNN_OP_ACTION_CASE(node_type, max_pooling_2d, maxpool);
       XNN_OP_ACTION_CASE(node_type, static_mean, f32acc_rsum);
       XNN_OP_ACTION_CASE(node_type, static_sum, f32acc_rsum);
+    case xnn_node_type_static_mean_squared:
+    case xnn_node_type_static_sum_squared:
+      if (IsValid(xnn_init_f16_f32acc_rsum2_config()) &&
+          (subgraph->values[node.outputs[0]].datatype == xnn_datatype_fp32 ||
+           IsValid(xnn_init_f32_to_f16_cvt_config()))) {
+        return OpAction::kTransparent;
+      }
+      break;
       XNN_OP_ACTION_CASE(node_type, global_sum_pooling_1d, f32acc_rsum);
       XNN_OP_ACTION_CASE(node_type, global_sum_pooling_2d, f32acc_rsum);
       XNN_OP_ACTION_CASE(node_type, static_reduce_max, rmax);

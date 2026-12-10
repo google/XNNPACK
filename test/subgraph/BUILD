@@ -114,7 +114,6 @@ xnnpack_unit_test(
 
 NO_YNNPACK = [
     "input_output",
-    "rewrites",
     "static_resize_bilinear_2d",
 ]
 
@@ -133,7 +132,6 @@ NO_YNNPACK = [
     "depth_to_space_2d",
     "even_split",
     "input_output",
-    "rewrites",
     "softmax",
     "space_to_depth_2d",
     "split_fuse",
@@ -143,6 +141,16 @@ NO_YNNPACK = [
     "static_resize_bilinear_2d",
     "static_slice",
 ]]
+
+xnnpack_unit_test(
+    name = "rewrites_test",
+    srcs = ["rewrites.cc"],
+    tags = ["no_ynnpack"],
+    deps = SUBGRAPH_TEST_DEPS + [
+        "//:subgraph",
+        "//src/configs:config_hdrs",
+    ],
+)
 
 xnnpack_unit_test(
     name = "fp16_to_fp32_fallback_test",

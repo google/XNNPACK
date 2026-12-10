@@ -2923,6 +2923,128 @@ static enum xnn_status optimize_common_subgraphs_reduce_sum_to_square(
   return xnn_status_success;
 }
 
+// Convert `reduce_sum(squared_difference(x, mu))` or
+// `reduce_mean(squared_difference(x, mu))` to `reduce_sum_squared(d)` or
+// `reduce_mean_squared(d)`, respectively, if `d = sub(x, mu)` already exists.
+static enum xnn_status optimize_common_subgraphs_reduce_sqrdiff_to_square(
+    xnn_subgraph_t subgraph, uint32_t node_id, size_t* changes) {
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
+
+  struct xnn_node* node = &subgraph->nodes[node_id];
+  if (node->type != xnn_node_type_static_sum &&
+      node->type != xnn_node_type_static_mean) {
+    return xnn_status_success;
+  }
+
+  const uint32_t sqrdiff_id = node->inputs[0];
+  const struct xnn_value* sqrdiff_value = &subgraph->values[sqrdiff_id];
+  if (!(sqrdiff_value->datatype == xnn_datatype_fp16 ||
+        sqrdiff_value->datatype == xnn_datatype_fp32) ||
+      sqrdiff_value->producer == XNN_INVALID_NODE_ID ||
+      sqrdiff_value->num_consumers != 1 ||
+      xnn_value_is_external(sqrdiff_value->flags)) {
+    return xnn_status_success;
+  }
+  const uint32_t sqrdiff_node_id = sqrdiff_value->producer;
+  const struct xnn_node* sqrdiff_node = &subgraph->nodes[sqrdiff_node_id];
+  if (sqrdiff_node->type != xnn_node_type_binary_elementwise ||
+      sqrdiff_node->binary_operator != xnn_binary_squared_difference) {
+    return xnn_status_success;
+  }
+
+  const uint32_t x_id = sqrdiff_node->inputs[0];
+  const uint32_t mu_id = sqrdiff_node->inputs[1];
+
+  // A reduction over non-innermost axes is parallelized over its outputs. With
+  // few outputs, keep the parallel `squared_difference` instead.
+  // Reduction axes are only validated at reshape time, so skip the rewrite for
+  // axes outside the defined rank.
+  const struct xnn_shape* shape = &sqrdiff_value->shape;
+  const int64_t num_dims = (int64_t)shape->num_dims;
+  bool reduced[XNN_MAX_TENSOR_DIMS] = {false};
+  for (size_t i = 0; i < node->params.reduce.num_reduction_axes; i++) {
+    int64_t axis = node->params.reduce.reduction_axes[i];
+    if (axis < 0) {
+      axis += num_dims;
+    }
+    if (axis < 0 || axis >= num_dims) {
+      return xnn_status_success;
+    }
+    reduced[axis] = true;
+  }
+  if (num_dims > 0 && !reduced[num_dims - 1]) {
+    const struct xnn_reduce_config* reduce_config =
+        sqrdiff_value->datatype == xnn_datatype_fp16
+            ? xnn_init_f16_f32acc_rsum2_config()
+            : xnn_init_f32_rsum2_config();
+    if (reduce_config == NULL || reduce_config->rd_width == 0) {
+      reduce_config = xnn_init_f32_rsum2_config();
+    }
+    // Discontiguous reductions tile outputs by `rd_width`; require 4 tiles
+    // for multi-threaded parallelism.
+    const size_t min_outputs =
+        4 * max(reduce_config != NULL ? reduce_config->rd_width : 1, 1);
+    size_t num_outputs = 1;
+    for (int64_t i = 0; i < num_dims && num_outputs < min_outputs; i++) {
+      if (!reduced[i]) {
+        num_outputs = shape->dim[i] >= min_outputs
+                          ? min_outputs
+                          : num_outputs * shape->dim[i];
+      }
+    }
+    if (num_outputs < min_outputs) {
+      return xnn_status_success;
+    }
+  }
+
+  uint32_t diff_id = XNN_INVALID_VALUE_ID;
+  for (uint32_t k = 0; k < subgraph->num_nodes; k++) {
+    const struct xnn_node* sub_node = &subgraph->nodes[k];
+    if (sub_node->type == xnn_node_type_binary_elementwise &&
+        sub_node->binary_operator == xnn_binary_subtract &&
+        sub_node->inputs[0] == x_id && sub_node->inputs[1] == mu_id &&
+        subgraph->values[sub_node->outputs[0]].datatype ==
+            sqrdiff_value->datatype) {
+      diff_id = sub_node->outputs[0];
+      break;
+    }
+  }
+  if (diff_id == XNN_INVALID_VALUE_ID) {
+    return xnn_status_success;
+  }
+
+  const uint32_t output_id = node->outputs[0];
+  const size_t num_reduction_axes = node->params.reduce.num_reduction_axes;
+  int64_t reduction_axes[XNN_MAX_TENSOR_DIMS];
+  memcpy(reduction_axes, node->params.reduce.reduction_axes,
+         num_reduction_axes * sizeof(int64_t));
+  const enum xnn_node_type node_type = node->type;
+  XNN_RETURN_IF_ERROR(
+      xnn_define_static_reduce_v2(
+          subgraph,
+          node_type == xnn_node_type_static_sum ? xnn_reduce_sum_squared
+                                                : xnn_reduce_mean_squared,
+          num_reduction_axes, reduction_axes, diff_id, output_id, node->flags),
+      "Failed to create new `%s` node.",
+      xnn_node_type_to_string(node_type == xnn_node_type_static_sum
+                                  ? xnn_node_type_static_sum_squared
+                                  : xnn_node_type_static_mean_squared));
+  move_last_node_to(subgraph, node_id);
+  subgraph->values[sqrdiff_id].num_consumers--;
+  subgraph->values[diff_id].num_consumers++;
+
+  xnn_log_info(
+      "Converted reduce_%s[#%u](sqrdiff[#%u](v%03u, v%03u)) to "
+      "reduce_%s_squared[#%u](v%03u).",
+      node_type == xnn_node_type_static_sum ? "sum" : "mean", node_id,
+      sqrdiff_node_id, x_id, mu_id,
+      node_type == xnn_node_type_static_sum ? "sum" : "mean", node_id,
+      diff_id);
+  (*changes)++;
+
+  return xnn_status_success;
+}
+
 // XNNPACK doesn't need explicit braodcasting for binary and
 // batch_matrix_multiply nodes, so check if it can be elided.
 static enum xnn_status optimize_common_subgraphs_broadcast(
@@ -4096,6 +4218,11 @@ static enum xnn_status optimize_common_subgraphs_iter(
         // Convert `reduce_sum(sqr(a))` or `reduce_mean(sqr(a))` to
         // `reduce_sum_squared(a)` or `reduce_mean_squared(a)`, respectively.
         XNN_RETURN_IF_ERROR(optimize_common_subgraphs_reduce_sum_to_square(
+            subgraph, node_id, changes));
+
+        // Convert `reduce_{sum,mean}(squared_difference(x, mu))` to
+        // `reduce_{sum,mean}_squared(sub(x, mu))` if the `sub` already exists.
+        XNN_RETURN_IF_ERROR(optimize_common_subgraphs_reduce_sqrdiff_to_square(
             subgraph, node_id, changes));
         break;
 
