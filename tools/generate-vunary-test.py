@@ -247,6 +247,22 @@ $if "q" in DATATYPE:
   TEST(ukernel, output_scale) { TestOutputScale<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
   TEST(ukernel, input_zero_point) { TestInputZeroPoint<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
   TEST(ukernel, output_zero_point) { TestOutputZeroPoint<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
+$if DATATYPE == "f32" and OP_TYPE in ("Sine", "Cosine"):
+  TEST(ukernel, large_inputs_stay_in_range) {
+    TEST_REQUIRES_ARCH_FLAGS(arch_flags);
+    const size_t n = 3 * batch_tile * get_batch_scale<datatype>() - 1;
+    const std::array<float, 8> values = {1.0e5f, -1.0e8f, 1.0e10f, -1.0e10f, 1.0e15f, -1.0e20f, 1.0e30f, -3.4028235e38f};
+    xnnpack::Buffer<datatype> inputs(n, xnnpack::XnnExtraBytes);
+    xnnpack::Buffer<datatype> outputs(n);
+    for (size_t i = 0; i < n; i++) {
+      inputs[i] = values[i % values.size()];
+    }
+    ukernel(n * sizeof(datatype), inputs.data(), outputs.data(), nullptr);
+    for (size_t i = 0; i < n; i++) {
+      EXPECT_LE(std::abs(outputs[i]), 1.0f + 4 * std::numeric_limits<float>::epsilon())
+          << "at " << i << ", x = " << inputs[i];
+    }
+  }
 $if DATATYPE == "f32" and OP_TYPE in SPECIAL_VALUES_BY_OP_TYPE_F32:
   TEST(ukernel, special_values) {
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);
@@ -316,7 +332,7 @@ def main(args):
 
 """.format(
       microkernel=options.ukernel,
-      extra_includes='\n#include "src/xnnpack/buffer.h"' if op_type == "Exp" else "",
+      extra_includes='\n#include "src/xnnpack/buffer.h"' if op_type == "Exp" or (datatype == "f32" and op_type in ("Sine", "Cosine")) else "",
       generator=sys.argv[0],
       op_header=op_header,
       tester_header=tester_header,

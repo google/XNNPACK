@@ -11,6 +11,7 @@
 #include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <math.h>
 
 #include <riscv_vector.h>
 
@@ -50,11 +51,13 @@ void xnn_f32_vsin_ukernel__rvv_rational_5_4_div_u2v(
   // that they are rounded exactly as we expect them to be.
   const float vpi = 3.1415927f;  // M_PI
   const float v2pi_inv = 0.15915494f; // 0.5 / M_PI
+  const float vpi_half_hi = 1.5707963705e+00f;  // M_PI / 2 (first 24 bits)
 
-  // The following two values sum to 2*Pi with ~33 bits of accuracy. We use
+  // The following three values sum to 2*Pi with ~60 bits of accuracy. We use
   // them to accurately subtract integer multiples of 2*Pi from large inputs.
   const float v2pi_hi = 6.28125f;  // 2.0 * M_PI (first 11 bits of mantissa)
-  const float v2pi_lo = 1.9353072e-3;  // 2.0 * M_PI (remaining bits)
+  const float v2pi_mid = 1.9353072e-3;  // 2.0 * M_PI (next 24 bits)
+  const float v2pi_lo = 1.0253376e-11f;  // 2.0 * M_PI (remaining bits)
 
   // The monomial coefficients of the numerator polynomial (odd,
   // `valpha_1` = `vone`).
@@ -77,10 +80,23 @@ void xnn_f32_vsin_ukernel__rvv_rational_5_4_div_u2v(
     vfloat32m2_t vx_div_2pi = __riscv_vfmul(vx, v2pi_inv, vl);
     vx_div_2pi = xnn_round_f32(vx_div_2pi, vl);
     vx = __riscv_vfnmsac(vx, v2pi_hi, vx_div_2pi, vl);
+    vx = __riscv_vfnmsac(vx, v2pi_mid, vx_div_2pi, vl);
     vx = __riscv_vfnmsac(vx, v2pi_lo, vx_div_2pi, vl);
+    // For |x| > 2^24 * 2*Pi, `vx_div_2pi` cannot represent the exact quotient
+    // and the remainder can be far outside of [-Pi, Pi], so reduce it once more.
+    vx_div_2pi = xnn_round_f32(__riscv_vfmul(vx, v2pi_inv, vl), vl);
+    vx = __riscv_vfnmsac(vx, v2pi_hi, vx_div_2pi, vl);
+    vx = __riscv_vfnmsac(vx, v2pi_mid, vx_div_2pi, vl);
     vx = __riscv_vfmin(vx, __riscv_vfrsub(vx, vpi, vl), vl);
     vx = __riscv_vfmax(vx, __riscv_vfrsub(vx, -vpi, vl), vl);
     vx = __riscv_vfmin(vx, __riscv_vfrsub(vx, vpi, vl), vl);
+
+    // Inputs that are too large to reduce accurately are clamped to the domain
+    // of the approximation, keeping the result within [-1, 1]. `vfmin`/`vfmax`
+    // drop NaNs (e.g. from infinite inputs), so restore them afterwards.
+    vbool16_t nan_mask = __riscv_vmfne(vx, vx, vl);
+    vx = __riscv_vfmin(vx, vpi_half_hi, vl);
+    vx = __riscv_vfmax(vx, -vpi_half_hi, vl);
 
     // Since the polynomials are odd/even, we need x^2.
     const vfloat32m2_t vx2 = __riscv_vfmul(vx, vx, vl);
@@ -96,6 +112,7 @@ void xnn_f32_vsin_ukernel__rvv_rational_5_4_div_u2v(
 
     // Divide the numerator by the denominator.
     vfloat32m2_t vy = __riscv_vfdiv(vp, vq, vl);
+    vy = __riscv_vfmerge(vy, NAN, nan_mask, vl);
 
     __riscv_vse32(output, vy, vl); output += vl;
 
