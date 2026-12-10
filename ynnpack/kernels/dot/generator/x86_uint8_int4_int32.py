@@ -228,8 +228,42 @@ class x86_avxvnni_uint8_int4_int32(x86_avx2_uint8_int4_int32):
   def __init__(self, arch="avxvnni"):
     super().__init__(arch)
 
-  def use_shift_unpack(self):
-    return True
+  def begin_func(self, func_name):
+    result = super(x86_avx2_uint8_int4_int32, self).begin_func(func_name)
+    result += """
+#ifdef __GFNI__
+  // Sign-extend low and high nibbles to int8_t (same matrices as x86_amx.h).
+  const __m256i gfni_lo = _mm256_set1_epi64x(0x0102040808080808ULL);
+  const __m256i gfni_hi = _mm256_set1_epi64x(0x1020408080808080ULL);
+#else
+  const __m256i mask = _mm256_set1_epi8(static_cast<char>(0xF0));
+#endif
+"""
+    return result
+
+  def load_b_tile(self, k, j):
+    n = self.tile_shape[1] // 2
+    return f"""
+__m256i b_{k}_{j}_eo = _mm256_load_si256({self.b_ptr(k, j, "__m256i")});
+#ifdef __GFNI__
+__m256i b_{k}_{j}_e = _mm256_gf2p8affine_epi64_epi8(b_{k}_{j}_eo, gfni_lo, 0);
+__m256i b_{k}_{j}_o = _mm256_gf2p8affine_epi64_epi8(b_{k}_{j}_eo, gfni_hi, 0);
+#else
+__m256i b_{k}_{j}_e = _mm256_and_si256(_mm256_slli_epi32(b_{k}_{j}_eo, 4), mask);
+__m256i b_{k}_{j}_o = _mm256_and_si256(b_{k}_{j}_eo, mask);
+#endif
+__m256i b_{k}_{j+0} = _mm256_unpacklo_epi8(b_{k}_{j}_e, b_{k}_{j}_o);
+__m256i b_{k}_{j+n} = _mm256_unpackhi_epi8(b_{k}_{j}_e, b_{k}_{j}_o);
+"""
+
+  def finalize_c_tile(self, i, j):
+    n = self.tile_shape[1] // 2
+    return f"""#ifdef __GFNI__
+c_{i}_{j} = _mm256_hadd_epi32(c_{i}_{j}, c_{i}_{j+n});
+#else
+c_{i}_{j} = _mm256_srai_epi32(_mm256_hadd_epi32(c_{i}_{j}, c_{i}_{j+n}), 4);
+#endif
+"""
 
   def product(self, i, j, k):
     mm = self._mm()

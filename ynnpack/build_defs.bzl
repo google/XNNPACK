@@ -280,7 +280,7 @@ _YNN_PARAMS_FOR_ARCH = {
     },
     "x86_avxvnni": {
         "cond": "//ynnpack:ynn_enable_x86_avxvnni",
-        "arch_copts": _copts_for_compiler(["-mavx2", "-mavxvnni"]),
+        "arch_copts": _copts_for_compiler(["-mavx2", "-mavxvnni", "-mgfni"]),
         "arch_flag": "avxvnni",
     },
     "x86_avx512": {
