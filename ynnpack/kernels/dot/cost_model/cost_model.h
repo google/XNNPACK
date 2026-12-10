@@ -42,6 +42,10 @@ struct dot_cost_models {
   // Assumed to match AMX int8 until real hardware is available to fit a model.
   dot_cost_model x86_ace_int8 = {0.0f, 1.86e-12f, 4.09e-12f, 2.02e-11f};
 #endif  // YNN_ARCH_X86_ACE
+#ifdef YNN_ARCH_X86_AVX512VNNIGFNI
+  dot_cost_model x86_avx512vnnigfni_uint8_int2_int32;
+  dot_cost_model x86_avx512vnnigfni_uint8_int4_int32;
+#endif  // YNN_ARCH_X86_AVX512VNNIGFNI
 #ifdef YNN_ARCH_X86_AVX512VNNI
   dot_cost_model x86_avx512vnni_uint8_int2_int32;
   dot_cost_model x86_avx512vnni_uint8_int4_int32;

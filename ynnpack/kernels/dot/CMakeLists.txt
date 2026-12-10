@@ -172,6 +172,7 @@ YNN_ADD_DOT_KERNELS(x86_uint8_int2_int32
   x86_avx2 x86_avx2_uint8_int2_int32
   x86_avx512 x86_avx512_uint8_int2_int32
   x86_avx512vnni x86_avx512vnni_uint8_int2_int32
+  x86_avx512vnnigfni x86_avx512vnnigfni_uint8_int2_int32
   x86_avxvnni x86_avxvnni_uint8_int2_int32
 )
 
@@ -179,6 +180,7 @@ YNN_ADD_DOT_KERNELS(x86_uint8_int4_int32
   x86_avx2 x86_avx2_uint8_int4_int32
   x86_avx512 x86_avx512_uint8_int4_int32
   x86_avx512vnni x86_avx512vnni_uint8_int4_int32
+  x86_avx512vnnigfni x86_avx512vnnigfni_uint8_int4_int32
   x86_avxvnni x86_avxvnni_uint8_int4_int32
 )
 

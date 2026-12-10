@@ -38,12 +38,24 @@ class x86_uint8_int2_int32(x86):
   def use_shift_unpack(self):
     return False
 
+  def use_gfni_unpack(self):
+    return False
+
   def begin_func(self, func_name):
     mm = self._mm()
     bits = self.bits
     broadcast_128 = self.broadcast_128()
     if self.use_shift_unpack():
-      mask_and_luts = f"""
+      if self.use_gfni_unpack():
+        set1_epi64 = f"{mm}_set1_epi64" if bits == 512 else f"{mm}_set1_epi64x"
+        mask_and_luts = f"""
+const __m{bits}i mask = {mm}_set1_epi8(static_cast<char>(0xC0));
+const __m{bits}i vshl6 = {set1_epi64}(0x0000000000000102ULL);
+const __m{bits}i vshl4 = {set1_epi64}(0x0000000000000408ULL);
+const __m{bits}i vshl2 = {set1_epi64}(0x0000000000001020ULL);
+"""
+      else:
+        mask_and_luts = f"""
 const __m{bits}i mask = {mm}_set1_epi8(static_cast<char>(0xC0));
 """
       force_luts = ""
@@ -73,6 +85,14 @@ YNN_FORCE_REALIZATION(shuf_a3);
     bits = self.bits
     mm = self._mm()
     if self.use_shift_unpack():
+      if self.use_gfni_unpack():
+        return f"""
+__m{bits}i b_{k+3}_{j} = {mm}_load_si{bits}({self.b_ptr(k, j, f"__m{bits}i")});
+__m{bits}i b_{k+0}_{j} = {mm}_gf2p8affine_epi64_epi8(b_{k+3}_{j}, vshl6, 0);
+__m{bits}i b_{k+1}_{j} = {mm}_gf2p8affine_epi64_epi8(b_{k+3}_{j}, vshl4, 0);
+__m{bits}i b_{k+2}_{j} = {mm}_gf2p8affine_epi64_epi8(b_{k+3}_{j}, vshl2, 0);
+b_{k+3}_{j} = {mm}_and_si{bits}(b_{k+3}_{j}, mask);
+"""
       return f"""
 __m{bits}i b_{k+3}_{j} = {mm}_load_si{bits}({self.b_ptr(k, j, f"__m{bits}i")});
 __m{bits}i b_{k+0}_{j} = {mm}_and_si{bits}({mm}_slli_epi32(b_{k+3}_{j}, 6), mask);
@@ -183,6 +203,15 @@ c_{i}_{j} = {mm}_dpbusd_epi32(c_{i}_{j}, a_{i}_{k+3}, b_{k+3}_{j});
 """
 
 
+class x86_avx512vnnigfni_uint8_int2_int32(x86_avx512vnni_uint8_int2_int32):
+
+  def __init__(self, arch="avx512vnnigfni"):
+    super().__init__(arch)
+
+  def use_gfni_unpack(self):
+    return True
+
+
 class x86_avxvnni_uint8_int2_int32(x86_avx2_uint8_int2_int32):
 
   def __init__(self, arch="avxvnni"):
@@ -239,6 +268,20 @@ generate_dot_kernels(
 
 generate_dot_kernels(
     x86_avx512vnni_uint8_int2_int32(),
+    [
+        (1, 64, 16),
+        (2, 64, 16),
+        (3, 64, 16),
+        (4, 64, 16),
+        # These kernels have marginal value, but help the cost model fit.
+        (4, 32, 16),
+        (5, 32, 16),
+        (8, 32, 16),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx512vnnigfni_uint8_int2_int32(),
     [
         (1, 64, 16),
         (2, 64, 16),

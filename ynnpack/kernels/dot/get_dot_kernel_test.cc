@@ -17,6 +17,10 @@
 #if defined(YNN_ARCH_X86)
 #include "ynnpack/kernels/dot/cost_model/golden_cove.h"
 #include "ynnpack/kernels/dot/cost_model/redwood_cove.h"
+#include "ynnpack/kernels/dot/cost_model/sunny_cove.h"
+#include "ynnpack/kernels/dot/cost_model/zen4.h"
+#include "ynnpack/kernels/dot/cost_model/zen5.h"
+#include "ynnpack/kernels/dot/cost_model/zen6.h"
 #elif defined(YNN_ARCH_ARM64)
 #include "ynnpack/kernels/dot/cost_model/donan_everest.h"
 #elif defined(YNN_ARCH_ARM)
@@ -112,22 +116,22 @@ TEST(get_dot_kernel, small_m) {
   EXPECT_EQ(fp32_2x(arch_flags_sse2), "dot_fp32_2x16x1_1x4x1_sse2");
   EXPECT_EQ(fp32_2x(arch_flags_avx), "dot_fp32_2x32x1_1x8x1_avx");
   EXPECT_EQ(fp32_2x(arch_flags_fma3), "dot_fp32_2x32x1_1x8x1_fma3");
-  EXPECT_EQ(fp32_2x(arch_flags_avx512), "dot_fp32_2x32x4_1x4x4_avx512");
+  EXPECT_EQ(fp32_2x(arch_flags_avx512), "dot_fp32_2x64x1_1x16x1_avx512");
   EXPECT_EQ(fp32_3x(arch_flags_sse2), "dot_fp32_3x16x1_1x4x1_sse2");
   EXPECT_EQ(fp32_3x(arch_flags_avx), "dot_fp32_3x16x1_1x8x1_avx");
   EXPECT_EQ(fp32_3x(arch_flags_fma3), "dot_fp32_3x16x1_1x8x1_fma3");
   EXPECT_EQ(fp32_3x(arch_flags_avx512), "dot_fp32_3x64x1_1x16x1_avx512");
-  EXPECT_EQ(fp32_4x(arch_flags_sse2), "dot_fp32_4x8x1_1x4x1_sse2");
-  EXPECT_EQ(fp32_4x(arch_flags_avx), "dot_fp32_4x16x1_1x8x1_avx");
-  EXPECT_EQ(fp32_4x(arch_flags_fma3), "dot_fp32_4x16x1_1x8x1_fma3");
+  EXPECT_EQ(fp32_4x(arch_flags_sse2), "dot_fp32_2x16x1_1x4x1_sse2");
+  EXPECT_EQ(fp32_4x(arch_flags_avx), "dot_fp32_2x32x1_1x8x1_avx");
+  EXPECT_EQ(fp32_4x(arch_flags_fma3), "dot_fp32_2x32x1_1x8x1_fma3");
   EXPECT_EQ(fp32_4x(arch_flags_avx512), "dot_fp32_4x64x1_1x16x1_avx512");
   EXPECT_EQ(fp32_6x(arch_flags_sse2), "dot_fp32_3x16x1_1x4x1_sse2");
-  EXPECT_EQ(fp32_6x(arch_flags_avx), "dot_fp32_3x16x1_1x8x1_avx");
+  EXPECT_EQ(fp32_6x(arch_flags_avx), "dot_fp32_2x32x1_1x8x1_avx");
   EXPECT_EQ(fp32_6x(arch_flags_fma3), "dot_fp32_6x16x1_1x8x1_fma3");
   EXPECT_EQ(fp32_6x(arch_flags_avx512), "dot_fp32_3x64x1_1x16x1_avx512");
   EXPECT_EQ(fp32_8x(arch_flags_sse2), "dot_fp32_3x16x1_1x4x1_sse2");
-  EXPECT_EQ(fp32_8x(arch_flags_avx), "dot_fp32_4x16x1_1x8x1_avx");
-  EXPECT_EQ(fp32_8x(arch_flags_fma3), "dot_fp32_4x16x1_1x8x1_fma3");
+  EXPECT_EQ(fp32_8x(arch_flags_avx), "dot_fp32_2x32x1_1x8x1_avx");
+  EXPECT_EQ(fp32_8x(arch_flags_fma3), "dot_fp32_2x32x1_1x8x1_fma3");
   EXPECT_EQ(fp32_8x(arch_flags_avx512), "dot_fp32_4x64x1_1x16x1_avx512");
 }
 
@@ -183,7 +187,7 @@ TEST(get_dot_kernel, large) {
     return get_dot_kernel_name(fp32, {m, n, k}, arch_flags);
   };
   EXPECT_EQ(fp32_large(arch_flags_sse2), "dot_fp32_3x16x1_1x4x1_sse2");
-  EXPECT_EQ(fp32_large(arch_flags_avx), "dot_fp32_4x16x1_1x8x1_avx");
+  EXPECT_EQ(fp32_large(arch_flags_avx), "dot_fp32_2x32x1_1x8x1_avx");
   EXPECT_EQ(fp32_large(arch_flags_fma3), "dot_fp32_6x16x1_1x8x1_fma3");
   EXPECT_EQ(fp32_large(arch_flags_avx512), "dot_fp32_5x64x1_1x16x1_avx512");
 }
@@ -211,7 +215,7 @@ TEST(get_dot_kernel, large_tile_k_1) {
     return get_dot_kernel_name(fp32, {m, n, k}, arch_flags, no_tile_k);
   };
   EXPECT_EQ(fp32_large(arch_flags_sse2), "dot_fp32_3x16x1_1x4x1_sse2");
-  EXPECT_EQ(fp32_large(arch_flags_avx2), "dot_fp32_4x16x1_1x8x1_avx");
+  EXPECT_EQ(fp32_large(arch_flags_avx2), "dot_fp32_2x32x1_1x8x1_avx");
   EXPECT_EQ(fp32_large(arch_flags_avx2_fma3), "dot_fp32_6x16x1_1x8x1_fma3");
   EXPECT_EQ(fp32_large(arch_flags_avx512), "dot_fp32_5x64x1_1x16x1_avx512");
 }
@@ -235,6 +239,52 @@ TEST(get_dot_kernel, uint8_int2_int32_avxvnni) {
   EXPECT_EQ(
       get_dot_kernel_name(uint8_int2, {1, 2048, 2048}, arch_flags_avxvnni),
       "dot_uint8_int2_int32_1x32x16_1x8x16_avxvnni");
+}
+
+TEST(get_dot_kernel, avx512vnnigfni) {
+  dot_type uint8_int4 = {ynn_type_uint8, ynn_type_int4, ynn_type_int32};
+  dot_type uint8_int2 = {ynn_type_uint8, ynn_type_int2, ynn_type_int32};
+  const uint64_t arch_vnni = arch_flags_avx512 | arch_flag::avx512vnni;
+  const uint64_t arch_gfni = arch_vnni | arch_flag::avx512vnnigfni;
+
+  auto get_name = [](const dot_type& type, const dot_cost_models& cm,
+                     const dot_shape& shape, uint64_t flags) {
+    return kernels[get_dot_kernel(type, cm, shape, {}, /*required_flags=*/0,
+                                  /*transpose_a=*/std::nullopt, flags)
+                       .kernel];
+  };
+
+  // Without GFNI (e.g. Cascade Lake), dispatch stays on avx512vnni.
+  EXPECT_EQ(get_name(uint8_int4, golden_cove, {1, 4096, 5376}, arch_vnni),
+            "dot_uint8_int4_int32_1x32x8_1x16x8_avx512vnni");
+  EXPECT_EQ(get_name(uint8_int2, golden_cove, {1, 4096, 5376}, arch_vnni),
+            "dot_uint8_int2_int32_1x64x16_1x16x16_avx512vnni");
+
+  // On Golden Cove, Redwood Cove, and Zen 6, GFNI wins both int4 and int2.
+  for (const dot_cost_models* cm : {&golden_cove, &redwood_cove, &zen6}) {
+    EXPECT_EQ(get_name(uint8_int4, *cm, {1, 4096, 5376}, arch_gfni),
+              "dot_uint8_int4_int32_1x32x8_1x16x8_avx512vnnigfni");
+    EXPECT_EQ(get_name(uint8_int2, *cm, {1, 4096, 5376}, arch_gfni),
+              "dot_uint8_int2_int32_1x64x16_1x16x16_avx512vnnigfni");
+  }
+
+  // On Sunny Cove, GFNI wins int2 (and int4 for m >= 4).
+  EXPECT_EQ(get_name(uint8_int4, sunny_cove, {4, 4096, 5376}, arch_gfni),
+            "dot_uint8_int4_int32_4x32x8_1x16x8_avx512vnnigfni");
+  EXPECT_EQ(get_name(uint8_int2, sunny_cove, {1, 4096, 5376}, arch_gfni),
+            "dot_uint8_int2_int32_1x64x16_1x16x16_avx512vnnigfni");
+
+  // On Zen 5, GFNI wins int4 while shift+and stays faster for int2.
+  EXPECT_EQ(get_name(uint8_int4, zen5, {1, 4096, 5376}, arch_gfni),
+            "dot_uint8_int4_int32_1x32x8_1x16x8_avx512vnnigfni");
+  EXPECT_EQ(get_name(uint8_int2, zen5, {1, 4096, 5376}, arch_gfni),
+            "dot_uint8_int2_int32_1x64x16_1x16x16_avx512vnni");
+
+  // On Zen 4, shift+and is faster than GFNI; keep avx512vnni.
+  EXPECT_EQ(get_name(uint8_int4, zen4, {1, 4096, 5376}, arch_gfni),
+            "dot_uint8_int4_int32_1x32x8_1x16x8_avx512vnni");
+  EXPECT_EQ(get_name(uint8_int2, zen4, {1, 4096, 5376}, arch_gfni),
+            "dot_uint8_int2_int32_1x64x16_1x16x16_avx512vnni");
 }
 
 #if !YNN_COMPILER_HAS_FEATURE(memory_sanitizer) && defined(YNN_ARCH_X86_AMXINT8)

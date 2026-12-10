@@ -85,6 +85,7 @@ _YNN_IMPLIED_ARCHS = {
     "x86_avx512bf16": ["x86_avx512"],
     "x86_avx512fp16": ["x86_avx512"],
     "x86_avx512vnni": ["x86_avx512"],
+    "x86_avx512vnnigfni": ["x86_avx512vnni"],
     "x86_avxvnni": ["x86_avx2"],
     "x86_amxbf16": ["x86_avx512"],
     "x86_amxfp16": ["x86_avx512"],
@@ -302,6 +303,11 @@ _YNN_PARAMS_FOR_ARCH = {
         "cond": "//ynnpack:ynn_enable_x86_avx512vnni",
         "arch_copts": _copts_for_compiler(_AVX512_COPTS + ["-mavx512vnni"]),
         "arch_flag": "avx512vnni",
+    },
+    "x86_avx512vnnigfni": {
+        "cond": "//ynnpack:ynn_enable_x86_avx512vnnigfni",
+        "arch_copts": _copts_for_compiler(_AVX512_COPTS + ["-mavx512vnni", "-mgfni"]),
+        "arch_flag": "avx512vnnigfni",
     },
     "x86_amxbf16": {
         "cond": "//ynnpack:ynn_enable_x86_amxbf16",

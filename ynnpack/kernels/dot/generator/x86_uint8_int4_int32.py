@@ -52,14 +52,22 @@ YNN_INTRINSIC int64_t unaligned_load_u8x8(const uint8_t* ptr) {
   def use_shift_unpack(self):
     return False
 
+  def use_gfni_unpack(self):
+    return False
+
   def load_b_tile(self, k, j):
     bits = self.bits
     mm = self._mm()
     n = self.tile_shape[1] // 2
     if self.use_shift_unpack():
+      b_e = (
+          f"{mm}_gf2p8affine_epi64_epi8(b_{k}_{j}_eo, vshl4, 0)"
+          if self.use_gfni_unpack()
+          else f"{mm}_and_si{bits}({mm}_slli_epi32(b_{k}_{j}_eo, 4), mask)"
+      )
       return f"""
 __m{bits}i b_{k}_{j}_eo = {mm}_load_si{bits}({self.b_ptr(k, j, f"__m{bits}i")});
-__m{bits}i b_{k}_{j}_e = {mm}_and_si{bits}({mm}_slli_epi32(b_{k}_{j}_eo, 4), mask);
+__m{bits}i b_{k}_{j}_e = {b_e};
 __m{bits}i b_{k}_{j}_o = {mm}_and_si{bits}(b_{k}_{j}_eo, mask);
 __m{bits}i b_{k}_{j+0} = {mm}_unpacklo_epi8(b_{k}_{j}_e, b_{k}_{j}_o);
 __m{bits}i b_{k}_{j+n} = {mm}_unpackhi_epi8(b_{k}_{j}_e, b_{k}_{j}_o);
@@ -173,6 +181,11 @@ YNN_INTRINSIC __m512i _mm512_hadd_epi32(__m512i a, __m512i b) {
           "\n  const __m512i mask ="
           " _mm512_set1_epi8(static_cast<char>(0xF0));\n"
       )
+      if self.use_gfni_unpack():
+        result += (
+            "  const __m512i vshl4 ="
+            " _mm512_set1_epi64(0x0000000001020408ULL);\n"
+        )
     else:
       result += """
   const __m512i mask = _mm512_set1_epi8(0x0F);
@@ -199,6 +212,15 @@ class x86_avx512vnni_uint8_int4_int32(x86_avx512_uint8_int4_int32):
 c_{i}_{j+0} = {mm}_dpbusd_epi32(c_{i}_{j+0}, a_{i}_{k}, b_{k}_{j+0});
 c_{i}_{j+8} = {mm}_dpbusd_epi32(c_{i}_{j+8}, a_{i}_{k}, b_{k}_{j+8});
 """
+
+
+class x86_avx512vnnigfni_uint8_int4_int32(x86_avx512vnni_uint8_int4_int32):
+
+  def __init__(self, arch="avx512vnnigfni"):
+    super().__init__(arch)
+
+  def use_gfni_unpack(self):
+    return True
 
 
 class x86_avxvnni_uint8_int4_int32(x86_avx2_uint8_int4_int32):
@@ -240,6 +262,21 @@ generate_dot_kernels(
 
 generate_dot_kernels(
     x86_avx512vnni_uint8_int4_int32(),
+    [
+        (1, 32, 8),
+        (2, 32, 8),
+        (3, 32, 8),
+        (4, 32, 8),
+        (5, 32, 8),
+        (1, 16, 8),
+        (5, 16, 8),
+        (8, 16, 8),
+        (12, 16, 8),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx512vnnigfni_uint8_int4_int32(),
     [
         (1, 32, 8),
         (2, 32, 8),
