@@ -57,10 +57,12 @@ void xnn_${DATATYPE_SPEC}_dwconv_minmax_${REQUANTIZATION.lower()}_ukernel_${KERN
     size_t c = channels;
     const void* w = weights;
     const size_t vlmax = __riscv_vsetvlmax_e32m${LMUL}();
-    size_t vl;
+    size_t vl = vlmax;
 
     do {
-      vl = __riscv_vsetvl_e32m${LMUL}(c);
+      if XNN_UNLIKELY(c < vlmax) {
+        vl = __riscv_vsetvl_e32m${LMUL}(c);
+      }
       // load bias to vacc
       vint32m${LMUL}_t vacc = __riscv_vle32_v_i32m${LMUL}(w, vl);
       w = (const void*) ((uintptr_t) w + vlmax * sizeof(int32_t));
@@ -74,7 +76,7 @@ void xnn_${DATATYPE_SPEC}_dwconv_minmax_${REQUANTIZATION.lower()}_ukernel_${KERN
           vuint8m${LMUL4}_t vk = __riscv_vle8_v_u8m${LMUL4}((const uint8_t*) w, vl);
         w = (const void*) ((uintptr_t) w + vlmax * sizeof(${XINT8_T}));
 
-        i[k] += vlmax;
+        i[k] += vl;
         $if DATATYPE != "QU8":
           vint16m${LMUL2}_t vtmp16 =  __riscv_vwmul_vv_i16m${LMUL2}(vi, vk, vl);
           vacc =  __riscv_vwadd_wv_i32m${LMUL}(vacc, vtmp16, vl);
@@ -90,7 +92,7 @@ void xnn_${DATATYPE_SPEC}_dwconv_minmax_${REQUANTIZATION.lower()}_ukernel_${KERN
 
         $if DATATYPE == "QC8":
           vfloat32m${LMUL}_t vscale = __riscv_vle32_v_f32m${LMUL}(w, vl);
-          w = (const void*) ((const float*) w + vl);
+          w = (const void*) ((const float*) w + vlmax);
           vfpacc = __riscv_vfmul_vv_f32m${LMUL}(vfpacc, vscale, vl);
         $else:
           vfpacc = __riscv_vfmul_vf_f32m${LMUL}(vfpacc, vscale, vl);

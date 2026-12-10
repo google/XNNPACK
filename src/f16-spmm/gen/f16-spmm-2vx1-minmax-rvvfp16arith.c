@@ -35,8 +35,7 @@ void xnn_f16_spmm_minmax_ukernel_2vx1__rvvfp16arith(
   mc >>= XNN_LOG2_SIZEOF_FLOAT16;
   const xnn_float16 min = params->scalar.min;
   const xnn_float16 max = params->scalar.max;
-  size_t vlmax = __riscv_vsetvlmax_e16m2();
-  size_t output_decrement = output_stride * nc - vlmax * sizeof(xnn_float16);
+  const size_t output_decrement = output_stride * nc;
   while (mc > 0) {
     size_t vl = __riscv_vsetvl_e16m2(mc);
     const xnn_float16* w = weights;
@@ -62,7 +61,7 @@ void xnn_f16_spmm_minmax_ukernel_2vx1__rvvfp16arith(
       __riscv_vse16_v_f16m2(output, acc_f16v, vl);
       output = (xnn_float16*) ((uintptr_t) output + output_stride);
     } while(--n != 0);
-    output = (xnn_float16*) ((uintptr_t) output - output_decrement);
+    output = (xnn_float16*) ((uintptr_t) output - output_decrement) + vl;
     input += vl;
     mc -= vl;
   }

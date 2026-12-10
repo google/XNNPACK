@@ -57,10 +57,12 @@ void xnn_f32_dwconv_minmax_ukernel_4p8vc__rvv(
     size_t c = channels;
     const float* w = weights;
     const size_t vlmax = __riscv_vsetvlmax_e32m8();
-    size_t vl;
+    size_t vl = vlmax;
 
     do {
-      vl = __riscv_vsetvl_e32m8(c);
+      if XNN_UNLIKELY(c < vlmax) {
+        vl = __riscv_vsetvl_e32m8(c);
+      }
       // load bias to vAcc
       vfloat32m8_t vAcc = __riscv_vundefined_f32m8();
       vAcc = __riscv_vle32_v_f32m8_tu(vAcc, w, vl);
@@ -71,22 +73,22 @@ void xnn_f32_dwconv_minmax_ukernel_4p8vc__rvv(
       va = __riscv_vle32_v_f32m8_tu(va, i0, vl);
       vb = __riscv_vle32_v_f32m8_tu(vb, w, vl);
       w  += vlmax;
-      i0 += vlmax;
+      i0 += vl;
       vAcc = __riscv_vfmacc_vv_f32m8_tu(vAcc, va, vb, vl);
       va = __riscv_vle32_v_f32m8_tu(va, i1, vl);
       vb = __riscv_vle32_v_f32m8_tu(vb, w, vl);
       w  += vlmax;
-      i1 += vlmax;
+      i1 += vl;
       vAcc = __riscv_vfmacc_vv_f32m8_tu(vAcc, va, vb, vl);
       va = __riscv_vle32_v_f32m8_tu(va, i2, vl);
       vb = __riscv_vle32_v_f32m8_tu(vb, w, vl);
       w  += vlmax;
-      i2 += vlmax;
+      i2 += vl;
       vAcc = __riscv_vfmacc_vv_f32m8_tu(vAcc, va, vb, vl);
       va = __riscv_vle32_v_f32m8_tu(va, i3, vl);
       vb = __riscv_vle32_v_f32m8_tu(vb, w, vl);
       w  += vlmax;
-      i3 += vlmax;
+      i3 += vl;
       vAcc = __riscv_vfmacc_vv_f32m8_tu(vAcc, va, vb, vl);
 
       vAcc = __riscv_vfmax_vf_f32m8_tu(vAcc, vAcc, vmin, vl);

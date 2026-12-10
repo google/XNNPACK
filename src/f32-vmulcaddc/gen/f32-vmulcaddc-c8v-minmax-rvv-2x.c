@@ -51,9 +51,12 @@ void xnn_f32_vmulcaddc_minmax_ukernel_c8v__rvv_2x(
     const float* w = weights;
     size_t c = channels / sizeof(float);
     const size_t vlmax = __riscv_vsetvlmax_e32m8();
+    size_t vl = vlmax;
 
     while (c > 0) {
-      size_t vl = __riscv_vsetvl_e32m8(c);
+      if XNN_UNLIKELY(c < vlmax) {
+        vl = __riscv_vsetvl_e32m8(c);
+      }
 
       vfloat32m8_t vscale = __riscv_vle32_v_f32m8(w, vl);
       vfloat32m8_t vbias = __riscv_vle32_v_f32m8(w + vlmax, vl);
