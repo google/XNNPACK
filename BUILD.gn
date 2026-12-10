@@ -309,6 +309,7 @@ config("xnnpack_private_config") {
       "XNN_ENABLE_ARM_BF16=1",
       "XNN_ENABLE_ARM_FP16_VECTOR=1",
       "XNN_ENABLE_ARM_FP16_SCALAR=1",
+      "XNN_ENABLE_ARM_SVE2=0",
     ]
     if (xnnpack_enable_arm_i8mm) {
       defines += [ "XNN_ENABLE_ARM_I8MM=1" ]

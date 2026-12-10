@@ -96,4 +96,40 @@ TEST(HardwareConfigResetTest, F32RaddstoreexpminusmaxDetectedHardware) {
 #endif
 }
 
+TEST(HardwareConfigResetTest, ArmArchFlagsRespectCompileTimeEnableMacros) {
+#if XNN_ARCH_ARM || XNN_ARCH_ARM64
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  ASSERT_NE(hardware_config, nullptr);
+#if !XNN_ENABLE_ARM_FP16_SCALAR
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_fp16_arith, 0u);
+#endif
+#if !XNN_ENABLE_ARM_FP16_VECTOR
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith, 0u);
+#endif
+#if !XNN_ENABLE_ARM_BF16
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_neon_bf16, 0u);
+#endif
+#if !XNN_ENABLE_ARM_DOTPROD
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_neon_dot, 0u);
+#endif
+#if XNN_ARCH_ARM64
+#if !XNN_ENABLE_ARM_I8MM
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_neon_i8mm, 0u);
+#endif
+#if !XNN_ENABLE_ARM_SVE2
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_sve2, 0u);
+#endif
+#if !XNN_ENABLE_ARM_SME
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_sme, 0u);
+#endif
+#if !XNN_ENABLE_ARM_SME2
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_arm_sme2, 0u);
+#endif
+#endif  // XNN_ARCH_ARM64
+#else
+  GTEST_SKIP();
+#endif
+}
+
 }  // namespace

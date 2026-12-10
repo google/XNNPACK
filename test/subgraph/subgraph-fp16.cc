@@ -1258,11 +1258,10 @@ TEST(SUBGRAPH_FP16_DUPLICATE_INPUTS, converted_only_once) {
 // inline LHS packing enabled
 TEST(SUBGRAPH_FP16_CONVOLUTION, inline_lhs_packing_pf16) {
 
-    const auto* hw = xnn_init_hardware_config();
-    if (!hw || (hw->arch_flags & xnn_arch_arm_sme2) == 0
-            || (hw->arch_flags & xnn_arch_arm_sme ) == 0) {
-      GTEST_SKIP() << "PF16/SME(2) path not available on this target";
-    }
+  const auto* hw = xnn_init_hardware_config();
+  if (!hw || (hw->arch_flags & (xnn_arch_arm_sme | xnn_arch_arm_sme2)) == 0) {
+    GTEST_SKIP() << "PF16/SME(2) path not available on this target";
+  }
 
   // Construct an NHWC Conv that triggers iGEMM path
   // Shapes: N=1, H=W=8 => output_size=64; Cin=32, Cout=64.

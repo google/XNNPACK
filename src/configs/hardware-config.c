@@ -360,25 +360,36 @@ static void init_hardware_config(void) {
 #if XNN_PLATFORM_WINDOWS
   SYSTEM_INFO system_info;
   GetSystemInfo(&system_info);
+  bool has_arm_fp16_arith = false;
   switch (system_info.wProcessorLevel) {
     case 0x803:  // Kryo 385 Silver
-      set_arch_flag(xnn_arch_arm_neon_fp16_arith, true);
+      has_arm_fp16_arith = true;
       break;
     default:
       // Assume that Dot Product support implies FP16 support.
       // ARM manuals don't guarantee that, but it holds in practice.
-      set_arch_flag(xnn_arch_arm_neon_fp16_arith,
-          !!IsProcessorFeaturePresent(PF_ARM_V82_DP_INSTRUCTIONS_AVAILABLE));
+      has_arm_fp16_arith =
+          !!IsProcessorFeaturePresent(PF_ARM_V82_DP_INSTRUCTIONS_AVAILABLE);
       break;
   }
-  set_arch_flag(xnn_arch_arm_fp16_arith, hardware_config.arch_flags & xnn_arch_arm_neon_fp16_arith);
+  set_arch_flag(xnn_arch_arm_neon_fp16_arith,
+                XNN_ENABLE_ARM_FP16_VECTOR && has_arm_fp16_arith);
+  set_arch_flag(xnn_arch_arm_fp16_arith,
+                XNN_ENABLE_ARM_FP16_SCALAR && has_arm_fp16_arith);
 
   set_arch_flag(xnn_arch_arm_neon_bf16, false);
-  set_arch_flag(xnn_arch_arm_neon_dot, !!IsProcessorFeaturePresent(PF_ARM_V82_DP_INSTRUCTIONS_AVAILABLE));
+  set_arch_flag(
+      xnn_arch_arm_neon_dot,
+      XNN_ENABLE_ARM_DOTPROD &&
+          !!IsProcessorFeaturePresent(PF_ARM_V82_DP_INSTRUCTIONS_AVAILABLE));
 #else
-  set_arch_flag(xnn_arch_arm_fp16_arith, cpuinfo_has_arm_fp16_arith());
-  set_arch_flag(xnn_arch_arm_neon_fp16_arith, cpuinfo_has_arm_neon_fp16_arith());
-  set_arch_flag(xnn_arch_arm_neon_bf16, cpuinfo_has_arm_neon_bf16());
+  set_arch_flag(xnn_arch_arm_fp16_arith,
+                XNN_ENABLE_ARM_FP16_SCALAR && cpuinfo_has_arm_fp16_arith());
+  set_arch_flag(
+      xnn_arch_arm_neon_fp16_arith,
+      XNN_ENABLE_ARM_FP16_VECTOR && cpuinfo_has_arm_neon_fp16_arith());
+  set_arch_flag(xnn_arch_arm_neon_bf16,
+                XNN_ENABLE_ARM_BF16 && cpuinfo_has_arm_neon_bf16());
 #endif
   set_arch_flag(xnn_arch_arm_vfpv3, cpuinfo_has_arm_vfpv3());
   set_arch_flag(xnn_arch_arm_neon, cpuinfo_has_arm_neon());
@@ -394,23 +405,27 @@ static void init_hardware_config(void) {
   // TODO(b/435053808)  Fix dot product detect on arm
   const struct cpuinfo_uarch_info* uarch = cpuinfo_get_uarch(0);
   bool uarch_dot = uarch ? cpuinfo_uarch_to_dot(uarch->uarch) : false;
-  set_arch_flag(xnn_arch_arm_neon_dot, uarch_dot);
+  set_arch_flag(xnn_arch_arm_neon_dot, XNN_ENABLE_ARM_DOTPROD && uarch_dot);
 #endif
 
 #if XNN_ARCH_ARM64 && XNN_ENABLE_CPUINFO
-  set_arch_flag(xnn_arch_arm_neon_dot, cpuinfo_has_arm_neon_dot());
-  set_arch_flag(xnn_arch_arm_neon_i8mm, cpuinfo_has_arm_i8mm());
+  set_arch_flag(xnn_arch_arm_neon_dot,
+                XNN_ENABLE_ARM_DOTPROD && cpuinfo_has_arm_neon_dot());
+  set_arch_flag(xnn_arch_arm_neon_i8mm,
+                XNN_ENABLE_ARM_I8MM && cpuinfo_has_arm_i8mm());
 #if !XNN_COMPILER_HAS_FEATURE(memory_sanitizer)
   // msan (understandably) does not support SVE/SME (b/494230133).
   set_arch_flag(xnn_arch_arm_sve, cpuinfo_has_arm_sve());
-  set_arch_flag(xnn_arch_arm_sve2, cpuinfo_has_arm_sve2());
+  set_arch_flag(xnn_arch_arm_sve2,
+                XNN_ENABLE_ARM_SVE2 && cpuinfo_has_arm_sve2());
   // TODO(b/581442477): Remove once
   // https://github.com/pytorch/cpuinfo/issues/442 is fixed and smelen is
   // implemented for Windows ARM.
   const bool use_arm_sme =
       cpuinfo_has_arm_sme() && cpuinfo_get_max_arm_sme_length() > 0;
-  set_arch_flag(xnn_arch_arm_sme, use_arm_sme);
-  set_arch_flag(xnn_arch_arm_sme2, use_arm_sme && cpuinfo_has_arm_sme2());
+  set_arch_flag(xnn_arch_arm_sme, XNN_ENABLE_ARM_SME && use_arm_sme);
+  set_arch_flag(xnn_arch_arm_sme2,
+                XNN_ENABLE_ARM_SME2 && use_arm_sme && cpuinfo_has_arm_sme2());
   set_arch_flag(xnn_arch_arm_sme2p1, use_arm_sme && cpuinfo_has_arm_sme2p1());
 #endif  // !XNN_COMPILER_HAS_FEATURE(memory_sanitizer)
 #endif
