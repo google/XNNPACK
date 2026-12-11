@@ -245,6 +245,7 @@ MICROKERNEL_DEFS = [
     "src/f32-vscaleexpminusmax/f32-vscaleexpminusmax.inc",
     "src/f32-vscaleextexp/f32-vscaleextexp.inc",
     "src/f32-vsigmoid/f32-vsigmoid.inc",
+    "src/f32-vsilu/f32-vsilu.inc",
     "src/f32-vsin/f32-vsin.inc",
     "src/f32-vsqr/f32-vsqr.inc",
     "src/f32-vsqrt/f32-vsqrt.inc",

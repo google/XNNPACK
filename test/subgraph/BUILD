@@ -331,10 +331,12 @@ xnnpack_unit_test(
         ":runtime_tester",
         ":subgraph_tester",
         "//:buffer",
+        "//:common",
         "//:node_type",
         "//:params",
         "//:subgraph_h",
         "//:xnnpack_h",
+        "//src/configs:hardware_config",
     ],
 )
 

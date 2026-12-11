@@ -3058,6 +3058,19 @@ static void init_f32_sigmoid_config() {
   init_f32_sigmoid_config_impl(&f32_sigmoid_config[consistent_config], true);
 }
 
+const struct xnn_unary_elementwise_config* xnn_init_f32_silu_config(void) {
+#if XNN_ARCH_ARM64
+  static const struct xnn_unary_elementwise_config config = {
+      .ukernel = (xnn_vunary_ukernel_fn)
+          xnn_f32_vsilu_ukernel__aarch64_neonfma_rr1_p5_div_u16,
+      .element_tile = 16,
+  };
+  return &config;
+#else
+  return NULL;
+#endif
+}
+
 static void init_f32_sqr_config(void) {
   #if XNN_ARCH_ARM
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();

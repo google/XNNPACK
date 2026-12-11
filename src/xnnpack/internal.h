@@ -278,6 +278,9 @@ enum xnn_status xnn_setup_pack_lh_x32(xnn_operator_t pack_lh_op,
 enum xnn_status xnn_define_pack_lh(xnn_subgraph_t subgraph, uint32_t input_id,
                                    uint32_t output_id, uint32_t flags);
 
+XNN_INTERNAL enum xnn_status xnn_create_silu_nc_f32(uint32_t flags,
+                                                    xnn_operator_t* op_out);
+
 // It's a bit weird that a "unary" node has two operands. Unfortunately this
 // seems like the most reasonable way to get LUT data into what is otherwise a
 // unary node.
