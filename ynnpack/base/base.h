@@ -50,6 +50,13 @@
 #define YNN_WEAK
 #endif
 
+#if (defined(__ELF__) || defined(__MACH__)) && \
+    YNN_COMPILER_HAS_ATTRIBUTE(visibility)
+#define YNN_HIDDEN __attribute__((__visibility__("hidden")))
+#else
+#define YNN_HIDDEN
+#endif
+
 #if defined(__GNUC__)
 #if defined(__clang__) || (__GNUC__ > 4 || __GNUC__ == 4 && __GNUC_MINOR__ >= 5)
 #define YNN_UNREACHABLE      \
