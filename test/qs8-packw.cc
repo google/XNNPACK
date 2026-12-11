@@ -204,6 +204,24 @@ TEST_P(XnnTestQS8, n_gt_nr) {
   }
 }
 
+TEST_P(XnnTestQS8, extra_bytes) {
+  TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
+  const size_t nr = GetParam().nr * GetParam().nr_scale;
+  const size_t rem = nr > 3 ? 3 : 1;
+  for (size_t n : {rem, nr, nr * 2 + rem}) {
+    PackWMicrokernelTester()
+        .g(2)
+        .n(n)
+        .k(xnnpack::NextPrime(GetParam().kblock + 1))
+        .nr(nr)
+        .kr(GetParam().kr)
+        .sr(GetParam().sr)
+        .izp(GetParam().izp)
+        .extra_bytes(2 * sizeof(float))
+        .Test(GetParam().ukernel);
+  }
+}
+
 INSTANTIATE_TEST_SUITE_P(qs8_packw, XnnTestQS8,
                          testing::ValuesIn(xnn_test_qs8_params),
                          GetTestQS8Name);
@@ -387,6 +405,24 @@ TEST_P(XnnTestQS8GIO, n_gt_nr) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
+        .TestGIO(GetParam().ukernel);
+  }
+}
+
+TEST_P(XnnTestQS8GIO, extra_bytes) {
+  TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
+  const size_t nr = GetParam().nr * GetParam().nr_scale;
+  const size_t rem = nr > 3 ? 3 : 1;
+  for (size_t n : {rem, nr, nr * 2 + rem}) {
+    PackWMicrokernelTester()
+        .g(2)
+        .n(n)
+        .k(xnnpack::NextPrime(GetParam().kblock + 1))
+        .nr(nr)
+        .kr(GetParam().kr)
+        .sr(GetParam().sr)
+        .izp(GetParam().izp)
+        .extra_bytes(2 * sizeof(float))
         .TestGIO(GetParam().ukernel);
   }
 }

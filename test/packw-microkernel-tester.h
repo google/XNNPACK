@@ -127,17 +127,35 @@ class PackWMicrokernelTester {
 
   bool nullbias() const { return this->nullbias_; }
 
+  PackWMicrokernelTester& nullkzp(bool nullkzp) {
+    this->nullkzp_ = nullkzp;
+    return *this;
+  }
+
+  bool nullkzp() const { return this->nullkzp_; }
+
+  PackWMicrokernelTester& extra_bytes(size_t extra_bytes) {
+    this->extra_bytes_ = extra_bytes;
+    return *this;
+  }
+
+  size_t extra_bytes() const { return this->extra_bytes_; }
+
   void Test(xnn_qs8_packw_gemm_goi_ukernel_fn packw) const {
-    xnnpack::Buffer<int8_t> weights(n() * n_stride());
-    xnnpack::Buffer<int32_t> bias(n());
+    const size_t block_size =
+        nr() * sizeof(int32_t) + nr() * packed_k() + nr() * extra_bytes();
+    const size_t num_blocks = packed_n() / nr();
+
+    xnnpack::Buffer<int8_t> weights(g() * n() * n_stride());
+    xnnpack::Buffer<int32_t> bias(g() * n());
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        packed_n() * packed_k() + packed_n() * sizeof(uint32_t));
+        g() * num_blocks * block_size);
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w_ref(
-        packed_n() * packed_k() + packed_n() * sizeof(uint32_t));
+        g() * num_blocks * block_size);
 
     std::iota(weights.begin(), weights.end(), 0);
     std::iota(bias.begin(), bias.end(), UINT32_C(0));
-    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0));
+    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0x7B));
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), INT8_C(0x7B));
 
     const int32_t* bias_data = nullbias() ? nullptr : bias.data();
@@ -146,69 +164,52 @@ class PackWMicrokernelTester {
     // Compute reference results.
     auto* pack_function =
         izp() == 128 ? xnn_pack_qs8_to_qu8_gemm_goi_w : xnn_pack_qs8_gemm_goi_w;
-    pack_function(/*g=*/1, n(), k(), nr(), kr(), sr(), /*n_stride=*/n_stride(),
+    pack_function(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/n_stride(),
                   reinterpret_cast<const int8_t*>(weights.data()), bias_data,
                   /*scale=*/nullptr,
                   reinterpret_cast<void*>(packed_w_ref.data()),
-                  /*extra_bytes=*/0, &packing_params);
+                  nr() * extra_bytes(), &packing_params);
 
     // Call optimized micro-kernel.
-    packw(/*g=*/1, n(), k(), nr(), kr(), sr(), /*n_stride=*/n_stride(),
+    packw(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/n_stride(),
           weights.data(), bias_data,
-          /*scale=*/nullptr, packed_w.data(), /*extra_bytes=*/0,
+          /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
           &packing_params);
 
-    // Verify bias results.
-    for (size_t i = 0; i < packed_n() * sizeof(int32_t); i++) {
-      if (packed_w_ref[i] != INT8_C(0x7B)) {  // Allow pad to differ
-        EXPECT_EQ((int32_t)packed_w[i], (int32_t)packed_w_ref[i]);
-      }
-    }
-
-    // Verify weights results.
-    // NOTE remainder KC is different so k() is used instead of packed_k() for
-    // loop
-    for (size_t ki = 0; ki < k(); ki++) {
-      for (size_t ni = 0; ni < (n()); ni++) {
-        const size_t i = packed_n() * sizeof(int32_t) + ki * packed_n() + ni;
-        if (packed_w_ref[i] != INT8_C(0x7B)) {  // Allow pad to differ
-          EXPECT_EQ((int32_t)packed_w[i], (int32_t)packed_w_ref[i])
-              << "kr " << kr() << " of kc " << k() << " packed_k " << packed_k()
-              << "\n"
-              << "nr " << nr() << " of nc " << n() << " packed_n " << packed_n()
-              << "\n"
-              << "at n " << i << " of "
-              << (int32_t)(packed_n() * packed_k() +
-                           packed_n() * sizeof(int32_t));
+    // Verify bias, all packed weight bytes and extra bytes, block by block.
+    // Columns beyond n() are not written by the reference, so only the first
+    // n() columns of each block are compared.
+    for (size_t gi = 0; gi < g(); gi++) {
+      for (size_t nb = 0; nb < n(); nb += nr()) {
+        const size_t block_n = std::min(n() - nb, nr());
+        const size_t offset = (gi * num_blocks + nb / nr()) * block_size;
+        const int8_t* block = packed_w.data() + offset;
+        const int8_t* block_ref = packed_w_ref.data() + offset;
+        for (size_t ni = 0; ni < block_n; ni++) {
+          int32_t b, b_ref;
+          std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
+          std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
+          EXPECT_EQ(b, b_ref) << "bias at g " << gi << " n " << nb + ni
+                              << " of " << n() << ", k " << k();
         }
-      }
-    }
-
-    // Verify bias and all packed weight bytes, block by block.  Columns beyond
-    // n() are not written by the reference, so only the first n() columns of
-    // each block are compared.
-    const size_t block_size = nr() * sizeof(int32_t) + nr() * packed_k();
-    for (size_t nb = 0; nb < n(); nb += nr()) {
-      const size_t block_n = std::min(n() - nb, nr());
-      const int8_t* block = packed_w.data() + (nb / nr()) * block_size;
-      const int8_t* block_ref = packed_w_ref.data() + (nb / nr()) * block_size;
-      for (size_t ni = 0; ni < block_n; ni++) {
-        int32_t b, b_ref;
-        std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
-        std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
-        EXPECT_EQ(b, b_ref) << "bias at n " << nb + ni << " of " << n()
-                            << ", k " << k();
-      }
-      const int8_t* w = block + nr() * sizeof(int32_t);
-      const int8_t* w_ref = block_ref + nr() * sizeof(int32_t);
-      for (size_t kb = 0; kb < packed_k(); kb += kr() * sr()) {
-        for (size_t i = 0; i < nr() * kr() * sr(); i++) {
-          const size_t ni = i / kr() % nr();
-          if (ni < block_n) {
-            EXPECT_EQ((int32_t)w[kb * nr() + i], (int32_t)w_ref[kb * nr() + i])
-                << "weight at n " << nb + ni << " of " << n() << ", k block "
-                << kb << " of " << packed_k();
+        const int8_t* w = block + nr() * sizeof(int32_t);
+        const int8_t* w_ref = block_ref + nr() * sizeof(int32_t);
+        for (size_t kb = 0; kb < packed_k(); kb += kr() * sr()) {
+          for (size_t i = 0; i < nr() * kr() * sr(); i++) {
+            const size_t ni = i / kr() % nr();
+            if (ni < block_n) {
+              EXPECT_EQ((int32_t)w[kb * nr() + i],
+                        (int32_t)w_ref[kb * nr() + i])
+                  << "weight at g " << gi << " n " << nb + ni << " of " << n()
+                  << ", k block " << kb << " of " << packed_k();
+            }
           }
+        }
+        const int8_t* extra = w + nr() * packed_k();
+        const int8_t* extra_ref = w_ref + nr() * packed_k();
+        for (size_t i = 0; i < nr() * extra_bytes(); i++) {
+          EXPECT_EQ((int32_t)extra[i], (int32_t)extra_ref[i])
+              << "extra byte " << i << " at g " << gi << " n " << nb;
         }
       }
     }
@@ -219,10 +220,13 @@ class PackWMicrokernelTester {
     std::uniform_int_distribution<int32_t> u8dist(0, 255);
     std::uniform_int_distribution<int32_t> bdist(-10000, 10000);
 
-    xnnpack::Buffer<uint8_t> weights(n() * n_stride());
-    xnnpack::Buffer<int32_t> bias(n());
-    const size_t packed_size =
-        packed_n() * packed_k() + packed_n() * sizeof(int32_t);
+    const size_t block_size =
+        nr() * sizeof(int32_t) + nr() * packed_k() + nr() * extra_bytes();
+    const size_t num_blocks = packed_n() / nr();
+
+    xnnpack::Buffer<uint8_t> weights(g() * n() * n_stride());
+    xnnpack::Buffer<int32_t> bias(g() * n());
+    const size_t packed_size = g() * num_blocks * block_size;
     xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(packed_size);
     xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_w_ref(
         packed_size);
@@ -236,50 +240,58 @@ class PackWMicrokernelTester {
     const xnn_qu8_packing_params zero_points[] = {
         {0, 0}, {127, 127}, {128, 1}, {3, 250}, {255, 255}};
     for (const xnn_qu8_packing_params& packing_params : zero_points) {
-      std::fill(packed_w.begin(), packed_w.end(), UINT8_C(0));
+      std::fill(packed_w.begin(), packed_w.end(), UINT8_C(0x7B));
       std::fill(packed_w_ref.begin(), packed_w_ref.end(), UINT8_C(0x7B));
 
       // Compute reference results.
-      xnn_pack_qu8_gemm_goi_w(/*g=*/1, n(), k(), nr(), kr(), sr(), n_stride(),
+      xnn_pack_qu8_gemm_goi_w(g(), n(), k(), nr(), kr(), sr(), n_stride(),
                               weights.data(), bias_data, /*scale=*/nullptr,
-                              packed_w_ref.data(), /*extra_bytes=*/0,
+                              packed_w_ref.data(), nr() * extra_bytes(),
                               &packing_params);
 
       // Call optimized micro-kernel.
-      packw(/*g=*/1, n(), k(), nr(), kr(), sr(), n_stride(), weights.data(),
-            bias_data, /*scale=*/nullptr, packed_w.data(), /*extra_bytes=*/0,
+      packw(g(), n(), k(), nr(), kr(), sr(), n_stride(), weights.data(),
+            bias_data, /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
             &packing_params);
 
-      // Verify bias and packed weights, block by block. Columns beyond n()
-      // are not written by the reference, so only the first n() columns of
-      // each block are compared.
-      const size_t block_size = nr() * sizeof(int32_t) + nr() * packed_k();
-      for (size_t nb = 0; nb < n(); nb += nr()) {
-        const size_t block_n = std::min(n() - nb, nr());
-        const uint8_t* block = packed_w.data() + (nb / nr()) * block_size;
-        const uint8_t* block_ref =
-            packed_w_ref.data() + (nb / nr()) * block_size;
-        for (size_t ni = 0; ni < block_n; ni++) {
-          int32_t b, b_ref;
-          std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
-          std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
-          EXPECT_EQ(b, b_ref)
-              << "bias at n " << nb + ni << " of " << n() << ", k " << k()
-              << ", izp " << (int)packing_params.input_zero_point << ", kzp "
-              << (int)packing_params.kernel_zero_point;
-        }
-        const uint8_t* w = block + nr() * sizeof(int32_t);
-        const uint8_t* w_ref = block_ref + nr() * sizeof(int32_t);
-        for (size_t kb = 0; kb < packed_k(); kb += kr() * sr()) {
-          for (size_t i = 0; i < nr() * kr() * sr(); i++) {
-            const size_t ni = i / kr() % nr();
-            if (ni < block_n) {
-              EXPECT_EQ((int32_t)w[kb * nr() + i],
-                        (int32_t)w_ref[kb * nr() + i])
-                  << "weight at n " << nb + ni << " of " << n() << ", k block "
-                  << kb << " of " << packed_k() << ", kzp "
-                  << (int)packing_params.kernel_zero_point;
+      // Verify bias, packed weights and extra bytes, block by block. Columns
+      // beyond n() are not written by the reference, so only the first n()
+      // columns of each block are compared.
+      for (size_t gi = 0; gi < g(); gi++) {
+        for (size_t nb = 0; nb < n(); nb += nr()) {
+          const size_t block_n = std::min(n() - nb, nr());
+          const size_t offset = (gi * num_blocks + nb / nr()) * block_size;
+          const uint8_t* block = packed_w.data() + offset;
+          const uint8_t* block_ref = packed_w_ref.data() + offset;
+          for (size_t ni = 0; ni < block_n; ni++) {
+            int32_t b, b_ref;
+            std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
+            std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
+            EXPECT_EQ(b, b_ref)
+                << "bias at g " << gi << " n " << nb + ni << " of " << n()
+                << ", k " << k() << ", izp "
+                << (int)packing_params.input_zero_point << ", kzp "
+                << (int)packing_params.kernel_zero_point;
+          }
+          const uint8_t* w = block + nr() * sizeof(int32_t);
+          const uint8_t* w_ref = block_ref + nr() * sizeof(int32_t);
+          for (size_t kb = 0; kb < packed_k(); kb += kr() * sr()) {
+            for (size_t i = 0; i < nr() * kr() * sr(); i++) {
+              const size_t ni = i / kr() % nr();
+              if (ni < block_n) {
+                EXPECT_EQ((int32_t)w[kb * nr() + i],
+                          (int32_t)w_ref[kb * nr() + i])
+                    << "weight at g " << gi << " n " << nb + ni << " of " << n()
+                    << ", k block " << kb << " of " << packed_k() << ", kzp "
+                    << (int)packing_params.kernel_zero_point;
+              }
             }
+          }
+          const uint8_t* extra = w + nr() * packed_k();
+          const uint8_t* extra_ref = w_ref + nr() * packed_k();
+          for (size_t i = 0; i < nr() * extra_bytes(); i++) {
+            EXPECT_EQ((int32_t)extra[i], (int32_t)extra_ref[i])
+                << "extra byte " << i << " at g " << gi << " n " << nb;
           }
         }
       }
@@ -287,16 +299,20 @@ class PackWMicrokernelTester {
   }
 
   void TestGIO(xnn_qs8_packw_gemm_gio_ukernel_fn packw) const {
-    xnnpack::Buffer<int8_t> weights(n() * k());
-    xnnpack::Buffer<int32_t> bias(n());
+    const size_t block_size =
+        nr() * sizeof(int32_t) + nr() * packed_k() + nr() * extra_bytes();
+    const size_t num_blocks = packed_n() / nr();
+
+    xnnpack::Buffer<int8_t> weights(g() * n() * k());
+    xnnpack::Buffer<int32_t> bias(g() * n());
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        packed_n() * packed_k() + packed_n() * sizeof(uint32_t));
+        g() * num_blocks * block_size);
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w_ref(
-        packed_n() * packed_k() + packed_n() * sizeof(uint32_t));
+        g() * num_blocks * block_size);
 
     std::iota(weights.begin(), weights.end(), 0);
     std::iota(bias.begin(), bias.end(), UINT32_C(0));
-    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0));
+    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0x7B));
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), INT8_C(0x7B));
 
     const int32_t* bias_data = nullbias() ? nullptr : bias.data();
@@ -305,54 +321,68 @@ class PackWMicrokernelTester {
     // Compute reference results.
     auto* pack_function =
         izp() == 128 ? xnn_pack_qs8_to_qu8_gemm_gio_w : xnn_pack_qs8_gemm_gio_w;
-    pack_function(/*g=*/1, n(), k(), nr(), kr(), sr(), n(),
+    pack_function(g(), n(), k(), nr(), kr(), sr(), n(),
                   reinterpret_cast<const int8_t*>(weights.data()), bias_data,
                   /*scale=*/nullptr,
                   reinterpret_cast<void*>(packed_w_ref.data()),
-                  /*extra_bytes=*/0, &packing_params);
+                  nr() * extra_bytes(), &packing_params);
 
     // Call optimized micro-kernel.
-    packw(/*g=*/1, n(), k(), nr(), kr(), sr(), n(), weights.data(), bias_data,
-          /*scale=*/nullptr, packed_w.data(), /*extra_bytes=*/0,
+    packw(g(), n(), k(), nr(), kr(), sr(), n(), weights.data(), bias_data,
+          /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
           &packing_params);
 
-    // Verify bias results.
-    for (size_t i = 0; i < packed_n() * sizeof(int32_t); i++) {
-      if (packed_w_ref[i] != INT8_C(0x7B)) {  // Allow pad to differ
-        EXPECT_EQ((int32_t)packed_w[i], (int32_t)packed_w_ref[i]);
-      }
-    }
-
-    // Verify weights results.
-    // NOTE remainder KC is different so k() is used instead of packed_k() for
-    // loop
-    for (size_t ki = 0; ki < k(); ki++) {
-      for (size_t ni = 0; ni < (n()); ni++) {
-        const size_t i = packed_n() * sizeof(int32_t) + ki * packed_n() + ni;
-        if (packed_w_ref[i] != INT8_C(0x7B)) {  // Allow pad to differ
-          EXPECT_EQ((int32_t)packed_w[i], (int32_t)packed_w_ref[i])
-              << "kr " << kr() << " of kc " << k() << " packed_k " << packed_k()
-              << "\n"
-              << "nr " << nr() << " of nc " << n() << " packed_n " << packed_n()
-              << "\n"
-              << "at n " << i << " of "
-              << (int32_t)(packed_n() * packed_k() +
-                           packed_n() * sizeof(int32_t));
+    // Verify bias, all packed weight bytes and extra bytes, block by block.
+    for (size_t gi = 0; gi < g(); gi++) {
+      for (size_t nb = 0; nb < n(); nb += nr()) {
+        const size_t block_n = std::min(n() - nb, nr());
+        const size_t offset = (gi * num_blocks + nb / nr()) * block_size;
+        const int8_t* block = packed_w.data() + offset;
+        const int8_t* block_ref = packed_w_ref.data() + offset;
+        for (size_t ni = 0; ni < block_n; ni++) {
+          int32_t b, b_ref;
+          std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
+          std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
+          EXPECT_EQ(b, b_ref) << "bias at g " << gi << " n " << nb + ni
+                              << " of " << n() << ", k " << k();
+        }
+        const int8_t* w = block + nr() * sizeof(int32_t);
+        const int8_t* w_ref = block_ref + nr() * sizeof(int32_t);
+        for (size_t kb = 0; kb < packed_k(); kb += kr() * sr()) {
+          for (size_t i = 0; i < nr() * kr() * sr(); i++) {
+            const size_t ni = i / kr() % nr();
+            if (ni < block_n) {
+              EXPECT_EQ((int32_t)w[kb * nr() + i],
+                        (int32_t)w_ref[kb * nr() + i])
+                  << "weight at g " << gi << " n " << nb + ni << " of " << n()
+                  << ", k block " << kb << " of " << packed_k();
+            }
+          }
+        }
+        const int8_t* extra = w + nr() * packed_k();
+        const int8_t* extra_ref = w_ref + nr() * packed_k();
+        for (size_t i = 0; i < nr() * extra_bytes(); i++) {
+          EXPECT_EQ((int32_t)extra[i], (int32_t)extra_ref[i])
+              << "extra byte " << i << " at g " << gi << " n " << nb;
         }
       }
     }
   }
 
   void Test(xnn_x8_packw_gemm_goi_ukernel_fn packw) const {
-    xnnpack::Buffer<int8_t> weights(n() * k());
-    xnnpack::Buffer<uint32_t> bias(n());
+    const size_t block_size =
+        nr() * sizeof(int32_t) + nr() * packed_k() + nr() * extra_bytes();
+    const size_t num_blocks = packed_n() / nr();
+
+    xnnpack::Buffer<int8_t> weights(g() * n() * k());
+    xnnpack::Buffer<uint32_t> bias(g() * n());
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        packed_n() * packed_k() + packed_n() * sizeof(uint32_t));
+        g() * num_blocks * block_size);
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w_ref(
-        packed_n() * packed_k() + packed_n() * sizeof(uint32_t));
+        g() * num_blocks * block_size);
     std::iota(weights.begin(), weights.end(), 0);
     std::iota(bias.begin(), bias.end(), UINT32_C(0));
-    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0x12));
+    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0x7B));
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), INT8_C(0x7B));
 
     const uint32_t* bias_data = nullbias() ? nullptr : bias.data();
@@ -360,68 +390,71 @@ class PackWMicrokernelTester {
 
     // Compute reference results.
     xnn_pack_f32_qs8w_gemm_goi_w(
-        /*g=*/1, n(), k(), nr(), kr(), sr(), /*n_stride=*/k(),
+        g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/k(),
         reinterpret_cast<const int8_t*>(weights.data()),
         reinterpret_cast<const float*>(bias_data),
         /*scale=*/nullptr, reinterpret_cast<void*>(packed_w_ref.data()),
-        /*extra_bytes=*/0, &packing_params);
+        nr() * extra_bytes(), &packing_params);
 
     // Call optimized micro-kernel.
-    packw(/*g=*/1, n(), k(), nr(), kr(), sr(), /*n_stride=*/k(), weights.data(),
+    packw(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/k(), weights.data(),
           bias_data,
-          /*scale=*/nullptr, packed_w.data(), /*extra_bytes=*/0,
+          /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
           &packing_params);
 
-    // Verify results.
-    for (size_t i = 0; i < (packed_n() * k() + packed_n() * sizeof(int32_t));
-         i++) {
-      if (packed_w_ref[i] != INT8_C(0x7B)) {  // Allow pad to differ
-        EXPECT_EQ((int32_t)packed_w[i], (int32_t)packed_w_ref[i])
-            << "at n " << i << " of "
-            << (int32_t)(packed_n() * k() + packed_n());
-      }
-    }
-
-    // Verify bias and all packed weight bytes, block by block.  Columns beyond
-    // n() are not written by the reference, so only the first n() columns of
-    // each block are compared.
-    const size_t block_size = nr() * sizeof(int32_t) + nr() * packed_k();
-    for (size_t nb = 0; nb < n(); nb += nr()) {
-      const size_t block_n = std::min(n() - nb, nr());
-      const int8_t* block = packed_w.data() + (nb / nr()) * block_size;
-      const int8_t* block_ref = packed_w_ref.data() + (nb / nr()) * block_size;
-      for (size_t ni = 0; ni < block_n; ni++) {
-        int32_t b, b_ref;
-        std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
-        std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
-        EXPECT_EQ(b, b_ref) << "bias at n " << nb + ni << " of " << n()
-                            << ", k " << k();
-      }
-      const int8_t* w = block + nr() * sizeof(int32_t);
-      const int8_t* w_ref = block_ref + nr() * sizeof(int32_t);
-      for (size_t kb = 0; kb < packed_k(); kb += kr() * sr()) {
-        for (size_t i = 0; i < nr() * kr() * sr(); i++) {
-          const size_t ni = i / kr() % nr();
-          if (ni < block_n) {
-            EXPECT_EQ((int32_t)w[kb * nr() + i], (int32_t)w_ref[kb * nr() + i])
-                << "weight at n " << nb + ni << " of " << n() << ", k block "
-                << kb << " of " << packed_k();
+    // Verify bias, all packed weight bytes and extra bytes, block by block.
+    // Columns beyond n() are not written by the reference, so only the first
+    // n() columns of each block are compared.
+    for (size_t gi = 0; gi < g(); gi++) {
+      for (size_t nb = 0; nb < n(); nb += nr()) {
+        const size_t block_n = std::min(n() - nb, nr());
+        const size_t offset = (gi * num_blocks + nb / nr()) * block_size;
+        const int8_t* block = packed_w.data() + offset;
+        const int8_t* block_ref = packed_w_ref.data() + offset;
+        for (size_t ni = 0; ni < block_n; ni++) {
+          int32_t b, b_ref;
+          std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
+          std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
+          EXPECT_EQ(b, b_ref) << "bias at g " << gi << " n " << nb + ni
+                              << " of " << n() << ", k " << k();
+        }
+        const int8_t* w = block + nr() * sizeof(int32_t);
+        const int8_t* w_ref = block_ref + nr() * sizeof(int32_t);
+        for (size_t kb = 0; kb < packed_k(); kb += kr() * sr()) {
+          for (size_t i = 0; i < nr() * kr() * sr(); i++) {
+            const size_t ni = i / kr() % nr();
+            if (ni < block_n) {
+              EXPECT_EQ((int32_t)w[kb * nr() + i],
+                        (int32_t)w_ref[kb * nr() + i])
+                  << "weight at g " << gi << " n " << nb + ni << " of " << n()
+                  << ", k block " << kb << " of " << packed_k();
+            }
           }
+        }
+        const int8_t* extra = w + nr() * packed_k();
+        const int8_t* extra_ref = w_ref + nr() * packed_k();
+        for (size_t i = 0; i < nr() * extra_bytes(); i++) {
+          EXPECT_EQ((int32_t)extra[i], (int32_t)extra_ref[i])
+              << "extra byte " << i << " at g " << gi << " n " << nb;
         }
       }
     }
   }
 
   void TestGIO(xnn_x8_packw_gemm_gio_ukernel_fn packw) const {
-    xnnpack::Buffer<int8_t> weights(n() * k());
-    xnnpack::Buffer<uint32_t> bias(n());
+    const size_t block_size =
+        nr() * sizeof(int32_t) + nr() * packed_k() + nr() * extra_bytes();
+    const size_t num_blocks = packed_n() / nr();
+
+    xnnpack::Buffer<int8_t> weights(g() * n() * k());
+    xnnpack::Buffer<uint32_t> bias(g() * n());
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        packed_n() * packed_k() + packed_n() * sizeof(uint32_t));
+        g() * num_blocks * block_size);
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w_ref(
-        packed_n() * packed_k() + packed_n() * sizeof(uint32_t));
+        g() * num_blocks * block_size);
     std::iota(weights.begin(), weights.end(), 0);
     std::iota(bias.begin(), bias.end(), UINT32_C(0));
-    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0x12));
+    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0x7B));
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), INT8_C(0x7B));
 
     const uint32_t* bias_data = nullbias() ? nullptr : bias.data();
@@ -429,24 +462,50 @@ class PackWMicrokernelTester {
 
     // Compute reference results.
     xnn_pack_f32_qs8w_gemm_gio_w(
-        /*g=*/1, n(), k(), nr(), kr(), sr(), n(),
+        g(), n(), k(), nr(), kr(), sr(), n(),
         reinterpret_cast<const int8_t*>(weights.data()),
         reinterpret_cast<const float*>(bias_data),
         /*scale=*/nullptr, reinterpret_cast<void*>(packed_w_ref.data()),
-        /*extra_bytes=*/0, &packing_params);
+        nr() * extra_bytes(), &packing_params);
 
     // Call optimized micro-kernel.
-    packw(/*g=*/1, n(), k(), nr(), kr(), sr(), n(), weights.data(), bias_data,
-          /*scale=*/nullptr, packed_w.data(), /*extra_bytes=*/0,
+    packw(g(), n(), k(), nr(), kr(), sr(), n(), weights.data(), bias_data,
+          /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
           &packing_params);
 
-    // Verify results.
-    for (size_t i = 0; i < (packed_n() * k() + packed_n() * sizeof(int32_t));
-         i++) {
-      if (packed_w_ref[i] != INT8_C(0x7B)) {  // Allow pad to differ
-        EXPECT_EQ((int32_t)packed_w[i], (int32_t)packed_w_ref[i])
-            << "at n " << i << " of "
-            << (int32_t)(packed_n() * k() + packed_n());
+    // Verify bias, all packed weight bytes and extra bytes, block by block.
+    for (size_t gi = 0; gi < g(); gi++) {
+      for (size_t nb = 0; nb < n(); nb += nr()) {
+        const size_t block_n = std::min(n() - nb, nr());
+        const size_t offset = (gi * num_blocks + nb / nr()) * block_size;
+        const int8_t* block = packed_w.data() + offset;
+        const int8_t* block_ref = packed_w_ref.data() + offset;
+        for (size_t ni = 0; ni < block_n; ni++) {
+          int32_t b, b_ref;
+          std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
+          std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
+          EXPECT_EQ(b, b_ref) << "bias at g " << gi << " n " << nb + ni
+                              << " of " << n() << ", k " << k();
+        }
+        const int8_t* w = block + nr() * sizeof(int32_t);
+        const int8_t* w_ref = block_ref + nr() * sizeof(int32_t);
+        for (size_t kb = 0; kb < packed_k(); kb += kr() * sr()) {
+          for (size_t i = 0; i < nr() * kr() * sr(); i++) {
+            const size_t ni = i / kr() % nr();
+            if (ni < block_n) {
+              EXPECT_EQ((int32_t)w[kb * nr() + i],
+                        (int32_t)w_ref[kb * nr() + i])
+                  << "weight at g " << gi << " n " << nb + ni << " of " << n()
+                  << ", k block " << kb << " of " << packed_k();
+            }
+          }
+        }
+        const int8_t* extra = w + nr() * packed_k();
+        const int8_t* extra_ref = w_ref + nr() * packed_k();
+        for (size_t i = 0; i < nr() * extra_bytes(); i++) {
+          EXPECT_EQ((int32_t)extra[i], (int32_t)extra_ref[i])
+              << "extra byte " << i << " at g " << gi << " n " << nb;
+        }
       }
     }
   }
@@ -457,18 +516,23 @@ class PackWMicrokernelTester {
         std::uniform_int_distribution<int32_t>(-10000, 10000), std::ref(rng));
 
     const size_t k2 = round_up_po2(k(), 2);  // Round up to byte aligned rows
+    // Each KR block holds kr() bytes (2 * kr() nibbles) per column.
+    const size_t packed_k_bytes_per_n = round_up_po2(k2, kr() * sr() * 2) / 2;
+    const size_t block_size = nr() * sizeof(int32_t) +
+                              nr() * packed_k_bytes_per_n +
+                              nr() * extra_bytes();
+    const size_t num_blocks = packed_n() / nr();
 
-    xnnpack::Buffer<uint8_t> weights(n() * k2 / 2);
-    xnnpack::Buffer<int32_t> bias(n());
-    const size_t packed_k_bytes = round_up_po2(packed_k() / 2, 16);
+    xnnpack::Buffer<uint8_t> weights(g() * n() * k2 / 2);
+    xnnpack::Buffer<int32_t> bias(g() * n());
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        g() * (packed_n() * packed_k_bytes + packed_n() * sizeof(uint32_t)));
+        g() * num_blocks * block_size);
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w_ref(
-        g() * (packed_n() * packed_k_bytes + packed_n() * sizeof(uint32_t)));
+        g() * num_blocks * block_size);
 
     xnnpack::fill_uniform_random_bits(weights.data(), weights.size(), rng);
     std::generate(bias.begin(), bias.end(), std::ref(i32rng));
-    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0));
+    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0x7B));
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), INT8_C(0x7B));
 
     const int32_t* bias_data = nullbias() ? nullptr : bias.data();
@@ -483,95 +547,257 @@ class PackWMicrokernelTester {
                                           : xnn_pack_qs8_qc4w_gemm_goi_w);
     // KC may be odd.  Rows are byte aligned (n_stride is k2) and the padding
     // nibble of the last byte of each row is random, so it must be ignored.
-    reference_fn(
-        /*g=*/1, n(), k(), nr(), kr(), sr(), /*n_stride=*/k2, weights.data(),
-        bias_data,
-        /*scale=*/nullptr, reinterpret_cast<void*>(packed_w_ref.data()),
-        /*extra_bytes=*/0, &packing_params);
+    reference_fn(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/k2,
+                 weights.data(), bias_data,
+                 /*scale=*/nullptr,
+                 reinterpret_cast<void*>(packed_w_ref.data()),
+                 nr() * extra_bytes(), &packing_params);
 
     // Call optimized micro-kernel.
-    packw(/*g=*/1, n(), k(), nr(), kr(), sr(), /*n_stride=*/k2, weights.data(),
+    packw(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/k2, weights.data(),
           bias_data,
-          /*scale=*/nullptr, packed_w.data(), /*extra_bytes=*/0,
+          /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
           &packing_params);
 
-    // Verify bias results.
-    for (size_t i = 0; i < packed_n() * sizeof(int32_t); i++) {
-      if (packed_w_ref[i] != INT8_C(0x7B)) {  // Allow pad to differ
-        EXPECT_EQ((int32_t)packed_w[i], (int32_t)packed_w_ref[i]);
-      }
-    }
-
-    // Verify weights results.
-    // NOTE remainder KC is different so k2 is used instead of packed_k() for
-    // loop
-    for (size_t ki = 0; ki < k2 / 2; ki++) {
-      for (size_t ni = 0; ni < (n()); ni++) {
-        const size_t nb = ni / nr();
-        const size_t ni_in_block = ni % nr();
-        const size_t block_bytes = nr() * sizeof(int32_t) + nr() * (k2 / 2);
-        const size_t i =
-            nb * block_bytes + nr() * sizeof(int32_t) + ki * nr() + ni_in_block;
-        if (packed_w_ref[i] != INT8_C(0x7B)) {  // Allow pad to differ
-          EXPECT_EQ((int32_t)packed_w[i], (int32_t)packed_w_ref[i])
-              << "kr " << kr() << " of kc " << k2 << " packed_k " << packed_k()
-              << "\n"
-              << "nr " << nr() << " of nc " << n() << " packed_n " << packed_n()
-              << "\n"
-              << "at n " << i << " of "
-              << (int32_t)(packed_n() * packed_k() +
-                           packed_n() * sizeof(int32_t));
+    // Verify bias, all packed weight bytes and extra bytes, block by block.
+    // Columns beyond n() are not written by the reference, so only the first
+    // n() columns of each block are compared.
+    for (size_t gi = 0; gi < g(); gi++) {
+      for (size_t nb = 0; nb < n(); nb += nr()) {
+        const size_t block_n = std::min(n() - nb, nr());
+        const size_t offset = (gi * num_blocks + nb / nr()) * block_size;
+        const int8_t* block = packed_w.data() + offset;
+        const int8_t* block_ref = packed_w_ref.data() + offset;
+        for (size_t ni = 0; ni < block_n; ni++) {
+          int32_t b, b_ref;
+          std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
+          std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
+          EXPECT_EQ(b, b_ref)
+              << "bias at g " << gi << " n " << nb + ni << " of " << n()
+              << ", k " << k2 << ", kzp " << kzp();
+        }
+        const int8_t* w = block + nr() * sizeof(int32_t);
+        const int8_t* w_ref = block_ref + nr() * sizeof(int32_t);
+        for (size_t kb = 0; kb < packed_k_bytes_per_n; kb += kr() * sr()) {
+          for (size_t i = 0; i < nr() * kr() * sr(); i++) {
+            const size_t ni = i / kr() % nr();
+            if (ni < block_n) {
+              EXPECT_EQ((int32_t)w[kb * nr() + i],
+                        (int32_t)w_ref[kb * nr() + i])
+                  << "weight at g " << gi << " n " << nb + ni << " of " << n()
+                  << ", k byte " << kb << " of " << packed_k_bytes_per_n
+                  << ", kzp " << kzp();
+            }
+          }
+        }
+        const int8_t* extra = w + nr() * packed_k_bytes_per_n;
+        const int8_t* extra_ref = w_ref + nr() * packed_k_bytes_per_n;
+        for (size_t i = 0; i < nr() * extra_bytes(); i++) {
+          EXPECT_EQ((int32_t)extra[i], (int32_t)extra_ref[i])
+              << "extra byte " << i << " at g " << gi << " n " << nb;
         }
       }
     }
+  }
 
-    // Verify bias and all packed weight bytes, block by block.  Columns beyond
-    // n() are not written by the reference, so only the first n() columns of
-    // each block are compared.  Each KR block holds kr() bytes (2 * kr()
-    // nibbles) per column.
-    const size_t packed_k_bytes_per_n = round_up_po2(k2, kr() * sr() * 2) / 2;
-    const size_t block_size =
-        nr() * sizeof(int32_t) + nr() * packed_k_bytes_per_n;
-    for (size_t nb = 0; nb < n(); nb += nr()) {
-      const size_t block_n = std::min(n() - nb, nr());
-      const int8_t* block = packed_w.data() + (nb / nr()) * block_size;
-      const int8_t* block_ref = packed_w_ref.data() + (nb / nr()) * block_size;
-      for (size_t ni = 0; ni < block_n; ni++) {
-        int32_t b, b_ref;
-        std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
-        std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
-        EXPECT_EQ(b, b_ref) << "bias at n " << nb + ni << " of " << n()
-                            << ", k " << k2 << ", kzp " << kzp();
-      }
-      const int8_t* w = block + nr() * sizeof(int32_t);
-      const int8_t* w_ref = block_ref + nr() * sizeof(int32_t);
-      for (size_t kb = 0; kb < packed_k_bytes_per_n; kb += kr() * sr()) {
-        for (size_t i = 0; i < nr() * kr() * sr(); i++) {
-          const size_t ni = i / kr() % nr();
-          if (ni < block_n) {
-            EXPECT_EQ((int32_t)w[kb * nr() + i], (int32_t)w_ref[kb * nr() + i])
-                << "weight at n " << nb + ni << " of " << n() << ", k byte "
-                << kb << " of " << packed_k_bytes_per_n << ", kzp " << kzp();
+  void Test(xnn_qd8_qc2w_packw_gemm_goi_ukernel_fn packw) const {
+    xnnpack::ReplicableRandomDevice rng;
+    auto i32rng = std::bind(
+        std::uniform_int_distribution<int32_t>(-10000, 10000), std::ref(rng));
+    auto f32rng = std::bind(std::uniform_real_distribution<float>(-8.0f, 8.0f),
+                            std::ref(rng));
+
+    // Rows are byte aligned: KC is rounded up to 4 crumbs.  The padding crumbs
+    // of the last byte of each row are random, so they must be ignored.
+    const size_t k4 = round_up_po2(k(), 4);
+    const size_t row_bytes = k4 / 4;
+    // Each KR block holds kr() bytes (4 * kr() crumbs) per column.
+    const size_t packed_k_bytes = round_up_po2(k4, kr() * sr() * 4) / 4;
+    const size_t block_size = nr() * sizeof(int32_t) + nr() * sizeof(float) +
+                              nr() * packed_k_bytes + nr() * extra_bytes();
+    const size_t num_blocks = packed_n() / nr();
+
+    xnnpack::Buffer<uint8_t> weights(g() * n() * row_bytes);
+    xnnpack::Buffer<int32_t> bias(g() * n());
+    xnnpack::Buffer<float> kernel_zero_point(n());
+    xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
+        g() * num_blocks * block_size);
+    xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w_ref(
+        g() * num_blocks * block_size);
+
+    xnnpack::fill_uniform_random_bits(weights.data(), weights.size(), rng);
+    std::generate(bias.begin(), bias.end(), std::ref(i32rng));
+    std::generate(kernel_zero_point.begin(), kernel_zero_point.end(),
+                  std::ref(f32rng));
+    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0x7B));
+    std::fill(packed_w_ref.begin(), packed_w_ref.end(), INT8_C(0x7B));
+
+    const int32_t* bias_data = nullbias() ? nullptr : bias.data();
+    const xnn_qd8_qc2w_packing_params packing_params = {
+        static_cast<int8_t>(izp()),
+        nullkzp() ? nullptr : kernel_zero_point.data()};
+
+    // Compute reference results.
+    xnn_pack_qd8_qc2w_gemm_goi_w(g(), n(), k(), nr(), kr(), sr(),
+                                 /*n_stride=*/k4, weights.data(), bias_data,
+                                 /*scale=*/nullptr, packed_w_ref.data(),
+                                 nr() * extra_bytes(), &packing_params);
+
+    // Call optimized micro-kernel.
+    packw(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/k4, weights.data(),
+          bias_data, /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
+          &packing_params);
+
+    // Verify bias, kernel zero points, all packed weight bytes and extra bytes,
+    // block by block.  Columns beyond n() are not written by the reference, so
+    // only the first n() columns of each block are compared.
+    for (size_t gi = 0; gi < g(); gi++) {
+      for (size_t nb = 0; nb < n(); nb += nr()) {
+        const size_t block_n = std::min(n() - nb, nr());
+        const size_t offset = (gi * num_blocks + nb / nr()) * block_size;
+        const int8_t* block = packed_w.data() + offset;
+        const int8_t* block_ref = packed_w_ref.data() + offset;
+        for (size_t ni = 0; ni < block_n; ni++) {
+          int32_t b, b_ref;
+          std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
+          std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
+          ASSERT_EQ(b, b_ref) << "bias at g " << gi << " n " << nb + ni
+                              << " of " << n() << ", k " << k();
+        }
+        const int8_t* kzp = block + nr() * sizeof(int32_t);
+        const int8_t* kzp_ref = block_ref + nr() * sizeof(int32_t);
+        for (size_t ni = 0; ni < block_n; ni++) {
+          float z, z_ref;
+          std::memcpy(&z, kzp + ni * sizeof(float), sizeof(z));
+          std::memcpy(&z_ref, kzp_ref + ni * sizeof(float), sizeof(z));
+          ASSERT_EQ(z, z_ref) << "kernel zero point at g " << gi << " n "
+                              << nb + ni << " of " << n();
+        }
+        const int8_t* w = kzp + nr() * sizeof(float);
+        const int8_t* w_ref = kzp_ref + nr() * sizeof(float);
+        for (size_t kb = 0; kb < packed_k_bytes; kb += kr() * sr()) {
+          for (size_t i = 0; i < nr() * kr() * sr(); i++) {
+            const size_t ni = i / kr() % nr();
+            if (ni < block_n) {
+              ASSERT_EQ((int32_t)w[kb * nr() + i],
+                        (int32_t)w_ref[kb * nr() + i])
+                  << "weight at g " << gi << " n " << nb + ni << " of " << n()
+                  << ", k byte " << kb + i % kr() << " of " << packed_k_bytes
+                  << ", k " << k();
+            }
           }
+        }
+        const int8_t* extra = w + nr() * packed_k_bytes;
+        const int8_t* extra_ref = w_ref + nr() * packed_k_bytes;
+        for (size_t i = 0; i < nr() * extra_bytes(); i++) {
+          ASSERT_EQ((int32_t)extra[i], (int32_t)extra_ref[i])
+              << "extra byte " << i << " at g " << gi << " n " << nb;
+        }
+      }
+    }
+  }
+
+  void Test(xnn_qs8_qc2w_packw_gemm_goi_ukernel_fn packw) const {
+    xnnpack::ReplicableRandomDevice rng;
+    auto i32rng = std::bind(
+        std::uniform_int_distribution<int32_t>(-10000, 10000), std::ref(rng));
+
+    // Rows are byte aligned: KC is rounded up to 4 crumbs.  The padding crumbs
+    // of the last byte of each row are random, so they must be ignored.
+    const size_t k4 = round_up_po2(k(), 4);
+    const size_t row_bytes = k4 / 4;
+    // Each KR block holds kr() bytes (4 * kr() crumbs) per column.
+    const size_t packed_k_bytes = round_up_po2(k4, kr() * sr() * 4) / 4;
+    const size_t block_size =
+        nr() * sizeof(int32_t) + nr() * packed_k_bytes + nr() * extra_bytes();
+    const size_t num_blocks = packed_n() / nr();
+
+    xnnpack::Buffer<uint8_t> weights(g() * n() * row_bytes);
+    xnnpack::Buffer<int32_t> bias(g() * n());
+    xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
+        g() * num_blocks * block_size);
+    xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w_ref(
+        g() * num_blocks * block_size);
+
+    xnnpack::fill_uniform_random_bits(weights.data(), weights.size(), rng);
+    std::generate(bias.begin(), bias.end(), std::ref(i32rng));
+    std::fill(packed_w.begin(), packed_w.end(), INT8_C(0x7B));
+    std::fill(packed_w_ref.begin(), packed_w_ref.end(), INT8_C(0x7B));
+
+    const int32_t* bias_data = nullbias() ? nullptr : bias.data();
+    const xnn_qs8_qc2w_packing_params packing_params = {
+        static_cast<int8_t>(izp()), 0.0f};
+
+    // Compute reference results.
+    auto reference_fn = unsigned_weight() ? xnn_pack_qs8_to_qu8_qc2w_gemm_goi_w
+                                          : xnn_pack_qs8_qc2w_gemm_goi_w;
+    reference_fn(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/k4,
+                 weights.data(), bias_data, /*scale=*/nullptr,
+                 packed_w_ref.data(), nr() * extra_bytes(), &packing_params);
+
+    // Call optimized micro-kernel.
+    packw(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/k4, weights.data(),
+          bias_data, /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
+          &packing_params);
+
+    // Verify bias, all packed weight bytes and extra bytes, block by block.
+    // Columns beyond n() are not written by the reference, so only the first
+    // n() columns of each block are compared.
+    for (size_t gi = 0; gi < g(); gi++) {
+      for (size_t nb = 0; nb < n(); nb += nr()) {
+        const size_t block_n = std::min(n() - nb, nr());
+        const size_t offset = (gi * num_blocks + nb / nr()) * block_size;
+        const int8_t* block = packed_w.data() + offset;
+        const int8_t* block_ref = packed_w_ref.data() + offset;
+        for (size_t ni = 0; ni < block_n; ni++) {
+          int32_t b, b_ref;
+          std::memcpy(&b, block + ni * sizeof(int32_t), sizeof(b));
+          std::memcpy(&b_ref, block_ref + ni * sizeof(int32_t), sizeof(b));
+          ASSERT_EQ(b, b_ref) << "bias at g " << gi << " n " << nb + ni
+                              << " of " << n() << ", k " << k();
+        }
+        const int8_t* w = block + nr() * sizeof(int32_t);
+        const int8_t* w_ref = block_ref + nr() * sizeof(int32_t);
+        for (size_t kb = 0; kb < packed_k_bytes; kb += kr() * sr()) {
+          for (size_t i = 0; i < nr() * kr() * sr(); i++) {
+            const size_t ni = i / kr() % nr();
+            if (ni < block_n) {
+              ASSERT_EQ((int32_t)w[kb * nr() + i],
+                        (int32_t)w_ref[kb * nr() + i])
+                  << "weight at g " << gi << " n " << nb + ni << " of " << n()
+                  << ", k byte " << kb + i % kr() << " of " << packed_k_bytes
+                  << ", k " << k();
+            }
+          }
+        }
+        const int8_t* extra = w + nr() * packed_k_bytes;
+        const int8_t* extra_ref = w_ref + nr() * packed_k_bytes;
+        for (size_t i = 0; i < nr() * extra_bytes(); i++) {
+          ASSERT_EQ((int32_t)extra[i], (int32_t)extra_ref[i])
+              << "extra byte " << i << " at g " << gi << " n " << nb;
         }
       }
     }
   }
 
   void Test(xnn_x16_packw_gemm_goi_ukernel_fn packw) const {
+    assert(extra_bytes() % sizeof(xnn_float16) == 0);
+    const size_t extra_elems = extra_bytes() / sizeof(xnn_float16);
+    const size_t block_elems = nr() * (1 + packed_k() + extra_elems);
+    const size_t num_blocks = packed_n() / nr();
+
     xnnpack::Buffer<xnn_float16> weights(g() * n() * n_stride());
     xnnpack::Buffer<xnn_float16> padded_weights(g() * n() * packed_k());
     xnnpack::Buffer<xnn_float16> bias(g() * n());
     xnnpack::Buffer<xnn_float16, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        g() * (packed_n() * packed_k() + packed_n()));
-    xnnpack::Buffer<xnn_float16> packed_w_ref(
-        g() * (packed_n() * packed_k() + packed_n()));
+        g() * num_blocks * block_elems);
+    xnnpack::Buffer<xnn_float16> packed_w_ref(g() * num_blocks * block_elems);
 
+    const xnn_float16 init_value = xnn_float16_from_bits(UINT16_C(0x1234));
     const xnn_float16 pad_value = xnn_float16_from_bits(UINT16_C(0xDEAD));
     std::iota(weights.begin(), weights.end(), 1.0f);
     std::iota(bias.begin(), bias.end(), 0.5f);
-    std::fill(packed_w.begin(), packed_w.end(),
-              xnn_float16_from_bits(UINT16_C(0x1234)));
+    std::fill(packed_w.begin(), packed_w.end(), init_value);
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), pad_value);
 
     // Mandate zero-padding of weights to packed_k() in K dimension.
@@ -593,14 +819,14 @@ class PackWMicrokernelTester {
         reinterpret_cast<const uint16_t*>(padded_weights.data()),
         reinterpret_cast<const uint16_t*>(bias_data),
         /*scale=*/nullptr, reinterpret_cast<uint16_t*>(packed_w_ref.data()),
-        /*extra_bytes=*/0, /*params=*/nullptr);
+        nr() * extra_bytes(), /*params=*/nullptr);
 
     // Call optimized micro-kernel.
     packw(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/n_stride(),
           reinterpret_cast<const uint16_t*>(weights.data()),
           reinterpret_cast<const uint16_t*>(bias_data), /*scale=*/nullptr,
-          reinterpret_cast<uint16_t*>(packed_w.data()),
-          /*extra_bytes=*/0, /*params=*/nullptr);
+          reinterpret_cast<uint16_t*>(packed_w.data()), nr() * extra_bytes(),
+          /*params=*/nullptr);
 
     // Verify results.
     for (size_t i = 0; i < packed_w.size(); i++) {
@@ -611,21 +837,39 @@ class PackWMicrokernelTester {
             << ", k " << k();
       }
     }
+    if (extra_elems > 0) {
+      for (size_t gi = 0; gi < g(); gi++) {
+        for (size_t bi = 0; bi < num_blocks; bi++) {
+          const size_t base =
+              (gi * num_blocks + bi) * block_elems + nr() * (1 + packed_k());
+          for (size_t i = 0; i < nr() * extra_elems; i++) {
+            ASSERT_EQ(packed_w[base + i], init_value)
+                << "extra element " << i << " at g " << gi << " block " << bi;
+          }
+        }
+      }
+    }
   }
 
   void TestGIO(xnn_x16_x32_packw_gemm_gio_ukernel_fn packw) const {
+    assert(extra_bytes() % sizeof(xnn_bfloat16) == 0);
+    const size_t extra_elems = extra_bytes() / sizeof(xnn_bfloat16);
+    const size_t block_elems = nr() * (2 + packed_k() + extra_elems);
+    const size_t num_blocks = packed_n() / nr();
+
     xnnpack::Buffer<xnn_bfloat16> weights(g() * n() * k());
     xnnpack::Buffer<float> bias(g() * n());
     xnnpack::Buffer<xnn_bfloat16, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        g() * (packed_n() * packed_k() + 2 * packed_n()));
-    xnnpack::Buffer<xnn_bfloat16> packed_w_ref(
-        g() * (packed_n() * packed_k() + 2 * packed_n()));
+        g() * num_blocks * block_elems);
+    xnnpack::Buffer<xnn_bfloat16> packed_w_ref(g() * num_blocks * block_elems);
 
+    const xnn_bfloat16 init_value = xnn_bfloat16_from_bits(UINT16_C(0x1234));
     const xnn_bfloat16 pad_value = xnn_bfloat16_from_bits(
         std::max(sr(), kr()) == 1 ? UINT16_C(0xDEAD) : 0);
     std::iota(weights.begin(), weights.end(), 1.0f);
 
     std::iota(bias.begin(), bias.end(), 0.5f);
+    std::fill(packed_w.begin(), packed_w.end(), init_value);
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), pad_value);
 
     const float* bias_data = nullbias() ? nullptr : bias.data();
@@ -634,14 +878,14 @@ class PackWMicrokernelTester {
     xnn_pack_bf16_f32_gemm_gio_w(g(), n(), k(), nr(), kr(), sr(), n(),
                                  weights.data(), bias_data,
                                  /*scale=*/nullptr, packed_w_ref.data(),
-                                 /*extra_bytes=*/0, /*params=*/nullptr);
+                                 nr() * extra_bytes(), /*params=*/nullptr);
 
     // Call optimized micro-kernel.
     packw(g(), n(), k(), nr(), kr(), sr(), n(),
           reinterpret_cast<const uint16_t*>(weights.data()),
           reinterpret_cast<const uint32_t*>(bias_data), /*scale=*/nullptr,
-          reinterpret_cast<uint16_t*>(packed_w.data()),
-          /*extra_bytes=*/0, /*params=*/nullptr);
+          reinterpret_cast<uint16_t*>(packed_w.data()), nr() * extra_bytes(),
+          /*params=*/nullptr);
 
     // Verify results.
     for (size_t i = 0; i < packed_w.size(); i++) {
@@ -652,20 +896,38 @@ class PackWMicrokernelTester {
             << ", k " << k();
       }
     }
+    if (extra_elems > 0) {
+      for (size_t gi = 0; gi < g(); gi++) {
+        for (size_t bi = 0; bi < num_blocks; bi++) {
+          const size_t base =
+              (gi * num_blocks + bi) * block_elems + nr() * (2 + packed_k());
+          for (size_t i = 0; i < nr() * extra_elems; i++) {
+            ASSERT_EQ(packed_w[base + i], init_value)
+                << "extra element " << i << " at g " << gi << " block " << bi;
+          }
+        }
+      }
+    }
   }
 
   void Test(xnn_x16_x32_packw_gemm_goi_ukernel_fn packw) const {
+    assert(extra_bytes() % sizeof(xnn_bfloat16) == 0);
+    const size_t extra_elems = extra_bytes() / sizeof(xnn_bfloat16);
+    const size_t block_elems = nr() * (2 + packed_k() + extra_elems);
+    const size_t num_blocks = packed_n() / nr();
+
     xnnpack::Buffer<xnn_bfloat16> weights(g() * n() * n_stride());
     xnnpack::Buffer<float> bias(g() * n());
     xnnpack::Buffer<xnn_bfloat16, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        g() * (packed_n() * packed_k() + 2 * packed_n()));
-    xnnpack::Buffer<xnn_bfloat16> packed_w_ref(
-        g() * (packed_n() * packed_k() + 2 * packed_n()));
+        g() * num_blocks * block_elems);
+    xnnpack::Buffer<xnn_bfloat16> packed_w_ref(g() * num_blocks * block_elems);
 
+    const xnn_bfloat16 init_value = xnn_bfloat16_from_bits(UINT16_C(0x1234));
     const xnn_bfloat16 pad_value = xnn_bfloat16_from_bits(
         std::max(sr(), kr()) == 1 ? UINT16_C(0xDEAD) : 0);
     std::iota(weights.begin(), weights.end(), 1.0f);
     std::iota(bias.begin(), bias.end(), 0.5f);
+    std::fill(packed_w.begin(), packed_w.end(), init_value);
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), pad_value);
 
     const float* bias_data = nullbias() ? nullptr : bias.data();
@@ -675,14 +937,14 @@ class PackWMicrokernelTester {
                                  /*n_stride=*/n_stride(), weights.data(),
                                  bias_data,
                                  /*scale=*/nullptr, packed_w_ref.data(),
-                                 /*extra_bytes=*/0, /*params=*/nullptr);
+                                 nr() * extra_bytes(), /*params=*/nullptr);
 
     // Call optimized micro-kernel.
     packw(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/n_stride(),
           reinterpret_cast<const uint16_t*>(weights.data()),
           reinterpret_cast<const uint32_t*>(bias_data), /*scale=*/nullptr,
-          reinterpret_cast<uint16_t*>(packed_w.data()),
-          /*extra_bytes=*/0, /*params=*/nullptr);
+          reinterpret_cast<uint16_t*>(packed_w.data()), nr() * extra_bytes(),
+          /*params=*/nullptr);
 
     // Verify results.
     for (size_t i = 0; i < packed_w.size(); i++) {
@@ -693,21 +955,38 @@ class PackWMicrokernelTester {
             << ", k " << k();
       }
     }
+    if (extra_elems > 0) {
+      for (size_t gi = 0; gi < g(); gi++) {
+        for (size_t bi = 0; bi < num_blocks; bi++) {
+          const size_t base =
+              (gi * num_blocks + bi) * block_elems + nr() * (2 + packed_k());
+          for (size_t i = 0; i < nr() * extra_elems; i++) {
+            ASSERT_EQ(packed_w[base + i], init_value)
+                << "extra element " << i << " at g " << gi << " block " << bi;
+          }
+        }
+      }
+    }
   }
 
   void Test(xnn_x32_packw_gemm_goi_ukernel_fn packw) const {
+    assert(extra_bytes() % sizeof(uint32_t) == 0);
+    const size_t extra_elems = extra_bytes() / sizeof(uint32_t);
+    const size_t block_elems = nr() * (1 + packed_k() + extra_elems);
+    const size_t num_blocks = packed_n() / nr();
+
     xnnpack::Buffer<uint32_t> weights(g() * n() * n_stride());
     xnnpack::Buffer<uint32_t> padded_weights(g() * n() * packed_k());
     xnnpack::Buffer<uint32_t> bias(g() * n());
     xnnpack::Buffer<uint32_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        g() * (packed_n() * packed_k() + packed_n()));
-    xnnpack::Buffer<uint32_t> packed_w_ref(
-        g() * (packed_n() * packed_k() + packed_n()));
+        g() * num_blocks * block_elems);
+    xnnpack::Buffer<uint32_t> packed_w_ref(g() * num_blocks * block_elems);
 
+    const uint32_t init_value = UINT32_C(0x12345678);
     const uint32_t pad_value = UINT32_C(0xDEADBEEF);
     std::iota(weights.begin(), weights.end(), UINT32_C(0x00000001));
     std::iota(bias.begin(), bias.end(), UINT32_C(0x80000000));
-    std::fill(packed_w.begin(), packed_w.end(), UINT32_C(0x12345678));
+    std::fill(packed_w.begin(), packed_w.end(), init_value);
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), pad_value);
 
     // Mandate zero-padding of weights to packed_k() in K dimension.
@@ -729,13 +1008,13 @@ class PackWMicrokernelTester {
         reinterpret_cast<const float*>(padded_weights.data()),
         reinterpret_cast<const float*>(bias_data),
         /*scale=*/nullptr, reinterpret_cast<float*>(packed_w_ref.data()),
-        /*extra_bytes=*/0, /*params=*/nullptr);
+        nr() * extra_bytes(), /*params=*/nullptr);
 
     // Call optimized micro-kernel.
     packw(g(), n(), k(), nr(), kr(), sr(), /*n_stride=*/n_stride(),
           weights.data(), bias_data,
-          /*scale=*/nullptr, packed_w.data(),
-          /*extra_bytes=*/0, /*params=*/nullptr);
+          /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
+          /*params=*/nullptr);
 
     // Verify results.
     for (size_t i = 0; i < packed_w.size(); i++) {
@@ -746,21 +1025,38 @@ class PackWMicrokernelTester {
             << ", k " << k();
       }
     }
+    if (extra_elems > 0) {
+      for (size_t gi = 0; gi < g(); gi++) {
+        for (size_t bi = 0; bi < num_blocks; bi++) {
+          const size_t base =
+              (gi * num_blocks + bi) * block_elems + nr() * (1 + packed_k());
+          for (size_t i = 0; i < nr() * extra_elems; i++) {
+            ASSERT_EQ(packed_w[base + i], init_value)
+                << "extra element " << i << " at g " << gi << " block " << bi;
+          }
+        }
+      }
+    }
   }
 
   void TestGIO(xnn_x32_packw_gemm_gio_ukernel_fn packw) const {
+    assert(extra_bytes() % sizeof(uint32_t) == 0);
+    const size_t extra_elems = extra_bytes() / sizeof(uint32_t);
+    const size_t block_elems = nr() * (1 + packed_k() + extra_elems);
+    const size_t num_blocks = packed_n() / nr();
+
     xnnpack::Buffer<uint32_t> weights(g() * n() * k());
     xnnpack::Buffer<uint32_t> padded_weights(g() * n() * packed_k());
     xnnpack::Buffer<uint32_t> bias(g() * n());
     xnnpack::Buffer<uint32_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        g() * (packed_n() * packed_k() + packed_n()));
-    xnnpack::Buffer<uint32_t> packed_w_ref(
-        g() * (packed_n() * packed_k() + packed_n()));
+        g() * num_blocks * block_elems);
+    xnnpack::Buffer<uint32_t> packed_w_ref(g() * num_blocks * block_elems);
 
+    const uint32_t init_value = UINT32_C(0x12345678);
     const uint32_t pad_value = UINT32_C(0xDEADBEEF);
     std::iota(weights.begin(), weights.end(), UINT32_C(0x00000003));
     std::iota(bias.begin(), bias.end(), UINT32_C(0x80000000));
-    std::fill(packed_w.begin(), packed_w.end(), UINT32_C(0x12345678));
+    std::fill(packed_w.begin(), packed_w.end(), init_value);
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), pad_value);
 
     // Mandate zero-padding of weights to packed_k() in K dimension.
@@ -782,19 +1078,12 @@ class PackWMicrokernelTester {
         reinterpret_cast<const float*>(padded_weights.data()),
         reinterpret_cast<const float*>(bias_data),
         /*scale=*/nullptr, reinterpret_cast<float*>(packed_w_ref.data()),
-        /*extra_bytes=*/0, /*params=*/nullptr);
+        nr() * extra_bytes(), /*params=*/nullptr);
 
     // Call optimized micro-kernel.
     packw(g(), n(), k(), nr(), kr(), sr(), n(), weights.data(), bias_data,
-          /*scale=*/nullptr, packed_w.data(),
-          /*extra_bytes=*/0, /*params=*/nullptr);
-
-    // Verify bias results.
-    for (size_t i = 0; i < packed_n(); i++) {
-      if (packed_w_ref[i] != pad_value) {  // Allow pad to differ
-        EXPECT_EQ((int32_t)packed_w[i], (int32_t)packed_w_ref[i]);
-      }
-    }
+          /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
+          /*params=*/nullptr);
 
     // Verify results.
     for (size_t i = 0; i < packed_w.size(); i++) {
@@ -808,21 +1097,38 @@ class PackWMicrokernelTester {
             << "at n " << i << " of " << packed_w.size();
       }
     }
+    if (extra_elems > 0) {
+      for (size_t gi = 0; gi < g(); gi++) {
+        for (size_t bi = 0; bi < num_blocks; bi++) {
+          const size_t base =
+              (gi * num_blocks + bi) * block_elems + nr() * (1 + packed_k());
+          for (size_t i = 0; i < nr() * extra_elems; i++) {
+            ASSERT_EQ(packed_w[base + i], init_value)
+                << "extra element " << i << " at g " << gi << " block " << bi;
+          }
+        }
+      }
+    }
   }
 
   void TestGIO(xnn_x16_packw_gemm_gio_ukernel_fn packw) const {
+    assert(extra_bytes() % sizeof(uint16_t) == 0);
+    const size_t extra_elems = extra_bytes() / sizeof(uint16_t);
+    const size_t block_elems = nr() * (1 + packed_k() + extra_elems);
+    const size_t num_blocks = packed_n() / nr();
+
     xnnpack::Buffer<uint16_t> weights(g() * k() * k_stride());
     xnnpack::Buffer<uint16_t> padded_weights(g() * packed_k() * k_stride());
     xnnpack::Buffer<uint16_t> bias(g() * n());
     xnnpack::Buffer<uint16_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
-        g() * (packed_n() * packed_k() + packed_n()));
-    xnnpack::Buffer<uint16_t> packed_w_ref(
-        g() * (packed_n() * packed_k() + packed_n()));
+        g() * num_blocks * block_elems);
+    xnnpack::Buffer<uint16_t> packed_w_ref(g() * num_blocks * block_elems);
 
+    const uint16_t init_value = UINT16_C(0x1234);
     const uint16_t pad_value = UINT16_C(0xBEEF);
     std::iota(weights.begin(), weights.end(), UINT16_C(0x0003));
     std::iota(bias.begin(), bias.end(), UINT16_C(0x8000));
-    std::fill(packed_w.begin(), packed_w.end(), UINT16_C(0x1234));
+    std::fill(packed_w.begin(), packed_w.end(), init_value);
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), pad_value);
 
     std::fill(padded_weights.begin(), padded_weights.end(), 0);
@@ -840,17 +1146,29 @@ class PackWMicrokernelTester {
     xnn_pack_f16_gemm_gio_w(g(), n(), packed_k(), nr(), kr(), sr(), k_stride(),
                             padded_weights.data(), bias_data,
                             /*scale=*/nullptr, packed_w_ref.data(),
-                            /*extra_bytes=*/0, /*params=*/nullptr);
+                            nr() * extra_bytes(), /*params=*/nullptr);
 
     packw(g(), n(), k(), nr(), kr(), sr(), k_stride(), weights.data(),
-          bias_data, /*scale=*/nullptr, packed_w.data(),
-          /*extra_bytes=*/0, /*params=*/nullptr);
+          bias_data, /*scale=*/nullptr, packed_w.data(), nr() * extra_bytes(),
+          /*params=*/nullptr);
 
     for (size_t i = 0; i < packed_w.size(); i++) {
       if (packed_w_ref[i] != pad_value) {
         ASSERT_EQ(packed_w[i], packed_w_ref[i])
             << "at position " << i << " / " << packed_w.size() << ", n " << n()
             << ", k " << k();
+      }
+    }
+    if (extra_elems > 0) {
+      for (size_t gi = 0; gi < g(); gi++) {
+        for (size_t bi = 0; bi < num_blocks; bi++) {
+          const size_t base =
+              (gi * num_blocks + bi) * block_elems + nr() * (1 + packed_k());
+          for (size_t i = 0; i < nr() * extra_elems; i++) {
+            ASSERT_EQ(packed_w[base + i], init_value)
+                << "extra element " << i << " at g " << gi << " block " << bi;
+          }
+        }
       }
     }
   }
@@ -1000,6 +1318,8 @@ class PackWMicrokernelTester {
   size_t k_stride_{0};
   size_t bl_{1};
   bool nullbias_{false};
+  bool nullkzp_{false};
+  size_t extra_bytes_{0};
   size_t izp_{0};
   bool unsigned_weight_{false};
   size_t kzp_{8};

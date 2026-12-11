@@ -263,6 +263,23 @@ TEST_P(XnnTest, null_bias) {
   }
 }
 
+TEST_P(XnnTest, extra_bytes) {
+  TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
+  const size_t nr = GetParam().nr * GetParam().nr_scale;
+  const size_t rem = nr > 3 ? 3 : 1;
+  for (size_t n : {rem, nr, nr * 2 + rem}) {
+    PackWMicrokernelTester()
+        .g(2)
+        .n(n)
+        .k(GetParam().kblock + 1)
+        .nr(nr)
+        .kr(GetParam().kr)
+        .sr(GetParam().sr)
+        .extra_bytes(2 * sizeof(float))
+        .Test(GetParam().ukernel);
+  }
+}
+
 INSTANTIATE_TEST_SUITE_P(x32_packw, XnnTest, testing::ValuesIn(xnn_test_params),
                          GetTestName);
 
@@ -468,6 +485,23 @@ TEST_P(XnnTestGIO, g_gt_1) {
         }
       }
     }
+  }
+}
+
+TEST_P(XnnTestGIO, extra_bytes) {
+  TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
+  const size_t nr = GetParam().nr * GetParam().nr_scale;
+  const size_t rem = nr > 3 ? 3 : 1;
+  for (size_t n : {rem, nr, nr * 2 + rem}) {
+    PackWMicrokernelTester()
+        .g(2)
+        .n(n)
+        .k(GetParam().kblock + 1)
+        .nr(nr)
+        .kr(GetParam().kr)
+        .sr(GetParam().sr)
+        .extra_bytes(2 * sizeof(float))
+        .TestGIO(GetParam().ukernel);
   }
 }
 

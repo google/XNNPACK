@@ -98,6 +98,7 @@ void xnn_x32_packw_gemm_gio_ukernel_x${NR}__avx512f_u${KBLOCK}${"_prfm" if PREFE
         w += k_stride;
         packed_w += ${NR};
       }
+      packed_w = (float*) ((uintptr_t) packed_w + extra_bytes);
       w = w - kc * k_stride + ${NR};  // Advance to next column of ${NR} floats
     }
 
@@ -131,6 +132,7 @@ void xnn_x32_packw_gemm_gio_ukernel_x${NR}__avx512f_u${KBLOCK}${"_prfm" if PREFE
         w += k_stride;
         packed_w += ${NR};
       }
+      packed_w = (float*) ((uintptr_t) packed_w + extra_bytes);
     }
     weights += nc * kc;
   } while (--g != 0);

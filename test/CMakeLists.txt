@@ -115,7 +115,9 @@ SET(MICROKERNEL_UNIT_TESTS
     indirection
     packing
     qb4-packw
+    qd8-qc2w-packw
     qs8-packw
+    qs8-qc2w-packw
     qs8-qc4w-packw
     qu8-packw
     qu8-vlrelu

@@ -95,7 +95,6 @@ tools/xngen src/x8-packw/kr-sse2.c.in -D NR=16 -D KR=8 -D DATATYPE=QC4UW -D IZP=
 
 ### AVXVNNI micro-kernels
 ### C4 packing for AMX
-tools/xngen src/x8-packw/c4-avxvnni.c.in -D NR=64 -D KR=4 -D DATATYPE=QS8 -D TYPE=int8_t -D IZP=0   -D AVX=10 -D VARIANT=     -D PREFETCH=0 -o src/qs8-packw/gen/qs8-packw-x64c4-gemm-goi-avx256vnni.c &
 tools/xngen src/x8-packw/c4-avxvnni.c.in -D NR=64 -D KR=4 -D DATATYPE=QS8 -D TYPE=int8_t -D IZP=0   -D AVX=10 -D VARIANT=     -D PREFETCH=1 -o src/qs8-packw/gen/qs8-packw-x64c4-gemm-goi-avx256vnni-prfm.c &
 
 ### C8 packing
@@ -161,6 +160,14 @@ tools/xngen src/x8-packw/kr-avxvnni.c.in -D NR=16 -D KR=8 -D DATATYPE=QS4 -D TYP
 tools/xngen src/x8-packw/kr-avxvnni.c.in -D NR=16 -D KR=8 -D DATATYPE=QS4 -D TYPE=int8_t -D IZP=0   -D AVX=10 -D VARIANT=     -D PREFETCH=1 -o src/qs8-qc4w-packw/gen/qs8-qc4w-packw-x16c8-gemm-goi-avx256vnni-prfm.c &
 tools/xngen src/x8-packw/kr-avxvnni.c.in -D NR=16 -D KR=8 -D DATATYPE=QS4 -D TYPE=int8_t -D IZP=128  -D AVX=10 -D VARIANT=     -D PREFETCH=0 -o src/qs8-qc4w-packw/gen/qs8-to-qu8-qc4w-packw-x16c8-gemm-goi-avx256vnni.c &
 tools/xngen src/x8-packw/kr-avxvnni.c.in -D NR=16 -D KR=8 -D DATATYPE=QS4 -D TYPE=int8_t -D IZP=128  -D AVX=10 -D VARIANT=     -D PREFETCH=1 -o src/qs8-qc4w-packw/gen/qs8-to-qu8-qc4w-packw-x16c8-gemm-goi-avx256vnni-prfm.c &
+
+### QD8 QC2W C8 packing
+tools/xngen src/x8-packw/kr-avx2-qc2w.c.in -D NR=8  -D KR=8 -D DATATYPE=QD8 -D AVX=2  -D PREFETCH=1 -o src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x8c8-gemm-goi-avx2-prfm.c &
+tools/xngen src/x8-packw/kr-avx2-qc2w.c.in -D NR=16 -D KR=8 -D DATATYPE=QD8 -D AVX=10 -D PREFETCH=1 -o src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x16c8-gemm-goi-avx256skx-prfm.c &
+tools/xngen src/x8-packw/c4-avxvnni-qc2w.c.in -D NR=64 -D KR=4 -D DATATYPE=QD8 -D PREFETCH=1 -o src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x64c4-gemm-goi-avx256vnni-prfm.c &
+
+### QS8 QC2W C8 packing
+tools/xngen src/x8-packw/kr-avx2-qc2w.c.in -D NR=8  -D KR=8 -D DATATYPE=QS8_TO_QU8 -D AVX=2  -D PREFETCH=1 -o src/qs8-qc2w-packw/gen/qs8-to-qu8-qc2w-packw-x8c8-gemm-goi-avx2-prfm.c &
 
 ### QU8 C8 packing
 tools/xngen src/x8-packw/kr-avxvnni.c.in -D NR=8  -D KR=8 -D DATATYPE=QU8 -D TYPE=int8_t -D IZP=0   -D AVX=2  -D VARIANT=MADD -D PREFETCH=0 -o src/qu8-packw/gen/qu8-packw-x8c8-gemm-goi-avx2-madd.c &

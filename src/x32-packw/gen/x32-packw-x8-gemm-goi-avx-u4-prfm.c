@@ -389,6 +389,7 @@ void xnn_x32_packw_gemm_goi_ukernel_x8__avx_u4_prfm(
           packed_w += 8;
         }
       }
+      packed_w = (float*) ((uintptr_t) packed_w + extra_bytes);
     }
     weights += nc * n_stride;
   } while (--g != 0);
