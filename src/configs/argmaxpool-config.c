@@ -51,7 +51,13 @@ static void init_f32_argmaxpool_config(void) {
   #elif XNN_ARCH_WASMSIMD || XNN_ARCH_WASMRELAXEDSIMD
     f32_argmaxpool_config.ukernel = XNN_INIT_ARGMAXPOOL_UKERNEL(xnn_f32_argmaxpool_ukernel_9p8x__wasmsimd_c4);
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
-    f32_argmaxpool_config.ukernel = XNN_INIT_ARGMAXPOOL_UKERNEL(xnn_f32_argmaxpool_ukernel_9p8x__rvv_u1v);
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
+      f32_argmaxpool_config.ukernel = XNN_INIT_ARGMAXPOOL_UKERNEL(xnn_f32_argmaxpool_ukernel_9p8x__rvv_u1v);
+    } else {
+      f32_argmaxpool_config.ukernel = XNN_INIT_ARGMAXPOOL_UKERNEL(xnn_f32_argmaxpool_ukernel_9p8x__scalar_c1);
+    }
   #else
     f32_argmaxpool_config.ukernel = XNN_INIT_ARGMAXPOOL_UKERNEL(xnn_f32_argmaxpool_ukernel_9p8x__scalar_c1);
   #endif
