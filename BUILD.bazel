@@ -1703,6 +1703,14 @@ selects.config_setting_group(
     ],
 )
 
+selects.config_setting_group(
+    name = "arm_aarch64_neondotfp16_enabled",
+    match_all = [
+        ":arm_neondotfp16_enabled",
+        "//build_config:aarch64",
+    ],
+)
+
 alias(
     name = "arm_fp16_vector_enabled",
     actual = select({

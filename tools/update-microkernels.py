@@ -124,6 +124,16 @@ def _extract_microkernels_from_file(args):
     return _MICROKERNEL_NAME_REGEX.findall(f.read())
 
 
+def _assembly_key(arch, microkernels):
+  if arch == 'aarch64':
+    # Some qd8-f16 filenames say neondot but their symbols also require FP16.
+    for name in microkernels:
+      isa = name.partition('__asm_aarch64_')[2].partition('_')[0]
+      if isa in ('neondot', 'neonfp16arith', 'neondotfp16arith'):
+        return f'{isa}_{arch}'
+  return arch
+
+
 def overwrite_if_changed(filepath, content):
   if isinstance(content, io.IOBase):
     content.seek(0)
@@ -324,7 +334,8 @@ def main(args):
     elif ext == '.S':
       for component in basename.split('-'):
         if component in _ARCH_LIST:
-          asm_microkernels_per_arch[component].append(filepath)
+          key = _assembly_key(component, microkernels)
+          asm_microkernels_per_arch.setdefault(key, []).append(filepath)
           break
       else:
         print('Unknown architecture for assembly microkernel %s' % filepath)
@@ -535,7 +546,11 @@ def all_srcs_for_arch(arch):
     for key in keys:
       arch_microkernels_cmake_filename = key + '_microkernels.cmake'
       with io.StringIO() as arch_microkernels_cmake:
-        copyright_year = 2026 if key in ('ace', 'hmx', 'sme2') else 2022
+        copyright_year = (
+            2026
+            if key in ('ace', 'hmx', 'neondotfp16arith_aarch64', 'sme2')
+            else 2022
+        )
         arch_microkernels_cmake.write(f"""\
 # Copyright {copyright_year} Google LLC
 #
