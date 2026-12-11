@@ -535,6 +535,225 @@ TEST(CONSTANT_PAD_THEN_CONVOLUTION, not_fused_due_to_padding_value_not_zero) {
   ASSERT_EQ(tester.NumOperators(), 2);
 }
 
+static std::vector<const xnn_node*> NodesOfType(const SubgraphTester& tester,
+                                                xnn_node_type type) {
+  std::vector<const xnn_node*> nodes;
+  for (uint32_t i = 0; i < tester.NumNodes(); ++i) {
+    const xnn_node* node = tester.Node(i);
+    if (node->type == type) {
+      nodes.push_back(node);
+    }
+  }
+  return nodes;
+}
+
+TEST(CONSTANT_PAD_THEN_CONVOLUTION, fusion_fp16) {
+  SubgraphTester tester(5);
+  uint32_t input_id = 0;
+  uint32_t intermediate_id = 1;
+  uint32_t filter_id = 2;
+  uint32_t bias_id = 3;
+  uint32_t output_id = 4;
+  std::vector<size_t> pre_paddings = {0, 2, 4, 0};
+  std::vector<size_t> post_paddings = {0, 6, 8, 0};
+  float padding_value = 0.0f;
+  xnnpack::Buffer<xnn_float16> filter_data(32 * 3 * 3 * 3);
+  xnnpack::Buffer<xnn_float16> bias_data(32);
+
+  xnnpack::Buffer<xnn_float16> input_data(1 * 6 * 6 * 3);
+  tester.AddStaticTensor({1, 6, 6, 3}, input_id, input_data.data())
+      .AddDynamicTensor({1, 14, 18, 3}, intermediate_id, xnn_datatype_fp16)
+      .AddStaticTensorF16({32, 3, 3, 3}, filter_id, filter_data.data())
+      .AddStaticTensorF16({32}, bias_id, bias_data.data())
+      .AddOutputTensor<xnn_float16>({1, 6, 8, 32}, output_id)
+      .AddConstantPad(pre_paddings, post_paddings, padding_value, input_id,
+                      intermediate_id)
+      .AddConvolution2D(
+          ConvolutionParams{
+              Padding{0, 0, 0, 0},
+              Kernel{3, 3},
+              Subsampling{2, 2},
+              Dilation{1, 1},
+              /*groups=*/1,
+              /*group_input_channels=*/3,
+              /*group_output_channels=*/32,
+          },
+          intermediate_id, filter_id, bias_id, output_id)
+      .Optimize();
+
+  EXPECT_TRUE(NodesOfType(tester, xnn_node_type_static_constant_pad).empty());
+  const auto conv_nodes = NodesOfType(tester, xnn_node_type_convolution_2d);
+  ASSERT_EQ(conv_nodes.size(), 1u);
+  const auto& params = conv_nodes.front()->params.convolution_2d;
+  EXPECT_EQ(params.input_padding_top, 2);
+  EXPECT_EQ(params.input_padding_left, 4);
+  EXPECT_EQ(params.input_padding_right, 8);
+  EXPECT_EQ(params.input_padding_bottom, 6);
+}
+
+TEST(CONSTANT_PAD_THEN_CONVOLUTION,
+     not_fused_due_to_fp16_padding_value_not_zero) {
+  SubgraphTester tester(5);
+  uint32_t input_id = 0;
+  uint32_t intermediate_id = 1;
+  uint32_t filter_id = 2;
+  uint32_t bias_id = 3;
+  uint32_t output_id = 4;
+  std::vector<size_t> pre_paddings = {0, 2, 4, 0};
+  std::vector<size_t> post_paddings = {0, 6, 8, 0};
+  float padding_value = 1.0f;
+  xnnpack::Buffer<xnn_float16> filter_data(32 * 3 * 3 * 3);
+  xnnpack::Buffer<xnn_float16> bias_data(32);
+
+  xnnpack::Buffer<xnn_float16> input_data(1 * 6 * 6 * 3);
+  tester.AddStaticTensor({1, 6, 6, 3}, input_id, input_data.data())
+      .AddDynamicTensor({1, 14, 18, 3}, intermediate_id, xnn_datatype_fp16)
+      .AddStaticTensorF16({32, 3, 3, 3}, filter_id, filter_data.data())
+      .AddStaticTensorF16({32}, bias_id, bias_data.data())
+      .AddOutputTensor<xnn_float16>({1, 6, 8, 32}, output_id)
+      .AddConstantPad(pre_paddings, post_paddings, padding_value, input_id,
+                      intermediate_id)
+      .AddConvolution2D(
+          ConvolutionParams{
+              Padding{0, 0, 0, 0},
+              Kernel{3, 3},
+              Subsampling{2, 2},
+              Dilation{1, 1},
+              /*groups=*/1,
+              /*group_input_channels=*/3,
+              /*group_output_channels=*/32,
+          },
+          intermediate_id, filter_id, bias_id, output_id)
+      .Optimize();
+
+  EXPECT_EQ(NodesOfType(tester, xnn_node_type_static_constant_pad).size(), 1u);
+  const auto conv_nodes = NodesOfType(tester, xnn_node_type_convolution_2d);
+  ASSERT_EQ(conv_nodes.size(), 1u);
+  const auto& params = conv_nodes.front()->params.convolution_2d;
+  EXPECT_EQ(params.input_padding_top, 0);
+  EXPECT_EQ(params.input_padding_left, 0);
+  EXPECT_EQ(params.input_padding_right, 0);
+  EXPECT_EQ(params.input_padding_bottom, 0);
+}
+
+TEST(CONSTANT_PAD_THEN_CONVOLUTION, fp16_combined_padding_exceeds_uint32) {
+  SubgraphTester tester(4);
+  xnnpack::Buffer<xnn_float16> input(1, xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<xnn_float16> filter(1, xnnpack::XnnExtraBytes);
+  tester.AddStaticTensor({1, 1, 1, 1}, 0, input.data())
+      .AddDynamicTensor({1, 2, 1, 1}, 1, xnn_datatype_fp16)
+      .AddStaticTensor({1, 1, 1, 1}, 2, filter.data())
+      .AddOutputTensor<xnn_float16>({1, 2, 1, 1}, 3)
+      .AddConstantPad({0, 1, 0, 0}, {0, 0, 0, 0}, 0.0f, 0, 1)
+      .AddConvolution2D(
+          ConvolutionParams{Padding{UINT32_MAX, 0, 0, 0}, Kernel{1, 1},
+                            Subsampling{UINT32_MAX, 1}, Dilation{1, 1}, 1, 1,
+                            1},
+          1, 2, XNN_INVALID_VALUE_ID, 3)
+      .Optimize();
+
+  EXPECT_EQ(NodesOfType(tester, xnn_node_type_static_constant_pad).size(), 1u);
+  const auto conv_nodes = NodesOfType(tester, xnn_node_type_convolution_2d);
+  ASSERT_EQ(conv_nodes.size(), 1u);
+  EXPECT_EQ(conv_nodes.front()->params.convolution_2d.input_padding_top,
+            UINT32_MAX);
+}
+
+template <typename T, typename Y>
+static void TestFusedPadAfterReshape(bool depthwise) {
+  SubgraphTester tester(5);
+  xnnpack::Buffer<T> input(9, T(1.0f), xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<T> filter(9, T(1.0f), xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<Y> output(9);
+  tester.AddInputTensor({9}, input.data(), 0)
+      .AddDynamicTensor({1, 3, 3, 1}, 1, xnn_datatype_of<T>())
+      .AddDynamicTensor({1, 5, 5, 1}, 2, xnn_datatype_of<T>())
+      .AddStaticTensor({1, 3, 3, 1}, 3, filter.data())
+      .AddOutputTensor({1, 3, 3, 1}, output.data(), 4);
+  const size_t shape[] = {0, 3, 3, 1};
+  ASSERT_EQ(xnn_define_static_reshape(tester.Subgraph(), 4, shape, 0, 1, 0),
+            xnn_status_success);
+  tester.AddConstantPad({0, 1, 1, 0}, {0, 1, 1, 0}, 0.0f, 1, 2);
+  if (depthwise) {
+    tester.AddDepthwiseConvolution2D(
+        DepthwiseConvolutionParams{Padding{0, 0, 0, 0}, Kernel{3, 3},
+                                   Subsampling{1, 1}, Dilation{1, 1}, 1, 1},
+        2, 3, XNN_INVALID_VALUE_ID, 4);
+  } else {
+    tester.AddConvolution2D(
+        ConvolutionParams{Padding{0, 0, 0, 0}, Kernel{3, 3}, Subsampling{1, 1},
+                          Dilation{1, 1}, 1, 1, 1},
+        2, 3, XNN_INVALID_VALUE_ID, 4);
+  }
+  const xnn_status status = tester.CreateRuntime();
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(status, xnn_status_success);
+  for (size_t i = 0; i < tester.NumNodes(); ++i) {
+    EXPECT_NE(tester.Node(i)->type, xnn_node_type_static_constant_pad);
+  }
+  ASSERT_EQ(tester.ReshapeRuntime().SetupRuntime().InvokeRuntime(),
+            xnn_status_success);
+  const float expected[] = {4, 6, 4, 6, 9, 6, 4, 6, 4};
+  for (size_t i = 0; i < 9; ++i) {
+    EXPECT_EQ(float(output[i]), expected[i]) << i;
+  }
+}
+
+TEST(CONSTANT_PAD_THEN_CONVOLUTION, fusion_fp16_after_static_reshape) {
+  TestFusedPadAfterReshape<xnn_float16, xnn_float16>(false);
+}
+
+TEST(CONSTANT_PAD_THEN_CONVOLUTION, fusion_bf16_after_static_reshape) {
+  TestFusedPadAfterReshape<xnn_bfloat16, float>(false);
+}
+
+TEST(CONSTANT_PAD_THEN_DEPTHWISE_CONVOLUTION,
+     fusion_fp16_after_static_reshape) {
+  TestFusedPadAfterReshape<xnn_float16, xnn_float16>(true);
+}
+
+template <typename T, typename Y>
+static void TestPadThenConvEmptyHeight() {
+  for (uint32_t flags : {0u, XNN_FLAG_NO_OPERATOR_FUSION}) {
+    SubgraphTester tester(4);
+    xnnpack::Buffer<T> input(3, xnnpack::XnnExtraBytes);
+    xnnpack::Buffer<T> filter(9, T(1.0f), xnnpack::XnnExtraBytes);
+    xnnpack::Buffer<Y> output(2);
+    tester.AddInputTensor({1, 1, 3, 1}, input.data(), 0)
+        .AddDynamicTensor({1, 4, 3, 1}, 1, xnn_datatype_of<T>())
+        .AddStaticTensor({1, 3, 3, 1}, 2, filter.data())
+        .AddOutputTensor({1, 2, 1, 1}, output.data(), 3)
+        .AddConstantPad({0, 1, 0, 0}, {0, 2, 0, 0}, 0.0f, 0, 1)
+        .AddConvolution2D(
+            ConvolutionParams{Padding{0, 0, 0, 0}, Kernel{3, 3},
+                              Subsampling{1, 1}, Dilation{1, 1}, 1, 1, 1},
+            1, 2, XNN_INVALID_VALUE_ID, 3);
+    const xnn_status status = tester.CreateRuntime(nullptr, flags);
+    if (status == xnn_status_unsupported_hardware) {
+      GTEST_SKIP();
+    }
+    ASSERT_EQ(status, xnn_status_success);
+    ASSERT_EQ(tester.ReshapeRuntime().Status(), xnn_status_success);
+    output[0] = Y(1.0f);
+    tester.ReshapeExternalTensor({1, 0, 3, 1}, input.data(), 0);
+    ASSERT_EQ(tester.ReshapeRuntime().SetupRuntime().InvokeRuntime(),
+              xnn_status_success);
+    EXPECT_EQ(tester.GetExternalTensorShape(3),
+              (std::vector<size_t>{1, 1, 1, 1}));
+    EXPECT_EQ(float(output[0]), 0.0f);
+  }
+}
+
+TEST(CONSTANT_PAD_THEN_CONVOLUTION, fp16_reshape_to_empty_height) {
+  TestPadThenConvEmptyHeight<xnn_float16, xnn_float16>();
+}
+
+TEST(CONSTANT_PAD_THEN_CONVOLUTION, bf16_reshape_to_empty_height) {
+  TestPadThenConvEmptyHeight<xnn_bfloat16, float>();
+}
+
 TEST(CONSTANT_PAD_THEN_DEPTHWISE_CONVOLUTION, fusion) {
   RuntimeTester tester(5);
   uint32_t input_id = 0;
@@ -575,6 +794,46 @@ TEST(CONSTANT_PAD_THEN_DEPTHWISE_CONVOLUTION, fusion) {
       tester.Node(1)->params.depthwise_convolution_2d.input_padding_bottom, 6);
   ASSERT_EQ(tester.Node(1)->outputs[0], output_id);
   ASSERT_EQ(unoptimized_output, optimized_output);
+}
+
+TEST(CONSTANT_PAD_THEN_DEPTHWISE_CONVOLUTION, fusion_fp16) {
+  SubgraphTester tester(5);
+  uint32_t input_id = 0;
+  uint32_t intermediate_id = 1;
+  uint32_t filter_id = 2;
+  uint32_t bias_id = 3;
+  uint32_t output_id = 4;
+  std::vector<size_t> pre_paddings = {0, 2, 4, 0};
+  std::vector<size_t> post_paddings = {0, 6, 8, 0};
+  float padding_value = 0.0f;
+  xnnpack::Buffer<xnn_float16> filter_data(1 * 3 * 3 * 4);
+  xnnpack::Buffer<xnn_float16> bias_data(4);
+
+  xnnpack::Buffer<xnn_float16> input_data(1 * 6 * 6 * 4);
+  tester.AddStaticTensor({1, 6, 6, 4}, input_id, input_data.data())
+      .AddDynamicTensor({1, 14, 18, 4}, intermediate_id, xnn_datatype_fp16)
+      .AddStaticTensorF16({1, 3, 3, 4}, filter_id, filter_data.data())
+      .AddStaticTensorF16({4}, bias_id, bias_data.data())
+      .AddOutputTensor<xnn_float16>({1, 12, 16, 4}, output_id)
+      .AddConstantPad(pre_paddings, post_paddings, padding_value, input_id,
+                      intermediate_id)
+      .AddDepthwiseConvolution2D(
+          DepthwiseConvolutionParams{Padding{0, 0, 0, 0}, Kernel{3, 3},
+                                     Subsampling{1, 1}, Dilation{1, 1},
+                                     /*depth_multiplier=*/1,
+                                     /*input_channels=*/4},
+          intermediate_id, filter_id, bias_id, output_id)
+      .Optimize();
+
+  EXPECT_TRUE(NodesOfType(tester, xnn_node_type_static_constant_pad).empty());
+  const auto conv_nodes =
+      NodesOfType(tester, xnn_node_type_depthwise_convolution_2d);
+  ASSERT_EQ(conv_nodes.size(), 1u);
+  const auto& params = conv_nodes.front()->params.depthwise_convolution_2d;
+  EXPECT_EQ(params.input_padding_top, 2);
+  EXPECT_EQ(params.input_padding_left, 4);
+  EXPECT_EQ(params.input_padding_right, 8);
+  EXPECT_EQ(params.input_padding_bottom, 6);
 }
 
 TEST(CONSTANT_PAD_THEN_DEPTHWISE_CONVOLUTION,
