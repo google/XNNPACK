@@ -495,6 +495,11 @@ def approx_erf(value):
 
 
 @intrinsic
+def approx_expm1(value):
+  return Op(value.ty, "approx_expm1", [value])
+
+
+@intrinsic
 def approx_tanh(value):
   return Op(value.ty, "approx_tanh", [value])
 
@@ -1068,6 +1073,7 @@ class Target:
         "~",
         "erf",
         "approx_erf",
+        "approx_expm1",
         "approx_tanh",
         "exp",
         "expm1",
