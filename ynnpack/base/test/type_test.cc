@@ -41,4 +41,19 @@ TEST(generate_n, int2x4) {
                                int2x4(2, 0, 1, 2)));
 }
 
+TEST(promote_type, is_wider_and_lossless) {
+  for (ynn_type type :
+       {ynn_type_int2, ynn_type_uint2, ynn_type_int4, ynn_type_uint4,
+        ynn_type_int8, ynn_type_uint8, ynn_type_int32, ynn_type_fp8_e5m2,
+        ynn_type_fp8_e4m3, ynn_type_fp16, ynn_type_bf16, ynn_type_fp32,
+        ynn_type_fp64}) {
+    const ynn_type promoted = promote_type(type);
+    if (promoted == type) continue;
+    EXPECT_GT(type_size_bits(promoted), type_size_bits(type))
+        << type << " -> " << promoted;
+    EXPECT_TRUE(is_convert_lossless(type, promoted))
+        << type << " -> " << promoted;
+  }
+}
+
 }  // namespace ynn

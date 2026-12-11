@@ -69,6 +69,10 @@ bool type_has_nan(ynn_type t);
 // losing information.
 bool is_convert_lossless(ynn_type from, ynn_type to);
 
+// Returns the next wider type that `type` can be converted to without losing
+// information, or `type` if there is no such type.
+ynn_type promote_type(ynn_type type);
+
 // Returns how many elements are contained in one instance of the type. We
 // assume that datatypes with a non-integer number of bytes per element can be
 // represented by a struct that contains multiple elements. `type_size_bytes`
