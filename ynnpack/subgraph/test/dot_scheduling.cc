@@ -251,5 +251,106 @@ TEST(DotSchedulingTest, RaggedDotPrefillSplitsOuterM) {
   }
 }
 
+TEST(DotSchedulingTest, ProducedADotParallelizesAcrossThreads) {
+  constexpr size_t M = 512;
+  constexpr size_t K = 128;
+  constexpr size_t N = 128;
+
+  Tensor<float> x({M, K});
+  Tensor<float> b({K, N});
+  for (size_t i = 0; i < x.size(); ++i) {
+    x.data()[i] = static_cast<float>((i % 7) - 3) * 0.25f;
+  }
+  for (size_t i = 0; i < b.size(); ++i) {
+    b.data()[i] = static_cast<float>((i % 5) - 2) * 0.25f;
+  }
+
+  const uint32_t x_id = 0;
+  const uint32_t b_id = 1;
+  const uint32_t out_id = 2;
+  uint32_t a_id = YNN_INVALID_VALUE_ID;
+  SubgraphBuilder builder(3);
+  builder.AddInput(ynn_type_fp32, {M, K}, x_id)
+      .AddInput(ynn_type_fp32, {K, N}, b_id)
+      .AddOutput(ynn_type_fp32, {M, N}, out_id)
+      .AddTensor(ynn_type_fp32, {M, K}, a_id)
+      .AddUnary(ynn_unary_negate, x_id, a_id)
+      .AddDot(1, a_id, b_id, YNN_INVALID_VALUE_ID, out_id);
+
+  TestScheduler scheduler(3);
+  Runtime runtime(builder.GetSubgraph(), &scheduler);
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+
+  Tensor<float> out({M, N});
+  runtime.ReshapeExternalTensor(x.extents(), x.data(), x_id)
+      .ReshapeExternalTensor(b.extents(), b.data(), b_id)
+      .ReshapeRuntime()
+      .SetupExternalTensor(out.data(), out_id);
+  const size_t tasks_before = scheduler.task_count();
+  runtime.InvokeRuntime();
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+  EXPECT_GE(scheduler.task_count() - tasks_before, 3u);
+
+  for (size_t i = 0; i < M; ++i) {
+    for (size_t j = 0; j < N; ++j) {
+      float expected = 0.0f;
+      for (size_t k = 0; k < K; ++k) {
+        expected += -x(i, k) * b(k, j);
+      }
+      ASSERT_NEAR(out(i, j), expected, 1e-4f);
+    }
+  }
+}
+
+TEST(DotSchedulingTest, SmallMDecodeGemvCoalescesTasks) {
+  constexpr size_t M = 1;
+  constexpr size_t K = 1280;
+  constexpr size_t N = 1024;
+
+  Tensor<float> a({M, K});
+  Tensor<float> b({K, N});
+  for (size_t i = 0; i < a.size(); ++i) {
+    a.data()[i] = static_cast<float>((i % 7) - 3) * 0.125f;
+  }
+  for (size_t i = 0; i < b.size(); ++i) {
+    b.data()[i] = static_cast<float>((i % 5) - 2) * 0.125f;
+  }
+
+  const uint32_t a_id = 0;
+  const uint32_t b_id = 1;
+  const uint32_t out_id = 2;
+  SubgraphBuilder builder(3);
+  builder.AddInput(ynn_type_fp32, {M, K}, a_id)
+      .AddTensor(b, b_id)
+      .AddOutput(ynn_type_fp32, {M, N}, out_id)
+      .AddDot(1, a_id, b_id, YNN_INVALID_VALUE_ID, out_id);
+
+  ASSERT_EQ(ynn_optimize_subgraph(builder.GetSubgraph(), nullptr, 0),
+            ynn_status_success);
+  TestScheduler scheduler(3);
+  Runtime runtime(builder.GetSubgraph(), &scheduler, /*flags=*/0,
+                  /*optimize=*/false);
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+
+  Tensor<float> out({M, N});
+  runtime.ReshapeExternalTensor(a.extents(), a.data(), a_id)
+      .ReshapeRuntime()
+      .SetupExternalTensor(out.data(), out_id);
+  const size_t tasks_before = scheduler.task_count();
+  runtime.InvokeRuntime();
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+  // Small decode GEMV tasks must still coalesce via `min_task_seconds` instead
+  // of keeping 16+ tiny tasks.
+  EXPECT_LE(scheduler.task_count() - tasks_before, 8u);
+
+  for (size_t j = 0; j < N; ++j) {
+    float expected = 0.0f;
+    for (size_t k = 0; k < K; ++k) {
+      expected += a(0, k) * b(k, j);
+    }
+    ASSERT_NEAR(out(0, j), expected, 1e-3f);
+  }
+}
+
 }  // namespace
 }  // namespace ynn

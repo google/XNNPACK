@@ -1435,7 +1435,8 @@ axes_set output_reduced_batch_dims(const ynn_subgraph& subgraph,
 std::tuple<index_t, index_t, index_t> choose_split_factors(
     index_t m, index_t n, index_t k, index_t block_n, size_t a_elem_size,
     size_t b_elem_bits, size_t c_elem_size, float seconds_per_mac,
-    bool a_is_produced, std::optional<index_t> num_groups = std::nullopt,
+    bool a_is_produced, int thread_count,
+    std::optional<index_t> num_groups = std::nullopt,
     std::optional<index_t> reduced_batch = std::nullopt) {
   assert(block_n > 0);
   const bool is_ragged = num_groups.has_value();
@@ -1594,6 +1595,22 @@ std::tuple<index_t, index_t, index_t> choose_split_factors(
     return 1 + (num + den - 1) / den;
   };
 
+  // Keep at least `min_tasks` tasks during cache-driven tile growth so large
+  // caches do not coarsen tiles below what the thread pool can balance,
+  // bounded by the number of `min_task_seconds` tasks the dot can fill.
+  const index_t target_tasks = thread_count > 1 ? 4 * thread_count : 1;
+  index_t min_tasks = target_tasks;
+  if (!(dot_seconds >= static_cast<float>(target_tasks) * min_task_seconds)) {
+    min_tasks = dot_seconds > min_task_seconds
+                    ? static_cast<index_t>(dot_seconds / min_task_seconds)
+                    : 1;
+  }
+  auto num_tasks = [&](index_t s_m, index_t s_n) -> index_t {
+    if (m <= 0 || n <= 0) return 1;
+    return ceil_div(m, std::max<index_t>(1, std::min(m, s_m))) *
+           ceil_div(n, std::max<index_t>(1, std::min(n, s_n)));
+  };
+
   index_t split_n = std::min<index_t>(n, block_n);
   index_t split_m = std::min<index_t>(m, step_m);
   while (true) {
@@ -1608,7 +1625,15 @@ std::tuple<index_t, index_t, index_t> choose_split_factors(
       }
     }
     // We want to make the tile bigger, figure out which dimension to grow.
-    if (!grow(a_is_produced, split_m, split_n)) break;
+    index_t next_m = split_m;
+    index_t next_n = split_n;
+    if (!grow(a_is_produced, next_m, next_n)) break;
+    if (split_n * split_m >= min_area &&
+        num_tasks(next_m, next_n) < min_tasks) {
+      break;
+    }
+    split_m = next_m;
+    split_n = next_n;
   }
 
   // Make the tasks bigger if they are too small to be worth running in
@@ -1684,7 +1709,7 @@ std::tuple<slinky::expr, slinky::expr, slinky::expr> choose_split_factors(
     ynn_runtime& runtime, slinky::expr m, slinky::expr n, slinky::expr k,
     slinky::expr block_n, size_t a_elem_size, size_t b_elem_bits,
     size_t c_elem_size, float seconds_per_mac, bool a_is_produced,
-    std::optional<slinky::expr> num_groups = std::nullopt,
+    int thread_count, std::optional<slinky::expr> num_groups = std::nullopt,
     std::optional<slinky::expr> reduced_batch = std::nullopt) {
   const bool is_ragged = num_groups.has_value();
   const bool output_batch_reduced = reduced_batch.has_value();
@@ -1704,7 +1729,7 @@ std::tuple<slinky::expr, slinky::expr, slinky::expr> choose_split_factors(
             : std::nullopt;
     auto [split_n, split_m, split_k] = choose_split_factors(
         m, n, k, block_n, a_elem_size, b_elem_bits, c_elem_size,
-        seconds_per_mac, a_is_produced, g, rb);
+        seconds_per_mac, a_is_produced, thread_count, g, rb);
     index_t mult_n = std::max<index_t>(1, split_n / block_n);
     index_t mult_m = std::max<index_t>(1, split_m / step_m);
     index_t mult_k = std::max<index_t>(1, split_k / step_k);
@@ -2453,7 +2478,8 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
     auto [split_n, split_m, split_k] = choose_split_factors(
         runtime, m, n, k, block_n, type_size_bytes(input_a.type),
         type_size_bits(input_b.type), type_size_bytes(output.type),
-        seconds_per_mac, input_a.is_internal(), num_groups, reduced_batch);
+        seconds_per_mac, input_a.is_internal(), thread_count, num_groups,
+        reduced_batch);
 
     const int rank = output.rank();
     const bool is_split_k = slinky::prove_true(split_k < k);
