@@ -1053,7 +1053,9 @@ xnnpack_unit_test(
     deps = MICROKERNEL_TEST_DEPS,
 ) for kernel in [
     "qb4_packw",
+    "qd8_qc2w_packw",
     "qs8_packw",
+    "qs8_qc2w_packw",
     "qs8_qc4w_packw",
     "qu8_packw",
     "x16_packw",

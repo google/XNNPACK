@@ -411,6 +411,137 @@ static void qs8_gio_packw(benchmark::State& state,
       benchmark::Counter::kIsRate);
 }
 
+static void qd8_qc2w_packw(benchmark::State& state,
+                           xnn_qd8_qc2w_packw_gemm_goi_ukernel_fn packw,
+                           size_t nr, size_t kr, size_t sr,
+                           uint64_t arch_flags = 0) {
+  if (!benchmark::utils::CheckArchFlags(state, arch_flags)) {
+    return;
+  }
+
+  const size_t batch = state.range(0);  // batch is g parameter for packw
+  const size_t dim_n = state.range(2);  // dim_n is nc parameter
+  const size_t dim_k = state.range(3);  // dim_k is kc parameter
+
+  // Rows of 2 bit weights are byte aligned.
+  const size_t k4 = benchmark::utils::RoundUp<size_t>(dim_k, 4);
+  const size_t weights_size = dim_n * k4 / 4;
+  const size_t rounded_n = benchmark::utils::RoundUp(dim_n, nr);
+  const size_t rounded_k = benchmark::utils::RoundUp(k4, kr * sr * 4);
+  const size_t rounded_size =
+      rounded_n * rounded_k / 4 + rounded_n * (sizeof(int32_t) + sizeof(float));
+
+  xnnpack::ReplicableRandomDevice rng;
+
+  // Computer num_buffers that fit cache with source weights + packed_weights.
+  const size_t num_buffers =
+      1 + benchmark::utils::DivideRoundUp<size_t>(
+              benchmark::utils::GetMaxCacheSize(),
+              sizeof(int8_t) * batch * (weights_size + rounded_size));
+
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> weights(
+      num_buffers * batch * weights_size);
+  xnnpack::fill_uniform_random_bits(weights.data(), weights.size(), rng);
+  xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_weights(
+      num_buffers * batch * rounded_size);
+  xnnpack::Buffer<float> kernel_zero_point(dim_n, 2.0f);
+
+  const xnn_qd8_qc2w_packing_params params = {1, kernel_zero_point.data()};
+
+  size_t buffer_index = 0;
+  for (auto _ : state) {
+    if (++buffer_index == num_buffers) {
+      buffer_index = 0;
+    }
+
+    packw(batch, dim_n, dim_k, nr, kr, sr, /*n_stride=*/k4,
+          weights.data() + buffer_index * batch * weights_size,
+          /*bias=*/nullptr, /*scale=*/nullptr,
+          packed_weights.data() + buffer_index * batch * rounded_size,
+          /*extra_bytes=*/0, &params);
+  }
+
+  const uint64_t cpu_frequency = benchmark::utils::GetCurrentCpuFrequency();
+  if (cpu_frequency != 0) {
+    state.counters["cpufreq"] = cpu_frequency;
+  }
+
+  const size_t elements_per_iteration = batch * dim_n * dim_k;
+  state.counters["elements"] = benchmark::Counter(
+      static_cast<uint64_t>(state.iterations()) * elements_per_iteration,
+      benchmark::Counter::kIsRate);
+
+  const size_t bytes_per_iteration = batch * (weights_size + rounded_size);
+  state.counters["bytes"] = benchmark::Counter(
+      static_cast<uint64_t>(state.iterations()) * bytes_per_iteration,
+      benchmark::Counter::kIsRate);
+}
+
+static void qs8_qc2w_packw(benchmark::State& state,
+                           xnn_qs8_qc2w_packw_gemm_goi_ukernel_fn packw,
+                           size_t nr, size_t kr, size_t sr,
+                           uint64_t arch_flags = 0) {
+  if (!benchmark::utils::CheckArchFlags(state, arch_flags)) {
+    return;
+  }
+
+  const size_t batch = state.range(0);  // batch is g parameter for packw
+  const size_t dim_n = state.range(2);  // dim_n is nc parameter
+  const size_t dim_k = state.range(3);  // dim_k is kc parameter
+
+  // Rows of 2 bit weights are byte aligned.
+  const size_t k4 = benchmark::utils::RoundUp<size_t>(dim_k, 4);
+  const size_t weights_size = dim_n * k4 / 4;
+  const size_t rounded_n = benchmark::utils::RoundUp(dim_n, nr);
+  const size_t rounded_k = benchmark::utils::RoundUp(k4, kr * sr * 4);
+  const size_t rounded_size =
+      rounded_n * rounded_k / 4 + rounded_n * sizeof(int32_t);
+
+  xnnpack::ReplicableRandomDevice rng;
+
+  // Computer num_buffers that fit cache with source weights + packed_weights.
+  const size_t num_buffers =
+      1 + benchmark::utils::DivideRoundUp<size_t>(
+              benchmark::utils::GetMaxCacheSize(),
+              sizeof(int8_t) * batch * (weights_size + rounded_size));
+
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> weights(
+      num_buffers * batch * weights_size);
+  xnnpack::fill_uniform_random_bits(weights.data(), weights.size(), rng);
+  xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_weights(
+      num_buffers * batch * rounded_size);
+
+  const xnn_qs8_qc2w_packing_params params = {0, 0.0f};
+
+  size_t buffer_index = 0;
+  for (auto _ : state) {
+    if (++buffer_index == num_buffers) {
+      buffer_index = 0;
+    }
+
+    packw(batch, dim_n, dim_k, nr, kr, sr, /*n_stride=*/k4,
+          weights.data() + buffer_index * batch * weights_size,
+          /*bias=*/nullptr, /*scale=*/nullptr,
+          packed_weights.data() + buffer_index * batch * rounded_size,
+          /*extra_bytes=*/0, &params);
+  }
+
+  const uint64_t cpu_frequency = benchmark::utils::GetCurrentCpuFrequency();
+  if (cpu_frequency != 0) {
+    state.counters["cpufreq"] = cpu_frequency;
+  }
+
+  const size_t elements_per_iteration = batch * dim_n * dim_k;
+  state.counters["elements"] = benchmark::Counter(
+      static_cast<uint64_t>(state.iterations()) * elements_per_iteration,
+      benchmark::Counter::kIsRate);
+
+  const size_t bytes_per_iteration = batch * (weights_size + rounded_size);
+  state.counters["bytes"] = benchmark::Counter(
+      static_cast<uint64_t>(state.iterations()) * bytes_per_iteration,
+      benchmark::Counter::kIsRate);
+}
+
 static void qs8_qc4w_packw(benchmark::State& state,
                            xnn_qs8_qc4w_packw_gemm_goi_ukernel_fn packw,
                            size_t nr, size_t kr, size_t sr,
@@ -1029,6 +1160,20 @@ static void qs8_qc4w_packw_x32c8__reference(benchmark::State& state) {
 BENCHMARK_BGEMM(qs8_qc4w_packw_x8c8__reference)
 BENCHMARK_BGEMM(qs8_qc4w_packw_x16c8__reference)
 BENCHMARK_BGEMM(qs8_qc4w_packw_x32c8__reference)
+
+static void qd8_qc2w_packw_x8c4__reference(benchmark::State& state) {
+  qd8_qc2w_packw(state, xnn_pack_qd8_qc2w_gemm_goi_w,
+                 /*nr=*/8, /*kr=*/4, /*sr=*/1);
+}
+
+BENCHMARK_BGEMM(qd8_qc2w_packw_x8c4__reference)
+
+static void qs8_qc2w_packw_x8c4__reference(benchmark::State& state) {
+  qs8_qc2w_packw(state, xnn_pack_qs8_qc2w_gemm_goi_w,
+                 /*nr=*/8, /*kr=*/4, /*sr=*/1);
+}
+
+BENCHMARK_BGEMM(qs8_qc2w_packw_x8c4__reference)
 
 static void x16_packw__reference(size_t batch, size_t dim_n, size_t dim_k,
                                  size_t nr, size_t kr, size_t sr,
