@@ -16,7 +16,8 @@
 // __arm_locally_streaming function, and __arm_tpidr2_save is called whenever
 // one __arm_new("za") microkernel calls another out of line (the caller arms
 // TPIDR2_EL0, and the callee's prologue then branches to it). Doing nothing is
-// safe here because non-streaming SVE state is unused and callers do not read
+// safe for XNNPACK's microkernels when no platform runtime implementation is
+// provided, because non-streaming SVE state is unused and callers do not read
 // their own ZA state after such calls; trapping instead crashes at runtime.
 //
 // Per AAPCS64 §8.1, these routines must preserve almost all registers:
@@ -38,10 +39,24 @@
 #if XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) && \
     XNN_ENABLE_ARM_SME_ACLE
 
+// Apple's compiler-rt (AppleClang 17+ / Xcode 16.3+) ships private-external
+// implementations of __arm_sme_state, __arm_tpidr2_restore,
+// __arm_tpidr2_save, and __arm_za_disable (but not __arm_get_current_vg or
+// __arm_sc_*). Omit those four stubs so weak definitions do not shadow
+// Apple's runtime routines.
+#if !defined(__APPLE__) || !defined(__apple_build_version__) || \
+    __apple_build_version__ < 17000000
+#define XNN_ENABLE_SME_LAZY_SAVE_STUBS 1
+#else
+#define XNN_ENABLE_SME_LAZY_SAVE_STUBS 0
+#endif
+
+#if XNN_ENABLE_SME_LAZY_SAVE_STUBS
 typedef struct sme_state {
   int64_t x0;
   int64_t x1;
 } sme_state_t;
+#endif  // XNN_ENABLE_SME_LAZY_SAVE_STUBS
 
 // On Windows/COFF (clang-cl / MSVC), __declspec(selectany) is only valid on
 // data symbols; use linker /alternatename directives to provide weak function
@@ -51,7 +66,9 @@ typedef struct sme_state {
   __pragma(comment(linker, "/alternatename:" #name "=__xnn_" #name)) ret \
       __xnn_##name
 #else
-#define XNN_SME_STUB_DECL(ret, name) __attribute__((weak)) ret name
+// Keep weak fallback stubs hidden so they do not leak into shared library or
+// framework export tables.
+#define XNN_SME_STUB_DECL(ret, name) XNN_PRIVATE __attribute__((weak)) ret name
 #endif
 
 #if XNN_COMPILER_CLANG
@@ -62,6 +79,7 @@ XNN_STUB_ATTRIBUTES XNN_SME_STUB_DECL(uint64_t, __arm_get_current_vg)(void) {
   __asm__("mov x0, xzr\n\tret");
 }
 
+#if XNN_ENABLE_SME_LAZY_SAVE_STUBS
 XNN_STUB_ATTRIBUTES XNN_SME_STUB_DECL(sme_state_t, __arm_sme_state)(void) {
   __asm__("mov x0, xzr\n\tmov x1, xzr\n\tret");
 }
@@ -77,6 +95,7 @@ XNN_STUB_ATTRIBUTES XNN_SME_STUB_DECL(void, __arm_tpidr2_save)(void) {
 XNN_STUB_ATTRIBUTES XNN_SME_STUB_DECL(void, __arm_za_disable)(void) {
   __asm__("ret");
 }
+#endif  // XNN_ENABLE_SME_LAZY_SAVE_STUBS
 
 #undef XNN_STUB_ATTRIBUTES
 #else
@@ -91,6 +110,7 @@ XNN_STUB_ATTRIBUTES XNN_SME_STUB_DECL(uint64_t, __arm_get_current_vg)(void) {
   return 0;
 }
 
+#if XNN_ENABLE_SME_LAZY_SAVE_STUBS
 XNN_STUB_ATTRIBUTES XNN_SME_STUB_DECL(sme_state_t, __arm_sme_state)(void) {
   sme_state_t s = {0, 0};
   return s;
@@ -103,6 +123,7 @@ XNN_STUB_ATTRIBUTES XNN_SME_STUB_DECL(void, __arm_tpidr2_restore)(void* blk) {
 XNN_STUB_ATTRIBUTES XNN_SME_STUB_DECL(void, __arm_tpidr2_save)(void) {}
 
 XNN_STUB_ATTRIBUTES XNN_SME_STUB_DECL(void, __arm_za_disable)(void) {}
+#endif  // XNN_ENABLE_SME_LAZY_SAVE_STUBS
 
 #undef XNN_STUB_ATTRIBUTES
 #endif  // XNN_COMPILER_CLANG
@@ -153,6 +174,7 @@ XNN_SC_STUB_ATTRIBUTES XNN_SME_STUB_DECL(void*, __arm_sc_memset)(void* dest,
 
 #undef XNN_SC_STUB_ATTRIBUTES
 #undef XNN_SME_STUB_DECL
+#undef XNN_ENABLE_SME_LAZY_SAVE_STUBS
 
 #endif  // XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) &&
         // XNN_ENABLE_ARM_SME_ACLE
