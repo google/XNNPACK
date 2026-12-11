@@ -1956,7 +1956,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
 
 #if XNN_ARCH_WASMRELAXEDSIMDFP16
   INSTANTIATE_TEST_SUITE_P(
-      F16_IGEMM_MINMAX_1X8__WASMRELAXEDSIMD_SPLAT, GemmTest,
+      F16_IGEMM_MINMAX_1X8__WASMRELAXEDSIMDFP16_SPLAT, GemmTest,
       testing::ValuesIn(CreateTests1(
           /*k_block=*/1,
           /*adj_k_block=*/1,
@@ -1965,7 +1965,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_f16_igemm_minmax_ukernel_1x8__wasmrelaxedsimd_splat,
+            tester.Test(xnn_f16_igemm_minmax_ukernel_1x8__wasmrelaxedsimdfp16_splat,
                         xnn_init_f16_minmax_scalar_params,
                         xnn_pack_f16_conv_goki_w);
           },
@@ -1975,7 +1975,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
       });
 
   INSTANTIATE_TEST_SUITE_P(
-      F16_IGEMM_MINMAX_4X8__WASMRELAXEDSIMD_SPLAT, GemmTest,
+      F16_IGEMM_MINMAX_4X8__WASMRELAXEDSIMDFP16_SPLAT, GemmTest,
       testing::ValuesIn(CreateTests1(
           /*k_block=*/1,
           /*adj_k_block=*/1,
@@ -1984,7 +1984,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_f16_igemm_minmax_ukernel_4x8__wasmrelaxedsimd_splat,
+            tester.Test(xnn_f16_igemm_minmax_ukernel_4x8__wasmrelaxedsimdfp16_splat,
                         xnn_init_f16_minmax_scalar_params,
                         xnn_pack_f16_conv_goki_w);
           },
@@ -1994,7 +1994,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
       });
 
   INSTANTIATE_TEST_SUITE_P(
-      F16_IGEMM_MINMAX_6X8__WASMRELAXEDSIMD_SPLAT, GemmTest,
+      F16_IGEMM_MINMAX_6X8__WASMRELAXEDSIMDFP16_SPLAT, GemmTest,
       testing::ValuesIn(CreateTests1(
           /*k_block=*/1,
           /*adj_k_block=*/1,
@@ -2003,7 +2003,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_f16_igemm_minmax_ukernel_6x8__wasmrelaxedsimd_splat,
+            tester.Test(xnn_f16_igemm_minmax_ukernel_6x8__wasmrelaxedsimdfp16_splat,
                         xnn_init_f16_minmax_scalar_params,
                         xnn_pack_f16_conv_goki_w);
           },
@@ -2013,7 +2013,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
       });
 
   INSTANTIATE_TEST_SUITE_P(
-      F16_IGEMM_MINMAX_8X8__WASMRELAXEDSIMD_SPLAT, GemmTest,
+      F16_IGEMM_MINMAX_8X8__WASMRELAXEDSIMDFP16_SPLAT, GemmTest,
       testing::ValuesIn(CreateTests1(
           /*k_block=*/1,
           /*adj_k_block=*/1,
@@ -2022,7 +2022,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_f16_igemm_minmax_ukernel_8x8__wasmrelaxedsimd_splat,
+            tester.Test(xnn_f16_igemm_minmax_ukernel_8x8__wasmrelaxedsimdfp16_splat,
                         xnn_init_f16_minmax_scalar_params,
                         xnn_pack_f16_conv_goki_w);
           },
@@ -2032,7 +2032,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
       });
 
   INSTANTIATE_TEST_SUITE_P(
-      F16_IGEMM_MINMAX_1X16__WASMRELAXEDSIMD_SPLAT, GemmTest,
+      F16_IGEMM_MINMAX_1X16__WASMRELAXEDSIMDFP16_SPLAT, GemmTest,
       testing::ValuesIn(CreateTests1(
           /*k_block=*/1,
           /*adj_k_block=*/1,
@@ -2041,7 +2041,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_f16_igemm_minmax_ukernel_1x16__wasmrelaxedsimd_splat,
+            tester.Test(xnn_f16_igemm_minmax_ukernel_1x16__wasmrelaxedsimdfp16_splat,
                         xnn_init_f16_minmax_scalar_params,
                         xnn_pack_f16_conv_goki_w);
           },
@@ -2051,7 +2051,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
       });
 
   INSTANTIATE_TEST_SUITE_P(
-      F16_IGEMM_MINMAX_4X16__WASMRELAXEDSIMD_SPLAT, GemmTest,
+      F16_IGEMM_MINMAX_4X16__WASMRELAXEDSIMDFP16_SPLAT, GemmTest,
       testing::ValuesIn(CreateTests1(
           /*k_block=*/1,
           /*adj_k_block=*/1,
@@ -2060,7 +2060,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_f16_igemm_minmax_ukernel_4x16__wasmrelaxedsimd_splat,
+            tester.Test(xnn_f16_igemm_minmax_ukernel_4x16__wasmrelaxedsimdfp16_splat,
                         xnn_init_f16_minmax_scalar_params,
                         xnn_pack_f16_conv_goki_w);
           },
@@ -2070,7 +2070,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
       });
 
   INSTANTIATE_TEST_SUITE_P(
-      F16_IGEMM_MINMAX_6X16__WASMRELAXEDSIMD_SPLAT, GemmTest,
+      F16_IGEMM_MINMAX_6X16__WASMRELAXEDSIMDFP16_SPLAT, GemmTest,
       testing::ValuesIn(CreateTests1(
           /*k_block=*/1,
           /*adj_k_block=*/1,
@@ -2079,7 +2079,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_f16_igemm_minmax_ukernel_6x16__wasmrelaxedsimd_splat,
+            tester.Test(xnn_f16_igemm_minmax_ukernel_6x16__wasmrelaxedsimdfp16_splat,
                         xnn_init_f16_minmax_scalar_params,
                         xnn_pack_f16_conv_goki_w);
           },
@@ -2089,7 +2089,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
       });
 
   INSTANTIATE_TEST_SUITE_P(
-      F16_IGEMM_MINMAX_8X16__WASMRELAXEDSIMD_SPLAT, GemmTest,
+      F16_IGEMM_MINMAX_8X16__WASMRELAXEDSIMDFP16_SPLAT, GemmTest,
       testing::ValuesIn(CreateTests1(
           /*k_block=*/1,
           /*adj_k_block=*/1,
@@ -2098,7 +2098,7 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_f16_igemm_minmax_ukernel_8x16__wasmrelaxedsimd_splat,
+            tester.Test(xnn_f16_igemm_minmax_ukernel_8x16__wasmrelaxedsimdfp16_splat,
                         xnn_init_f16_minmax_scalar_params,
                         xnn_pack_f16_conv_goki_w);
           },
