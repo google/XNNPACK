@@ -85,6 +85,53 @@ struct ynn_runtime {
   slinky::pipeline pipeline;
   slinky::eval_context eval_context;
 
+  // The cost of building a Slinky pipeline grows faster than linearly with its
+  // size, so the runtime of a large subgraph runs its nodes in segments of
+  // consecutive nodes, each with its own pipeline, instead of `pipeline` (which
+  // then only binds the external values to `eval_context`). The pipelines of
+  // the segments run in `eval_context`, so they share its pool of heap blocks.
+  //
+  // The inputs and outputs of the pipelines are bound to the external values
+  // they hold, or to the buffers of `boundary_values`, which the runtime
+  // allocates for the values passed between segments.
+  struct buffer_binding {
+    uint32_t value_id = YNN_INVALID_VALUE_ID;
+    int boundary_index = -1;
+  };
+  struct segment {
+    slinky::pipeline pipeline;
+    std::vector<buffer_binding> inputs;
+    std::vector<buffer_binding> outputs;
+    std::vector<const slinky::raw_buffer*> input_buffers;
+    std::vector<const slinky::raw_buffer*> output_buffers;
+  };
+  std::vector<std::unique_ptr<segment>> segments;
+  // The buffers of the external inputs and outputs, bound to `pipeline`.
+  std::vector<const slinky::raw_buffer*> external_input_buffers;
+  std::vector<const slinky::raw_buffer*> external_output_buffers;
+
+  // An internal value computed by one segment and used by later segments.
+  struct boundary_value {
+    // The value whose shape the buffer has.
+    uint32_t value_id;
+    // The segments that produce and last use the value.
+    int first_segment;
+    int last_segment;
+    // The dimensions of the buffer that are broadcasts.
+    std::vector<bool> broadcast;
+    slinky::raw_buffer_ptr buffer;
+  };
+  std::vector<boundary_value> boundary_values;
+  // The memory of `boundary_values`, which are allocated (after reshaping the
+  // runtime) at offsets such that values that aren't live in the same segments
+  // share memory.
+  std::unique_ptr<char[]> boundary_memory;
+  size_t boundary_memory_size = 0;
+  bool boundary_values_allocated = false;
+  // The symbols of the buffers passed between segments, which must be computed
+  // at the root of their segment.
+  std::vector<slinky::var> boundary_syms;
+
   const ynn_runtime_value& value(uint32_t id) const {
     assert(id < values.size());
     return values[id];
@@ -118,6 +165,13 @@ struct ynn_runtime {
   ynn_status invoke();
 
   slinky::buffer_expr_ptr null_buffer_ = nullptr;
+
+ private:
+  ynn_status build_segments(const std::vector<int>& segment_of,
+                            int num_segments,
+                            const slinky::build_options& options);
+  const slinky::raw_buffer* bound_buffer(const buffer_binding& binding) const;
+  void allocate_boundary_values();
 };
 
 #endif  // XNNPACK_YNNPACK_SUBGRAPH_RUNTIME_H_

@@ -3,9 +3,13 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <numeric>
+#include <optional>
+#include <string>
 #include <vector>
 
 #include <gmock/gmock.h>
@@ -415,6 +419,160 @@ TEST(runtime, reshape_skips_unchanged_shape) {
             ynn_status_invalid_parameter);
   ASSERT_EQ(ynn_reshape_runtime(runtime.get()), ynn_status_success);
   EXPECT_EQ(runtime.GetExternalTensorShape(x_id), (std::vector<size_t>{2, 6}));
+}
+
+namespace {
+
+// Sets an environment variable while in scope.
+class ScopedEnvironmentVariable {
+ public:
+  ScopedEnvironmentVariable(const char* name, const char* value) : name_(name) {
+    if (const char* old_value = getenv(name)) {
+      old_value_ = old_value;
+    }
+    Set(value);
+  }
+  ~ScopedEnvironmentVariable() {
+    Set(old_value_ ? old_value_->c_str() : nullptr);
+  }
+
+ private:
+  void Set(const char* value) {
+#ifdef _WIN32
+    _putenv_s(name_, value ? value : "");
+#else
+    if (value) {
+      setenv(name_, value, /*overwrite=*/1);
+    } else {
+      unsetenv(name_);
+    }
+#endif
+  }
+
+  const char* name_;
+  std::optional<std::string> old_value_;
+};
+
+// Builds a subgraph computing `out = (chain_length + 1) * x + x * x` with a
+// chain of `chain_length` nodes, which also outputs `early = -x`, which the
+// chain uses, and `late = x * x * x`, after the chain.
+void BuildChain(SubgraphBuilder& builder, int chain_length, uint32_t x_id,
+                uint32_t early_id, uint32_t out_id, uint32_t late_id) {
+  builder.AddInput(type_of<float>(), 1, x_id)
+      .AddOutput(type_of<float>(), 1, early_id)
+      .AddOutput(type_of<float>(), 1, out_id)
+      .AddOutput(type_of<float>(), 1, late_id);
+  // An external output that later nodes use.
+  builder.AddUnary(ynn_unary_negate, x_id, early_id);
+  // An internal value that the last node uses.
+  uint32_t square_id = YNN_INVALID_VALUE_ID;
+  builder.AddTensor(type_of<float>(), 1, square_id)
+      .AddBinary(ynn_binary_multiply, x_id, x_id, square_id);
+  // Each node of the chain adds `x` to the previous one.
+  uint32_t y_id = x_id;
+  for (int i = 0; i < chain_length; ++i) {
+    uint32_t next_id = YNN_INVALID_VALUE_ID;
+    builder.AddTensor(type_of<float>(), 1, next_id);
+    if (i % 2 == 0) {
+      builder.AddBinary(ynn_binary_add, y_id, x_id, next_id);
+    } else {
+      builder.AddBinary(ynn_binary_subtract, y_id, early_id, next_id);
+    }
+    y_id = next_id;
+  }
+  builder.AddBinary(ynn_binary_add, y_id, square_id, out_id);
+  // A node far from the node computing its input, whose output no node uses.
+  builder.AddBinary(ynn_binary_multiply, square_id, x_id, late_id);
+}
+
+}  // namespace
+
+// Large subgraphs run in segments of consecutive nodes, which pass the values
+// they share in buffers the runtime allocates.
+TEST(runtime, segments) {
+  ScopedEnvironmentVariable max_segment_nodes("YNN_MAX_SEGMENT_NODES", "8");
+  constexpr uint32_t x_id = 0;
+  constexpr uint32_t early_id = 1;
+  constexpr uint32_t out_id = 2;
+  constexpr uint32_t late_id = 3;
+  constexpr int chain_length = 100;
+
+  for (int num_threads : {0, 3}) {
+    SubgraphBuilder builder(4);
+    BuildChain(builder, chain_length, x_id, early_id, out_id, late_id);
+    TestScheduler scheduler(std::max(num_threads, 1));
+    Runtime runtime(builder.GetSubgraph(), num_threads ? &scheduler : nullptr);
+    ASSERT_EQ(runtime.Status(), ynn_status_success);
+
+    // The runtime must resize the buffers it passes between segments.
+    for (size_t n : {5, 100, 37}) {
+      std::vector<float> x(n);
+      for (size_t i = 0; i < n; ++i) {
+        x[i] = static_cast<float>(i) * 0.25f - 3.0f;
+      }
+      std::vector<float> early(n, 0.0f);
+      std::vector<float> out(n, 0.0f);
+      std::vector<float> late(n, 0.0f);
+      runtime.ReshapeExternalTensor(TensorShape({n}), x.data(), x_id)
+          .ReshapeRuntime()
+          .SetupExternalTensor(early.data(), early_id)
+          .SetupExternalTensor(out.data(), out_id)
+          .SetupExternalTensor(late.data(), late_id)
+          .InvokeRuntime();
+      ASSERT_EQ(runtime.Status(), ynn_status_success);
+      for (size_t i = 0; i < n; ++i) {
+        EXPECT_EQ(early[i], -x[i]);
+        EXPECT_EQ(out[i], (chain_length + 1) * x[i] + x[i] * x[i]);
+        EXPECT_EQ(late[i], x[i] * x[i] * x[i]);
+      }
+    }
+  }
+}
+
+// A subgraph with static shapes, with a value used by a node far from the
+// node computing it.
+TEST(runtime, segments_static_shape) {
+  ScopedEnvironmentVariable max_segment_nodes("YNN_MAX_SEGMENT_NODES", "8");
+  constexpr uint32_t x_id = 0;
+  constexpr uint32_t early_id = 1;
+  constexpr uint32_t out_id = 2;
+  constexpr int chain_length = 60;
+  constexpr size_t n = 16;
+
+  SubgraphBuilder builder(3);
+  builder.AddInput(type_of<float>(), {n}, x_id)
+      .AddOutput(type_of<float>(), {n}, early_id)
+      .AddOutput(type_of<float>(), {n}, out_id);
+  uint32_t y_id = x_id;
+  for (int i = 0; i < chain_length; ++i) {
+    uint32_t next_id = YNN_INVALID_VALUE_ID;
+    builder.AddTensor(type_of<float>(), {n}, next_id)
+        .AddBinary(ynn_binary_add, y_id, x_id, next_id);
+    y_id = next_id;
+    if (i == 5) {
+      builder.AddUnary(ynn_unary_negate, y_id, early_id);
+    }
+  }
+  builder.AddBinary(ynn_binary_subtract, y_id, early_id, out_id);
+
+  Runtime runtime(builder.GetSubgraph());
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+  std::vector<float> x(n);
+  for (size_t i = 0; i < n; ++i) {
+    x[i] = static_cast<float>(i) - 4.0f;
+  }
+  std::vector<float> early(n, 0.0f);
+  std::vector<float> out(n, 0.0f);
+  runtime.ReshapeRuntime()
+      .SetupExternalTensor(x.data(), x_id)
+      .SetupExternalTensor(early.data(), early_id)
+      .SetupExternalTensor(out.data(), out_id)
+      .InvokeRuntime();
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+  for (size_t i = 0; i < n; ++i) {
+    EXPECT_EQ(early[i], -7 * x[i]);
+    EXPECT_EQ(out[i], (chain_length + 1) * x[i] + 7 * x[i]);
+  }
 }
 
 }  // namespace ynn
