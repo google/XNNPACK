@@ -3736,15 +3736,39 @@ static void init_qp8_f32_qb4w_gemm_config(void) {
   qp8_f32_qb4w_gemm_config.bias_element_size = sizeof(float);
 
   // Arch-specific parameters.
-  #if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
+  #if XNN_ARCH_ARM64 && (XNN_ENABLE_KLEIDIAI || XNN_ENABLE_ARM_SME_ACLE)
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
+    // Prefer the ACLE SME2 kernels when they are built, including on macOS.
+    // The mr == 1 kernel does not need SME2 and is built under
+    // XNN_ENABLE_ARM_SME.
+    #if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+    if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
+      const size_t mr = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2_get_mr();
+      const size_t nr = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2_get_nr();
+      if (mr > 0 && mr <= XNN_MAX_MR) {
+        qp8_f32_qb4w_gemm_config.arch = xnn_arch_arm_sme2;
+        qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme);
+        qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(mr)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2);
+        qp8_f32_qb4w_gemm_config.init.f32_qb4w = xnn_init_f32_qb4w_minmax_scalar_params;
+        qp8_f32_qb4w_gemm_config.pack_weights_and_biases = xnn_pack_qs8_qb4w_weights_and_biases_sme;
+        qp8_f32_qb4w_gemm_config.packed_stride_weights_and_biases = xnn_packed_stride_qs8_qb4w_weights_and_biases_sme;
+        qp8_f32_qb4w_gemm_config.mr = mr;
+        qp8_f32_qb4w_gemm_config.nr = nr;
+        qp8_f32_qb4w_gemm_config.log2_kr = 3;
+        qp8_f32_qb4w_gemm_config.log2_sr = 1;
+        qp8_f32_qb4w_gemm_config.planes = 2;
+        qp8_f32_qb4w_gemm_config.mr_packed = mr;
+        return;
+      }
+    }
+    #endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
     // Disable KleidiAI SME2 qp8_f32_qb4w on macOS (keeping it enabled on iOS
     // and Android/Linux): Apple desktop CPUs share one SME2 unit across many
     // cores while KleidiAI's BL=32 MOPA kernel drains ZA to dst every 32
     // K-elements, regressing multi-threaded throughput vs NEON I8MM.
-    #if XNN_ENABLE_ARM_SME2 && !(XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS)
+    #if XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME2 && !(XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS)
     if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
         const size_t mr = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_16x64c8s2__neonsme2_get_mr();
         const size_t nr = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_16x64c8s2__neonsme2_get_nr();
@@ -3763,9 +3787,9 @@ static void init_qp8_f32_qb4w_gemm_config(void) {
           return;
         }
     }
-    #endif  // XNN_ENABLE_ARM_SME2 && !(XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS)
-    if (XNN_ENABLE_ARM_I8MM && (hardware_config->arch_flags & xnn_arch_arm_neon_i8mm)) {
-      #if XNN_ENABLE_ARM_I8MM && XNN_ENABLE_ARM_DOTPROD
+    #endif  // XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME2 && !(XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS)
+    #if XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_I8MM && XNN_ENABLE_ARM_DOTPROD
+    if (hardware_config->arch_flags & xnn_arch_arm_neon_i8mm) {
         qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x4c16s2__aarch64_neondot);
         qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(16)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_16x4c16s2__neoni8mm_mstep4);
         qp8_f32_qb4w_gemm_config.init.f32_qb4w = xnn_init_f32_qb4w_minmax_scalar_params;
@@ -3777,9 +3801,34 @@ static void init_qp8_f32_qb4w_gemm_config(void) {
         qp8_f32_qb4w_gemm_config.log2_sr = 1;
         qp8_f32_qb4w_gemm_config.planes = 2;
         qp8_f32_qb4w_gemm_config.mr_packed = 4;
-      #endif  // XNN_ENABLE_ARM_I8MM
-    } else if (XNN_ENABLE_ARM_DOTPROD && (hardware_config->arch_flags & xnn_arch_arm_neon_dot)) {
-      #if XNN_ENABLE_ARM_DOTPROD
+        return;
+    }
+    #endif  // XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_I8MM && XNN_ENABLE_ARM_DOTPROD
+    // SME1-only CPUs without the NEON I8MM kernels (no I8MM, or built
+    // without KleidiAI) use the ACLE SME1 kernels.
+    #if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+    if (hardware_config->arch_flags & xnn_arch_arm_sme) {
+        const size_t mr = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme_get_mr();
+        const size_t nr = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme_get_nr();
+        if (mr > 0 && mr <= XNN_MAX_MR) {
+          qp8_f32_qb4w_gemm_config.arch = xnn_arch_arm_sme;
+          qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme);
+          qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(mr)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme);
+          qp8_f32_qb4w_gemm_config.init.f32_qb4w = xnn_init_f32_qb4w_minmax_scalar_params;
+          qp8_f32_qb4w_gemm_config.pack_weights_and_biases = xnn_pack_qs8_qb4w_weights_and_biases_sme;
+          qp8_f32_qb4w_gemm_config.packed_stride_weights_and_biases = xnn_packed_stride_qs8_qb4w_weights_and_biases_sme;
+          qp8_f32_qb4w_gemm_config.mr = mr;
+          qp8_f32_qb4w_gemm_config.nr = nr;
+          qp8_f32_qb4w_gemm_config.log2_kr = 3;
+          qp8_f32_qb4w_gemm_config.log2_sr = 1;
+          qp8_f32_qb4w_gemm_config.planes = 2;
+          qp8_f32_qb4w_gemm_config.mr_packed = mr;
+          return;
+        }
+    }
+    #endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+    #if XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_DOTPROD
+    if (hardware_config->arch_flags & xnn_arch_arm_neon_dot) {
         qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x4c8s2__aarch64_neondot);
         qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(4)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_4x4c8s2__aarch64_neondot);
         qp8_f32_qb4w_gemm_config.init.f32_qb4w = xnn_init_f32_qb4w_minmax_scalar_params;
@@ -3791,10 +3840,10 @@ static void init_qp8_f32_qb4w_gemm_config(void) {
         qp8_f32_qb4w_gemm_config.log2_sr = 1;
         qp8_f32_qb4w_gemm_config.planes = 2;
         qp8_f32_qb4w_gemm_config.mr_packed = 4;
-      #endif  // XNN_ENABLE_ARM_DOTPROD
     }
+    #endif  // XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_DOTPROD
     assert(qp8_f32_qb4w_gemm_config.mr <= XNN_MAX_MR);
-  #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
+  #endif  // XNN_ARCH_ARM64 && (XNN_ENABLE_KLEIDIAI || XNN_ENABLE_ARM_SME_ACLE)
 }
 
 static void init_qdu8_f32_qb4w_gemm_config(void) {
