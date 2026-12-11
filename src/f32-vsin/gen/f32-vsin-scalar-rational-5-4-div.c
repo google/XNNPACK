@@ -34,11 +34,13 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u1(
   // that they are rounded exactly as we expect them to be.
   XNN_SIMD_CONST_F32(vpi, 3.1415927f);  // M_PI
   XNN_SIMD_CONST_F32(v2pi_inv, 0.15915494f); // 0.5 / M_PI
+  XNN_SIMD_CONST_F32(vpi_half_hi, 1.5707963705e+00f);  // M_PI / 2 (first 24 bits)
 
-  // The following two values sum to 2*Pi with ~33 bits of accuracy. We use
+  // The following three values sum to 2*Pi with ~60 bits of accuracy. We use
   // them to accurately subtract integer multiples of 2*Pi from large inputs.
   XNN_SIMD_CONST_F32(v2pi_hi, 6.28125f);  // 2.0 * M_PI (first 11 bits of mantissa)
-  XNN_SIMD_CONST_F32(v2pi_lo, 1.9353072e-3);  // 2.0 * M_PI (remaining bits)
+  XNN_SIMD_CONST_F32(v2pi_mid, 1.9353072e-3);  // 2.0 * M_PI (next 24 bits)
+  XNN_SIMD_CONST_F32(v2pi_lo, 1.0253376e-11f);  // 2.0 * M_PI (remaining bits)
 
   // The monomial coefficients of the numerator polynomial (odd,
   // `valpha_1` = `vone`).
@@ -61,10 +63,16 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u1(
     xnn_simd_f32_t vx_div_2pi = xnn_mul_f32(vx, v2pi_inv);
     vx_div_2pi = xnn_round_f32(vx_div_2pi);
     vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_hi, vx);
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_mid, vx);
     vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_lo, vx);
+    vx_div_2pi = xnn_round_f32(xnn_mul_f32(vx, v2pi_inv));
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_hi, vx);
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_mid, vx);
     vx = xnn_min_f32(vx, xnn_sub_f32(vpi, vx));
     vx = xnn_max_f32(vx, xnn_sub_f32(xnn_neg_f32(vpi), vx));
     vx = xnn_min_f32(vx, xnn_sub_f32(vpi, vx));
+    vx = xnn_min_f32(vpi_half_hi, vx);
+    vx = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx);
 
     // Since the polynomials are odd/even, we need x^2.
     const xnn_simd_f32_t vx2 = xnn_mul_f32(vx, vx);
@@ -102,11 +110,13 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u2(
   // that they are rounded exactly as we expect them to be.
   XNN_SIMD_CONST_F32(vpi, 3.1415927f);  // M_PI
   XNN_SIMD_CONST_F32(v2pi_inv, 0.15915494f); // 0.5 / M_PI
+  XNN_SIMD_CONST_F32(vpi_half_hi, 1.5707963705e+00f);  // M_PI / 2 (first 24 bits)
 
-  // The following two values sum to 2*Pi with ~33 bits of accuracy. We use
+  // The following three values sum to 2*Pi with ~60 bits of accuracy. We use
   // them to accurately subtract integer multiples of 2*Pi from large inputs.
   XNN_SIMD_CONST_F32(v2pi_hi, 6.28125f);  // 2.0 * M_PI (first 11 bits of mantissa)
-  XNN_SIMD_CONST_F32(v2pi_lo, 1.9353072e-3);  // 2.0 * M_PI (remaining bits)
+  XNN_SIMD_CONST_F32(v2pi_mid, 1.9353072e-3);  // 2.0 * M_PI (next 24 bits)
+  XNN_SIMD_CONST_F32(v2pi_lo, 1.0253376e-11f);  // 2.0 * M_PI (remaining bits)
 
   // The monomial coefficients of the numerator polynomial (odd,
   // `valpha_1` = `vone`).
@@ -133,14 +143,31 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u2(
     vx_div_2pi_1 = xnn_round_f32(vx_div_2pi_1);
     vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_hi, vx_0);
     vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_hi, vx_1);
+    vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_mid, vx_0);
+    vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_mid, vx_1);
     vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_lo, vx_0);
     vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_lo, vx_1);
+    // For |x| > 2^24 * 2*Pi, `vx_div_2pi` cannot represent the exact
+    // quotient and the remainder can be far outside of [-Pi, Pi], so
+    // reduce it once more.
+    vx_div_2pi_0 = xnn_round_f32(xnn_mul_f32(vx_0, v2pi_inv));
+    vx_div_2pi_1 = xnn_round_f32(xnn_mul_f32(vx_1, v2pi_inv));
+    vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_hi, vx_0);
+    vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_hi, vx_1);
+    vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_mid, vx_0);
+    vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_mid, vx_1);
     vx_0 = xnn_min_f32(vx_0, xnn_sub_f32(vpi, vx_0));
     vx_1 = xnn_min_f32(vx_1, xnn_sub_f32(vpi, vx_1));
     vx_0 = xnn_max_f32(vx_0, xnn_sub_f32(xnn_neg_f32(vpi), vx_0));
     vx_1 = xnn_max_f32(vx_1, xnn_sub_f32(xnn_neg_f32(vpi), vx_1));
     vx_0 = xnn_min_f32(vx_0, xnn_sub_f32(vpi, vx_0));
     vx_1 = xnn_min_f32(vx_1, xnn_sub_f32(vpi, vx_1));
+    // Inputs that are too large to reduce accurately are clamped to the
+    // domain of the approximation, keeping the result within [-1, 1].
+    vx_0 = xnn_min_f32(vpi_half_hi, vx_0);
+    vx_1 = xnn_min_f32(vpi_half_hi, vx_1);
+    vx_0 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_0);
+    vx_1 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_1);
 
     // Since the polynomials are odd/even, we need x^2.
     const xnn_simd_f32_t vx2_0 = xnn_mul_f32(vx_0, vx_0);
@@ -176,10 +203,16 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u2(
     xnn_simd_f32_t vx_div_2pi = xnn_mul_f32(vx, v2pi_inv);
     vx_div_2pi = xnn_round_f32(vx_div_2pi);
     vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_hi, vx);
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_mid, vx);
     vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_lo, vx);
+    vx_div_2pi = xnn_round_f32(xnn_mul_f32(vx, v2pi_inv));
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_hi, vx);
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_mid, vx);
     vx = xnn_min_f32(vx, xnn_sub_f32(vpi, vx));
     vx = xnn_max_f32(vx, xnn_sub_f32(xnn_neg_f32(vpi), vx));
     vx = xnn_min_f32(vx, xnn_sub_f32(vpi, vx));
+    vx = xnn_min_f32(vpi_half_hi, vx);
+    vx = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx);
 
     // Since the polynomials are odd/even, we need x^2.
     const xnn_simd_f32_t vx2 = xnn_mul_f32(vx, vx);
@@ -217,11 +250,13 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u4(
   // that they are rounded exactly as we expect them to be.
   XNN_SIMD_CONST_F32(vpi, 3.1415927f);  // M_PI
   XNN_SIMD_CONST_F32(v2pi_inv, 0.15915494f); // 0.5 / M_PI
+  XNN_SIMD_CONST_F32(vpi_half_hi, 1.5707963705e+00f);  // M_PI / 2 (first 24 bits)
 
-  // The following two values sum to 2*Pi with ~33 bits of accuracy. We use
+  // The following three values sum to 2*Pi with ~60 bits of accuracy. We use
   // them to accurately subtract integer multiples of 2*Pi from large inputs.
   XNN_SIMD_CONST_F32(v2pi_hi, 6.28125f);  // 2.0 * M_PI (first 11 bits of mantissa)
-  XNN_SIMD_CONST_F32(v2pi_lo, 1.9353072e-3);  // 2.0 * M_PI (remaining bits)
+  XNN_SIMD_CONST_F32(v2pi_mid, 1.9353072e-3);  // 2.0 * M_PI (next 24 bits)
+  XNN_SIMD_CONST_F32(v2pi_lo, 1.0253376e-11f);  // 2.0 * M_PI (remaining bits)
 
   // The monomial coefficients of the numerator polynomial (odd,
   // `valpha_1` = `vone`).
@@ -256,10 +291,29 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u4(
     vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_hi, vx_1);
     vx_2 = xnn_fnmadd_f32(vx_div_2pi_2, v2pi_hi, vx_2);
     vx_3 = xnn_fnmadd_f32(vx_div_2pi_3, v2pi_hi, vx_3);
+    vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_mid, vx_0);
+    vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_mid, vx_1);
+    vx_2 = xnn_fnmadd_f32(vx_div_2pi_2, v2pi_mid, vx_2);
+    vx_3 = xnn_fnmadd_f32(vx_div_2pi_3, v2pi_mid, vx_3);
     vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_lo, vx_0);
     vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_lo, vx_1);
     vx_2 = xnn_fnmadd_f32(vx_div_2pi_2, v2pi_lo, vx_2);
     vx_3 = xnn_fnmadd_f32(vx_div_2pi_3, v2pi_lo, vx_3);
+    // For |x| > 2^24 * 2*Pi, `vx_div_2pi` cannot represent the exact
+    // quotient and the remainder can be far outside of [-Pi, Pi], so
+    // reduce it once more.
+    vx_div_2pi_0 = xnn_round_f32(xnn_mul_f32(vx_0, v2pi_inv));
+    vx_div_2pi_1 = xnn_round_f32(xnn_mul_f32(vx_1, v2pi_inv));
+    vx_div_2pi_2 = xnn_round_f32(xnn_mul_f32(vx_2, v2pi_inv));
+    vx_div_2pi_3 = xnn_round_f32(xnn_mul_f32(vx_3, v2pi_inv));
+    vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_hi, vx_0);
+    vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_hi, vx_1);
+    vx_2 = xnn_fnmadd_f32(vx_div_2pi_2, v2pi_hi, vx_2);
+    vx_3 = xnn_fnmadd_f32(vx_div_2pi_3, v2pi_hi, vx_3);
+    vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_mid, vx_0);
+    vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_mid, vx_1);
+    vx_2 = xnn_fnmadd_f32(vx_div_2pi_2, v2pi_mid, vx_2);
+    vx_3 = xnn_fnmadd_f32(vx_div_2pi_3, v2pi_mid, vx_3);
     vx_0 = xnn_min_f32(vx_0, xnn_sub_f32(vpi, vx_0));
     vx_1 = xnn_min_f32(vx_1, xnn_sub_f32(vpi, vx_1));
     vx_2 = xnn_min_f32(vx_2, xnn_sub_f32(vpi, vx_2));
@@ -272,6 +326,16 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u4(
     vx_1 = xnn_min_f32(vx_1, xnn_sub_f32(vpi, vx_1));
     vx_2 = xnn_min_f32(vx_2, xnn_sub_f32(vpi, vx_2));
     vx_3 = xnn_min_f32(vx_3, xnn_sub_f32(vpi, vx_3));
+    // Inputs that are too large to reduce accurately are clamped to the
+    // domain of the approximation, keeping the result within [-1, 1].
+    vx_0 = xnn_min_f32(vpi_half_hi, vx_0);
+    vx_1 = xnn_min_f32(vpi_half_hi, vx_1);
+    vx_2 = xnn_min_f32(vpi_half_hi, vx_2);
+    vx_3 = xnn_min_f32(vpi_half_hi, vx_3);
+    vx_0 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_0);
+    vx_1 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_1);
+    vx_2 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_2);
+    vx_3 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_3);
 
     // Since the polynomials are odd/even, we need x^2.
     const xnn_simd_f32_t vx2_0 = xnn_mul_f32(vx_0, vx_0);
@@ -323,10 +387,16 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u4(
     xnn_simd_f32_t vx_div_2pi = xnn_mul_f32(vx, v2pi_inv);
     vx_div_2pi = xnn_round_f32(vx_div_2pi);
     vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_hi, vx);
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_mid, vx);
     vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_lo, vx);
+    vx_div_2pi = xnn_round_f32(xnn_mul_f32(vx, v2pi_inv));
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_hi, vx);
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_mid, vx);
     vx = xnn_min_f32(vx, xnn_sub_f32(vpi, vx));
     vx = xnn_max_f32(vx, xnn_sub_f32(xnn_neg_f32(vpi), vx));
     vx = xnn_min_f32(vx, xnn_sub_f32(vpi, vx));
+    vx = xnn_min_f32(vpi_half_hi, vx);
+    vx = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx);
 
     // Since the polynomials are odd/even, we need x^2.
     const xnn_simd_f32_t vx2 = xnn_mul_f32(vx, vx);
@@ -364,11 +434,13 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u8(
   // that they are rounded exactly as we expect them to be.
   XNN_SIMD_CONST_F32(vpi, 3.1415927f);  // M_PI
   XNN_SIMD_CONST_F32(v2pi_inv, 0.15915494f); // 0.5 / M_PI
+  XNN_SIMD_CONST_F32(vpi_half_hi, 1.5707963705e+00f);  // M_PI / 2 (first 24 bits)
 
-  // The following two values sum to 2*Pi with ~33 bits of accuracy. We use
+  // The following three values sum to 2*Pi with ~60 bits of accuracy. We use
   // them to accurately subtract integer multiples of 2*Pi from large inputs.
   XNN_SIMD_CONST_F32(v2pi_hi, 6.28125f);  // 2.0 * M_PI (first 11 bits of mantissa)
-  XNN_SIMD_CONST_F32(v2pi_lo, 1.9353072e-3);  // 2.0 * M_PI (remaining bits)
+  XNN_SIMD_CONST_F32(v2pi_mid, 1.9353072e-3);  // 2.0 * M_PI (next 24 bits)
+  XNN_SIMD_CONST_F32(v2pi_lo, 1.0253376e-11f);  // 2.0 * M_PI (remaining bits)
 
   // The monomial coefficients of the numerator polynomial (odd,
   // `valpha_1` = `vone`).
@@ -419,6 +491,14 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u8(
     vx_5 = xnn_fnmadd_f32(vx_div_2pi_5, v2pi_hi, vx_5);
     vx_6 = xnn_fnmadd_f32(vx_div_2pi_6, v2pi_hi, vx_6);
     vx_7 = xnn_fnmadd_f32(vx_div_2pi_7, v2pi_hi, vx_7);
+    vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_mid, vx_0);
+    vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_mid, vx_1);
+    vx_2 = xnn_fnmadd_f32(vx_div_2pi_2, v2pi_mid, vx_2);
+    vx_3 = xnn_fnmadd_f32(vx_div_2pi_3, v2pi_mid, vx_3);
+    vx_4 = xnn_fnmadd_f32(vx_div_2pi_4, v2pi_mid, vx_4);
+    vx_5 = xnn_fnmadd_f32(vx_div_2pi_5, v2pi_mid, vx_5);
+    vx_6 = xnn_fnmadd_f32(vx_div_2pi_6, v2pi_mid, vx_6);
+    vx_7 = xnn_fnmadd_f32(vx_div_2pi_7, v2pi_mid, vx_7);
     vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_lo, vx_0);
     vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_lo, vx_1);
     vx_2 = xnn_fnmadd_f32(vx_div_2pi_2, v2pi_lo, vx_2);
@@ -427,6 +507,33 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u8(
     vx_5 = xnn_fnmadd_f32(vx_div_2pi_5, v2pi_lo, vx_5);
     vx_6 = xnn_fnmadd_f32(vx_div_2pi_6, v2pi_lo, vx_6);
     vx_7 = xnn_fnmadd_f32(vx_div_2pi_7, v2pi_lo, vx_7);
+    // For |x| > 2^24 * 2*Pi, `vx_div_2pi` cannot represent the exact
+    // quotient and the remainder can be far outside of [-Pi, Pi], so
+    // reduce it once more.
+    vx_div_2pi_0 = xnn_round_f32(xnn_mul_f32(vx_0, v2pi_inv));
+    vx_div_2pi_1 = xnn_round_f32(xnn_mul_f32(vx_1, v2pi_inv));
+    vx_div_2pi_2 = xnn_round_f32(xnn_mul_f32(vx_2, v2pi_inv));
+    vx_div_2pi_3 = xnn_round_f32(xnn_mul_f32(vx_3, v2pi_inv));
+    vx_div_2pi_4 = xnn_round_f32(xnn_mul_f32(vx_4, v2pi_inv));
+    vx_div_2pi_5 = xnn_round_f32(xnn_mul_f32(vx_5, v2pi_inv));
+    vx_div_2pi_6 = xnn_round_f32(xnn_mul_f32(vx_6, v2pi_inv));
+    vx_div_2pi_7 = xnn_round_f32(xnn_mul_f32(vx_7, v2pi_inv));
+    vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_hi, vx_0);
+    vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_hi, vx_1);
+    vx_2 = xnn_fnmadd_f32(vx_div_2pi_2, v2pi_hi, vx_2);
+    vx_3 = xnn_fnmadd_f32(vx_div_2pi_3, v2pi_hi, vx_3);
+    vx_4 = xnn_fnmadd_f32(vx_div_2pi_4, v2pi_hi, vx_4);
+    vx_5 = xnn_fnmadd_f32(vx_div_2pi_5, v2pi_hi, vx_5);
+    vx_6 = xnn_fnmadd_f32(vx_div_2pi_6, v2pi_hi, vx_6);
+    vx_7 = xnn_fnmadd_f32(vx_div_2pi_7, v2pi_hi, vx_7);
+    vx_0 = xnn_fnmadd_f32(vx_div_2pi_0, v2pi_mid, vx_0);
+    vx_1 = xnn_fnmadd_f32(vx_div_2pi_1, v2pi_mid, vx_1);
+    vx_2 = xnn_fnmadd_f32(vx_div_2pi_2, v2pi_mid, vx_2);
+    vx_3 = xnn_fnmadd_f32(vx_div_2pi_3, v2pi_mid, vx_3);
+    vx_4 = xnn_fnmadd_f32(vx_div_2pi_4, v2pi_mid, vx_4);
+    vx_5 = xnn_fnmadd_f32(vx_div_2pi_5, v2pi_mid, vx_5);
+    vx_6 = xnn_fnmadd_f32(vx_div_2pi_6, v2pi_mid, vx_6);
+    vx_7 = xnn_fnmadd_f32(vx_div_2pi_7, v2pi_mid, vx_7);
     vx_0 = xnn_min_f32(vx_0, xnn_sub_f32(vpi, vx_0));
     vx_1 = xnn_min_f32(vx_1, xnn_sub_f32(vpi, vx_1));
     vx_2 = xnn_min_f32(vx_2, xnn_sub_f32(vpi, vx_2));
@@ -451,6 +558,24 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u8(
     vx_5 = xnn_min_f32(vx_5, xnn_sub_f32(vpi, vx_5));
     vx_6 = xnn_min_f32(vx_6, xnn_sub_f32(vpi, vx_6));
     vx_7 = xnn_min_f32(vx_7, xnn_sub_f32(vpi, vx_7));
+    // Inputs that are too large to reduce accurately are clamped to the
+    // domain of the approximation, keeping the result within [-1, 1].
+    vx_0 = xnn_min_f32(vpi_half_hi, vx_0);
+    vx_1 = xnn_min_f32(vpi_half_hi, vx_1);
+    vx_2 = xnn_min_f32(vpi_half_hi, vx_2);
+    vx_3 = xnn_min_f32(vpi_half_hi, vx_3);
+    vx_4 = xnn_min_f32(vpi_half_hi, vx_4);
+    vx_5 = xnn_min_f32(vpi_half_hi, vx_5);
+    vx_6 = xnn_min_f32(vpi_half_hi, vx_6);
+    vx_7 = xnn_min_f32(vpi_half_hi, vx_7);
+    vx_0 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_0);
+    vx_1 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_1);
+    vx_2 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_2);
+    vx_3 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_3);
+    vx_4 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_4);
+    vx_5 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_5);
+    vx_6 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_6);
+    vx_7 = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx_7);
 
     // Since the polynomials are odd/even, we need x^2.
     const xnn_simd_f32_t vx2_0 = xnn_mul_f32(vx_0, vx_0);
@@ -534,10 +659,16 @@ void xnn_f32_vsin_ukernel__scalar_rational_5_4_div_u8(
     xnn_simd_f32_t vx_div_2pi = xnn_mul_f32(vx, v2pi_inv);
     vx_div_2pi = xnn_round_f32(vx_div_2pi);
     vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_hi, vx);
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_mid, vx);
     vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_lo, vx);
+    vx_div_2pi = xnn_round_f32(xnn_mul_f32(vx, v2pi_inv));
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_hi, vx);
+    vx = xnn_fnmadd_f32(vx_div_2pi, v2pi_mid, vx);
     vx = xnn_min_f32(vx, xnn_sub_f32(vpi, vx));
     vx = xnn_max_f32(vx, xnn_sub_f32(xnn_neg_f32(vpi), vx));
     vx = xnn_min_f32(vx, xnn_sub_f32(vpi, vx));
+    vx = xnn_min_f32(vpi_half_hi, vx);
+    vx = xnn_max_f32(xnn_neg_f32(vpi_half_hi), vx);
 
     // Since the polynomials are odd/even, we need x^2.
     const xnn_simd_f32_t vx2 = xnn_mul_f32(vx, vx);
