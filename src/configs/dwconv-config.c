@@ -40,6 +40,10 @@ XNN_INIT_ONCE_GUARD(qu8_dwconv);
   xnn_log_info("Using dwconv microkernel '%s'.", #ukernel);
 
 static void init_f16_dwconv_config(void) {
+  // On ARM64 this config is only used with NEON FP16 arithmetic, which
+  // overrides every entry, so skip the scalar defaults there to keep the
+  // scalar microkernels out of the binary.
+  #if !XNN_ARCH_ARM64
   f16_dwconv_config[0].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_f16_f32acc_dwconv_minmax_ukernel_3p1c__scalar_acc2);
   f16_dwconv_config[0].init.f16 = xnn_init_f16_minmax_scalar_params;
   f16_dwconv_config[0].channel_tile = 1;
@@ -59,6 +63,7 @@ static void init_f16_dwconv_config(void) {
   f16_dwconv_config[3].init.f16 = xnn_init_f16_minmax_scalar_params;
   f16_dwconv_config[3].channel_tile = 2;
   f16_dwconv_config[3].primary_tile = 25;
+  #endif  // !XNN_ARCH_ARM64
 
   #if XNN_ENABLE_ARM_FP16_SCALAR && XNN_ENABLE_ARM_FP16_VECTOR && XNN_ARCH_ARM
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -258,6 +263,9 @@ static void init_f16_dwconv_config(void) {
 }
 
 static void init_f32_dwconv_config(void) {
+  // ARM64 always overrides every entry with NEON, so skip the scalar defaults
+  // there to keep the scalar microkernels out of the binary.
+  #if !XNN_ARCH_ARM64
   f32_dwconv_config[0].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_f32_dwconv_minmax_ukernel_3p1c__scalar_acc2);
   f32_dwconv_config[0].linear = XNN_INIT_DWCONV_UKERNEL(xnn_f32_dwconv_ukernel_3p1c__scalar_acc2);
   f32_dwconv_config[0].init.f32 = xnn_init_f32_minmax_scalar_params;
@@ -281,6 +289,7 @@ static void init_f32_dwconv_config(void) {
   f32_dwconv_config[3].init.f32 = xnn_init_f32_minmax_scalar_params;
   f32_dwconv_config[3].channel_tile = 2;
   f32_dwconv_config[3].primary_tile = 25;
+  #endif  // !XNN_ARCH_ARM64
 
   #if XNN_ARCH_ARM
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -680,6 +689,7 @@ static void init_bf16_f32_dwconv_config(void) {
 }
 
 static void init_qs8_qc8w_dwconv_config(void) {
+  #if !XNN_ARCH_ARM64
   qs8_qc8w_dwconv_config[0].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_qs8_qc8w_dwconv_minmax_fp32_ukernel_3p2c__scalar_lrintf);
   qs8_qc8w_dwconv_config[0].init.qs8_qc8w = xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params;
   qs8_qc8w_dwconv_config[0].channel_tile = 2;
@@ -692,6 +702,7 @@ static void init_qs8_qc8w_dwconv_config(void) {
   qs8_qc8w_dwconv_config[2].init.qs8_qc8w = xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params;
   qs8_qc8w_dwconv_config[2].channel_tile = 2;
   qs8_qc8w_dwconv_config[2].primary_tile = 25;
+  #endif  // !XNN_ARCH_ARM64
 
   #if XNN_ARCH_ARM
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -874,6 +885,7 @@ static void init_qs8_qc8w_dwconv_config(void) {
 }
 
 static void init_qs8_dwconv_config(void) {
+  #if !XNN_ARCH_ARM64
   qs8_dwconv_config[0].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_qs8_dwconv_minmax_fp32_ukernel_9p2c__scalar_lrintf);
   qs8_dwconv_config[0].init.qs8 = xnn_init_qs8_conv_minmax_fp32_scalar_params;
   qs8_dwconv_config[0].channel_tile = 2;
@@ -882,6 +894,7 @@ static void init_qs8_dwconv_config(void) {
   qs8_dwconv_config[1].init.qs8 = xnn_init_qs8_conv_minmax_fp32_scalar_params;
   qs8_dwconv_config[1].channel_tile = 2;
   qs8_dwconv_config[1].primary_tile = 25;
+  #endif  // !XNN_ARCH_ARM64
 
   #if XNN_ARCH_ARM
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -997,6 +1010,7 @@ static void init_qs8_dwconv_config(void) {
 }
 
 static void init_qu8_dwconv_config(void) {
+  #if !XNN_ARCH_ARM64
   qu8_dwconv_config[0].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_qu8_dwconv_minmax_fp32_ukernel_9p2c__scalar_lrintf);
   qu8_dwconv_config[0].init.qu8 = xnn_init_qu8_conv_minmax_fp32_scalar_params;
   qu8_dwconv_config[0].channel_tile = 2;
@@ -1005,6 +1019,7 @@ static void init_qu8_dwconv_config(void) {
   qu8_dwconv_config[1].init.qu8 = xnn_init_qu8_conv_minmax_fp32_scalar_params;
   qu8_dwconv_config[1].channel_tile = 2;
   qu8_dwconv_config[1].primary_tile = 25;
+  #endif  // !XNN_ARCH_ARM64
 
   #if XNN_ARCH_ARM
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
