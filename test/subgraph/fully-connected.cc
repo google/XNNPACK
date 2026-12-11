@@ -1748,7 +1748,263 @@ TEST(FullyConnectedQP8F16QC8W, optimize_packed_lhs_no_inline) {
 
   xnn_delete_subgraph(subgraph);
 }
-#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI && !defined(XNNPACK_USE_YNNPACK)
+
+TEST(FullyConnectedQP8F16QC4W, optimize_packed_lhs_inline) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr));
+
+  for (int32_t zero_point : {0, 8}) {
+    xnn_subgraph_t subgraph = nullptr;
+    ASSERT_EQ(xnn_status_success, xnn_create_subgraph(2, 0, &subgraph));
+
+    const size_t input_dims[] = {2, 4};
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp16, 2, input_dims, nullptr,
+                  /*external_id=*/0, XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id));
+
+    uint32_t qd_input_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_dynamically_quantized_tensor_value(
+                  subgraph, xnn_datatype_qdint8, 2, /*num_nonbatch_dims=*/1,
+                  input_dims, XNN_INVALID_VALUE_ID, /*flags=*/0, &qd_input_id));
+
+    const size_t kernel_dims[] = {3, 4};
+    const float kernel_scale[] = {0.5f, 0.75f, 1.0f};
+    const uint8_t kernel[6] = {};
+    uint32_t kernel_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_channelwise_quantized_tensor_value_v2(
+                  subgraph, xnn_datatype_qcint4, zero_point, kernel_scale, 2,
+                  /*channel_dim=*/0, kernel_dims, kernel, XNN_INVALID_VALUE_ID,
+                  /*flags=*/0, &kernel_id));
+
+    const size_t bias_dims[] = {3};
+    const float bias[3] = {};
+    uint32_t bias_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(
+        xnn_status_success,
+        xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, bias_dims, bias,
+                                XNN_INVALID_VALUE_ID, /*flags=*/0, &bias_id));
+
+    const size_t output_dims[] = {2, 3};
+    uint32_t output_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(
+        xnn_status_success,
+        xnn_define_tensor_value(subgraph, xnn_datatype_fp16, 2, output_dims,
+                                nullptr, /*external_id=*/1,
+                                XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id));
+
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_unary(subgraph, xnn_unary_convert, /*params=*/nullptr,
+                               input_id, qd_input_id, /*flags=*/0));
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_fully_connected(subgraph, -1e30f, 1e30f, qd_input_id,
+                                         kernel_id, bias_id, output_id,
+                                         /*flags=*/0));
+
+    ASSERT_EQ(xnn_status_success, xnn_subgraph_optimize(subgraph, /*flags=*/0));
+
+    const xnn_node* fc_node = nullptr;
+    for (size_t i = 0; i < subgraph->num_nodes; i++) {
+      if (subgraph->nodes[i].type == xnn_node_type_fully_connected) {
+        fc_node = &subgraph->nodes[i];
+        break;
+      }
+    }
+    ASSERT_NE(fc_node, nullptr);
+    if (xnn_init_qp8_f16_qc4w_gemm_config() == nullptr) {
+      EXPECT_NE(fc_node->packed_input_datatype, xnn_datatype_qpint8);
+      xnn_delete_subgraph(subgraph);
+      GTEST_SKIP() << "packed-LHS QP8 F16 QC4W rewrite is unavailable";
+    }
+    EXPECT_NE(fc_node->inputs[0], qd_input_id);
+    EXPECT_EQ(fc_node->packed_input_datatype, xnn_datatype_qpint8);
+    EXPECT_EQ(subgraph->values[fc_node->inputs[0]].datatype, xnn_datatype_fp16);
+
+    xnn_delete_subgraph(subgraph);
+  }
+}
+
+TEST(FullyConnectedQP8F16QC4W, optimize_packed_lhs_rejects_unsupported_cases) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr));
+
+  struct Case {
+    xnn_datatype src_type;
+    size_t input_channels;
+    uint32_t fc_flags;
+    uint32_t opt_flags;
+  };
+  const Case cases[] = {
+      {xnn_datatype_fp32, /*input_channels=*/4, /*fc_flags=*/0,
+       /*opt_flags=*/0},
+      {xnn_datatype_fp16, /*input_channels=*/4, /*fc_flags=*/0,
+       XNN_FLAG_NO_INLINED_LHS_PACKING},
+      {xnn_datatype_fp16, /*input_channels=*/4, XNN_FLAG_TRANSPOSE_WEIGHTS,
+       /*opt_flags=*/0},
+      {xnn_datatype_fp16, /*input_channels=*/5, /*fc_flags=*/0,
+       /*opt_flags=*/0},
+  };
+  for (const Case& c : cases) {
+    xnn_subgraph_t subgraph = nullptr;
+    ASSERT_EQ(xnn_status_success, xnn_create_subgraph(2, 0, &subgraph));
+
+    const size_t input_dims[] = {2, c.input_channels};
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, c.src_type, 2, input_dims, nullptr,
+                  /*external_id=*/0, XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id));
+
+    uint32_t qd_input_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_dynamically_quantized_tensor_value(
+                  subgraph, xnn_datatype_qdint8, 2, /*num_nonbatch_dims=*/1,
+                  input_dims, XNN_INVALID_VALUE_ID, /*flags=*/0, &qd_input_id));
+
+    const bool transpose = (c.fc_flags & XNN_FLAG_TRANSPOSE_WEIGHTS) != 0;
+    const size_t kernel_dims[] = {transpose ? c.input_channels : size_t{3},
+                                  transpose ? size_t{3} : c.input_channels};
+    const float kernel_scale[] = {0.5f, 0.75f, 1.0f};
+    const std::vector<uint8_t> kernel(kernel_dims[0] *
+                                      ((kernel_dims[1] + 1) / 2));
+    uint32_t kernel_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(
+        xnn_status_success,
+        xnn_define_channelwise_quantized_tensor_value_v2(
+            subgraph, xnn_datatype_qcint4, /*zero_point=*/8, kernel_scale, 2,
+            /*channel_dim=*/transpose ? 1 : 0, kernel_dims, kernel.data(),
+            XNN_INVALID_VALUE_ID, /*flags=*/0, &kernel_id));
+
+    const size_t bias_dims[] = {3};
+    const float bias[3] = {};
+    uint32_t bias_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(
+        xnn_status_success,
+        xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, bias_dims, bias,
+                                XNN_INVALID_VALUE_ID, /*flags=*/0, &bias_id));
+
+    const size_t output_dims[] = {2, 3};
+    uint32_t output_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(
+        xnn_status_success,
+        xnn_define_tensor_value(subgraph, xnn_datatype_fp16, 2, output_dims,
+                                nullptr, /*external_id=*/1,
+                                XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id));
+
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_unary(subgraph, xnn_unary_convert, /*params=*/nullptr,
+                               input_id, qd_input_id, /*flags=*/0));
+    ASSERT_EQ(
+        xnn_status_success,
+        xnn_define_fully_connected(subgraph, -1e30f, 1e30f, qd_input_id,
+                                   kernel_id, bias_id, output_id, c.fc_flags));
+
+    ASSERT_EQ(xnn_status_success, xnn_subgraph_optimize(subgraph, c.opt_flags));
+
+    const xnn_node* fc_node = nullptr;
+    for (size_t i = 0; i < subgraph->num_nodes; i++) {
+      if (subgraph->nodes[i].type == xnn_node_type_fully_connected) {
+        fc_node = &subgraph->nodes[i];
+        break;
+      }
+    }
+    ASSERT_NE(fc_node, nullptr);
+    EXPECT_NE(fc_node->packed_input_datatype, xnn_datatype_qpint8);
+    EXPECT_NE(subgraph->values[fc_node->inputs[0]].datatype,
+              xnn_datatype_qpint8);
+
+    xnn_delete_subgraph(subgraph);
+  }
+}
+
+TEST(FullyConnectedQP8F16QC4W, runtime_matches_unpacked) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr));
+  if (xnn_init_qp8_f16_qc4w_gemm_config() == nullptr) {
+    GTEST_SKIP() << "packed-LHS QP8 F16 QC4W path is unavailable";
+  }
+
+  ReplicableRandomDevice rng;
+  std::uniform_real_distribution<float> fdist(-1.0f, 1.0f);
+  std::uniform_real_distribution<float> sdist(0.05f, 0.25f);
+  std::uniform_int_distribution<int> bdist(0, 255);
+
+  for (int32_t zero_point : {0, 8}) {
+    for (size_t m : {size_t{1}, size_t{5}, size_t{18}}) {
+      for (size_t k : {size_t{32}, size_t{36}}) {
+        const size_t n = 70;
+        std::vector<xnn_float16> input(m * k);
+        for (auto& v : input) v = xnn_float16_from_float(fdist(rng));
+        std::vector<uint8_t> kernel(n * (k / 2));
+        for (auto& v : kernel) v = static_cast<uint8_t>(bdist(rng));
+        std::vector<float> scale(n);
+        for (auto& v : scale) v = sdist(rng);
+        std::vector<float> bias(n);
+        for (auto& v : bias) v = fdist(rng);
+
+        auto run = [&](uint32_t runtime_flags) {
+          xnn_subgraph_t subgraph = nullptr;
+          EXPECT_EQ(xnn_status_success, xnn_create_subgraph(2, 0, &subgraph));
+          const size_t in_dims[] = {m, k};
+          const size_t k_dims[] = {n, k};
+          const size_t b_dims[] = {n};
+          const size_t out_dims[] = {m, n};
+          uint32_t in_id = 0, qd_id = 0, k_id = 0, b_id = 0, out_id = 0;
+          EXPECT_EQ(xnn_status_success,
+                    xnn_define_tensor_value(
+                        subgraph, xnn_datatype_fp16, 2, in_dims, nullptr, 0,
+                        XNN_VALUE_FLAG_EXTERNAL_INPUT, &in_id));
+          EXPECT_EQ(xnn_status_success,
+                    xnn_define_dynamically_quantized_tensor_value(
+                        subgraph, xnn_datatype_qdint8, 2, 1, in_dims,
+                        XNN_INVALID_VALUE_ID, 0, &qd_id));
+          EXPECT_EQ(
+              xnn_status_success,
+              xnn_define_channelwise_quantized_tensor_value_v2(
+                  subgraph, xnn_datatype_qcint4, zero_point, scale.data(), 2, 0,
+                  k_dims, kernel.data(), XNN_INVALID_VALUE_ID, 0, &k_id));
+          EXPECT_EQ(xnn_status_success,
+                    xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1,
+                                            b_dims, bias.data(),
+                                            XNN_INVALID_VALUE_ID, 0, &b_id));
+          EXPECT_EQ(xnn_status_success,
+                    xnn_define_tensor_value(
+                        subgraph, xnn_datatype_fp16, 2, out_dims, nullptr, 1,
+                        XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &out_id));
+          EXPECT_EQ(xnn_status_success,
+                    xnn_define_unary(subgraph, xnn_unary_convert, nullptr,
+                                     in_id, qd_id, 0));
+          EXPECT_EQ(xnn_status_success,
+                    xnn_define_fully_connected(subgraph, -2.5f, 2.5f, qd_id,
+                                               k_id, b_id, out_id, 0));
+          xnn_runtime_t runtime = nullptr;
+          EXPECT_EQ(xnn_status_success,
+                    xnn_create_runtime_v4(subgraph, nullptr, nullptr, nullptr,
+                                          runtime_flags, &runtime));
+          xnn_delete_subgraph(subgraph);
+          std::vector<xnn_float16> out(m * n);
+          xnn_external_value ext[] = {{0, input.data()}, {1, out.data()}};
+          EXPECT_EQ(xnn_status_success, xnn_reshape_runtime(runtime));
+          EXPECT_EQ(xnn_status_success, xnn_setup_runtime_v2(runtime, 2, ext));
+          EXPECT_EQ(xnn_status_success, xnn_invoke_runtime(runtime));
+          xnn_delete_runtime(runtime);
+          return out;
+        };
+
+        const uint32_t base = xnn_test_runtime_flags();
+        const auto got = run(base & ~XNN_FLAG_NO_INLINED_LHS_PACKING);
+        const auto ref = run(base | XNN_FLAG_NO_INLINED_LHS_PACKING);
+        for (size_t i = 0; i < got.size(); ++i) {
+          EXPECT_NEAR(xnn_float16_to_float(got[i]),
+                      xnn_float16_to_float(ref[i]), 5e-2f)
+              << "zp=" << zero_point << " m=" << m << " k=" << k << " i=" << i;
+        }
+      }
+    }
+  }
+}
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI &&
+        // !defined(XNNPACK_USE_YNNPACK)
 
 #ifndef XNNPACK_USE_YNNPACK
 TEST(FullyConnectedQS8, filter_zero_point_must_be_zero) {
