@@ -135,6 +135,30 @@ size_t get_cache_size_per_core(const cpuinfo_cache* cache) {
       std::max<uint32_t>(1, processors / threads_per_core);
   return cache->size / cores_sharing;
 }
+
+struct cache_level_sizes {
+  // Smallest share of a cache that one core gets, in bytes (0 if unknown).
+  size_t per_core = 0;
+  // Smallest undivided cache size, in bytes (0 if unknown).
+  size_t total = 0;
+};
+
+// Returns the smallest sizes among the `count` caches of one cache level.
+// Heterogeneous CPUs have different caches per core cluster, and tiles sized
+// once must fit the cores with the smallest caches.
+cache_level_sizes get_min_cache_sizes(const cpuinfo_cache* caches,
+                                      uint32_t count) {
+  cache_level_sizes result;
+  for (uint32_t i = 0; caches && i < count; ++i) {
+    const size_t per_core = get_cache_size_per_core(&caches[i]);
+    if (per_core == 0) continue;
+    const size_t total = caches[i].size;
+    result.per_core =
+        result.per_core == 0 ? per_core : std::min(result.per_core, per_core);
+    result.total = result.total == 0 ? total : std::min(result.total, total);
+  }
+  return result;
+}
 #endif  // YNN_ENABLE_CPUINFO
 
 std::array<size_t, 3> get_cache_sizes() {
@@ -145,20 +169,22 @@ std::array<size_t, 3> get_cache_sizes() {
     std::array<size_t, 3> result = {32 * 1024, 512 * 1024, 0};
 #ifdef YNN_ENABLE_CPUINFO
     if (cpuinfo_initialize()) {
-      const cpuinfo_cache* l2_cache = cpuinfo_get_l2_cache(0);
-      const size_t l1 = get_cache_size_per_core(cpuinfo_get_l1d_cache(0));
-      const size_t l2 = get_cache_size_per_core(l2_cache);
-      const size_t l3 = get_cache_size_per_core(cpuinfo_get_l3_cache(0));
-      if (l1 > 0) result[0] = l1;
-      if (l2 > result[0]) {
-        result[1] = l2;
-      } else if (l2_cache && l2_cache->size > result[0]) {
+      const cache_level_sizes l1 = get_min_cache_sizes(
+          cpuinfo_get_l1d_caches(), cpuinfo_get_l1d_caches_count());
+      const cache_level_sizes l2 = get_min_cache_sizes(
+          cpuinfo_get_l2_caches(), cpuinfo_get_l2_caches_count());
+      const cache_level_sizes l3 = get_min_cache_sizes(
+          cpuinfo_get_l3_caches(), cpuinfo_get_l3_caches_count());
+      if (l1.per_core > 0) result[0] = l1.per_core;
+      if (l2.per_core > result[0]) {
+        result[1] = l2.per_core;
+      } else if (l2.total > result[0]) {
         // Containerized or missing sysfs on ARM servers can report all cores on
         // the socket as sharing a private per-core L2 cache, dividing a 1-2 MiB
         // private L2 below L1. Use the undivided L2 size.
-        result[1] = l2_cache->size;
+        result[1] = l2.total;
       }
-      if (l3 > 0) result[2] = l3;
+      if (l3.per_core > 0) result[2] = l3.per_core;
     }
 #endif  // YNN_ENABLE_CPUINFO
     return result;
