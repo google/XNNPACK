@@ -75,6 +75,8 @@ bool IsValid(const Config* config) {
       return config && config->ukernel &&
              (xnn_is_f16_supported_natively(xnn_init_hardware_config()) ||
               config->element_tile > 1);
+    } else if constexpr (std::is_same_v<Config, xnn_reduce_config>) {
+      return config && config->ukernel && !config->is_scalar;
     }
     return config && config->ukernel;
   } else if constexpr (std::is_same_v<Config, xnn_dwconv_config>) {

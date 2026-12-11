@@ -433,6 +433,7 @@ config("xnnpack_private_config") {
     } else {
       defines += [ "XNN_ENABLE_ACE=0" ]
     }
+    defines += [ "XNN_ENABLE_AVX10_2=0" ]
   }
 
   # Define some logging if we're in DEBUG or DCHECK mode.

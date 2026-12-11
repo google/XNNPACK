@@ -61,6 +61,7 @@ enum xnn_arch_flags {
   xnn_arch_x86_avx512amx = 1 << 20,
   xnn_arch_x86_avx512amxfp16 = 1 << 21,
   xnn_arch_x86_ace = 1 << 22,
+  xnn_arch_x86_avx10_2 = 1 << 23,
 #elif XNN_ARCH_RISCV
   xnn_arch_riscv_vector = 1 << 0,
   xnn_arch_riscv_vector_fp16_arith = 1 << 1,

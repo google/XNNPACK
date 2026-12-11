@@ -172,6 +172,10 @@ def xnnpack_configurable_defines():
         ["XNN_ENABLE_AVX512BF16=1"],
         ["XNN_ENABLE_AVX512BF16=0"],
     ) + xnnpack_select_if(
+        "//:avx10_2_enabled",
+        ["XNN_ENABLE_AVX10_2=1"],
+        ["XNN_ENABLE_AVX10_2=0"],
+    ) + xnnpack_select_if(
         "//:hvx_enabled",
         ["XNN_ENABLE_HVX=1"],
         ["XNN_ENABLE_HVX=0"],
