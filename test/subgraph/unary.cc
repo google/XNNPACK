@@ -22,6 +22,7 @@
 #include "src/xnnpack/buffer.h"
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/datatype.h"
+#include "src/xnnpack/hardware-config.h"
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/operator-utils.h"
 #include "src/xnnpack/reference-utils.h"
@@ -536,6 +537,170 @@ TEST(UnaryDefine, SupportedConvert) {
       DefineUnary(xnn_unary_convert, xnn_datatype_qint8, xnn_datatype_qcint8),
       xnn_status_success);
 }
+
+class UnarySubgraphTester : public SubgraphTester {
+ public:
+  using SubgraphTester::SubgraphTester;
+  xnn_runtime_t Runtime() const { return runtime_.get(); }
+};
+
+template <typename In, typename Out>
+void TestChainedDynamicConvertZeroBatchImpl(xnn_datatype out_datatype,
+                                            const char* expected_op_name) {
+  const xnn_hardware_config* hw = xnn_init_hardware_config();
+  if (std::is_same<In, xnn_float16>::value &&
+      (hw == nullptr || !xnn_is_f16_compatible_config(hw))) {
+    GTEST_SKIP() << "No FP16 support detected.";
+  }
+
+  const std::vector<std::vector<size_t>> sequence = {
+      {0, 4}, {2, 4}, {0, 8}, {3, 4}};
+  const xnn_datatype in_dt = xnn_datatype_of<In>();
+  uint32_t mid_id = XNN_INVALID_VALUE_ID;
+  UnarySubgraphTester subgraph(2);
+  subgraph.AddInputTensor(sequence.front(), in_dt, 0)
+      .AddInternalDynamicTensor(sequence.front(), in_dt, &mid_id)
+      .AddDynamicallyQuantizedTensor(sequence.front(), 1);
+  xnn_value* out = subgraph.MutableValue(1);
+  out->datatype = out_datatype;
+  out->flags |= XNN_VALUE_FLAG_EXTERNAL_OUTPUT;
+  out->allocation_type = xnn_allocation_type_external;
+  subgraph.AddUnary(xnn_unary_abs, /*params=*/nullptr, 0, mid_id)
+      .AddConvert(mid_id, 1);
+
+  const xnn_status status = subgraph.CreateRuntime();
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(status, xnn_status_success);
+
+  xnn_runtime_t runtime = subgraph.Runtime();
+  ASSERT_EQ(runtime->num_ops, 2u);
+  const xnn_operator_t convert_op = runtime->opdata[1].operator_objects[0];
+  ASSERT_NE(convert_op, nullptr);
+  ASSERT_STREQ(xnn_operator_type_to_string_v2(convert_op), expected_op_name);
+
+  constexpr std::array<float, 8> kValues = {-4.0f, -2.0f, 0.0f,  2.0f,
+                                            -1.0f, 3.0f,  -5.0f, 7.0f};
+  for (size_t step = 0; step < sequence.size(); ++step) {
+    const std::vector<size_t>& shape = sequence[step];
+    const bool empty = shape[0] == 0;
+    Tensor<In> input(shape, XnnExtraBytes);
+    size_t idx = 0;
+    for (const auto& i : EnumerateIndices(input.extents())) {
+      input(i) = static_cast<In>(kValues[idx++ % kValues.size()]);
+    }
+    subgraph.ReshapeExternalTensor(shape, empty ? nullptr : input.base(), 0)
+        .ReshapeRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+    EXPECT_EQ(subgraph.GetExternalTensorShape(1), shape);
+    if (step == 0) {
+      EXPECT_EQ(runtime->values[mid_id].data, nullptr);
+    }
+
+    Tensor<Out> output(shape);
+    std::vector<xnn_quantization_params> qparams(
+        empty ? 0 : shape[0] + XNN_EXTRA_QUANTIZATION_PARAMS, {0, 0.0f});
+    std::vector<float> row_sum(qparams.size(), 0.0f);
+    runtime->values[1].quantization.dynamic_params =
+        empty ? nullptr : qparams.data();
+    runtime->values[1].quantization.row_sum = empty ? nullptr : row_sum.data();
+    subgraph.SetupExternalTensor(empty ? nullptr : output.base(), 1)
+        .SetupRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+    const xnn_status invoke_status = subgraph.InvokeRuntime();
+    runtime->values[1].quantization.dynamic_params = nullptr;
+    runtime->values[1].quantization.row_sum = nullptr;
+    ASSERT_EQ(invoke_status, xnn_status_success);
+
+    for (size_t b = 0; b < shape[0]; ++b) {
+      float rmax = 0.0f;
+      for (size_t c = 0; c < shape[1]; ++c) {
+        rmax = std::max(rmax, std::abs(static_cast<float>(input(b, c))));
+      }
+      const float tol =
+          (std::is_same<In, xnn_float16>::value ? 0.8f : 0.5001f) * rmax /
+          255.0f;
+      for (size_t c = 0; c < shape[1]; ++c) {
+        const float deq =
+            static_cast<float>(static_cast<int32_t>(output(b, c)) -
+                               qparams[b].zero_point) *
+            qparams[b].scale;
+        ASSERT_NEAR(deq, std::abs(static_cast<float>(input(b, c))), tol)
+            << "b=" << b << ", c=" << c;
+      }
+    }
+  }
+}
+
+TEST(UnaryDynamicConvertZeroBatch, f32_to_qdint8) {
+  TestChainedDynamicConvertZeroBatchImpl<float, int8_t>(
+      xnn_datatype_qdint8, "Convert (NC, F32, QD8)");
+}
+TEST(UnaryDynamicConvertZeroBatch, f32_to_qduint8) {
+  TestChainedDynamicConvertZeroBatchImpl<float, uint8_t>(
+      xnn_datatype_qduint8, "Convert (NC, F32, QDU8)");
+}
+#ifndef XNN_EXCLUDE_F16_TESTS
+TEST(UnaryDynamicConvertZeroBatch, f16_to_qdint8) {
+  TestChainedDynamicConvertZeroBatchImpl<xnn_float16, int8_t>(
+      xnn_datatype_qdint8, "Convert (NC, F16, QD8)");
+}
+TEST(UnaryDynamicConvertZeroBatch, f16_to_qduint8) {
+  TestChainedDynamicConvertZeroBatchImpl<xnn_float16, uint8_t>(
+      xnn_datatype_qduint8, "Convert (NC, F16, QDU8)");
+}
+#endif  // XNN_EXCLUDE_F16_TESTS
 #endif  // XNNPACK_USE_YNNPACK
+
+template <typename T>
+void TestChainedUnaryZeroBatchImpl() {
+  const std::vector<std::vector<size_t>> sequence = {
+      {0, 5}, {2, 5}, {0, 7}, {2, 5}};
+  const xnn_datatype datatype = xnn_datatype_of<T>();
+  SubgraphTester subgraph(2);
+  uint32_t t1 = XNN_INVALID_VALUE_ID;
+  subgraph.AddInputTensor(sequence.front(), datatype, 0)
+      .AddInternalDynamicTensor(sequence.front(), datatype, &t1)
+      .AddOutputTensor(sequence.front(), datatype, 1)
+      .AddUnary(xnn_unary_abs, /*params=*/nullptr, 0, t1)
+      .AddUnary(xnn_unary_negate, /*params=*/nullptr, t1, 1);
+
+  const xnn_status status = subgraph.CreateRuntime();
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(status, xnn_status_success);
+
+  constexpr std::array<float, 8> kValues = {-2.0f, -1.5f, -0.5f, 0.0f,
+                                            0.5f,  1.0f,  1.5f,  2.0f};
+  for (const std::vector<size_t>& shape : sequence) {
+    Tensor<T> input(shape, XnnExtraBytes);
+    size_t idx = 0;
+    for (const auto& i : EnumerateIndices(input.extents())) {
+      input(i) = static_cast<T>(kValues[idx++ % kValues.size()]);
+    }
+    subgraph.ReshapeExternalTensor(shape, input.base(), 0).ReshapeRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+    EXPECT_EQ(subgraph.GetExternalTensorShape(1), shape);
+
+    Tensor<T> output(shape);
+    subgraph.SetupExternalTensor(output.base(), 1).SetupRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+    ASSERT_EQ(subgraph.InvokeRuntime(), xnn_status_success);
+
+    for (const auto& i : EnumerateIndices(output.extents())) {
+      EXPECT_EQ(static_cast<float>(output(i)),
+                -std::abs(static_cast<float>(input(i))));
+    }
+  }
+}
+
+TEST(UnaryF32, chained_zero_batch) { TestChainedUnaryZeroBatchImpl<float>(); }
+#ifndef XNN_EXCLUDE_F16_TESTS
+TEST(UnaryF16, chained_zero_batch) {
+  TestChainedUnaryZeroBatchImpl<xnn_float16>();
+}
+#endif  // XNN_EXCLUDE_F16_TESTS
 
 }  // namespace xnnpack
