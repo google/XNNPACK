@@ -255,7 +255,6 @@ cc_test(
     "multiply_reduce",
     "reduce",
     "reduce_dot",
-    "runtime",
     "split_dim",
     "stack",
     "static_broadcast",
@@ -274,6 +273,14 @@ cc_test(
 cc_test(
     name = "reduce_window",
     srcs = ["reduce_window.cc"],
+    linkopts = ynn_binary_linkopts(),
+    malloc = ynn_binary_malloc(),
+    deps = TEST_DEPS + ["//ynnpack/subgraph"],
+)
+
+cc_test(
+    name = "runtime",
+    srcs = ["runtime.cc"],
     linkopts = ynn_binary_linkopts(),
     malloc = ynn_binary_malloc(),
     deps = TEST_DEPS + ["//ynnpack/subgraph"],

@@ -1370,8 +1370,11 @@ ynn_status ynn_runtime::invoke() {
   }
   init_context(eval_context);
   slinky::index_t result = pipeline.evaluate(eval_context, /*is_set_up=*/true);
-  // Heap blocks are reused within an evaluation, but not kept between invokes.
-  eval_context.free_pool();
+  if ((flags & YNN_RUNTIME_FLAG_RETAIN_MEMORY) == 0) {
+    // Heap blocks are reused within an evaluation, but not kept between
+    // invokes.
+    eval_context.free_pool();
+  }
   return result ? ynn_status_error : ynn_status_success;
 }
 
@@ -1495,6 +1498,13 @@ ynn_status ynn_invoke_runtime(ynn_runtime_t runtime) {
   YNN_RETURN_IF_ERROR(ynn::validate_runtime(runtime));
   return runtime->invoke();
 }
+
+void ynn_release_runtime_memory(ynn_runtime_t runtime) {
+  if (runtime != nullptr) {
+    runtime->eval_context.free_pool();
+  }
+}
+
 namespace {
 
 int32_t get_max_concurrency(const ynn_runtime& runtime) {

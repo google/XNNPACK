@@ -13,6 +13,7 @@
 #include "ynnpack/base/test/util.h"
 #include "ynnpack/base/type.h"
 #include "ynnpack/include/ynnpack.h"
+#include "ynnpack/subgraph/runtime.h"
 #include "ynnpack/subgraph/test/scheduler.h"
 #include "ynnpack/subgraph/test/subgraph_builder.h"
 
@@ -415,6 +416,100 @@ TEST(runtime, reshape_skips_unchanged_shape) {
             ynn_status_invalid_parameter);
   ASSERT_EQ(ynn_reshape_runtime(runtime.get()), ynn_status_success);
   EXPECT_EQ(runtime.GetExternalTensorShape(x_id), (std::vector<size_t>{2, 6}));
+}
+
+TEST(runtime, retain_memory) {
+  // Exceeds `auto_stack_threshold` (64 KiB) so the intermediate buffer is
+  // heap-allocated through `eval_context.pool`.
+  constexpr size_t kCount = 32 * 1024;
+  constexpr uint32_t in_id = 0;
+  constexpr uint32_t out_id = 1;
+  uint32_t tmp_id = YNN_INVALID_VALUE_ID;
+  SubgraphBuilder builder(2);
+  builder.AddInput(type_of<float>(), {kCount}, in_id)
+      .AddTensor(type_of<float>(), {kCount}, tmp_id)
+      .AddOutput(type_of<float>(), {kCount}, out_id)
+      .AddUnary(ynn_unary_negate, in_id, tmp_id)
+      .AddUnary(ynn_unary_abs, tmp_id, out_id);
+
+  std::vector<float> in(kCount, -2.0f);
+  std::vector<float> out(kCount, 0.0f);
+
+  auto attach_counters = [](ynn_runtime_t rt, int& allocs, int& frees) {
+    auto base_alloc = rt->eval_config.allocate;
+    auto base_free = rt->eval_config.free;
+    rt->eval_config.allocate = [base_alloc, &allocs](size_t size,
+                                                     size_t alignment) {
+      ++allocs;
+      return base_alloc(size, alignment);
+    };
+    rt->eval_config.free = [base_free, &frees](void* ptr, size_t size) {
+      ++frees;
+      base_free(ptr, size);
+    };
+  };
+
+  {
+    int allocs = 0;
+    int frees = 0;
+    Runtime runtime(builder.GetSubgraph(), /*scheduler=*/nullptr,
+                    YNN_RUNTIME_FLAG_NO_SCHEDULE, /*optimize=*/false);
+    ASSERT_EQ(runtime.Status(), ynn_status_success);
+    attach_counters(runtime.get(), allocs, frees);
+    runtime.SetupExternalTensor(in.data(), in_id)
+        .SetupExternalTensor(out.data(), out_id)
+        .ReshapeRuntime()
+        .InvokeRuntime();
+    ASSERT_EQ(runtime.Status(), ynn_status_success);
+    EXPECT_GT(allocs, 0);
+    EXPECT_EQ(frees, allocs);
+    EXPECT_EQ(runtime.get()->eval_context.pool.retained_size(), 0);
+  }
+
+  int allocs = 0;
+  int frees = 0;
+  {
+    Runtime runtime(builder.GetSubgraph(), /*scheduler=*/nullptr,
+                    YNN_RUNTIME_FLAG_NO_SCHEDULE |
+                        YNN_RUNTIME_FLAG_RETAIN_MEMORY,
+                    /*optimize=*/false);
+    ASSERT_EQ(runtime.Status(), ynn_status_success);
+    attach_counters(runtime.get(), allocs, frees);
+    runtime.SetupExternalTensor(in.data(), in_id)
+        .SetupExternalTensor(out.data(), out_id)
+        .ReshapeRuntime()
+        .InvokeRuntime();
+    ASSERT_EQ(runtime.Status(), ynn_status_success);
+    const int first_allocs = allocs;
+    EXPECT_GT(first_allocs, 0);
+    EXPECT_EQ(frees, 0);
+    EXPECT_GT(runtime.get()->eval_context.pool.retained_size(), 0);
+    EXPECT_FLOAT_EQ(out.front(), 2.0f);
+    EXPECT_FLOAT_EQ(out.back(), 2.0f);
+
+    in.assign(kCount, -3.5f);
+    runtime.InvokeRuntime();
+    ASSERT_EQ(runtime.Status(), ynn_status_success);
+    EXPECT_EQ(allocs, first_allocs);
+    EXPECT_EQ(frees, 0);
+    EXPECT_FLOAT_EQ(out.front(), 3.5f);
+    EXPECT_FLOAT_EQ(out.back(), 3.5f);
+
+    ynn_release_runtime_memory(runtime.get());
+    EXPECT_EQ(runtime.get()->eval_context.pool.retained_size(), 0);
+    EXPECT_EQ(frees, allocs);
+
+    in.assign(kCount, 4.25f);
+    runtime.InvokeRuntime();
+    ASSERT_EQ(runtime.Status(), ynn_status_success);
+    EXPECT_GT(allocs, first_allocs);
+    EXPECT_GT(runtime.get()->eval_context.pool.retained_size(), 0);
+    EXPECT_FLOAT_EQ(out.front(), 4.25f);
+    EXPECT_FLOAT_EQ(out.back(), 4.25f);
+  }
+  EXPECT_EQ(frees, allocs);
+
+  ynn_release_runtime_memory(nullptr);
 }
 
 }  // namespace ynn
