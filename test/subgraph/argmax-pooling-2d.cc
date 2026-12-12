@@ -329,6 +329,37 @@ TEST(ArgMaxPooling2D, ReshapeOverflowOutputSize) {
   EXPECT_TRUE(reshape_status == xnn_status_out_of_memory ||
               reshape_status == xnn_status_invalid_parameter);
 }
+TEST(ArgMaxPooling2D, reshape_zero_batch_reports_output_shape) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  SubgraphTester subgraph(3);
+  subgraph.AddInputTensor(4, xnn_datatype_fp32, 0)
+      .AddOutputTensor(4, xnn_datatype_fp32, 1)
+      .AddOutputTensor(4, xnn_datatype_int32, 2)
+      .AddArgMaxPooling2D(0, 0, 0, 0, /*pooling_height=*/2,
+                          /*pooling_width=*/2, 0, 1, 2);
+  if (subgraph.CreateRuntime() == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+
+  const std::vector<size_t> shape = {1, 8, 8, 4};
+  Tensor<float> input(shape, XnnExtraBytes);
+  input.fill(0.0f);
+  subgraph.ReshapeExternalTensor(shape, input.base(), 0).ReshapeRuntime();
+  ASSERT_EQ(subgraph.Status(), xnn_status_success);
+  ASSERT_EQ(subgraph.GetExternalTensorShape(1),
+            std::vector<size_t>({1, 4, 4, 4}));
+
+  const std::vector<size_t> zero_batch_shape = {0, 6, 6, 4};
+  subgraph.ReshapeExternalTensor(zero_batch_shape, input.base(), 0)
+      .ReshapeRuntime();
+  ASSERT_EQ(subgraph.Status(), xnn_status_success);
+  EXPECT_EQ(subgraph.GetExternalTensorShape(1),
+            std::vector<size_t>({0, 3, 3, 4}));
+  EXPECT_EQ(subgraph.GetExternalTensorShape(2),
+            std::vector<size_t>({0, 3, 3, 4}));
+}
+
 #endif  // XNNPACK_USE_YNNPACK
 
 }  // namespace xnnpack

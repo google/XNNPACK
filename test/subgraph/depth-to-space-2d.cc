@@ -218,6 +218,32 @@ TEST(DepthToSpace2D, DefineRejectsMismatchingDatatypesAsInvalid) {
                                          0, 1, /*flags=*/0),
             xnn_status_invalid_parameter);
 }
+TEST(DepthToSpace2D, reshape_zero_batch_reports_output_shape) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  SubgraphTester subgraph(2);
+  subgraph.AddInputTensor(4, xnn_datatype_fp32, 0)
+      .AddOutputTensor(4, xnn_datatype_fp32, 1)
+      .AddDepthToSpace2D(/*block_size=*/2, 0, 1);
+  if (subgraph.CreateRuntime() == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+
+  const std::vector<size_t> shape = {1, 4, 4, 8};
+  Tensor<float> input(shape, XnnExtraBytes);
+  subgraph.ReshapeExternalTensor(shape, input.base(), 0).ReshapeRuntime();
+  ASSERT_EQ(subgraph.Status(), xnn_status_success);
+  ASSERT_EQ(subgraph.GetExternalTensorShape(1),
+            std::vector<size_t>({1, 8, 8, 2}));
+
+  const std::vector<size_t> zero_batch_shape = {0, 2, 2, 8};
+  subgraph.ReshapeExternalTensor(zero_batch_shape, input.base(), 0)
+      .ReshapeRuntime();
+  ASSERT_EQ(subgraph.Status(), xnn_status_success);
+  EXPECT_EQ(subgraph.GetExternalTensorShape(1),
+            std::vector<size_t>({0, 4, 4, 2}));
+}
+
 #endif  // XNNPACK_USE_YNNPACK
 
 }  // namespace xnnpack

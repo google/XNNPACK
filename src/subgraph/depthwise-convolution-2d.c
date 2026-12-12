@@ -532,7 +532,7 @@ static enum xnn_status reshape_depthwise_convolution_operator(
 
   enum xnn_status status = xnn_status_invalid_state;
   const size_t old_workspace_size = opdata->workspace_size;
-  size_t output_height, output_width;
+  size_t output_height = 0, output_width = 0;
   switch (opdata->operator_objects[0]->type) {
     case xnn_operator_type_convolution_nchw_f16:
       status = xnn_reshape_convolution2d_nchw_f16(

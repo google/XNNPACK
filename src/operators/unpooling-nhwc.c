@@ -147,11 +147,6 @@ enum xnn_status xnn_reshape_unpooling2d_nhwc_x32(
     return xnn_status_invalid_parameter;
   }
 
-  if (batch_size == 0) {
-    unpooling_op->state = xnn_run_state_skip;
-    return xnn_status_success;
-  }
-
   if (channels == 0) {
     xnn_log_error(
       "failed to reshape %s operator with %zu channels: number of channels must be non-zero",
@@ -198,7 +193,7 @@ enum xnn_status xnn_reshape_unpooling2d_nhwc_x32(
     *output_width_out = unpooling_op->convolution_op->output_width;
   }
 
-  if (unpooling_op->convolution_op->output_height == 0 ||
+  if (batch_size == 0 || unpooling_op->convolution_op->output_height == 0 ||
       unpooling_op->convolution_op->output_width == 0) {
     unpooling_op->state = xnn_run_state_skip;
     return xnn_status_success;

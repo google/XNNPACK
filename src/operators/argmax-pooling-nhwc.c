@@ -199,11 +199,6 @@ enum xnn_status xnn_reshape_argmax_pooling2d_nhwc_f32(
     return xnn_status_invalid_parameter;
   }
 
-  if (batch_size == 0) {
-    argmax_pooling_op->state = xnn_run_state_skip;
-    return xnn_status_success;
-  }
-
   argmax_pooling_op->batch_size = batch_size;
   argmax_pooling_op->output_pixel_stride = output_pixel_stride;
   argmax_pooling_op->input_pixel_stride = input_pixel_stride;
@@ -241,6 +236,12 @@ enum xnn_status xnn_reshape_argmax_pooling2d_nhwc_f32(
   if (output_width_out != NULL) {
     *output_width_out = output_width;
   }
+
+  if (batch_size == 0) {
+    argmax_pooling_op->state = xnn_run_state_skip;
+    return xnn_status_success;
+  }
+
   size_t pooling_size = 0;
   if (!xnn_safe_mul(pooling_height, pooling_width, &pooling_size)) {
     xnn_log_error(
