@@ -21,6 +21,7 @@ py_binary(
         "manual",
         "notap",
     ],
+    type_checking = False,
     deps = ["//ynnpack/kernels/elementwise:generator"],
 )
 
