@@ -47,7 +47,6 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_2x8__scalar(
   }
 
 
-  kc = round_up_po2(kc, 2);
   do {
     const int32_t vksum0 = ((const int32_t*) w)[0];
     const int32_t vksum1 = ((const int32_t*) w)[1];
@@ -144,6 +143,47 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_2x8__scalar(
       vacc1x5 += va1c1 * vb5c1;
       vacc1x6 += va1c1 * vb6c1;
       vacc1x7 += va1c1 * vb7c1;
+    }
+    if XNN_UNLIKELY(k != 0) {
+      const int32_t va0c0 = (int32_t) a0[0];
+      a0 += 1;
+      const int32_t va1c0 = (int32_t) a1[0];
+      a1 += 1;
+
+      const uint8_t vbi0 = ((const uint8_t*) w)[0];
+      const uint8_t vbi1 = ((const uint8_t*) w)[1];
+      const uint8_t vbi2 = ((const uint8_t*) w)[2];
+      const uint8_t vbi3 = ((const uint8_t*) w)[3];
+      const uint8_t vbi4 = ((const uint8_t*) w)[4];
+      const uint8_t vbi5 = ((const uint8_t*) w)[5];
+      const uint8_t vbi6 = ((const uint8_t*) w)[6];
+      const uint8_t vbi7 = ((const uint8_t*) w)[7];
+      w = (const uint8_t*) w + 8;
+      const int32_t vb0c0 = (int32_t) (int8_t) (vbi0 << 4);
+      const int32_t vb1c0 = (int32_t) (int8_t) (vbi1 << 4);
+      const int32_t vb2c0 = (int32_t) (int8_t) (vbi2 << 4);
+      const int32_t vb3c0 = (int32_t) (int8_t) (vbi3 << 4);
+      const int32_t vb4c0 = (int32_t) (int8_t) (vbi4 << 4);
+      const int32_t vb5c0 = (int32_t) (int8_t) (vbi5 << 4);
+      const int32_t vb6c0 = (int32_t) (int8_t) (vbi6 << 4);
+      const int32_t vb7c0 = (int32_t) (int8_t) (vbi7 << 4);
+
+      vacc0x0 += va0c0 * vb0c0;
+      vacc0x1 += va0c0 * vb1c0;
+      vacc0x2 += va0c0 * vb2c0;
+      vacc0x3 += va0c0 * vb3c0;
+      vacc0x4 += va0c0 * vb4c0;
+      vacc0x5 += va0c0 * vb5c0;
+      vacc0x6 += va0c0 * vb6c0;
+      vacc0x7 += va0c0 * vb7c0;
+      vacc1x0 += va1c0 * vb0c0;
+      vacc1x1 += va1c0 * vb1c0;
+      vacc1x2 += va1c0 * vb2c0;
+      vacc1x3 += va1c0 * vb3c0;
+      vacc1x4 += va1c0 * vb4c0;
+      vacc1x5 += va1c0 * vb5c0;
+      vacc1x6 += va1c0 * vb6c0;
+      vacc1x7 += va1c0 * vb7c0;
     }
 
     float vout0x0 = (float) math_asr_s32(vacc0x0, 4);
