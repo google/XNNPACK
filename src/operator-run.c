@@ -2426,6 +2426,18 @@ enum xnn_status xnn_run_operator_with_index(xnn_operator_t op,
             compute->range[0], compute->range[1], compute->range[2],
             compute->tile[0], flags);
         break;
+      case xnn_parallelization_type_3d_tile_1d_dynamic_with_uarch_with_thread:
+        assert(compute->range[0] != 0);
+        assert(compute->range[1] != 0);
+        assert(compute->range[2] != 0);
+        assert(compute->tile[0] != 0);
+        pthreadpool_parallelize_3d_tile_1d_dynamic_with_uarch_with_thread(
+            threadpool, compute->task_3d_tile_1d_dynamic_with_id_with_thread,
+            context,
+            /*default_uarch_index=*/0, XNN_MAX_UARCH_TYPES - 1,
+            compute->range[0], compute->range[1], compute->range[2],
+            compute->tile[0], flags);
+        break;
       case xnn_parallelization_type_3d_tile_2d_with_uarch:
         assert(compute->range[0] != 0);
         assert(compute->range[1] != 0);
@@ -2478,7 +2490,14 @@ enum xnn_status xnn_run_operator_with_index(xnn_operator_t op,
         break;
 #endif  // XNN_MAX_UARCH_TYPES > 1
       default:
-        XNN_UNREACHABLE;
+        xnn_log_error(
+            "failed to run operator %zu:%zu (%s %s): unhandled parallelization "
+            "type %d",
+            opdata_index, operator_object_index,
+            xnn_operator_type_to_string_v2(op),
+            xnn_microkernel_type_to_string(op->ukernel.type),
+            (int)compute->type);
+        return xnn_status_invalid_state;
     }
   }
   return xnn_status_success;
