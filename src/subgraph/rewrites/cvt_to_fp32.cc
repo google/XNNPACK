@@ -216,12 +216,12 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
         }
       } else {
         if (IsValid(xnn_init_f16_gemm_config())) {
-          // Convert rewritten FP32 inputs back to FP16 on targets like Hexagon
-          // HMX that support f16_gemm without full native FP16 op coverage.
+          // Convert rewritten FP32 inputs back to FP16 so GEMMs stay in FP16
+          // when an upstream op fell back to FP32.
           if ((node.type == xnn_node_type_fully_connected ||
                node.type == xnn_node_type_batch_matrix_multiply) &&
               subgraph->values[node.inputs[1]].datatype == xnn_datatype_fp16 &&
-              !xnn_is_f16_supported_natively(xnn_init_hardware_config())) {
+              subgraph->values[node.outputs[0]].datatype == xnn_datatype_fp16) {
             return OpAction::kNeedsXF16Inputs;
           }
           return OpAction::kTransparent;

@@ -1496,6 +1496,198 @@ xnn_node* FindNode(xnn_subgraph_t subgraph, xnn_node_type type) {
   return nullptr;
 }
 
+TEST_F(Fp16ToFp32FineGrainedOpSupportTest,
+       FullyConnectedConvertsRewrittenInputBackToFp16) {
+  xnn_set_hardware_config(&mock_config_);
+  ASSERT_EQ(xnn_initialize(/*allocator=*/nullptr), xnn_status_success);
+
+  xnn_subgraph_t subgraph = nullptr;
+  ASSERT_EQ(xnn_create_subgraph(/*external_value_ids=*/2, /*flags=*/0,
+                                &subgraph),
+            xnn_status_success);
+  std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+      subgraph, xnn_delete_subgraph);
+
+  const std::vector<size_t> input_dims = {3, 4};
+  const std::vector<size_t> weight_dims = {2, 4};
+  const std::vector<size_t> output_dims = {3, 2};
+  uint16_t weights_data[8] = {0};
+
+  uint32_t input_id = XNN_INVALID_VALUE_ID;
+  uint32_t mid_id = XNN_INVALID_VALUE_ID;
+  uint32_t weights_id = XNN_INVALID_VALUE_ID;
+  uint32_t output_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, input_dims.size(),
+                input_dims.data(), /*data=*/nullptr, /*external_id=*/0,
+                XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, input_dims.size(),
+                input_dims.data(), /*data=*/nullptr, XNN_INVALID_VALUE_ID,
+                /*flags=*/0, &mid_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, weight_dims.size(),
+                weight_dims.data(), weights_data, XNN_INVALID_VALUE_ID,
+                /*flags=*/0, &weights_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, output_dims.size(),
+                output_dims.data(), /*data=*/nullptr, /*external_id=*/1,
+                XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id),
+            xnn_status_success);
+
+  ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_sign, /*params=*/nullptr,
+                             input_id, mid_id, /*flags=*/0),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_fully_connected(subgraph, -INFINITY, INFINITY, mid_id,
+                                       weights_id, XNN_INVALID_VALUE_ID,
+                                       output_id, /*flags=*/0),
+            xnn_status_success);
+
+  ASSERT_THAT(xnn_subgraph_fallback_from_fp16_to_fp32(subgraph,
+                                                      /*optimization_flags=*/0),
+              Eq(xnn_status_success));
+
+  const xnn_node* fc_after = FindNode(subgraph, xnn_node_type_fully_connected);
+  ASSERT_NE(fc_after, nullptr);
+  EXPECT_EQ(subgraph->values[fc_after->inputs[0]].datatype, xnn_datatype_fp16);
+  EXPECT_EQ(subgraph->values[fc_after->inputs[1]].datatype, xnn_datatype_fp16);
+  EXPECT_EQ(subgraph->values[fc_after->outputs[0]].datatype, xnn_datatype_fp16);
+}
+
+TEST_F(Fp16ToFp32FineGrainedOpSupportTest,
+       FullyConnectedFp32OutputDoesNotConvertRewrittenInputToFp16) {
+  xnn_set_hardware_config(&mock_config_);
+  ASSERT_EQ(xnn_initialize(/*allocator=*/nullptr), xnn_status_success);
+
+  xnn_subgraph_t subgraph = nullptr;
+  ASSERT_EQ(xnn_create_subgraph(/*external_value_ids=*/2, /*flags=*/0,
+                                &subgraph),
+            xnn_status_success);
+  std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+      subgraph, xnn_delete_subgraph);
+
+  const std::vector<size_t> input_dims = {3, 4};
+  const std::vector<size_t> weight_dims = {2, 4};
+  const std::vector<size_t> output_dims = {3, 2};
+  uint16_t weights_data[8] = {0};
+
+  uint32_t input_id = XNN_INVALID_VALUE_ID;
+  uint32_t mid_fp16_id = XNN_INVALID_VALUE_ID;
+  uint32_t mid_fp32_id = XNN_INVALID_VALUE_ID;
+  uint32_t weights_id = XNN_INVALID_VALUE_ID;
+  uint32_t output_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, input_dims.size(),
+                input_dims.data(), /*data=*/nullptr, /*external_id=*/0,
+                XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, input_dims.size(),
+                input_dims.data(), /*data=*/nullptr, XNN_INVALID_VALUE_ID,
+                /*flags=*/0, &mid_fp16_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp32, input_dims.size(),
+                input_dims.data(), /*data=*/nullptr, XNN_INVALID_VALUE_ID,
+                /*flags=*/0, &mid_fp32_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, weight_dims.size(),
+                weight_dims.data(), weights_data, XNN_INVALID_VALUE_ID,
+                /*flags=*/0, &weights_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp32, output_dims.size(),
+                output_dims.data(), /*data=*/nullptr, /*external_id=*/1,
+                XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id),
+            xnn_status_success);
+
+  ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_sign, /*params=*/nullptr,
+                             input_id, mid_fp16_id, /*flags=*/0),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_convert, /*params=*/nullptr,
+                             mid_fp16_id, mid_fp32_id, /*flags=*/0),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_fully_connected(subgraph, -INFINITY, INFINITY,
+                                       mid_fp32_id, weights_id,
+                                       XNN_INVALID_VALUE_ID, output_id,
+                                       /*flags=*/0),
+            xnn_status_success);
+
+  ASSERT_THAT(xnn_subgraph_fallback_from_fp16_to_fp32(subgraph,
+                                                      /*optimization_flags=*/0),
+              Eq(xnn_status_success));
+
+  const xnn_node* fc_after = FindNode(subgraph, xnn_node_type_fully_connected);
+  ASSERT_NE(fc_after, nullptr);
+  EXPECT_EQ(subgraph->values[fc_after->inputs[0]].datatype, xnn_datatype_fp32);
+  EXPECT_EQ(subgraph->values[fc_after->inputs[1]].datatype, xnn_datatype_fp32);
+  EXPECT_EQ(subgraph->values[fc_after->outputs[0]].datatype, xnn_datatype_fp32);
+}
+
+TEST_F(Fp16ToFp32FineGrainedOpSupportTest,
+       BatchMatMulConvertsRewrittenInputBackToFp16) {
+  xnn_set_hardware_config(&mock_config_);
+  ASSERT_EQ(xnn_initialize(/*allocator=*/nullptr), xnn_status_success);
+
+  xnn_subgraph_t subgraph = nullptr;
+  ASSERT_EQ(xnn_create_subgraph(/*external_value_ids=*/3, /*flags=*/0,
+                                &subgraph),
+            xnn_status_success);
+  std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+      subgraph, xnn_delete_subgraph);
+
+  const std::vector<size_t> lhs_dims = {1, 3, 4};
+  const std::vector<size_t> rhs_dims = {1, 4, 2};
+  const std::vector<size_t> output_dims = {1, 3, 2};
+
+  uint32_t lhs_id = XNN_INVALID_VALUE_ID;
+  uint32_t mid_id = XNN_INVALID_VALUE_ID;
+  uint32_t rhs_id = XNN_INVALID_VALUE_ID;
+  uint32_t output_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, lhs_dims.size(), lhs_dims.data(),
+                /*data=*/nullptr, /*external_id=*/0,
+                XNN_VALUE_FLAG_EXTERNAL_INPUT, &lhs_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, lhs_dims.size(), lhs_dims.data(),
+                /*data=*/nullptr, XNN_INVALID_VALUE_ID, /*flags=*/0, &mid_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, rhs_dims.size(), rhs_dims.data(),
+                /*data=*/nullptr, /*external_id=*/1,
+                XNN_VALUE_FLAG_EXTERNAL_INPUT, &rhs_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(
+                subgraph, xnn_datatype_fp16, output_dims.size(),
+                output_dims.data(), /*data=*/nullptr, /*external_id=*/2,
+                XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id),
+            xnn_status_success);
+
+  ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_sign, /*params=*/nullptr,
+                             lhs_id, mid_id, /*flags=*/0),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_batch_matrix_multiply(subgraph, mid_id, rhs_id,
+                                             output_id, /*flags=*/0),
+            xnn_status_success);
+
+  ASSERT_THAT(xnn_subgraph_fallback_from_fp16_to_fp32(subgraph,
+                                                      /*optimization_flags=*/0),
+              Eq(xnn_status_success));
+
+  const xnn_node* bmm_after =
+      FindNode(subgraph, xnn_node_type_batch_matrix_multiply);
+  ASSERT_NE(bmm_after, nullptr);
+  EXPECT_EQ(subgraph->values[bmm_after->inputs[0]].datatype, xnn_datatype_fp16);
+  EXPECT_EQ(subgraph->values[bmm_after->inputs[1]].datatype, xnn_datatype_fp16);
+  EXPECT_EQ(subgraph->values[bmm_after->outputs[0]].datatype,
+            xnn_datatype_fp16);
+}
+
 TEST_F(Fp16ToFp32FallbackTest,
        ClearsPackedInputDatatypeWhenPf32GemmUnavailable_FullyConnected) {
   std::unique_ptr<XnnpackGraph> graph;
