@@ -15,23 +15,126 @@
 #include "src/xnnpack/memory-planner.h"
 #include "src/xnnpack/subgraph.h"
 
-// Check if two xnn_value's lifecycles overlap.
-inline static bool value_lifecycle_overlap(const struct xnn_usage_record* a, const struct xnn_usage_record* b) {
-  assert(a->last_node >= a->first_node);
-  assert(b->last_node >= b->first_node);
-  if (a->first_node < b->first_node) {
-    return a->last_node >= b->first_node;
-  } else {
-    return b->last_node >= a->first_node;
-  }
-}
-
 // Use this comparison function to sort xnn_usage_record according to the
 // tensor_size in decreasing order.
 static inline int cmp_value_usage_tensor_size(const void* a, const void* b) {
   const size_t tensor_size_a = (*(struct xnn_usage_record *const*)a)->tensor_size;
   const size_t tensor_size_b = (*(struct xnn_usage_record *const*)b)->tensor_size;
   return (tensor_size_b > tensor_size_a) - (tensor_size_b < tensor_size_a);
+}
+
+// Deterministic augmented treap over allocated values, keyed by
+// (first_node, sorted_index), storing the subtree maximum of last_node. It
+// answers "which previously planned values have a lifetime overlapping
+// [first, last]" without scanning every value.
+#define XNN_INTERVAL_NONE SIZE_MAX
+
+struct xnn_interval_node {
+  uint32_t first_node;
+  uint32_t last_node;
+  uint32_t max_last;
+  uint32_t priority;
+  size_t sorted_index;
+  size_t left;
+  size_t right;
+};
+
+static uint32_t xnn_interval_priority(size_t index) {
+  uint64_t z = (uint64_t) index + 0x9E3779B97F4A7C15ull;
+  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
+  z = z ^ (z >> 31);
+  return (uint32_t) (z >> 32);
+}
+
+static void xnn_interval_update(struct xnn_interval_node* nodes, size_t root) {
+  uint32_t max_last = nodes[root].last_node;
+  if (nodes[root].left != XNN_INTERVAL_NONE &&
+      nodes[nodes[root].left].max_last > max_last) {
+    max_last = nodes[nodes[root].left].max_last;
+  }
+  if (nodes[root].right != XNN_INTERVAL_NONE &&
+      nodes[nodes[root].right].max_last > max_last) {
+    max_last = nodes[nodes[root].right].max_last;
+  }
+  nodes[root].max_last = max_last;
+}
+
+static size_t xnn_interval_rotate_right(struct xnn_interval_node* nodes,
+                                        size_t root) {
+  const size_t left = nodes[root].left;
+  nodes[root].left = nodes[left].right;
+  nodes[left].right = root;
+  xnn_interval_update(nodes, root);
+  xnn_interval_update(nodes, left);
+  return left;
+}
+
+static size_t xnn_interval_rotate_left(struct xnn_interval_node* nodes,
+                                       size_t root) {
+  const size_t right = nodes[root].right;
+  nodes[root].right = nodes[right].left;
+  nodes[right].left = root;
+  xnn_interval_update(nodes, root);
+  xnn_interval_update(nodes, right);
+  return right;
+}
+
+static bool xnn_interval_less(const struct xnn_interval_node* nodes,
+                              size_t a, size_t b) {
+  if (nodes[a].first_node != nodes[b].first_node) {
+    return nodes[a].first_node < nodes[b].first_node;
+  }
+  return nodes[a].sorted_index < nodes[b].sorted_index;
+}
+
+static size_t xnn_interval_insert(struct xnn_interval_node* nodes,
+                                  size_t root, size_t index) {
+  if (root == XNN_INTERVAL_NONE) {
+    return index;
+  }
+  if (xnn_interval_less(nodes, index, root)) {
+    nodes[root].left =
+        xnn_interval_insert(nodes, nodes[root].left, index);
+    if (nodes[nodes[root].left].priority > nodes[root].priority) {
+      root = xnn_interval_rotate_right(nodes, root);
+    }
+  } else {
+    nodes[root].right =
+        xnn_interval_insert(nodes, nodes[root].right, index);
+    if (nodes[nodes[root].right].priority > nodes[root].priority) {
+      root = xnn_interval_rotate_left(nodes, root);
+    }
+  }
+  xnn_interval_update(nodes, root);
+  return root;
+}
+
+static void xnn_interval_query(const struct xnn_interval_node* nodes,
+                               size_t root, uint32_t first, uint32_t last,
+                               size_t* out, size_t* count) {
+  if (root == XNN_INTERVAL_NONE) {
+    return;
+  }
+  const struct xnn_interval_node* node = &nodes[root];
+  if (node->first_node <= last) {
+    if (node->last_node >= first) {
+      out[(*count)++] = node->sorted_index;
+    }
+    if (node->left != XNN_INTERVAL_NONE &&
+        nodes[node->left].max_last >= first) {
+      xnn_interval_query(nodes, node->left, first, last, out, count);
+    }
+    if (node->right != XNN_INTERVAL_NONE &&
+        nodes[node->right].max_last >= first) {
+      xnn_interval_query(nodes, node->right, first, last, out, count);
+    }
+  } else {
+    if (node->left != XNN_INTERVAL_NONE &&
+        nodes[node->left].max_last >= first) {
+      xnn_interval_query(nodes, node->left, first, last, out, count);
+    }
+  }
 }
 
 static void populate_value_lifecycle(const struct xnn_runtime* runtime, struct xnn_usage_record* usage) {
@@ -238,6 +341,22 @@ enum xnn_status xnn_plan_value_allocation_tracker(struct xnn_value_allocation_tr
     xnn_release_memory(sorted_usage);
     return xnn_status_out_of_memory;
   }
+  struct xnn_interval_node* interval_nodes = xnn_allocate_zero_memory(
+      sizeof(struct xnn_interval_node) * num_values_to_alloc);
+  size_t* overlapping = xnn_allocate_zero_memory(
+      sizeof(size_t) * num_values_to_alloc);
+  if ((interval_nodes == NULL || overlapping == NULL) &&
+      num_values_to_alloc != 0) {
+    xnn_log_error("failed to allocate %zu bytes for memory planning interval index",
+                  sizeof(struct xnn_interval_node) * num_values_to_alloc +
+                      sizeof(size_t) * num_values_to_alloc);
+    xnn_release_memory(sorted_usage);
+    xnn_release_memory(current_live_mem_blocks);
+    xnn_release_memory(interval_nodes);
+    xnn_release_memory(overlapping);
+    return xnn_status_out_of_memory;
+  }
+  size_t interval_root = XNN_INTERVAL_NONE;
   size_t mem_arena_size = 0;
   for (size_t i = 0; i < num_values_to_alloc; ++i) {
     size_t num_live_mem_blocks = 0;
@@ -246,25 +365,31 @@ enum xnn_status xnn_plan_value_allocation_tracker(struct xnn_value_allocation_tr
       xnn_log_error("failed to plan memory: tensor size overflows size_t");
       xnn_release_memory(sorted_usage);
       xnn_release_memory(current_live_mem_blocks);
+      xnn_release_memory(interval_nodes);
+      xnn_release_memory(overlapping);
       return xnn_status_out_of_memory;
     }
-    for (size_t j = 0; j < i; ++j) {
-      const struct xnn_usage_record* allocated = sorted_usage[j];
-      if (value_lifecycle_overlap(current, allocated)) {
-        size_t allocated_end;
-        if (!xnn_safe_add(allocated->alloc_offset, allocated->tensor_size,
-                          &allocated_end)) {
-          xnn_log_error(
-              "failed to plan memory: allocated block end overflows size_t");
-          xnn_release_memory(sorted_usage);
-          xnn_release_memory(current_live_mem_blocks);
-          return xnn_status_out_of_memory;
-        }
-        current_live_mem_blocks[num_live_mem_blocks++] = (struct memory_block){
-            .start = allocated->alloc_offset,
-            .end = allocated_end,
-        };
+    size_t num_overlapping = 0;
+    xnn_interval_query(interval_nodes, interval_root, current->first_node,
+                       current->last_node, overlapping, &num_overlapping);
+    for (size_t q = 0; q < num_overlapping; ++q) {
+      const struct xnn_usage_record* allocated =
+          sorted_usage[overlapping[q]];
+      size_t allocated_end;
+      if (!xnn_safe_add(allocated->alloc_offset, allocated->tensor_size,
+                        &allocated_end)) {
+        xnn_log_error(
+            "failed to plan memory: allocated block end overflows size_t");
+        xnn_release_memory(sorted_usage);
+        xnn_release_memory(current_live_mem_blocks);
+        xnn_release_memory(interval_nodes);
+        xnn_release_memory(overlapping);
+        return xnn_status_out_of_memory;
       }
+      current_live_mem_blocks[num_live_mem_blocks++] = (struct memory_block){
+          .start = allocated->alloc_offset,
+          .end = allocated_end,
+      };
     }
     current->alloc_offset = find_value_alloc_offset(
         current_live_mem_blocks, num_live_mem_blocks, current->tensor_size);
@@ -275,11 +400,23 @@ enum xnn_status xnn_plan_value_allocation_tracker(struct xnn_value_allocation_tr
           "failed to plan memory: memory arena size overflows size_t");
       xnn_release_memory(sorted_usage);
       xnn_release_memory(current_live_mem_blocks);
+      xnn_release_memory(interval_nodes);
+      xnn_release_memory(overlapping);
       return xnn_status_out_of_memory;
     }
     if (mem_arena_size < current_end) {
       mem_arena_size = current_end;
     }
+    interval_nodes[i] = (struct xnn_interval_node) {
+      .first_node = current->first_node,
+      .last_node = current->last_node,
+      .max_last = current->last_node,
+      .priority = xnn_interval_priority(i),
+      .sorted_index = i,
+      .left = XNN_INTERVAL_NONE,
+      .right = XNN_INTERVAL_NONE,
+    };
+    interval_root = xnn_interval_insert(interval_nodes, interval_root, i);
   }
 
   // Walk through all tensors that are reusing memory, and update their usage records.
@@ -296,5 +433,7 @@ enum xnn_status xnn_plan_value_allocation_tracker(struct xnn_value_allocation_tr
   tracker->mem_arena_size = mem_arena_size;
   xnn_release_memory(sorted_usage);
   xnn_release_memory(current_live_mem_blocks);
+  xnn_release_memory(interval_nodes);
+  xnn_release_memory(overlapping);
   return xnn_status_success;
 }
