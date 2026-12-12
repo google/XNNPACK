@@ -127,7 +127,8 @@ bool IsValid(const Config* config) {
   } break
 
 // Is this op supported when fp16 hardware is missing (allow-list).
-OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
+OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node,
+                         uint32_t flags) {
   switch (node.type) {
     case xnn_node_type_unary_elementwise:
       switch (node.unary_operator) {
@@ -215,7 +216,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
           return OpAction::kTransparent;
         }
       } else {
-        if (IsValid(xnn_init_f16_gemm_config())) {
+        if (IsValid(xnn_init_f16_gemm_config(flags))) {
           // Convert rewritten FP32 inputs back to FP16 on targets like Hexagon
           // HMX that support f16_gemm without full native FP16 op coverage.
           if ((node.type == xnn_node_type_fully_connected ||
@@ -237,7 +238,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
           return OpAction::kTransparent;
         }
       } else {
-        if (IsValid(xnn_init_f16_gemm_config()) &&
+        if (IsValid(xnn_init_f16_gemm_config(flags)) &&
             IsValid(xnn_init_f16_vmulcaddc_config()) &&
             IsValid(xnn_init_f16_dwconv_config())) {
           return OpAction::kTransparent;
@@ -390,7 +391,8 @@ bool IsNativeBf16FullyConnected(const xnn_subgraph_t subgraph,
 // notable exceptions are the bf16 GEMM (bf16 x bf16 -> fp32), reductions,
 // binary elementwise operators, and selected unary operators, which are kept
 // native when their configs are available.
-OpAction GetOpActionBf16(const xnn_subgraph_t subgraph, const xnn_node& node) {
+OpAction GetOpActionBf16(const xnn_subgraph_t subgraph, const xnn_node& node,
+                         uint32_t /*flags*/) {
   switch (node.type) {
     case xnn_node_type_convolution_2d:
     case xnn_node_type_depthwise_convolution_2d:
@@ -646,7 +648,8 @@ CloneValueRet CloneValue(xnn_subgraph_t subgraph, xnn_value*& value) {
 xnn_status FallbackToFp32(xnn_subgraph_t subgraph, int optimization_flags,
                           xnn_datatype from_dt,
                           OpAction (*get_op_action)(const xnn_subgraph_t,
-                                                    const xnn_node&)) {
+                                                    const xnn_node&,
+                                                    uint32_t)) {
   xnn_subgraph_analyze_consumers_and_producers(subgraph);
   // Maps `from_dt` value ids to the corresponding fp32 value id if a conversion
   // has been inserted.
@@ -679,7 +682,9 @@ xnn_status FallbackToFp32(xnn_subgraph_t subgraph, int optimization_flags,
       continue;
     }
 
-    OpAction op_action = get_op_action(subgraph, CurrentNode());
+    OpAction op_action = get_op_action(
+        subgraph, CurrentNode(),
+        CurrentNode().flags | static_cast<uint32_t>(optimization_flags));
     if (op_action == OpAction::kNone) {
       continue;
     }

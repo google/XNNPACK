@@ -1225,6 +1225,7 @@ xnnpack_unit_test(
         "//:common",
         "//:microfnptr_h",
         "//:microkernel_hdrs",
+        "//:xnnpack_h",
         "//src/configs:config_hdrs",
         "//src/configs:hardware_config",
         "//src/configs:microkernel_configs",
