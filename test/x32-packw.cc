@@ -3,13 +3,25 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <numeric>
 #include <string>
 
 #include <gtest/gtest.h>
+#include "src/xnnpack/buffer.h"
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/isa-checks.h"
+#include "src/xnnpack/math.h"
+#include "src/xnnpack/pack.h"
 #include "src/xnnpack/packw.h"
 #include "test/packw-microkernel-tester.h"
+
+#if XNN_PLATFORM_LINUX && XNN_HAS_MMAP
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -262,6 +274,75 @@ TEST_P(XnnTest, null_bias) {
     }
   }
 }
+
+#if XNN_PLATFORM_LINUX && XNN_HAS_MMAP
+TEST_P(XnnTest, n_lt_nr_guard_page) {
+  const size_t nr = GetParam().nr * GetParam().nr_scale;
+  if (nr <= 1) {
+    GTEST_SKIP();
+  }
+  TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
+  const int64_t page_size_raw = sysconf(_SC_PAGESIZE);
+  ASSERT_GT(page_size_raw, 0);
+  const size_t page_size = static_cast<size_t>(page_size_raw);
+
+  const size_t k =
+      round_up_po2(GetParam().kblock, GetParam().kr * GetParam().sr);
+  const size_t n_stride = k + 17;
+  const size_t test_ns[] = {1, nr / 2, nr / 2 + 1, nr - 1};
+  for (size_t n : test_ns) {
+    if (n == 0 || n >= nr) {
+      continue;
+    }
+    const size_t weights_bytes = n * n_stride * sizeof(uint32_t);
+    const size_t data_bytes = round_up(weights_bytes, page_size);
+    const size_t total_bytes = data_bytes + page_size;
+    void* mapping = mmap(nullptr, total_bytes, PROT_READ | PROT_WRITE,
+                         MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    ASSERT_NE(mapping, MAP_FAILED);
+    // Guard page immediately after weights catches strided OOB reads.
+    if (mprotect(static_cast<char*>(mapping) + data_bytes, page_size,
+                 PROT_NONE) != 0) {
+      munmap(mapping, total_bytes);
+      FAIL() << "mprotect failed";
+    }
+
+    uint32_t* weights =
+        reinterpret_cast<uint32_t*>(static_cast<char*>(mapping) + data_bytes) -
+        n * n_stride;
+    std::iota(weights, weights + n * n_stride, UINT32_C(1));
+
+    xnnpack::Buffer<uint32_t> bias(n);
+    std::iota(bias.begin(), bias.end(), UINT32_C(0x80000000));
+    xnnpack::Buffer<uint32_t, XNN_ALLOCATION_ALIGNMENT> packed_w(nr * k + nr);
+    xnnpack::Buffer<uint32_t> packed_w_ref(nr * k + nr);
+    const uint32_t pad_value = UINT32_C(0xDEADBEEF);
+    std::fill(packed_w.begin(), packed_w.end(), UINT32_C(0x12345678));
+    std::fill(packed_w_ref.begin(), packed_w_ref.end(), pad_value);
+
+    xnn_pack_f32_gemm_goi_w(
+        /*g=*/1, n, k, nr, GetParam().kr, GetParam().sr, n_stride,
+        reinterpret_cast<const float*>(weights),
+        reinterpret_cast<const float*>(bias.data()), /*scale=*/nullptr,
+        reinterpret_cast<float*>(packed_w_ref.data()), /*extra_bytes=*/0,
+        /*params=*/nullptr);
+
+    GetParam().ukernel(/*g=*/1, n, k, nr, GetParam().kr, GetParam().sr,
+                       n_stride, weights, bias.data(), /*scale=*/nullptr,
+                       packed_w.data(), /*extra_bytes=*/0, /*params=*/nullptr);
+
+    munmap(mapping, total_bytes);
+
+    for (size_t i = 0; i < packed_w.size(); i++) {
+      if (packed_w_ref[i] != pad_value) {
+        ASSERT_EQ(packed_w[i], packed_w_ref[i])
+            << "at position " << i << " / " << packed_w.size() << ", n " << n
+            << ", k " << k;
+      }
+    }
+  }
+}
+#endif  // XNN_PLATFORM_LINUX && XNN_HAS_MMAP
 
 INSTANTIATE_TEST_SUITE_P(x32_packw, XnnTest, testing::ValuesIn(xnn_test_params),
                          GetTestName);
