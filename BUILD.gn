@@ -1677,6 +1677,14 @@ if (xnnpack_build_all_microkernels) {
     }
   }
 
+  xnnpack_test("f16_vsilu") {
+    sources = [
+      "test/f16-vsilu.cc",
+      "test/unary-ops.h",
+      "test/vunary-microkernel-tester.h",
+    ]
+  }
+
   xnnpack_test("gemm") {
     sources = GEMM_MICROKERNEL_TESTS + [
                 "test/gemm-microkernel-tester.cc",

@@ -409,6 +409,7 @@ static void optimize_tensor_allocation_for_in_place_operations(
   for (uint32_t n = 0; n < runtime->num_ops; n++) {
     const struct xnn_operator_data* node = &runtime->opdata[n];
     switch (node->type) {
+      case xnn_node_type_silu:
       case xnn_node_type_unary_elementwise:
       case xnn_node_type_binary_elementwise:
       case xnn_node_type_copy:
@@ -509,6 +510,7 @@ void propagate_rank(
       case xnn_node_type_concatenate:
       case xnn_node_type_copy:
       case xnn_node_type_even_split:
+      case xnn_node_type_silu:
       case xnn_node_type_unary_elementwise:
       case xnn_node_type_convert:
       case xnn_node_type_pack_lh:

@@ -714,6 +714,7 @@ uint32_t xnn_check_nchw_compatibility(xnn_subgraph_t subgraph,
             xnn_node_type_to_string(node->type));
         return 0;
       }
+    case xnn_node_type_silu:
     case xnn_node_type_unary_elementwise:
       assert(node->num_inputs == 1);
       assert(node->num_outputs == 1);
@@ -2672,6 +2673,55 @@ static struct xnn_node* move_last_node_to(xnn_subgraph_t subgraph,
   return node;
 }
 
+static bool fuse_silu(xnn_subgraph_t subgraph, uint32_t node_id) {
+  struct xnn_node* mul = &subgraph->nodes[node_id];
+  if (mul->type != xnn_node_type_binary_elementwise ||
+      mul->binary_operator != xnn_binary_multiply || mul->flags != 0) {
+    return false;
+  }
+  const enum xnn_datatype datatype = subgraph->values[mul->outputs[0]].datatype;
+  if (!((datatype == xnn_datatype_fp16 && xnn_init_f16_silu_config() != NULL) ||
+        (datatype == xnn_datatype_fp32 &&
+         xnn_init_f32_silu_config() != NULL))) {
+    return false;
+  }
+  for (size_t i = 0; i < 2; i++) {
+    const struct xnn_value* intermediate = &subgraph->values[mul->inputs[i]];
+    if (intermediate->allocation_type != xnn_allocation_type_workspace ||
+        intermediate->producer == XNN_INVALID_NODE_ID ||
+        intermediate->num_consumers != 1 ||
+        xnn_value_is_external(intermediate->flags)) {
+      continue;
+    }
+    const uint32_t input_id = mul->inputs[1 - i];
+    const struct xnn_node* sigmoid = &subgraph->nodes[intermediate->producer];
+    if (sigmoid->type == xnn_node_type_unary_elementwise &&
+        sigmoid->unary_operator == xnn_unary_sigmoid && sigmoid->flags == 0 &&
+        sigmoid->inputs[0] == input_id) {
+      xnn_init_silu_node(mul, input_id, mul->outputs[0]);
+      return true;
+    }
+  }
+  return false;
+}
+
+static enum xnn_status expand_silu(xnn_subgraph_t subgraph, uint32_t node_id) {
+  const struct xnn_node* node = &subgraph->nodes[node_id];
+  const uint32_t input_id = node->inputs[0];
+  const uint32_t output_id = node->outputs[0];
+  const struct xnn_shape shape = subgraph->values[input_id].shape;
+  uint32_t sigmoid_id;
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
+  XNN_RETURN_IF_ERROR(xnn_define_tensor_value(
+      subgraph, subgraph->values[input_id].datatype, shape.num_dims, shape.dim,
+      NULL, XNN_INVALID_VALUE_ID, 0, &sigmoid_id));
+  XNN_RETURN_IF_ERROR(xnn_define_unary(subgraph, xnn_unary_sigmoid, NULL,
+                                       input_id, sigmoid_id, 0));
+  move_last_node_to(subgraph, node_id);
+  return xnn_define_binary(subgraph, xnn_binary_multiply, NULL, input_id,
+                           sigmoid_id, output_id, 0);
+}
+
 // Replace `mul(x, x)` with `sqr(x)` for consistency.
 static enum xnn_status optimize_common_subgraphs_mul_to_sqr(
     xnn_subgraph_t subgraph, uint32_t node_id, size_t* changes) {
@@ -3577,6 +3627,7 @@ static void propagate_constants(xnn_subgraph_t subgraph, uint32_t node_id) {
     } break;
 
     // Operations that propagate some constants.
+    case xnn_node_type_silu:
     case xnn_node_type_static_sum_squared:
     case xnn_node_type_static_sum:
       if (subgraph->values[node->inputs[0]].flags & XNN_VALUE_FLAG_IS_ZERO) {
@@ -4173,6 +4224,7 @@ static enum xnn_status optimize_common_subgraphs_iter(
     if (all_input_shapes_are_static) {
       // Propagate static shapes for nodes for which we know how to do so.
       switch (node->type) {
+        case xnn_node_type_silu:
         case xnn_node_type_unary_elementwise:
           // Unary elementwise ops output always have the same shape as their
           // input.
@@ -4211,6 +4263,11 @@ static enum xnn_status optimize_common_subgraphs_iter(
         // have a use case for these yet.
         // XNN_RETURN_IF_ERROR(optimize_common_subgraphs_binary_to_const(
         //     subgraph, node_id, changes));
+
+        if (fuse_silu(subgraph, node_id)) {
+          (*changes)++;
+          break;
+        }
 
         // Widen fp16 accumulators for `mul(reduce_sum(x), y)` or
         // `div(reduce_sum(x), y)`. This is a bit of a hack to make subgraphs
@@ -5375,6 +5432,17 @@ enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
   }
 
   XNN_RETURN_IF_ERROR(xnn_subgraph_pack_static_values_to_fp16(subgraph));
+
+  // A previous runtime may have fused this graph with different flags.
+  if (optimization_flags &
+      (XNN_FLAG_FORCE_FP16_INFERENCE | XNN_FLAG_HINT_FP16_INFERENCE |
+       XNN_FLAG_NO_OPERATOR_FUSION | XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC)) {
+    for (uint32_t i = 0; i < subgraph->num_nodes; ++i) {
+      if (subgraph->nodes[i].type == xnn_node_type_silu) {
+        XNN_RETURN_IF_ERROR(expand_silu(subgraph, i));
+      }
+    }
+  }
 
   // Start with a clean and ordered subgraph.
   XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
