@@ -55,10 +55,10 @@ XNN_INTERNAL void xnn_f32_dwconv_minmax_ukernel_9p4xvc__sme2(
 #define XNN_UKERNEL(arch_flags, fn_name, c_block, adj_c_block, cr, kr,         \
                     datatype, weights_type, params_type, init_fn)              \
   XNN_INTERNAL void fn_name(                                                   \
-      size_t channels, size_t output_width, const datatype** input,            \
-      const weights_type* weights, datatype* output, intptr_t input_stride,    \
+      size_t channels, size_t output_width, const void** input,                \
+      const void* weights, void* output, intptr_t input_stride,                \
       size_t output_increment, size_t input_offset, size_t input_pixel_stride, \
-      const datatype* zero, const params_type* params);
+      const void* zero, const void* params);
 #include "src/f16-dwconv/f16-dwconv-minmax.inc"
 #include "src/f32-dwconv/f32-dwconv-minmax.inc"
 #include "src/f32-dwconv/f32-dwconv.inc"
@@ -72,18 +72,18 @@ XNN_INTERNAL void xnn_f32_dwconv_minmax_ukernel_9p4xvc__sme2(
 #define XNN_UKERNEL(arch_flags, fn_name, c_block, adj_c_block, cr, kr,         \
                     datatype, weights_type, params_type, init_fn)              \
   XNN_INTERNAL void fn_name(                                                   \
-      size_t channels, size_t output_width, const datatype** input,            \
-      const weights_type* weights, float* output, intptr_t input_stride,       \
+      size_t channels, size_t output_width, const void** input,                \
+      const void* weights, void* output, intptr_t input_stride,                \
       size_t output_increment, size_t input_offset, size_t input_pixel_stride, \
-      const datatype* zero, const params_type* params);
+      const void* zero, const void* params);
 #include "src/bf16-f32-dwconv/bf16-f32-dwconv-minmax.inc"
 #undef XNN_UKERNEL
 
-#define DECLARE_F32_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(fn_name)  \
-  XNN_INTERNAL void fn_name(                                       \
-      size_t input_height, size_t input_width, const float* input, \
-      const float* weights, const float* zero, float* output,      \
-      uint32_t padding_top, const struct xnn_f32_minmax_params* params);
+#define DECLARE_F32_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(fn_name)              \
+  XNN_INTERNAL void fn_name(                                                   \
+      size_t input_height, size_t input_width, const void* input,              \
+      const void* weights, const void* zero, void* output,                     \
+      uint32_t padding_top, const void* params);
 
 DECLARE_F32_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(
     xnn_f32_dwconv2d_chw_ukernel_3x3p1__aarch64_neonfma_1x4)
@@ -795,12 +795,12 @@ DECLARE_F32_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(
 DECLARE_F32_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(
     xnn_f32_dwconv2d_chw_ukernel_5x5s2p2__wasmsimd_x86_splat_3x4_acc2)
 
-#define DECLARE_F16_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(fn_name)        \
-  XNN_INTERNAL void fn_name(                                             \
-      size_t input_height, size_t input_width, const xnn_float16* input, \
-      const xnn_float16* weights, const xnn_float16* zero,               \
-      xnn_float16* output, uint32_t padding_top,                         \
-      const struct xnn_f16_minmax_params* params);
+#define DECLARE_F16_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(fn_name)              \
+  XNN_INTERNAL void fn_name(                                                   \
+      size_t input_height, size_t input_width, const void* input,              \
+      const void* weights, const void* zero,                                   \
+      void* output, uint32_t padding_top,                                      \
+      const void* params);
 
 DECLARE_F16_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(
     xnn_f16_dwconv2d_chw_ukernel_3x3p1__neonfp16arith_1x8)
@@ -823,12 +823,12 @@ DECLARE_F16_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(
 DECLARE_F16_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(
     xnn_f16_dwconv2d_chw_ukernel_3x3p1__neonfp16arith_6x8)
 
-#define DECLARE_F16_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(fn_name)        \
-  XNN_INTERNAL void fn_name(                                             \
-      size_t input_height, size_t input_width, const xnn_float16* input, \
-      const xnn_float16* weights, const xnn_float16* zero,               \
-      xnn_float16* output, uint32_t padding_top,                         \
-      const struct xnn_f16_minmax_params* params);
+#define DECLARE_F16_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(fn_name)              \
+  XNN_INTERNAL void fn_name(                                                   \
+      size_t input_height, size_t input_width, const void* input,              \
+      const void* weights, const void* zero,                                   \
+      void* output, uint32_t padding_top,                                      \
+      const void* params);
 
 DECLARE_F16_DWCONV2D_CHW_MINMAX_UKERNEL_FUNCTION(
     xnn_f16_dwconv2d_chw_ukernel_3x3s2p1__neonfp16arith_1x8)

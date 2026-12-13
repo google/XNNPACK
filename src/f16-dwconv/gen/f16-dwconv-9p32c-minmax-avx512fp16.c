@@ -23,20 +23,25 @@
 void xnn_f16_dwconv_minmax_ukernel_9p32c__avx512fp16(
     size_t channels,
     size_t output_width,
-    const xnn_float16** input,
-    const xnn_float16* weights,
-    xnn_float16* output,
+    const void** input_ptr,
+    const void* weights_ptr,
+    void* output_ptr,
     intptr_t input_stride,
     size_t output_increment,
     size_t input_offset,
     size_t input_pixel_stride,
-    const xnn_float16* zero,
-    const struct xnn_f16_minmax_params* restrict params) XNN_OOB_READS
+    const void* zero_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
   assert(channels != 0);
   assert(output_width != 0);
 
 #if defined(__AVX512FP16__)
+  const xnn_float16** input = (const xnn_float16**) input_ptr;
+  const xnn_float16* weights = (const xnn_float16*) weights_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
+  const xnn_float16* zero = (const xnn_float16*) zero_ptr;
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   const __m512h vmin = _mm512_castsi512_ph(_mm512_set1_epi16(*(const uint16_t*) &params->scalar.min));
   const __m512h vmax = _mm512_castsi512_ph(_mm512_set1_epi16(*(const uint16_t*) &params->scalar.max));
 
