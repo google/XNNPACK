@@ -7,6 +7,7 @@
 // LICENSE file in the root directory of this source tree.
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -16,6 +17,8 @@
 
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/compute.h"
 #include "src/xnnpack/config-types.h"
 #include "src/xnnpack/config.h"
 #include "src/xnnpack/kai-dwconv.h"
@@ -2430,4 +2433,43 @@ TEST(DWCONV_CONFIG, valid_configs_and_dwconv_dispatch) {
     EXPECT_EQ(xnn_microkernel_type_dwconv, qc8_op->ukernel.type);
   }
 }
+
+#if XNN_MAX_UARCH_TYPES > 1
+TEST(RUN_OPERATOR, parallelize_3d_tile_1d_dynamic_with_uarch_with_thread) {
+  struct Counter {
+    std::atomic<size_t> covered{0};
+    std::atomic<size_t> bad_uarch{0};
+  } counter;
+
+  struct compute_parameters compute = {};
+  compute.type =
+      xnn_parallelization_type_3d_tile_1d_dynamic_with_uarch_with_thread;
+  compute.task_3d_tile_1d_dynamic_with_id_with_thread =
+      reinterpret_cast<
+          pthreadpool_task_3d_tile_1d_dynamic_with_id_with_thread_t>(
+          +[](Counter* context, uint32_t uarch_index, size_t /*thread_id*/,
+              size_t /*i*/, size_t /*j*/, size_t /*k_start*/, size_t k_size) {
+            if (uarch_index >= XNN_MAX_UARCH_TYPES) {
+              context->bad_uarch++;
+            }
+            context->covered += k_size;
+          });
+  compute.range[0] = 3;
+  compute.range[1] = 5;
+  compute.range[2] = 37;
+  compute.tile[0] = 4;
+
+  xnn_operator op = {};
+  op.compute = &compute;
+  op.num_compute_invocations = 1;
+  op.state = xnn_run_state_ready;
+  op.dynamic_context.gemm = reinterpret_cast<gemm_op_context*>(&counter);
+
+  ASSERT_EQ(xnn_status_success,
+            xnn_run_operator_with_index(&op, 0, 0, /*threadpool=*/nullptr));
+  EXPECT_EQ(counter.covered.load(),
+            compute.range[0] * compute.range[1] * compute.range[2]);
+  EXPECT_EQ(counter.bad_uarch.load(), size_t{0});
+}
+#endif  // XNN_MAX_UARCH_TYPES > 1
 }  // namespace
