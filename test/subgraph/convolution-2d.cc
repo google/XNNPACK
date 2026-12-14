@@ -499,11 +499,11 @@ void TestSparseNchw(uint32_t extra_runtime_flags = 0) {
                 -std::numeric_limits<float>::infinity(),
                 std::numeric_limits<float>::infinity(), v1_id, conv2_filter_id,
                 conv2_bias_id, v2_id, /*flags=*/0));
+  const size_t reduction_axes[2] = {1, 2};
   ASSERT_EQ(xnn_status_success,
-            xnn_define_global_average_pooling_2d(
-                subgraph, -std::numeric_limits<float>::infinity(),
-                std::numeric_limits<float>::infinity(), v2_id, output_id,
-                /*flags=*/0));
+            xnn_define_static_reduce(subgraph, xnn_reduce_mean,
+                                     /*num_reduction_axes=*/2, reduction_axes,
+                                     v2_id, output_id, /*flags=*/0));
 
   xnn_runtime_t runtime = nullptr;
   const xnn_status status = xnn_create_runtime_v4(
