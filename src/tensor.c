@@ -940,19 +940,11 @@ size_t get_tensor_size(const struct xnn_gemm_config* gemm_config, enum xnn_value
     return SIZE_MAX;
   }
   // Work in bytes: a bit count overflows a 32-bit size_t for any tensor over
-  // 512 MiB, long before the byte size does.
-  const size_t element_bits = xnn_datatype_size_bits(datatype);
-  if (element_bits % 8 == 0) {
-    size_t size;
-    if (!xnn_safe_mul(num_elements, element_bits / 8, &size)) {
-      return SIZE_MAX;
-    }
-    return size;
-  }
-  // Sub-byte types: 8 elements always fill a whole number of bytes, so round
-  // up only the bits of the last partial group of 8.
+  // 512 MiB, long before the byte size does. 8 elements always fill a whole
+  // number of bytes, so round up only the bits of the last partial group of 8.
   // TODO: We should not be using this helper for non-byte-addressable types,
   // perhaps we should just assert here.
+  const size_t element_bits = xnn_datatype_size_bits(datatype);
   size_t size;
   if (!xnn_safe_mul(num_elements / 8, element_bits, &size)) {
     return SIZE_MAX;
