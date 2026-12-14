@@ -73,69 +73,31 @@ class XnnpackRunner : public NnpackRunner {
   };
   using RuntimePtr = std::unique_ptr<::xnn_runtime, RuntimeDeleter>;
 
+  // Builds the graph of `outputs`, deferring unmaterialized `LazyCpuBuffer`
+  // packed weights (`XnnpackBuildOptions::defer_lazy_packed_weights`):
+  // `CreateRuntime()` materializes them and rebuilds the graph if the weights
+  // cache misses them.
   static absl::StatusOr<XnnpackRunner> Create(
-      std::vector<TensorHandle> outputs, XnnpackBuildOptions options = {}) {
-    LRT_TENSOR_ASSIGN_OR_RETURN(
-        auto graph, BuildXnnpackGraph(std::move(outputs), std::move(options)));
-    return XnnpackRunner(std::move(graph));
-  }
+      std::vector<TensorHandle> outputs, XnnpackBuildOptions options = {});
 
-  explicit XnnpackRunner(std::unique_ptr<XnnpackGraph> graph)
-      : NnpackRunner(std::move(graph)) {}
+  explicit XnnpackRunner(std::unique_ptr<XnnpackGraph> graph);
 
-  ~XnnpackRunner() override {
-    // Destroy `runtime_` before `threadpool_` because XNNPACK retains a raw
-    // pointer to `threadpool_` inside the runtime.
-    runtime_.reset();
-    if (threadpool_ != nullptr && owns_threadpool_) {
-      pthreadpool_destroy(threadpool_);
-    }
-  }
+  ~XnnpackRunner() override;
 
-  XnnpackRunner(XnnpackRunner&& other) noexcept
-      : NnpackRunner(std::move(other)),
-        runtime_(std::move(other.runtime_)),
-        weights_cache_(other.weights_cache_),
-        workspace_(other.workspace_),
-        threadpool_(std::exchange(other.threadpool_, nullptr)),
-        owns_threadpool_(std::exchange(other.owns_threadpool_, false)),
-        setup_dirty_(other.setup_dirty_),
-        last_externals_(std::move(other.last_externals_)),
-        scratch_externals_(std::move(other.scratch_externals_)),
-        setup_count_(other.setup_count_),
-        num_invocations_(other.num_invocations_) {}
+  XnnpackRunner(XnnpackRunner&& other) noexcept;
 
-  XnnpackRunner& operator=(XnnpackRunner&& other) noexcept {
-    if (this != &other) {
-      // Destroy the current runtime before destroying an owned threadpool.
-      runtime_.reset();
-      if (threadpool_ != nullptr && owns_threadpool_) {
-        pthreadpool_destroy(threadpool_);
-      }
-      NnpackRunner::operator=(std::move(other));
-      runtime_ = std::move(other.runtime_);
-      weights_cache_ = other.weights_cache_;
-      workspace_ = other.workspace_;
-      threadpool_ = std::exchange(other.threadpool_, nullptr);
-      owns_threadpool_ = std::exchange(other.owns_threadpool_, false);
-      setup_dirty_ = other.setup_dirty_;
-      last_externals_ = std::move(other.last_externals_);
-      scratch_externals_ = std::move(other.scratch_externals_);
-      setup_count_ = other.setup_count_;
-      num_invocations_ = other.num_invocations_;
-    }
-    return *this;
-  }
+  XnnpackRunner& operator=(XnnpackRunner&& other) noexcept;
 
   absl::Status SetNumThreads(size_t num_threads) override {
     // Fails once the runtime exists, which keeps the pool below from being
     // destroyed while the runtime still uses it.
     LRT_TENSOR_RETURN_IF_ERROR(NnpackRunner::SetNumThreads(num_threads));
-    if (threadpool_ != nullptr && owns_threadpool_) {
+    if (owns_threadpool_ && threadpool_ != nullptr) {
       pthreadpool_destroy(threadpool_);
     }
     threadpool_ = nullptr;
     owns_threadpool_ = false;
+    borrowed_active_threads_ = 0;
     if (num_threads > 1) {
       threadpool_ = pthreadpool_create(num_threads);
       owns_threadpool_ = threadpool_ != nullptr;
@@ -143,23 +105,45 @@ class XnnpackRunner : public NnpackRunner {
     return absl::OkStatus();
   }
 
-  // Attaches an externally owned `pthreadpool_t` (must outlive this runner) so
-  // multiple compiled passes can share a single worker pool without thread
-  // oversubscription.
-  absl::Status SetThreadpool(pthreadpool_t threadpool) {
-    const size_t num_threads =
-        threadpool != nullptr ? pthreadpool_get_threads_count(threadpool) : 1;
-    LRT_TENSOR_RETURN_IF_ERROR(NnpackRunner::SetNumThreads(num_threads));
-    if (threadpool_ != nullptr && owns_threadpool_) {
+  // Attaches a caller-owned `pthreadpool_t` so multiple compiled passes can
+  // share a single worker pool without thread oversubscription. The caller must
+  // keep `threadpool` alive until this runner is destroyed. When `threadpool`
+  // is non-null, its active thread count is synchronized to `active_threads`
+  // (or its current count when `active_threads == 0`), clamped to the pool's
+  // size, before creating, reshaping and invoking the runtime.
+  // A null `threadpool` detaches any pool and runs single-threaded, ignoring
+  // `active_threads`. Fails with `FailedPreconditionError` once the runtime is
+  // prepared.
+  //
+  // Runners sharing a pool with the same active thread count only read the
+  // pool's count and may prepare concurrently. Runners sharing a pool with
+  // different counts must not prepare, reshape or run concurrently: each of
+  // them resizes the pool first.
+  absl::Status SetThreadpool(pthreadpool_t threadpool,
+                             size_t active_threads = 0) {
+    const size_t effective_threads =
+        threadpool == nullptr
+            ? 1
+            : (active_threads > 0 ? active_threads
+                                  : pthreadpool_get_threads_count(threadpool));
+    LRT_TENSOR_RETURN_IF_ERROR(NnpackRunner::SetNumThreads(effective_threads));
+    if (owns_threadpool_ && threadpool_ != nullptr) {
       pthreadpool_destroy(threadpool_);
     }
     threadpool_ = threadpool;
     owns_threadpool_ = false;
+    borrowed_active_threads_ = threadpool != nullptr ? effective_threads : 0;
     return absl::OkStatus();
   }
 
-  void SetWeightsCache(xnn_weights_cache_t weights_cache) {
+  // Configures the XNNPACK weight cache. When `expect_cache_hit` is true,
+  // deferred `LazyCpuBuffer` packed weights are probed via their identity token
+  // before materializing; pass false when building a fresh cache so deferred
+  // weights are materialized in parallel immediately.
+  void SetWeightsCache(xnn_weights_cache_t weights_cache,
+                       bool expect_cache_hit = true) {
     weights_cache_ = weights_cache;
+    expect_weight_cache_hit_ = expect_cache_hit;
   }
 
   void SetWorkspace(xnn_workspace_t workspace) { workspace_ = workspace; }
@@ -196,11 +180,31 @@ class XnnpackRunner : public NnpackRunner {
   absl::Status InvokeRuntime() override;
 
  private:
+  struct LazyWeightsCacheProxy;
+
+  // Materializes the deferred lazy weights of `graph_` and rebuilds it without
+  // deferral.
+  absl::Status MaterializeDeferredWeightsAndRebuild();
+
+  void SyncBorrowedThreadpoolCount();
+
+  // Must outlive `runtime_` because operators retain a pointer to the
+  // `xnn_weights_cache_provider` passed to `xnn_create_runtime_v4`.
+  std::unique_ptr<LazyWeightsCacheProxy> weights_cache_proxy_;
   RuntimePtr runtime_ = nullptr;
   xnn_weights_cache_t weights_cache_ = nullptr;
+  bool expect_weight_cache_hit_ = true;
   xnn_workspace_t workspace_ = nullptr;
   pthreadpool_t threadpool_ = nullptr;
   bool owns_threadpool_ = false;
+  size_t borrowed_active_threads_ = 0;
+  // Retained only while `graph_` holds deferred `LazyCpuBuffer` packed weights,
+  // allowing `CreateRuntime()` to materialize and rebuild on a cache miss;
+  // always cleared once the runtime is created.
+  std::vector<TensorHandle> deferred_outputs_;
+  // The `XnnpackBuildOptions::prepacked_weight_lookup` of the graph, shared
+  // with the rebuild of `deferred_outputs_`.
+  std::shared_ptr<XnnPrepackedWeightLookup> deferred_prepacked_weight_lookup_;
   bool setup_dirty_ = true;
   std::vector<xnn_external_value> last_externals_;
   std::vector<xnn_external_value> scratch_externals_;

@@ -15,12 +15,14 @@ limitations under the License.
 
 #include "litert/tensor/buffer.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <iterator>
 #include <list>
 #include <memory>
+#include <thread>  // NOLINT
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -468,6 +470,94 @@ TEST(ByteSizeTest, AllocateShapeExceedingInt32MaxDoesNotOverflow) {
       OwningCpuBuffer::Allocate<Type::kI2>({65536, 32768});
   ASSERT_THAT(buffer, NotNull());
   EXPECT_THAT(buffer->ByteSize(), IsOkAndHolds(size_t{512} * 1024 * 1024));
+}
+
+TEST(LazyCpuBufferTest, DefersMaterializationUntilLock) {
+  int materialize_calls = 0;
+  const std::vector<float> expected = {1.0f, -2.5f, 3.25f, 4.0f};
+  auto buffer = std::make_shared<LazyCpuBuffer>(
+      expected.size() * sizeof(float), [&]() {
+        ++materialize_calls;
+        return OwningCpuBuffer::Copy<Type::kFP32>(expected);
+      });
+  LazyCpuBuffer other(4, []() { return nullptr; });
+
+  EXPECT_TRUE(buffer->IsA(LazyCpuBuffer::TypeId()));
+  EXPECT_EQ(buffer->GetTypeId(), LazyCpuBuffer::TypeId());
+  EXPECT_FALSE(buffer->IsMaterialized());
+  EXPECT_THAT(buffer->ByteSize(),
+              IsOkAndHolds(expected.size() * sizeof(float)));
+  EXPECT_EQ(materialize_calls, 0);
+  ASSERT_THAT(buffer->IdentityToken(), NotNull());
+  EXPECT_NE(buffer->IdentityToken(), other.IdentityToken());
+
+  const LockedBufferSpan<const float> first_lock =
+      buffer->Lock().As<const float>();
+  EXPECT_TRUE(buffer->IsMaterialized());
+  EXPECT_EQ(materialize_calls, 1);
+  EXPECT_THAT(first_lock, ElementsAreArray(expected));
+
+  const LockedBufferSpan<const float> second_lock =
+      buffer->Lock().As<const float>();
+  EXPECT_EQ(materialize_calls, 1);
+  EXPECT_EQ(second_lock.data(), first_lock.data());
+}
+
+TEST(LazyCpuBufferTest, ConcurrentLocksMaterializeOnce) {
+  std::atomic<int> materialize_calls{0};
+  const std::vector<int32_t> expected = {10, 20, 30, 40, 50, 60, 70, 80};
+  auto buffer = std::make_shared<LazyCpuBuffer>(
+      expected.size() * sizeof(int32_t), [&]() {
+        materialize_calls.fetch_add(1, std::memory_order_relaxed);
+        return OwningCpuBuffer::Copy<Type::kI32>(expected);
+      });
+
+  constexpr int kThreads = 8;
+  std::vector<std::thread> threads;
+  threads.reserve(kThreads);
+  std::vector<const int32_t*> seen_ptrs(kThreads, nullptr);
+  for (int i = 0; i < kThreads; ++i) {
+    threads.emplace_back([&, i]() {
+      const LockedBufferSpan<const int32_t> span =
+          buffer->Lock().As<const int32_t>();
+      seen_ptrs[i] = span.data();
+      EXPECT_THAT(span, ElementsAreArray(expected));
+    });
+  }
+  for (std::thread& thread : threads) {
+    thread.join();
+  }
+  EXPECT_EQ(materialize_calls.load(std::memory_order_relaxed), 1);
+  EXPECT_THAT(seen_ptrs, Each(Eq(seen_ptrs[0])));
+}
+
+TEST(LazyCpuBufferTest, NullMaterializerReturnsEmptySpan) {
+  LazyCpuBuffer buffer(16, []() { return nullptr; });
+  EXPECT_FALSE(buffer.IsMaterialized());
+  const LockedBufferSpan<const std::byte> span = buffer.Lock();
+  EXPECT_TRUE(buffer.IsMaterialized());
+  EXPECT_EQ(span.data(), nullptr);
+  EXPECT_EQ(span.size(), 0);
+}
+
+TEST(LazyCpuBufferTest, ScopedSuppressInnerParallelismNestsPerThread) {
+  EXPECT_FALSE(LazyCpuBuffer::InnerParallelismSuppressed());
+  {
+    LazyCpuBuffer::ScopedSuppressInnerParallelism outer;
+    EXPECT_TRUE(LazyCpuBuffer::InnerParallelismSuppressed());
+    {
+      LazyCpuBuffer::ScopedSuppressInnerParallelism inner;
+      EXPECT_TRUE(LazyCpuBuffer::InnerParallelismSuppressed());
+    }
+    // Leaving the inner scope keeps the outer suppression.
+    EXPECT_TRUE(LazyCpuBuffer::InnerParallelismSuppressed());
+    bool suppressed_on_other_thread = true;
+    std::thread([&]() {
+      suppressed_on_other_thread = LazyCpuBuffer::InnerParallelismSuppressed();
+    }).join();
+    EXPECT_FALSE(suppressed_on_other_thread);
+  }
+  EXPECT_FALSE(LazyCpuBuffer::InnerParallelismSuppressed());
 }
 
 }  // namespace

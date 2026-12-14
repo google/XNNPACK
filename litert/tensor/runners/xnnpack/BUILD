@@ -59,8 +59,12 @@ cc_test(
         "//litert/tensor/backends/xnnpack:arithmetic",
         "//litert/tensor/backends/xnnpack:conversion",
         "//litert/tensor/backends/xnnpack:graph",
+        "//litert/tensor/internal:graph",
         "//litert/tensor/runners/common_nnpack:runner_test_suite",
+        "//litert/tensor/utils:matchers",
+        "@abseil-cpp//absl/container:flat_hash_map",
         "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:status_matchers",
         "@com_google_googletest//:gtest",
         "@com_google_googletest//:gtest_main",  # gunit
         "@pthreadpool",
