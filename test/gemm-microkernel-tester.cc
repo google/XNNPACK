@@ -1660,8 +1660,8 @@ void GemmMicrokernelTester::Test(xnn_qd8_f16_qc4w_gemm_ukernel_fn gemm,
       round_up_po2(k(), kr() * sr() * planes);  // 2 blocks for nibbles
   const size_t packed_k_bytes = (packed_k2 + 1) / 2;
 
-  xnnpack::Buffer<float> input(m() * k2);
-  xnnpack::Buffer<int8_t> a((m() - 1) * a_stride() + k2,
+  xnnpack::Buffer<float> input(m() * k());
+  xnnpack::Buffer<int8_t> a((m() - 1) * a_stride() + k(),
                             xnnpack::XnnExtraBytes);
   xnnpack::Buffer<xnn_qd8_quantization_params> quantization_params(mr());
   xnnpack::Buffer<uint8_t> b(n() * k2 / 2);
@@ -1676,12 +1676,12 @@ void GemmMicrokernelTester::Test(xnn_qd8_f16_qc4w_gemm_ukernel_fn gemm,
 
   std::generate(input.begin(), input.end(), std::ref(f32rng));
   for (size_t i = 0; i < m(); ++i) {
-    const float* input_ptr = &input[i * k2];
-    const auto minmax = std::minmax_element(input_ptr, input_ptr + k2);
+    const float* input_ptr = &input[i * k()];
+    const auto minmax = std::minmax_element(input_ptr, input_ptr + k());
     float inv_scale;
     quantization_params[i] = xnn_f32_qd8_asymmetric_quantization_params(
         *minmax.first, *minmax.second, &inv_scale);
-    for (size_t j = 0; j < k2; ++j) {
+    for (size_t j = 0; j < k(); ++j) {
       float scaled_input = input_ptr[j] * inv_scale;
       scaled_input = std::min<float>(
           scaled_input, static_cast<float>(std::numeric_limits<int8_t>::max() -
@@ -1706,7 +1706,7 @@ void GemmMicrokernelTester::Test(xnn_qd8_f16_qc4w_gemm_ukernel_fn gemm,
   // until runtime, set it to 1.
   const xnn_qs8_qc4w_packing_params packing_params = {/*input_zero_point=*/1,
                                                       b_zero_point()};
-  pack(/*g=*/1, n(), k2, nr(), kr(), sr(), /*n_stride=*/k2, b.data(),
+  pack(/*g=*/1, n(), k(), nr(), kr(), sr(), /*n_stride=*/k2, b.data(),
        /*bias=*/nullptr,
        /*scale=*/nullptr, packed_w.data(), 2 * sizeof(float) * nr(),
        &packing_params);
@@ -1729,7 +1729,7 @@ void GemmMicrokernelTester::Test(xnn_qd8_f16_qc4w_gemm_ukernel_fn gemm,
   for (size_t m_index = 0; m_index < m(); m_index++) {
     for (size_t n_index = 0; n_index < n(); n_index++) {
       int32_t ksum = 0;
-      for (size_t k_index = 0; k_index < k2; k_index++) {
+      for (size_t k_index = 0; k_index < k(); k_index++) {
         const size_t nb_index = (n_index * k2 + k_index) / 2;
         const int32_t bv = static_cast<int32_t>(
                                (k_index % 2 == 0) ? (b[nb_index] & UINT8_C(0xF))
@@ -1771,7 +1771,7 @@ void GemmMicrokernelTester::Test(xnn_qd8_f16_qc4w_gemm_ukernel_fn gemm,
       a[i] ^= 0x80;
     }
   }
-  gemm(m(), n(), k2, a.data(), a_stride() * sizeof(int8_t),
+  gemm(m(), n(), k(), a.data(), a_stride() * sizeof(int8_t),
        static_cast<const void*>(packed_w.data()), c.data(),
        cm_stride() * sizeof(xnn_float16), nr() * sizeof(xnn_float16), &params,
        quantization_params.data());
@@ -2512,8 +2512,8 @@ void GemmMicrokernelTester::Test(xnn_qd8_f32_qc4w_gemm_ukernel_fn gemm,
       round_up_po2(k(), kr() * sr() * planes());  // 2 blocks for nibbles
   const size_t packed_k_bytes = (packed_k2 + 1) / 2;
 
-  xnnpack::Buffer<float> input(m() * k2);
-  xnnpack::Buffer<int8_t> a((m() - 1) * a_stride() + k2,
+  xnnpack::Buffer<float> input(m() * k());
+  xnnpack::Buffer<int8_t> a((m() - 1) * a_stride() + k(),
                             xnnpack::XnnExtraBytes);
   xnnpack::Buffer<xnn_qd8_quantization_params> quantization_params(mr());
   xnnpack::Buffer<uint8_t> b(n() * k2 / 2);
@@ -2528,12 +2528,12 @@ void GemmMicrokernelTester::Test(xnn_qd8_f32_qc4w_gemm_ukernel_fn gemm,
 
   std::generate(input.begin(), input.end(), std::ref(f32rng));
   for (size_t i = 0; i < m(); ++i) {
-    const float* input_ptr = &input[i * k2];
-    const auto minmax = std::minmax_element(input_ptr, input_ptr + k2);
+    const float* input_ptr = &input[i * k()];
+    const auto minmax = std::minmax_element(input_ptr, input_ptr + k());
     float inv_scale;
     quantization_params[i] = xnn_f32_qd8_asymmetric_quantization_params(
         *minmax.first, *minmax.second, &inv_scale);
-    for (size_t j = 0; j < k2; ++j) {
+    for (size_t j = 0; j < k(); ++j) {
       float scaled_input = input_ptr[j] * inv_scale;
       scaled_input = std::min<float>(
           scaled_input, static_cast<float>(std::numeric_limits<int8_t>::max() -
@@ -2559,7 +2559,7 @@ void GemmMicrokernelTester::Test(xnn_qd8_f32_qc4w_gemm_ukernel_fn gemm,
   // until runtime, set it to 1.
   const xnn_qs8_qc4w_packing_params packing_params = {/*input_zero_point=*/1,
                                                       b_zero_point()};
-  pack(/*g=*/1, n(), k2, nr(), kr(), sr(), /*n_stride=*/k2, b.data(),
+  pack(/*g=*/1, n(), k(), nr(), kr(), sr(), /*n_stride=*/k2, b.data(),
        /*bias=*/nullptr,
        /*scale=*/nullptr, packed_w.data(), 2 * sizeof(float) * nr(),
        &packing_params);
@@ -2582,7 +2582,7 @@ void GemmMicrokernelTester::Test(xnn_qd8_f32_qc4w_gemm_ukernel_fn gemm,
   for (size_t m_index = 0; m_index < m(); m_index++) {
     for (size_t n_index = 0; n_index < n(); n_index++) {
       int32_t ksum = 0;
-      for (size_t k_index = 0; k_index < k2; k_index++) {
+      for (size_t k_index = 0; k_index < k(); k_index++) {
         const size_t nb_index = (n_index * k2 + k_index) / 2;
         const int32_t bv = static_cast<int32_t>(
                                (k_index % 2 == 0) ? (b[nb_index] & UINT8_C(0xF))
@@ -2623,7 +2623,7 @@ void GemmMicrokernelTester::Test(xnn_qd8_f32_qc4w_gemm_ukernel_fn gemm,
       a[i] ^= 0x80;
     }
   }
-  gemm(m(), n(), k2, a.data(), a_stride() * sizeof(int8_t),
+  gemm(m(), n(), k(), a.data(), a_stride() * sizeof(int8_t),
        static_cast<const void*>(packed_w.data()), c.data(),
        cm_stride() * sizeof(float), nr() * sizeof(float), &params,
        quantization_params.data());
@@ -2639,7 +2639,7 @@ void GemmMicrokernelTester::Test(xnn_qd8_f32_qc4w_gemm_ukernel_fn gemm,
           << " (accumulator = " << acc[i * n() + j]
           << "), optimized = " << c[i * cm_stride() + j]
           << ", Mr x Nr x Kr = " << mr() << " x " << nr() << " x " << kr()
-          << ", M x N x K = " << m() << " x " << n() << " x " << k2;
+          << ", M x N x K = " << m() << " x " << n() << " x " << k();
     }
   }
 }
