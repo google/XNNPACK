@@ -27,6 +27,7 @@ limitations under the License.
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/match.h"
+#include "absl/strings/str_cat.h"
 #include "absl/types/span.h"
 #include "litert/tensor/arithmetic.h"
 #include "litert/tensor/backends/testing/numerical_test_bridge.h"
@@ -404,5 +405,112 @@ TEST(XnnpackQuantizedWeightsFallbackTest,
   }
 }
 
+TEST(XnnpackUInt4Test, PerChannelFullyConnectedAndBatchMatMul) {
+  // Raw unsigned 4-bit values in [0, 15].
+  constexpr int8_t kLevels[4] = {0, 7, 8, 15};
+  for (const bool batch_matmul : {false, true}) {
+    for (const std::vector<float>& scales :
+         {std::vector<float>{0.125f},
+          std::vector<float>{0.25f, 0.5f, 0.125f, 1.0f}}) {
+      SCOPED_TRACE(absl::StrCat("batch_matmul=", batch_matmul,
+                                " scales=", scales.size()));
+      ExpectQuantizedFullyConnectedMatchesReference<Type::kU4>(
+          kLevels, scales, ZeroPoints::Int({8}), batch_matmul);
+    }
+  }
+}
+
+TEST(XnnpackUInt4Test, BlockwiseFullyConnectedMatchesSignedInt4Reference) {
+  using XnnTensor = Tensor<XnnpackMixinTag>;
+  constexpr int kBatch = 2;
+  constexpr int kInCols = 64;
+  constexpr int kOutCols = 4;
+  constexpr int kBlockSize = 32;
+  constexpr int kBlocksPerRow = kInCols / kBlockSize;
+
+  std::vector<float> x_vals(kBatch * kInCols);
+  for (int b = 0; b < kBatch; ++b) {
+    for (int i = 0; i < kInCols; ++i) {
+      constexpr float kInputs[4] = {-127.0f, -32.0f, 32.0f, 128.0f};
+      x_vals[b * kInCols + i] = kInputs[(b + i) % 4];
+    }
+  }
+
+  constexpr int8_t kSignedLevels[4] = {-8, -1, 0, 7};
+  std::vector<int8_t> signed_vals(kOutCols * kInCols);
+  std::vector<uint8_t> unsigned_vals(kOutCols * kInCols);
+  for (int o = 0; o < kOutCols; ++o) {
+    for (int i = 0; i < kInCols; ++i) {
+      const int8_t s = kSignedLevels[(o + i) % 4];
+      signed_vals[o * kInCols + i] = s;
+      unsigned_vals[o * kInCols + i] = static_cast<uint8_t>(s + 8);
+    }
+  }
+  const std::vector<float> scales = {0.25f, 0.5f, 0.125f, 1.0f,
+                                     0.5f,  0.25f, 1.0f,  0.125f};
+  auto w_i4_buf = OwningCpuBuffer::Copy<Type::kI4>(signed_vals);
+  auto w_u4_buf = OwningCpuBuffer::Copy<Type::kU4>(unsigned_vals);
+
+  for (const bool batch_matmul : {false, true}) {
+    XnnTensor x_u4(TensorInit{
+        .name = "x", .type = Type::kFP32, .shape = {kBatch, kInCols}});
+    XnnTensor w_u4(TensorInit{
+        .name = "w_u4",
+        .type = Type::kU4,
+        .shape = {kOutCols, kInCols},
+        .buffer = w_u4_buf,
+        .quantization = std::make_shared<BlockwiseQuantization>(
+            scales, ZeroPoints::Int({8}), kBlockSize,
+            /*quantized_dimension=*/0)});
+    XnnTensor y_u4 = batch_matmul
+                         ? BatchMatMul(x_u4, w_u4, /*adj_x=*/false,
+                                       /*adj_y=*/true)
+                         : FullyConnected(x_u4, w_u4);
+
+    XnnTensor x_i4(TensorInit{
+        .name = "x", .type = Type::kFP32, .shape = {kBatch, kInCols}});
+    XnnTensor w_i4(TensorInit{
+        .name = "w_i4",
+        .type = Type::kI4,
+        .shape = {kOutCols, kInCols},
+        .buffer = w_i4_buf,
+        .quantization = std::make_shared<BlockwiseQuantization>(
+            scales, ZeroPoints::Int({0}), kBlockSize,
+            /*quantized_dimension=*/0)});
+    XnnTensor y_i4 = batch_matmul
+                         ? BatchMatMul(x_i4, w_i4, /*adj_x=*/false,
+                                       /*adj_y=*/true)
+                         : FullyConnected(x_i4, w_i4);
+
+    LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner_u4,
+                                    XnnpackRunner::Create({y_u4}));
+    ASSERT_TRUE(runner_u4.SetInput(x_u4, x_vals).ok());
+    ASSERT_TRUE(runner_u4.Run().ok());
+    LRT_TENSOR_ASSERT_OK_AND_ASSIGN(LockedBufferSpan<const float> actual_u4,
+                                    runner_u4.ReadOutputAs<float>(y_u4));
+
+    LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner_i4,
+                                    XnnpackRunner::Create({y_i4}));
+    ASSERT_TRUE(runner_i4.SetInput(x_i4, x_vals).ok());
+    ASSERT_TRUE(runner_i4.Run().ok());
+    LRT_TENSOR_ASSERT_OK_AND_ASSIGN(LockedBufferSpan<const float> actual_i4,
+                                    runner_i4.ReadOutputAs<float>(y_i4));
+
+    for (int b = 0; b < kBatch; ++b) {
+      for (int o = 0; o < kOutCols; ++o) {
+        float expected = 0.0f;
+        for (int i = 0; i < kInCols; ++i) {
+          const float scale = scales[o * kBlocksPerRow + i / kBlockSize];
+          expected += x_vals[b * kInCols + i] *
+                      (static_cast<float>(signed_vals[o * kInCols + i]) *
+                       scale);
+        }
+        EXPECT_NEAR(actual_u4.data()[b * kOutCols + o], expected, 5e-2f);
+        EXPECT_NEAR(actual_u4.data()[b * kOutCols + o],
+                    actual_i4.data()[b * kOutCols + o], 1e-2f);
+      }
+    }
+  }
+}
 }  // namespace
 }  // namespace litert::tensor
