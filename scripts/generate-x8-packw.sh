@@ -246,4 +246,9 @@ tools/xngen src/x8-packw/c4-hvx.c.in -D NR=128 -D KR=4 -D DATATYPE=QS8 -D IZP=0 
 tools/xngen src/x8-packw/c4-gio-hvx.c.in -D NR=64  -D KR=4 -D DATATYPE=QS8 -D IZP=0 -o src/qs8-packw/gen/qs8-packw-x64c4-gemm-gio-hvx.c &
 tools/xngen src/x8-packw/c4-gio-hvx.c.in -D NR=128 -D KR=4 -D DATATYPE=QS8 -D IZP=0 -o src/qs8-packw/gen/qs8-packw-x128c4-gemm-gio-hvx.c &
 
+tools/xngen src/x8-packw/c4-hvx-qc2w.c.in -D NR=64  -D KR=4 -D DATATYPE=QD8 -D PREFETCH=1 -o src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x64c4-gemm-goi-hvx-prfm.c &
+tools/xngen src/x8-packw/c4-hvx-qc2w.c.in -D NR=128 -D KR=4 -D DATATYPE=QD8 -D PREFETCH=1 -o src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x128c4-gemm-goi-hvx-prfm.c &
+tools/xngen src/x8-packw/c4-hvx-qc2w.c.in -D NR=64  -D KR=4 -D DATATYPE=QS8 -D PREFETCH=1 -o src/qs8-qc2w-packw/gen/qs8-qc2w-packw-x64c4-gemm-goi-hvx-prfm.c &
+tools/xngen src/x8-packw/c4-hvx-qc2w.c.in -D NR=128 -D KR=4 -D DATATYPE=QS8 -D PREFETCH=1 -o src/qs8-qc2w-packw/gen/qs8-qc2w-packw-x128c4-gemm-goi-hvx-prfm.c &
+
 wait

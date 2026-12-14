@@ -113,6 +113,7 @@ SET(PROD_HVX_MICROKERNEL_SRCS
   src/qd8-f32-qc8w-igemm/gen/qd8-f32-qc8w-igemm-1x128c4-minmax-hvx.c
   src/qd8-f32-qc8w-igemm/gen/qd8-f32-qc8w-igemm-4x64c4-minmax-hvx.c
   src/qd8-f32-qc8w-igemm/gen/qd8-f32-qc8w-igemm-4x128c4-minmax-hvx.c
+  src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x128c4-gemm-goi-hvx-prfm.c
   src/qs8-avgpool/gen/qs8-avgpool-9p-minmax-fp32-hvx-u32.c
   src/qs8-f16-vcvt/gen/qs8-f16-vcvt-hvx-u128.c
   src/qs8-f32-vcvt/gen/qs8-f32-vcvt-hvx-u128.c
@@ -350,6 +351,7 @@ SET(NON_PROD_HVX_MICROKERNEL_SRCS
   src/qd8-f32-qc8w-gemm/gen/qd8-f32-qc8w-gemm-3x128c4-minmax-hvx.c
   src/qd8-f32-qc8w-igemm/gen/qd8-f32-qc8w-igemm-2x64c4-minmax-hvx.c
   src/qd8-f32-qc8w-igemm/gen/qd8-f32-qc8w-igemm-2x128c4-minmax-hvx.c
+  src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x64c4-gemm-goi-hvx-prfm.c
   src/qs8-f16-vcvt/gen/qs8-f16-vcvt-hvx-u32.c
   src/qs8-f16-vcvt/gen/qs8-f16-vcvt-hvx-u64.c
   src/qs8-f32-vcvt/gen/qs8-f32-vcvt-hvx-u32.c
@@ -358,6 +360,8 @@ SET(NON_PROD_HVX_MICROKERNEL_SRCS
   src/qs8-packw/gen/qs8-packw-x96c4-gemm-goi-hvx.c
   src/qs8-packw/gen/qs8-packw-x128c4-gemm-gio-hvx-scalar.c
   src/qs8-packw/gen/qs8-packw-x128c4-gemm-goi-hvx-scalar.c
+  src/qs8-qc2w-packw/gen/qs8-qc2w-packw-x64c4-gemm-goi-hvx-prfm.c
+  src/qs8-qc2w-packw/gen/qs8-qc2w-packw-x128c4-gemm-goi-hvx-prfm.c
   src/qs8-qc4w-gemm/gen/qs8-qc4w-gemm-1x32c4-minmax-fp32-hvx.c
   src/qs8-qc4w-gemm/gen/qs8-qc4w-gemm-1x128c4-minmax-fp32-hvx-prfm.c
   src/qs8-qc4w-gemm/gen/qs8-qc4w-gemm-2x32c4-minmax-fp32-hvx.c
