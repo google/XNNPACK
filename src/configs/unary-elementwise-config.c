@@ -3206,6 +3206,14 @@ static void init_f32_rsqrt_config_impl(struct xnn_unary_elementwise_config* conf
       config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f32_vrsqrt_ukernel__scalar_rsqrt_u1);
       config->element_tile = 1;
     }
+  #elif XNN_ARCH_ARM64
+    if (!consistent_arithmetic) {
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f32_vrsqrt_ukernel__neon_rsqrt_u16);
+      config->element_tile = 16;
+    } else {
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f32_vrsqrt_ukernel__scalar_sqrt_u4);
+      config->element_tile = 4;
+    }
   #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
