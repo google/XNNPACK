@@ -2342,6 +2342,9 @@ enum xnn_status xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
     xnn_log_error("failed to allocate nodes_map scratch buffer");
     return xnn_status_out_of_memory;
   }
+  for (uint32_t i = 0; i < subgraph->num_nodes; i++) {
+    nodes_map[i] = XNN_INVALID_NODE_ID;
+  }
   bool* values_ready = (bool*)&nodes_map[subgraph->num_nodes];
   for (uint32_t i = 0; i < subgraph->num_values; i++) {
     struct xnn_value* value = &subgraph->values[i];
@@ -2393,7 +2396,12 @@ enum xnn_status xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
       }
     }
     if (left == old_left) {
-      xnn_log_error("Failed to schedule all nodes in subgraph (possible cycle).");
+      if (left + num_invalid_nodes < subgraph->num_nodes) {
+        xnn_log_error(
+            "Failed to schedule all nodes in subgraph (possible cycle).");
+        xnn_release_memory(nodes_map);
+        return xnn_status_invalid_state;
+      }
       break;
     }
   }
@@ -2402,10 +2410,15 @@ enum xnn_status xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
   if (changes) {
     for (uint32_t i = 0; i < subgraph->num_values; i++) {
       struct xnn_value* value = &subgraph->values[i];
+      if (value->type == xnn_value_type_invalid) {
+        continue;
+      }
       if (value->producer != XNN_INVALID_NODE_ID) {
+        assert(value->producer < subgraph->num_nodes);
         value->producer = nodes_map[value->producer];
       }
       if (value->first_consumer != XNN_INVALID_NODE_ID) {
+        assert(value->first_consumer < subgraph->num_nodes);
         value->first_consumer = nodes_map[value->first_consumer];
       }
     }
