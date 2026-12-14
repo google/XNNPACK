@@ -186,6 +186,7 @@ tools/generate-vunary-test.py --ukernel f16-vrndu  --output test/f16-vrndu.cc &
 tools/generate-vunary-test.py --ukernel f16-vrndz  --output test/f16-vrndz.cc &
 tools/generate-vunary-test.py --ukernel f16-vrsqrt --output test/f16-vrsqrt.cc &
 tools/generate-vunary-test.py --ukernel f16-vsigmoid --output test/f16-vsigmoid.cc &
+tools/generate-vunary-test.py --ukernel f16-vsilu --output test/f16-vsilu.cc &
 tools/generate-vunary-test.py --ukernel f16-vsin --output test/f16-vsin.cc &
 tools/generate-vunary-test.py --ukernel f16-vsqr --output test/f16-vsqr.cc &
 tools/generate-vunary-test.py --ukernel f16-vsqrt --output test/f16-vsqrt.cc &
@@ -206,6 +207,7 @@ tools/generate-vunary-test.py --ukernel f32-vrndu  --output test/f32-vrndu.cc &
 tools/generate-vunary-test.py --ukernel f32-vrndz  --output test/f32-vrndz.cc &
 tools/generate-vunary-test.py --ukernel f32-vrsqrt --output test/f32-vrsqrt.cc &
 tools/generate-vunary-test.py --ukernel f32-vsigmoid --output test/f32-vsigmoid.cc &
+tools/generate-vunary-test.py --ukernel f32-vsilu --output test/f32-vsilu.cc &
 tools/generate-vunary-test.py --ukernel f32-vsin --output test/f32-vsin.cc &
 tools/generate-vunary-test.py --ukernel f32-vsqr --output test/f32-vsqr.cc &
 tools/generate-vunary-test.py --ukernel f32-vsqrt --output test/f32-vsqrt.cc &

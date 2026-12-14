@@ -37,7 +37,8 @@ SET(PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS
   src/f32-qc8w-gemm/gen/f32-qc8w-gemm-6x8-minmax-aarch64-neonfma-lane-ld64.c
   src/f32-spmm/gen/f32-spmm-32x2-minmax-aarch64-neonfma.c
   src/f32-spmm/gen/f32-spmm-32x4-minmax-aarch64-neonfma.c
-  src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u16.c)
+  src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u16.c
+  src/f32-vsilu/gen/f32-vsilu-aarch64-neonfma-rr1-p5-div-u16.c)
 
 SET(NON_PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS
   src/bf16-f32-gemm/gen/bf16-f32-gemm-1x16-minmax-aarch64-neonfma-lane-ld64.c
@@ -147,6 +148,8 @@ SET(NON_PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS
   src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-lut2048-p1-div-u16.c
   src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u4.c
   src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u8.c
-  src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u12.c)
+  src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u12.c
+  src/f32-vsilu/gen/f32-vsilu-aarch64-neonfma-rr1-p5-div-u4.c
+  src/f32-vsilu/gen/f32-vsilu-aarch64-neonfma-rr1-p5-div-u8.c)
 
 SET(ALL_NEONFMA_AARCH64_MICROKERNEL_SRCS ${PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS} ${NON_PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS})

@@ -331,10 +331,14 @@ xnnpack_unit_test(
         ":runtime_tester",
         ":subgraph_tester",
         "//:buffer",
+        "//:common",
+        "//:math",
         "//:node_type",
         "//:params",
         "//:subgraph_h",
         "//:xnnpack_h",
+        "//src/configs:hardware_config",
+        "//test:unary_ops",
     ],
 )
 

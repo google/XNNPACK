@@ -185,6 +185,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
       }
       break;
 
+      XNN_OP_ACTION_CASE(node_type, silu);
       XNN_OP_ACTION_CASE(node_type, softmax, rmax, raddstoreexpminusmax, vmul);
       XNN_OP_ACTION_CASE(node_type, static_resize_bilinear_2d, ibilinear,
                          ibilinear_chw);
