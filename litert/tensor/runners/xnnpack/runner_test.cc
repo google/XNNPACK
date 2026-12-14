@@ -15,10 +15,14 @@ limitations under the License.
 
 #include "litert/tensor/runners/xnnpack/runner.h"
 
+#include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -26,15 +30,19 @@ limitations under the License.
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
+#include "absl/container/flat_hash_map.h"
 #include "absl/status/status.h"
+#include "absl/status/status_matchers.h"
 #include "litert/tensor/arithmetic.h"
 #include "litert/tensor/backends/xnnpack/arithmetic.h"
 #include "litert/tensor/backends/xnnpack/conversion.h"
 #include "litert/tensor/backends/xnnpack/graph.h"
 #include "litert/tensor/buffer.h"
 #include "litert/tensor/datatypes.h"
+#include "litert/tensor/internal/graph.h"
 #include "litert/tensor/runners/common_nnpack/runner_test_suite.h"
 #include "litert/tensor/tensor.h"
+#include "litert/tensor/utils/matchers.h"
 #include <pthreadpool.h>
 
 namespace litert::tensor {
@@ -462,4 +470,975 @@ TEST(XnnpackRunnerTest, RejectsU4WeightsWithoutZeroPoint8) {
             absl::StatusCode::kUnimplemented);
 }
 
+TEST(XnnpackRunnerTest, PrepareRuntimeEvictsPackedWeightsAndDeletesSubgraph) {
+  std::weak_ptr<Buffer> weak_w;
+  std::weak_ptr<Buffer> weak_b;
+  std::weak_ptr<Buffer> weak_add;
+
+  Tensor<XnnpackMixinTag> x({.name = "x", .type = Type::kFP32, .shape = {2, 3}});
+  Tensor<XnnpackMixinTag> y = TensorHandle::Invalid();
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner, [&]() {
+    std::shared_ptr<Buffer> w_buf = OwningCpuBuffer::Copy<Type::kFP32>(
+        std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f});
+    std::shared_ptr<Buffer> b_buf =
+        OwningCpuBuffer::Copy<Type::kFP32>(std::vector<float>{0.5f, -0.5f});
+    std::shared_ptr<Buffer> add_buf =
+        OwningCpuBuffer::Copy<Type::kFP32>(std::vector<float>{10.0f, 20.0f});
+    weak_w = w_buf;
+    weak_b = b_buf;
+    weak_add = add_buf;
+
+    Tensor<XnnpackMixinTag> w(
+        {.name = "w", .type = Type::kFP32, .shape = {2, 3}, .buffer = w_buf});
+    Tensor<XnnpackMixinTag> b(
+        {.name = "b", .type = Type::kFP32, .shape = {2}, .buffer = b_buf});
+    Tensor<XnnpackMixinTag> add_const({.name = "add_const",
+                                       .type = Type::kFP32,
+                                       .shape = {2},
+                                       .buffer = add_buf});
+    y = Add(FullyConnected(x, w, b), add_const);
+    return XnnpackRunner::Create({y});
+  }());
+
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  // Detach the output handle's IR DAG so only the runner can keep buffers
+  // alive.
+  y.GetRaw().group->producer.reset();
+
+  EXPECT_EQ(static_cast<const XnnpackGraph&>(runner.graph()).GetSubgraph(),
+            nullptr);
+  EXPECT_TRUE(weak_w.expired());
+  EXPECT_TRUE(weak_b.expired());
+  // `add_const` is read directly during `xnn_invoke_runtime` and stays pinned.
+  EXPECT_FALSE(weak_add.expired());
+
+  const std::vector<float> in1 = {1.0f, 0.0f, 2.0f, 0.5f, 1.0f, -1.0f};
+  ASSERT_THAT(runner.SetInput(x, in1), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  EXPECT_THAT(
+      runner.ReadOutputAs<float>(y),
+      absl_testing::IsOkAndHolds(testing::Pointwise(
+          testing::FloatEq(), {17.5f, 35.5f, 10.0f, 20.5f})));
+
+  // Reshape to a larger batch and run again to ensure `xnn_reshape_runtime`
+  // (including memory replanning) and `xnn_setup_runtime_v2` never touch
+  // evicted weight pointers.
+  const std::vector<float> in2 = {0.5f, 1.0f, -1.0f, 1.0f, 0.0f, 2.0f,
+                                  0.0f, 1.0f, 0.0f};
+  ASSERT_THAT(runner.ReshapeInput(x, {3, 3}), IsOk());
+  ASSERT_THAT(runner.SetInput(x, in2), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(testing::Pointwise(
+                  testing::FloatEq(),
+                  {10.0f, 20.5f, 17.5f, 35.5f, 12.5f, 24.5f})));
+}
+
+TEST(XnnpackRunnerTest, PrepareRuntimeKeepsWeightSharedWithNonPackingOp) {
+  std::weak_ptr<Buffer> weak_w;
+
+  Tensor<XnnpackMixinTag> x({.name = "x", .type = Type::kFP32, .shape = {2, 2}});
+  Tensor<XnnpackMixinTag> y = TensorHandle::Invalid();
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner, [&]() {
+    std::shared_ptr<Buffer> w_buf = OwningCpuBuffer::Copy<Type::kFP32>(
+        std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f});
+    weak_w = w_buf;
+    Tensor<XnnpackMixinTag> w(
+        {.name = "w", .type = Type::kFP32, .shape = {2, 2}, .buffer = w_buf});
+    y = Add(FullyConnected(x, w), w);
+    return XnnpackRunner::Create({y});
+  }());
+
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  y.GetRaw().group->producer.reset();
+
+  EXPECT_FALSE(weak_w.expired());
+
+  const std::vector<float> in = {1.0f, 0.0f, 0.0f, 1.0f};
+  ASSERT_THAT(runner.SetInput(x, in), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(testing::Pointwise(
+                  testing::FloatEq(), {2.0f, 5.0f, 5.0f, 8.0f})));
+}
+
+TEST(XnnpackRunnerTest, PrepareRuntimeKeepsStaticWeightsWithDynamicBias) {
+  std::weak_ptr<Buffer> weak_w;
+
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 3}});
+  Tensor<XnnpackMixinTag> b({.name = "b", .type = Type::kFP32, .shape = {2}});
+  Tensor<XnnpackMixinTag> y = TensorHandle::Invalid();
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner, [&]() {
+    std::shared_ptr<Buffer> w_buf = OwningCpuBuffer::Copy<Type::kFP32>(
+        std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f});
+    weak_w = w_buf;
+    Tensor<XnnpackMixinTag> w(
+        {.name = "w", .type = Type::kFP32, .shape = {2, 3}, .buffer = w_buf});
+    y = FullyConnected(x, w, b);
+    return XnnpackRunner::Create({y});
+  }());
+
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  y.GetRaw().group->producer.reset();
+
+  // XNNPACK reads the weights at setup time when the bias is dynamic.
+  EXPECT_FALSE(weak_w.expired());
+
+  const std::vector<float> x_data = {1.0f, 0.0f, 2.0f};
+  ASSERT_THAT(runner.SetInput(x, x_data), IsOk());
+  const std::vector<float> b_data = {0.5f, -0.5f};
+  ASSERT_THAT(runner.SetInput(b, b_data), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(
+                  testing::Pointwise(testing::FloatEq(), {7.5f, 15.5f})));
+}
+
+TEST(XnnpackRunnerTest, PrepareRuntimeKeepsWeightsWithExternalOutputBias) {
+  std::weak_ptr<Buffer> weak_w;
+
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 3}});
+  Tensor<XnnpackMixinTag> b = TensorHandle::Invalid();
+  Tensor<XnnpackMixinTag> y = TensorHandle::Invalid();
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner, [&]() {
+    std::shared_ptr<Buffer> w_buf = OwningCpuBuffer::Copy<Type::kFP32>(
+        std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f});
+    weak_w = w_buf;
+    Tensor<XnnpackMixinTag> w(
+        {.name = "w", .type = Type::kFP32, .shape = {2, 3}, .buffer = w_buf});
+    b = Tensor<XnnpackMixinTag>({.name = "b",
+                                 .type = Type::kFP32,
+                                 .shape = {2},
+                                 .buffer = std::vector<float>{0.5f, -0.5f}});
+    y = FullyConnected(x, w, b);
+    // An external output is defined without data, so XNNPACK sees a dynamic
+    // bias and reads the weights at setup time.
+    return XnnpackRunner::Create({y, b});
+  }());
+
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  y.GetRaw().group->producer.reset();
+
+  EXPECT_FALSE(weak_w.expired());
+}
+
+TEST(XnnpackRunnerTest, PrepareRuntimeEvictsConv2DFilterAndBias) {
+  std::weak_ptr<Buffer> weak_filter;
+  std::weak_ptr<Buffer> weak_bias;
+
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 2, 2, 1}});
+  Tensor<XnnpackMixinTag> y = TensorHandle::Invalid();
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner, [&]() {
+    std::shared_ptr<Buffer> filter_buf =
+        OwningCpuBuffer::Copy<Type::kFP32>(std::vector<float>{2.0f, 3.0f});
+    std::shared_ptr<Buffer> bias_buf =
+        OwningCpuBuffer::Copy<Type::kFP32>(std::vector<float>{1.0f, -1.0f});
+    weak_filter = filter_buf;
+    weak_bias = bias_buf;
+    Tensor<XnnpackMixinTag> filter({.name = "filter",
+                                    .type = Type::kFP32,
+                                    .shape = {2, 1, 1, 1},
+                                    .buffer = filter_buf});
+    Tensor<XnnpackMixinTag> bias({.name = "bias",
+                                  .type = Type::kFP32,
+                                  .shape = {2},
+                                  .buffer = bias_buf});
+    y = Conv2D(x, filter, bias, /*stride_h=*/1, /*stride_w=*/1,
+               /*padding=*/kPaddingValid);
+    return XnnpackRunner::Create({y});
+  }());
+
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  y.GetRaw().group->producer.reset();
+
+  EXPECT_TRUE(weak_filter.expired());
+  EXPECT_TRUE(weak_bias.expired());
+
+  const std::vector<float> x_data = {1.0f, 2.0f, 3.0f, 4.0f};
+  ASSERT_THAT(runner.SetInput(x, x_data), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(testing::Pointwise(
+                  testing::FloatEq(),
+                  {3.0f, 2.0f, 5.0f, 5.0f, 7.0f, 8.0f, 9.0f, 11.0f})));
+}
+
+TEST(XnnpackRunnerTest,
+     PrepareRuntimeEvictsBatchMatMulLoweredToFullyConnected) {
+  std::weak_ptr<Buffer> weak_w;
+
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 4}});
+  Tensor<XnnpackMixinTag> y = TensorHandle::Invalid();
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner, [&]() {
+    // Channelwise int8 weights with scales 0.5 and 0.25, i.e. all ones.
+    std::shared_ptr<Buffer> w_buf = OwningCpuBuffer::Copy<Type::kI8>(
+        std::vector<int8_t>{2, 2, 2, 2, 4, 4, 4, 4});
+    weak_w = w_buf;
+    Tensor<XnnpackMixinTag> w(
+        {.name = "w",
+         .type = Type::kI8,
+         .shape = {2, 4},
+         .buffer = w_buf,
+         .quantization = std::make_shared<PerChannelAffineQuantization>(
+             std::vector<float>{0.5f, 0.25f}, ZeroPoints::Int({0, 0}),
+             /*quantized_dimension=*/0)});
+    y = BatchMatMul(x, w, /*adj_x=*/false, /*adj_y=*/true);
+    return XnnpackRunner::Create({y});
+  }());
+
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  y.GetRaw().group->producer.reset();
+
+  EXPECT_TRUE(weak_w.expired());
+
+  const std::vector<float> x_data = {1.0f, 2.0f, 3.0f, 4.0f};
+  ASSERT_THAT(runner.SetInput(x, x_data), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  // The input is dynamically quantized to int8, hence the loose tolerance.
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(testing::Pointwise(
+                  testing::FloatNear(0.1f), {10.0f, 10.0f})));
+}
+
+TEST(XnnpackRunnerTest, PrepareRuntimeEvictsDequantizedBuffersOfPackedWeights) {
+  std::weak_ptr<Buffer> weak_w;
+
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 3}});
+  Tensor<XnnpackMixinTag> y = TensorHandle::Invalid();
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner, [&]() {
+    // Per-tensor int8 weights, defined with a scale vector in
+    // `dequantized_buffers()`.
+    std::shared_ptr<Buffer> w_buf = OwningCpuBuffer::Copy<Type::kI8>(
+        std::vector<int8_t>{2, 4, 6, -2, -4, -6});
+    weak_w = w_buf;
+    Tensor<XnnpackMixinTag> w(
+        {.name = "w",
+         .type = Type::kI8,
+         .shape = {2, 3},
+         .buffer = w_buf,
+         .quantization = std::make_shared<PerChannelAffineQuantization>(
+             std::vector<float>{0.5f}, ZeroPoints::Int({0}),
+             /*quantized_dimension=*/0)});
+    y = FullyConnected(x, w);
+    return XnnpackRunner::Create({y});
+  }());
+
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  y.GetRaw().group->producer.reset();
+
+  EXPECT_TRUE(weak_w.expired());
+  EXPECT_THAT(runner.graph().dequantized_buffers(), testing::IsEmpty());
+
+  const std::vector<float> x_data = {1.0f, 0.0f, 2.0f};
+  ASSERT_THAT(runner.SetInput(x, x_data), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  // The input is dynamically quantized to int8, hence the loose tolerance.
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(
+                  testing::Pointwise(testing::FloatNear(0.1f), {7.0f, -7.0f})));
+}
+
+TEST(XnnpackRunnerTest, PrepareRuntimeKeepsDequantizedBuffersReadAtRuntime) {
+  std::weak_ptr<Buffer> weak_packed_w;
+  std::weak_ptr<Buffer> weak_read_w;
+
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 3}});
+  Tensor<XnnpackMixinTag> b({.name = "b", .type = Type::kFP32, .shape = {2}});
+  Tensor<XnnpackMixinTag> y = TensorHandle::Invalid();
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner, [&]() {
+    // Per-tensor weights, packed: their scale vector is released.
+    std::shared_ptr<Buffer> packed_w_buf = OwningCpuBuffer::Copy<Type::kI8>(
+        std::vector<int8_t>{2, 4, 6, -2, -4, -6});
+    // Per-channel zero points: dequantized to {1, 2, 3, 1, 2, 3} into
+    // `dequantized_buffers()` and read at setup time because of the dynamic
+    // bias.
+    std::shared_ptr<Buffer> read_w_buf = OwningCpuBuffer::Copy<Type::kI8>(
+        std::vector<int8_t>{3, 5, 7, 6, 10, 14});
+    weak_packed_w = packed_w_buf;
+    weak_read_w = read_w_buf;
+    Tensor<XnnpackMixinTag> packed_w(
+        {.name = "packed_w",
+         .type = Type::kI8,
+         .shape = {2, 3},
+         .buffer = packed_w_buf,
+         .quantization = std::make_shared<PerChannelAffineQuantization>(
+             std::vector<float>{0.5f}, ZeroPoints::Int({0}),
+             /*quantized_dimension=*/0)});
+    Tensor<XnnpackMixinTag> read_w(
+        {.name = "read_w",
+         .type = Type::kI8,
+         .shape = {2, 3},
+         .buffer = read_w_buf,
+         .quantization = std::make_shared<PerChannelAffineQuantization>(
+             std::vector<float>{0.5f, 0.25f}, ZeroPoints::Int({1, 2}),
+             /*quantized_dimension=*/0)});
+    y = Add(FullyConnected(x, packed_w), FullyConnected(x, read_w, b));
+    return XnnpackRunner::Create({y});
+  }());
+
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  y.GetRaw().group->producer.reset();
+
+  EXPECT_TRUE(weak_packed_w.expired());
+  EXPECT_FALSE(weak_read_w.expired());
+  EXPECT_THAT(runner.graph().dequantized_buffers(),
+              testing::UnorderedElementsAre(
+                  testing::IsEmpty(),
+                  testing::ElementsAre(1.0f, 2.0f, 3.0f, 1.0f, 2.0f, 3.0f)));
+
+  const std::vector<float> x_data = {1.0f, 0.0f, 2.0f};
+  const std::vector<float> b_data = {0.5f, -0.5f};
+  ASSERT_THAT(runner.SetInput(x, x_data), IsOk());
+  ASSERT_THAT(runner.SetInput(b, b_data), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  // {7, -7} + {7.5, 6.5}. The input of the per-tensor weights is dynamically
+  // quantized to int8, hence the loose tolerance.
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(testing::Pointwise(
+                  testing::FloatNear(0.1f), {14.5f, -0.5f})));
+}
+
+TEST(XnnpackRunnerTest, PrepareRuntimeEvictsBlockwiseWeightsAndQuantization) {
+  std::weak_ptr<Buffer> weak_w;
+  std::weak_ptr<Quantization> weak_q;
+
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 32}});
+  Tensor<XnnpackMixinTag> y = TensorHandle::Invalid();
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner, [&]() {
+    // 2 output channels x 32 input channels of signed int4 values = 1.
+    std::shared_ptr<Buffer> w_buf =
+        OwningCpuBuffer::Copy<Type::kI4>(std::vector<int8_t>(64, 1));
+    auto quant = std::make_shared<BlockwiseQuantization>(
+        std::vector<float>{0.5f, 0.25f}, ZeroPoints::Int({0}),
+        /*block_size=*/32, /*quantized_dimension=*/0);
+    weak_w = w_buf;
+    weak_q = quant;
+    Tensor<XnnpackMixinTag> w({.name = "w",
+                               .type = Type::kI4,
+                               .shape = {2, 32},
+                               .buffer = w_buf,
+                               .quantization = quant});
+    y = FullyConnected(x, w);
+    return XnnpackRunner::Create({y});
+  }());
+
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  y.GetRaw().group->producer.reset();
+
+  EXPECT_TRUE(runner.graph().fp16_buffers().empty());
+  EXPECT_TRUE(weak_w.expired());
+  EXPECT_TRUE(weak_q.expired());
+
+  const std::vector<float> in(32, 1.0f);
+  ASSERT_THAT(runner.SetInput(x, in), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(testing::Pointwise(
+                  testing::FloatNear(1e-2f), {16.0f, 8.0f})));
+}
+
+namespace {
+
+// Minimal in-memory `xnn_weights_cache_provider` keyed on logical buffer IDs
+// (mirroring `MMapWeightCacheProvider`'s address -> ID + alias_data model).
+class FakeWeightsCache {
+ public:
+  FakeWeightsCache() {
+    provider_.context = this;
+    provider_.look_up = &LookUp;
+    provider_.reserve_space = &ReserveSpace;
+    provider_.look_up_or_insert = &LookUpOrInsert;
+    provider_.is_finalized = &IsFinalized;
+    provider_.offset_to_addr = &OffsetToAddr;
+    provider_.delete_cache = &DeleteCache;
+    provider_.alias_data = &AliasData;
+  }
+
+  // Not copyable or movable: `provider_.context` points to this object.
+  FakeWeightsCache(const FakeWeightsCache&) = delete;
+  FakeWeightsCache& operator=(const FakeWeightsCache&) = delete;
+
+  void MapAddress(const void* addr, uint64_t id) { addr_to_id_[addr] = id; }
+  xnn_weights_cache_t provider() { return &provider_; }
+
+  // XNNPACK packs into `reserve_space` buffers and reads packed weights with
+  // aligned SIMD accesses (`XNN_ALLOCATION_ALIGNMENT`, 64 bytes on x86), so
+  // align every buffer like `MMapWeightCacheProvider` does.
+  static constexpr size_t kAlignment = 128;
+
+ private:
+  struct AlignedDelete {
+    void operator()(std::byte* ptr) const {
+      ::operator delete[](ptr, std::align_val_t{kAlignment});
+    }
+  };
+  using AlignedBytes = std::unique_ptr<std::byte[], AlignedDelete>;
+
+  static AlignedBytes AllocateAligned(size_t size) {
+    return AlignedBytes(static_cast<std::byte*>(::operator new[](
+        std::max<size_t>(size, 1), std::align_val_t{kAlignment})));
+  }
+
+  struct Key {
+    uint32_t seed;
+    uint64_t kernel_id;
+    uint64_t bias_id;
+    uint32_t fingerprint_id;
+    bool operator==(const Key& other) const = default;
+    template <typename H>
+    friend H AbslHashValue(H h, const Key& k) {
+      return H::combine(std::move(h), k.seed, k.kernel_id, k.bias_id,
+                        k.fingerprint_id);
+    }
+  };
+
+  uint64_t ResolveId(const void* ptr) const {
+    if (ptr == nullptr) return 0;
+    const void* cur = ptr;
+    for (int depth = 0; depth < 8; ++depth) {
+      if (auto it = addr_to_id_.find(cur); it != addr_to_id_.end()) {
+        return it->second;
+      }
+      auto alias_it = aliases_.find(cur);
+      if (alias_it == aliases_.end()) break;
+      cur = alias_it->second;
+    }
+    return UINT64_MAX;
+  }
+
+  static size_t LookUp(void* context,
+                       const xnn_weights_cache_look_up_key* key) {
+    auto* self = static_cast<FakeWeightsCache*>(context);
+    if (key == nullptr) return SIZE_MAX;
+    const uint64_t k_id = self->ResolveId(key->kernel);
+    const uint64_t b_id = self->ResolveId(key->bias);
+    if (k_id == UINT64_MAX || b_id == UINT64_MAX) return SIZE_MAX;
+    auto it = self->entries_.find(Key{key->seed, k_id, b_id, key->fingerprint_id});
+    return it == self->entries_.end() ? SIZE_MAX : it->second;
+  }
+
+  static void* ReserveSpace(void* context, size_t n) {
+    auto* self = static_cast<FakeWeightsCache*>(context);
+    self->pending_ = AllocateAligned(n);
+    return self->pending_.get();
+  }
+
+  static size_t LookUpOrInsert(void* context,
+                               const xnn_weights_cache_look_up_key* key,
+                               void* ptr, size_t size) {
+    auto* self = static_cast<FakeWeightsCache*>(context);
+    const Key k{key->seed, self->ResolveId(key->kernel),
+                self->ResolveId(key->bias), key->fingerprint_id};
+    if (auto it = self->entries_.find(k); it != self->entries_.end()) {
+      return it->second;
+    }
+    const size_t offset = self->storage_.size();
+    AlignedBytes buf = AllocateAligned(size);
+    std::memcpy(buf.get(), ptr, size);
+    self->storage_.push_back(std::move(buf));
+    self->entries_.emplace(k, offset);
+    return offset;
+  }
+
+  static bool IsFinalized(void*) { return true; }
+
+  static void* OffsetToAddr(void* context, size_t offset) {
+    auto* self = static_cast<FakeWeightsCache*>(context);
+    return self->storage_[offset].get();
+  }
+
+  static enum xnn_status DeleteCache(void*) { return xnn_status_success; }
+
+  static enum xnn_status AliasData(void* context, void* alias, void* original) {
+    auto* self = static_cast<FakeWeightsCache*>(context);
+    self->aliases_[alias] = original;
+    return xnn_status_success;
+  }
+
+  xnn_weights_cache_provider provider_{};
+  absl::flat_hash_map<const void*, uint64_t> addr_to_id_;
+  absl::flat_hash_map<const void*, const void*> aliases_;
+  absl::flat_hash_map<Key, size_t> entries_;
+  AlignedBytes pending_;
+  std::vector<AlignedBytes> storage_;
+};
+
+}  // namespace
+
+TEST(XnnpackRunnerTest, FakeWeightsCacheBuffersMeetXnnpackAlignment) {
+  // Regression test: unaligned buffers made XNNPACK's aligned packing stores
+  // and GEMM loads crash intermittently in the lazy weight cache tests.
+  FakeWeightsCache cache;
+  xnn_weights_cache_t provider = cache.provider();
+  constexpr size_t kAlignment = FakeWeightsCache::kAlignment;
+  uint32_t seed = 0;
+  for (const size_t size : {size_t{1}, size_t{17}, size_t{100}, size_t{4099}}) {
+    SCOPED_TRACE(size);
+    void* reserved = provider->reserve_space(provider->context, size);
+    ASSERT_NE(reserved, nullptr);
+    EXPECT_EQ(reinterpret_cast<uintptr_t>(reserved) % kAlignment, 0);
+    std::memset(reserved, 0x5a, size);
+    const xnn_weights_cache_look_up_key key{.seed = seed++,
+                                            .kernel = nullptr,
+                                            .bias = nullptr,
+                                            .fingerprint_id = 0};
+    const size_t offset =
+        provider->look_up_or_insert(provider->context, &key, reserved, size);
+    const void* stored = provider->offset_to_addr(provider->context, offset);
+    EXPECT_EQ(reinterpret_cast<uintptr_t>(stored) % kAlignment, 0);
+    EXPECT_EQ(provider->look_up(provider->context, &key), offset);
+  }
+}
+
+TEST(XnnpackRunnerTest, WarmCacheHitSkipsLazyWeightMaterialization) {
+  FakeWeightsCache cache;
+  const std::vector<float> w_data = {1.0f, 2.0f, 3.0f, 4.0f};
+  const std::vector<float> in = {1.0f, 2.0f};
+
+  // Cold build: materializes the lazy weight and inserts it into `cache`.
+  std::atomic<int> cold_materializes{0};
+  {
+    auto lazy_w = std::make_shared<LazyCpuBuffer>(
+        w_data.size() * sizeof(float), [&]() {
+          cold_materializes.fetch_add(1, std::memory_order_relaxed);
+          return OwningCpuBuffer::Copy<Type::kFP32>(w_data);
+        });
+    cache.MapAddress(lazy_w->IdentityToken(), /*id=*/1001);
+    Tensor<XnnpackMixinTag> x(
+        {.name = "x", .type = Type::kFP32, .shape = {1, 2}});
+    Tensor<XnnpackMixinTag> w(
+        {.name = "w", .type = Type::kFP32, .shape = {2, 2}, .buffer = lazy_w});
+    Tensor<XnnpackMixinTag> y = FullyConnected(x, w);
+    LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                    XnnpackRunner::Create({y}));
+    EXPECT_EQ(cold_materializes.load(std::memory_order_relaxed), 0);
+    runner.SetWeightsCache(cache.provider(), /*expect_cache_hit=*/false);
+    ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+    EXPECT_EQ(cold_materializes.load(std::memory_order_relaxed), 1);
+    ASSERT_THAT(runner.SetInput(x, in), IsOk());
+    ASSERT_THAT(runner.Run(), IsOk());
+    EXPECT_THAT(runner.ReadOutputAs<float>(y),
+                absl_testing::IsOkAndHolds(testing::Pointwise(
+                    testing::FloatEq(), {5.0f, 11.0f})));
+  }
+
+  // Warm run: fresh unmaterialized `LazyCpuBuffer` mapped to the same ID must
+  // never materialize while producing identical results.
+  std::atomic<int> warm_materializes{0};
+  auto lazy_w2 = std::make_shared<LazyCpuBuffer>(
+      w_data.size() * sizeof(float), [&]() {
+        warm_materializes.fetch_add(1, std::memory_order_relaxed);
+        return OwningCpuBuffer::Copy<Type::kFP32>(w_data);
+      });
+  cache.MapAddress(lazy_w2->IdentityToken(), /*id=*/1001);
+  Tensor<XnnpackMixinTag> x2(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 2}});
+  Tensor<XnnpackMixinTag> w2(
+      {.name = "w", .type = Type::kFP32, .shape = {2, 2}, .buffer = lazy_w2});
+  Tensor<XnnpackMixinTag> y2 = FullyConnected(x2, w2);
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner warm_runner,
+                                  XnnpackRunner::Create({y2}));
+  warm_runner.SetWeightsCache(cache.provider(), /*expect_cache_hit=*/true);
+  ASSERT_THAT(warm_runner.PrepareRuntime(), IsOk());
+  EXPECT_EQ(warm_materializes.load(std::memory_order_relaxed), 0);
+  EXPECT_FALSE(lazy_w2->IsMaterialized());
+  ASSERT_THAT(warm_runner.SetInput(x2, in), IsOk());
+  ASSERT_THAT(warm_runner.Run(), IsOk());
+  EXPECT_EQ(warm_materializes.load(std::memory_order_relaxed), 0);
+  EXPECT_THAT(warm_runner.ReadOutputAs<float>(y2),
+              absl_testing::IsOkAndHolds(
+                  testing::Pointwise(testing::FloatEq(), {5.0f, 11.0f})));
+}
+
+TEST(XnnpackRunnerTest, StaleCacheMissMaterializesLazyWeightAndSucceeds) {
+  FakeWeightsCache cache;
+  const std::vector<float> w_data = {2.0f, 0.0f, 0.0f, 3.0f};
+  std::atomic<int> materializes{0};
+  auto lazy_w = std::make_shared<LazyCpuBuffer>(
+      w_data.size() * sizeof(float), [&]() {
+        materializes.fetch_add(1, std::memory_order_relaxed);
+        return OwningCpuBuffer::Copy<Type::kFP32>(w_data);
+      });
+  cache.MapAddress(lazy_w->IdentityToken(), /*id=*/2002);
+
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 2}});
+  Tensor<XnnpackMixinTag> w(
+      {.name = "w", .type = Type::kFP32, .shape = {2, 2}, .buffer = lazy_w});
+  Tensor<XnnpackMixinTag> y = FullyConnected(x, w);
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                  XnnpackRunner::Create({y}));
+  // Claim a warm hit on an empty cache: the proxy must intercept the miss
+  // before XNNPACK dereferences `IdentityToken()`, materialize and rebuild.
+  runner.SetWeightsCache(cache.provider(), /*expect_cache_hit=*/true);
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  EXPECT_EQ(materializes.load(std::memory_order_relaxed), 1);
+
+  const std::vector<float> in = {4.0f, 5.0f};
+  ASSERT_THAT(runner.SetInput(x, in), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(
+                  testing::Pointwise(testing::FloatEq(), {8.0f, 15.0f})));
+}
+
+TEST(XnnpackRunnerTest, LazyWeightSharedWithNonPackingOpMaterializes) {
+  FakeWeightsCache cache;
+  const std::vector<float> w_data = {1.0f, 2.0f, 3.0f, 4.0f};
+  std::atomic<int> materializes{0};
+  auto lazy_w = std::make_shared<LazyCpuBuffer>(
+      w_data.size() * sizeof(float), [&]() {
+        materializes.fetch_add(1, std::memory_order_relaxed);
+        return OwningCpuBuffer::Copy<Type::kFP32>(w_data);
+      });
+  cache.MapAddress(lazy_w->IdentityToken(), /*id=*/3003);
+
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {2, 2}});
+  Tensor<XnnpackMixinTag> w(
+      {.name = "w", .type = Type::kFP32, .shape = {2, 2}, .buffer = lazy_w});
+  Tensor<XnnpackMixinTag> y = Add(FullyConnected(x, w), w);
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                  XnnpackRunner::Create({y}));
+  runner.SetWeightsCache(cache.provider(), /*expect_cache_hit=*/true);
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  EXPECT_EQ(materializes.load(std::memory_order_relaxed), 1);
+
+  const std::vector<float> in = {1.0f, 0.0f, 0.0f, 1.0f};
+  ASSERT_THAT(runner.SetInput(x, in), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(testing::Pointwise(
+                  testing::FloatEq(), {2.0f, 5.0f, 5.0f, 8.0f})));
+}
+
+TEST(XnnpackRunnerTest, NoCacheMaterializesLazyWeightAndPreservesPreReshape) {
+  const std::vector<float> w_data = {1.0f, 2.0f, 3.0f, 4.0f};
+  std::atomic<int> materializes{0};
+  auto lazy_w = std::make_shared<LazyCpuBuffer>(
+      w_data.size() * sizeof(float), [&]() {
+        materializes.fetch_add(1, std::memory_order_relaxed);
+        return OwningCpuBuffer::Copy<Type::kFP32>(w_data);
+      });
+
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 2}});
+  Tensor<XnnpackMixinTag> w(
+      {.name = "w", .type = Type::kFP32, .shape = {2, 2}, .buffer = lazy_w});
+  Tensor<XnnpackMixinTag> y = FullyConnected(x, w);
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                  XnnpackRunner::Create({y}));
+  // Reshape before `Run()` triggers `CreateRuntime()` and the lazy rebuild.
+  ASSERT_THAT(runner.ReshapeInput(x, {2, 2}), IsOk());
+  const std::vector<float> in = {1.0f, 0.0f, 0.0f, 1.0f};
+  ASSERT_THAT(runner.SetInput(x, in), IsOk());
+  ASSERT_THAT(runner.Run(), IsOk());
+  EXPECT_EQ(materializes.load(std::memory_order_relaxed), 1);
+  EXPECT_THAT(runner.ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(testing::Pointwise(
+                  testing::FloatEq(), {1.0f, 3.0f, 2.0f, 4.0f})));
+}
+
+namespace {
+
+// Builds `FullyConnected(x, w)` with a fresh `LazyCpuBuffer` holding `w_data`
+// as `w`, prepares it against `cache` and returns the number of times `w` was
+// materialized. Checks that the output equals `expected` for input `in`.
+int PrepareAndRunLazyFullyConnected(FakeWeightsCache& cache, uint64_t w_id,
+                                    bool expect_cache_hit,
+                                    const std::vector<float>& w_data,
+                                    const std::vector<int>& w_shape,
+                                    const std::vector<float>& in,
+                                    const std::vector<float>& expected) {
+  std::atomic<int> materializes{0};
+  auto lazy_w = std::make_shared<LazyCpuBuffer>(
+      w_data.size() * sizeof(float), [&]() {
+        materializes.fetch_add(1, std::memory_order_relaxed);
+        return OwningCpuBuffer::Copy<Type::kFP32>(w_data);
+      });
+  cache.MapAddress(lazy_w->IdentityToken(), w_id);
+  Tensor<XnnpackMixinTag> x({.name = "x",
+                             .type = Type::kFP32,
+                             .shape = {1, static_cast<int>(in.size())}});
+  Tensor<XnnpackMixinTag> w(
+      {.name = "w", .type = Type::kFP32, .shape = w_shape, .buffer = lazy_w});
+  Tensor<XnnpackMixinTag> y = FullyConnected(x, w);
+  absl::StatusOr<XnnpackRunner> runner = XnnpackRunner::Create({y});
+  EXPECT_THAT(runner, IsOk());
+  if (!runner.ok()) return -1;
+  runner->SetWeightsCache(cache.provider(), expect_cache_hit);
+  EXPECT_THAT(runner->PrepareRuntime(), IsOk());
+  EXPECT_THAT(runner->SetInput(x, in), IsOk());
+  EXPECT_THAT(runner->Run(), IsOk());
+  EXPECT_THAT(runner->ReadOutputAs<float>(y),
+              absl_testing::IsOkAndHolds(
+                  testing::Pointwise(testing::FloatEq(), expected)));
+  return materializes.load(std::memory_order_relaxed);
+}
+
+}  // namespace
+
+TEST(XnnpackRunnerTest, WarmCacheMaterializesSingleElementLazyWeight) {
+  // XNNPACK reads single-element static values while optimizing the subgraph,
+  // so they must never be defined using `IdentityToken()`.
+  FakeWeightsCache cache;
+  EXPECT_EQ(PrepareAndRunLazyFullyConnected(
+                cache, /*w_id=*/4004, /*expect_cache_hit=*/false, {3.0f},
+                {1, 1}, {2.0f}, {6.0f}),
+            1);
+  EXPECT_EQ(PrepareAndRunLazyFullyConnected(
+                cache, /*w_id=*/4004, /*expect_cache_hit=*/true, {3.0f},
+                {1, 1}, {2.0f}, {6.0f}),
+            1);
+  // Multi-element weights are still deferred on a warm hit.
+  EXPECT_EQ(PrepareAndRunLazyFullyConnected(
+                cache, /*w_id=*/4005, /*expect_cache_hit=*/false,
+                {1.0f, 2.0f}, {2, 1}, {2.0f}, {2.0f, 4.0f}),
+            1);
+  EXPECT_EQ(PrepareAndRunLazyFullyConnected(
+                cache, /*w_id=*/4005, /*expect_cache_hit=*/true,
+                {1.0f, 2.0f}, {2, 1}, {2.0f}, {2.0f, 4.0f}),
+            0);
+}
+
+TEST(XnnpackRunnerTest, WarmCacheMaterializesLazyFp32BiasOfFp16FullyConnected) {
+  // FP16 fully connected operators convert FP32 static biases before the
+  // weight cache lookup, so these biases must never be defined using
+  // `IdentityToken()`.
+  FakeWeightsCache cache;
+  const std::vector<fp16_t> w_data = {1.0f, 0.0f, 0.0f, 1.0f,
+                                      1.0f, 1.0f, 2.0f, 0.0f};
+  const std::vector<float> b_data = {0.5f, 1.0f, 1.5f, 2.0f};
+  const std::vector<fp16_t> in = {2.0f, 3.0f};
+  for (const bool expect_cache_hit : {false, true}) {
+    SCOPED_TRACE(expect_cache_hit);
+    std::atomic<int> bias_materializes{0};
+    auto lazy_w = std::make_shared<LazyCpuBuffer>(
+        w_data.size() * sizeof(fp16_t),
+        [&]() { return OwningCpuBuffer::Copy<Type::kFP16>(w_data); });
+    auto lazy_b = std::make_shared<LazyCpuBuffer>(
+        b_data.size() * sizeof(float), [&]() {
+          bias_materializes.fetch_add(1, std::memory_order_relaxed);
+          return OwningCpuBuffer::Copy<Type::kFP32>(b_data);
+        });
+    cache.MapAddress(lazy_w->IdentityToken(), /*id=*/5005);
+    cache.MapAddress(lazy_b->IdentityToken(), /*id=*/5006);
+    Tensor<XnnpackMixinTag> x(
+        {.name = "x", .type = Type::kFP16, .shape = {1, 2}});
+    Tensor<XnnpackMixinTag> w(
+        {.name = "w", .type = Type::kFP16, .shape = {4, 2}, .buffer = lazy_w});
+    Tensor<XnnpackMixinTag> b(
+        {.name = "b", .type = Type::kFP32, .shape = {4}, .buffer = lazy_b});
+    Tensor<XnnpackMixinTag> y = FullyConnected(x, w, b);
+    LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                    XnnpackRunner::Create({y}));
+    runner.SetWeightsCache(cache.provider(), expect_cache_hit);
+    ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+    EXPECT_EQ(bias_materializes.load(std::memory_order_relaxed), 1);
+    ASSERT_THAT(runner.SetInput(x, in), IsOk());
+    ASSERT_THAT(runner.Run(), IsOk());
+    LRT_TENSOR_ASSERT_OK_AND_ASSIGN(LockedBufferSpan<const fp16_t> out,
+                                    runner.ReadOutputAs<fp16_t>(y));
+    EXPECT_THAT(std::vector<float>(out.begin(), out.end()),
+                testing::Pointwise(testing::FloatEq(),
+                                   {2.5f, 4.0f, 6.5f, 6.0f}));
+  }
+}
+
+TEST(XnnpackRunnerTest, WarmCacheDefersLazyPerTensorQuantizedWeight) {
+  FakeWeightsCache cache;
+  const std::vector<int8_t> w_data = {2, 4, 6, 8};
+  const std::vector<float> in = {1.0f, 2.0f};
+  for (const bool expect_cache_hit : {false, true}) {
+    SCOPED_TRACE(expect_cache_hit);
+    std::atomic<int> materializes{0};
+    auto lazy_w = std::make_shared<LazyCpuBuffer>(w_data.size(), [&]() {
+      materializes.fetch_add(1, std::memory_order_relaxed);
+      return OwningCpuBuffer::Copy<Type::kI8>(w_data);
+    });
+    cache.MapAddress(lazy_w->IdentityToken(), /*id=*/6006);
+    Tensor<XnnpackMixinTag> x(
+        {.name = "x", .type = Type::kFP32, .shape = {1, 2}});
+    Tensor<XnnpackMixinTag> w(
+        {.name = "w",
+         .type = Type::kI8,
+         .shape = {2, 2},
+         .buffer = lazy_w,
+         .quantization = std::make_shared<PerChannelAffineQuantization>(
+             std::vector<float>{0.5f}, ZeroPoints::Int({0}))});
+    Tensor<XnnpackMixinTag> y = FullyConnected(x, w);
+    LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                    XnnpackRunner::Create({y}));
+    runner.SetWeightsCache(cache.provider(), expect_cache_hit);
+    ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+    EXPECT_EQ(materializes.load(std::memory_order_relaxed),
+              expect_cache_hit ? 0 : 1);
+    ASSERT_THAT(runner.SetInput(x, in), IsOk());
+    ASSERT_THAT(runner.Run(), IsOk());
+    EXPECT_THAT(runner.ReadOutputAs<float>(y),
+                absl_testing::IsOkAndHolds(testing::Pointwise(
+                    testing::FloatNear(0.1f), {5.0f, 11.0f})));
+  }
+}
+
+TEST(XnnpackRunnerTest, NullLazyMaterializerFailsWithResourceExhausted) {
+  auto lazy_w = std::make_shared<LazyCpuBuffer>(4 * sizeof(float),
+                                                []() { return nullptr; });
+  Tensor<XnnpackMixinTag> x(
+      {.name = "x", .type = Type::kFP32, .shape = {1, 2}});
+  Tensor<XnnpackMixinTag> w(
+      {.name = "w", .type = Type::kFP32, .shape = {2, 2}, .buffer = lazy_w});
+  Tensor<XnnpackMixinTag> y = FullyConnected(x, w);
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                  XnnpackRunner::Create({y}));
+  EXPECT_THAT(runner.PrepareRuntime(),
+              absl_testing::StatusIs(absl::StatusCode::kResourceExhausted));
+}
+
+namespace {
+
+constexpr int kLazyBlockwiseOut = 2;
+constexpr int kLazyBlockwiseIn = 32;
+
+// Returns `[2, 32]` 4-bit weights covering the 16 levels, as signed `kI4`
+// nibbles (`zero_point = 0`) or as unsigned `kU4` nibbles (`zero_point = 8`).
+std::vector<std::byte> LazyBlockwiseWeightBytes(const bool unsigned_u4) {
+  std::vector<std::byte> bytes(kLazyBlockwiseOut * kLazyBlockwiseIn / 2);
+  for (size_t i = 0; i < bytes.size(); ++i) {
+    const int q0 = static_cast<int>((2 * i) % 16) - 8;
+    const int q1 = static_cast<int>((2 * i + 1) % 16) - 8;
+    const int n0 = unsigned_u4 ? q0 + 8 : q0 & 0xf;
+    const int n1 = unsigned_u4 ? q1 + 8 : q1 & 0xf;
+    bytes[i] = static_cast<std::byte>(n0 | (n1 << 4));
+  }
+  return bytes;
+}
+
+struct LazyBlockwiseFc {
+  std::shared_ptr<LazyCpuBuffer> buffer;
+  Tensor<XnnpackMixinTag> x = TensorHandle::Invalid();
+  Tensor<XnnpackMixinTag> y = TensorHandle::Invalid();
+};
+
+// Builds `FullyConnected(x, w)` with blockwise 4-bit weights `w` held by a
+// fresh `LazyCpuBuffer`, mapped to `id` in `cache`. Counts its materializations
+// in `materializations`.
+LazyBlockwiseFc MakeLazyBlockwiseFc(const bool unsigned_u4,
+                                    FakeWeightsCache& cache, const uint64_t id,
+                                    std::atomic<int>& materializations) {
+  const std::vector<std::byte> bytes = LazyBlockwiseWeightBytes(unsigned_u4);
+  LazyBlockwiseFc fc;
+  fc.buffer = std::make_shared<LazyCpuBuffer>(
+      bytes.size(), [bytes, &materializations]() {
+        materializations.fetch_add(1, std::memory_order_relaxed);
+        return OwningCpuBuffer::Copy(
+            reinterpret_cast<const char*>(bytes.data()), bytes.size());
+      });
+  cache.MapAddress(fc.buffer->IdentityToken(), id);
+  fc.x = Tensor<XnnpackMixinTag>(
+      {.name = "x", .type = Type::kFP32, .shape = {1, kLazyBlockwiseIn}});
+  Tensor<XnnpackMixinTag> w(
+      {.name = "w",
+       .type = unsigned_u4 ? Type::kU4 : Type::kI4,
+       .shape = {kLazyBlockwiseOut, kLazyBlockwiseIn},
+       .buffer = fc.buffer,
+       .quantization = std::make_shared<BlockwiseQuantization>(
+           std::vector<float>{0.25f, 0.5f},
+           unsigned_u4 ? std::vector<int64_t>{8} : std::vector<int64_t>{},
+           /*block_size=*/kLazyBlockwiseIn, /*quantized_dimension=*/0)});
+  fc.y = FullyConnected(fc.x, w);
+  return fc;
+}
+
+// Runs `fc` on `kLazyBlockwiseIn` ramp inputs and returns the outputs.
+std::vector<float> RunLazyBlockwiseFc(XnnpackRunner& runner,
+                                      const LazyBlockwiseFc& fc) {
+  std::vector<float> in(kLazyBlockwiseIn);
+  for (int c = 0; c < kLazyBlockwiseIn; ++c) {
+    in[c] = static_cast<float>(c - 16) * 0.1f;
+  }
+  EXPECT_THAT(runner.SetInput(fc.x, in), IsOk());
+  EXPECT_THAT(runner.Run(), IsOk());
+  absl::StatusOr<LockedBufferSpan<const float>> out =
+      runner.ReadOutputAs<float>(fc.y);
+  EXPECT_THAT(out, IsOk());
+  if (!out.ok()) return {};
+  return std::vector<float>(out->data(), out->data() + out->size());
+}
+
+}  // namespace
+
+// On Arm64, `DefineTensorValue` biases signed blockwise INT4 weights for
+// KleidiAI, which reads their data: such lazy weights are never deferred.
+TEST(XnnpackRunnerTest, BiasedSignedBlockwiseI4LazyWeightIsNotDeferred) {
+  XnnpackBuildContext::ScopedForceBiasQb4wForTesting force_bias(true);
+  FakeWeightsCache cache;
+  std::vector<float> cold_out;
+  {
+    std::atomic<int> materializations{0};
+    LazyBlockwiseFc fc = MakeLazyBlockwiseFc(/*unsigned_u4=*/false, cache,
+                                             /*id=*/2001, materializations);
+    LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                    XnnpackRunner::Create({fc.y}));
+    const auto& graph = static_cast<const XnnpackGraph&>(runner.graph());
+    EXPECT_FALSE(graph.HasDeferredLazyValues());
+    EXPECT_EQ(materializations.load(std::memory_order_relaxed), 1);
+    EXPECT_EQ(graph.biased_qb4w_buffers().size(), 1u);
+    runner.SetWeightsCache(cache.provider(), /*expect_cache_hit=*/false);
+    ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+    cold_out = RunLazyBlockwiseFc(runner, fc);
+  }
+  // A warm run resolves the packed weight through the biased copy's alias of
+  // the materialized buffer, itself an alias of the identity token.
+  std::atomic<int> materializations{0};
+  LazyBlockwiseFc fc = MakeLazyBlockwiseFc(/*unsigned_u4=*/false, cache,
+                                           /*id=*/2001, materializations);
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                  XnnpackRunner::Create({fc.y}));
+  runner.SetWeightsCache(cache.provider(), /*expect_cache_hit=*/true);
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  EXPECT_THAT(RunLazyBlockwiseFc(runner, fc),
+              testing::Pointwise(testing::FloatEq(), cold_out));
+}
+
+// Unsigned blockwise `kU4` weights (`zero_point = 8`) aren't biased, so they
+// stay deferred on Arm64 and warm runs never materialize them.
+TEST(XnnpackRunnerTest, UnsignedBlockwiseU4LazyWeightStaysDeferredWhenBiasing) {
+  XnnpackBuildContext::ScopedForceBiasQb4wForTesting force_bias(true);
+  FakeWeightsCache cache;
+  std::vector<float> cold_out;
+  {
+    std::atomic<int> materializations{0};
+    LazyBlockwiseFc fc = MakeLazyBlockwiseFc(/*unsigned_u4=*/true, cache,
+                                             /*id=*/2002, materializations);
+    LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                    XnnpackRunner::Create({fc.y}));
+    const auto& graph = static_cast<const XnnpackGraph&>(runner.graph());
+    EXPECT_TRUE(graph.HasDeferredLazyValues());
+    EXPECT_TRUE(graph.biased_qb4w_buffers().empty());
+    EXPECT_EQ(materializations.load(std::memory_order_relaxed), 0);
+    runner.SetWeightsCache(cache.provider(), /*expect_cache_hit=*/false);
+    ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+    EXPECT_EQ(materializations.load(std::memory_order_relaxed), 1);
+    cold_out = RunLazyBlockwiseFc(runner, fc);
+  }
+  std::atomic<int> materializations{0};
+  LazyBlockwiseFc fc = MakeLazyBlockwiseFc(/*unsigned_u4=*/true, cache,
+                                           /*id=*/2002, materializations);
+  LRT_TENSOR_ASSERT_OK_AND_ASSIGN(XnnpackRunner runner,
+                                  XnnpackRunner::Create({fc.y}));
+  runner.SetWeightsCache(cache.provider(), /*expect_cache_hit=*/true);
+  ASSERT_THAT(runner.PrepareRuntime(), IsOk());
+  EXPECT_EQ(materializations.load(std::memory_order_relaxed), 0);
+  EXPECT_FALSE(fc.buffer->IsMaterialized());
+  EXPECT_THAT(RunLazyBlockwiseFc(runner, fc),
+              testing::Pointwise(testing::FloatEq(), cold_out));
+}
 }  // namespace litert::tensor

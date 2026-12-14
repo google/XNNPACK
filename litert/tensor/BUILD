@@ -48,6 +48,7 @@ cc_library(
     deps = [
         ":datatypes",
         "//litert/tensor/internal:type_id",
+        "@abseil-cpp//absl/base",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/types:span",
