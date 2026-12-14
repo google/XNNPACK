@@ -24,6 +24,12 @@
 #include "test/subgraph/stencil.h"
 #include "test/subgraph/subgraph-tester.h"
 
+#ifndef XNNPACK_USE_YNNPACK
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/hardware-config.h"
+#include "src/xnnpack/subgraph.h"
+#endif  // XNNPACK_USE_YNNPACK
+
 namespace xnnpack {
 
 template <typename Data, typename Filter, typename Bias, typename Scale>
@@ -360,6 +366,220 @@ TEST(DepthwiseConvolution2DBF16, test) {
 }
 TEST(DepthwiseConvolution2DBF16BF16BF16, test) {
   TestImpl<xnn_bfloat16, xnn_bfloat16, xnn_bfloat16>();
+}
+
+template <typename Data, typename Filter, typename Bias>
+void TestSparseNchw(uint32_t extra_runtime_flags = 0) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  const std::vector<size_t> input_shape = {1, 8, 8, 3};
+  const std::vector<size_t> conv1_filter_shape = {4, 3, 3, 3};
+  const std::vector<size_t> conv1_bias_shape = {4};
+  const std::vector<size_t> v1_shape = {1, 4, 4, 4};
+  const std::vector<size_t> dw_filter_shape = {1, 3, 3, 4};
+  const std::vector<size_t> dw_bias_shape = {4};
+  const std::vector<size_t> v2_shape = {1, 4, 4, 4};
+  const std::vector<size_t> conv2_filter_shape = {4, 1, 1, 4};
+  const std::vector<size_t> conv2_bias_shape = {4};
+  const std::vector<size_t> v3_shape = {1, 4, 4, 4};
+  const std::vector<size_t> output_shape = {1, 4};
+
+  Tensor<Filter> conv1_filter(conv1_filter_shape, XnnExtraBytes);
+  conv1_filter.fill(static_cast<Filter>(0.0f));
+  for (size_t oc = 0; oc < 4; ++oc) {
+    conv1_filter(oc, 1, 1, 0) = static_cast<Filter>(1.0f);
+  }
+  Tensor<Bias> conv1_bias(conv1_bias_shape, XnnExtraBytes);
+  conv1_bias.fill(static_cast<Bias>(0.5f));
+
+  Tensor<Filter> dw_filter(dw_filter_shape, XnnExtraBytes);
+  dw_filter.fill(static_cast<Filter>(0.0f));
+  for (size_t c = 0; c < 4; ++c) {
+    dw_filter(0, 1, 1, c) = static_cast<Filter>(2.0f);
+  }
+  Tensor<Bias> dw_bias(dw_bias_shape, XnnExtraBytes);
+  dw_bias.fill(static_cast<Bias>(0.25f));
+
+  // >= 2/3 zeros in 1x1 conv filter enables NCHW sparse inference rewrite.
+  Tensor<Filter> conv2_filter(conv2_filter_shape, XnnExtraBytes);
+  conv2_filter.fill(static_cast<Filter>(0.0f));
+  for (size_t c = 0; c < 4; ++c) {
+    conv2_filter(c, 0, 0, c) = static_cast<Filter>(1.0f);
+  }
+  Tensor<Bias> conv2_bias(conv2_bias_shape, XnnExtraBytes);
+  conv2_bias.fill(static_cast<Bias>(1.0f));
+
+  SubgraphTester subgraph(2);
+  const uint32_t input_id = 0;
+  const uint32_t output_id = 1;
+  uint32_t conv1_filter_id = XNN_INVALID_VALUE_ID;
+  uint32_t conv1_bias_id = XNN_INVALID_VALUE_ID;
+  uint32_t v1_id = XNN_INVALID_VALUE_ID;
+  uint32_t dw_filter_id = XNN_INVALID_VALUE_ID;
+  uint32_t dw_bias_id = XNN_INVALID_VALUE_ID;
+  uint32_t v2_id = XNN_INVALID_VALUE_ID;
+  uint32_t conv2_filter_id = XNN_INVALID_VALUE_ID;
+  uint32_t conv2_bias_id = XNN_INVALID_VALUE_ID;
+  uint32_t v3_id = XNN_INVALID_VALUE_ID;
+
+  subgraph.AddInputTensor(input_shape, xnn_datatype_of<Data>(), input_id)
+      .AddInternalStaticTensor(conv1_filter_shape, xnn_datatype_of<Filter>(),
+                               &conv1_filter_id, conv1_filter.base())
+      .AddInternalStaticTensor(conv1_bias_shape, xnn_datatype_of<Bias>(),
+                               &conv1_bias_id, conv1_bias.base())
+      .AddInternalDynamicTensor(v1_shape, xnn_datatype_of<Data>(), &v1_id)
+      .AddInternalStaticTensor(dw_filter_shape, xnn_datatype_of<Filter>(),
+                               &dw_filter_id, dw_filter.base())
+      .AddInternalStaticTensor(dw_bias_shape, xnn_datatype_of<Bias>(),
+                               &dw_bias_id, dw_bias.base())
+      .AddInternalDynamicTensor(v2_shape, xnn_datatype_of<Data>(), &v2_id)
+      .AddInternalStaticTensor(conv2_filter_shape, xnn_datatype_of<Filter>(),
+                               &conv2_filter_id, conv2_filter.base())
+      .AddInternalStaticTensor(conv2_bias_shape, xnn_datatype_of<Bias>(),
+                               &conv2_bias_id, conv2_bias.base())
+      .AddInternalDynamicTensor(v3_shape, xnn_datatype_of<Data>(), &v3_id)
+      .AddOutputTensor(output_shape, xnn_datatype_of<Data>(), output_id)
+      .AddConvolution2D(
+          ConvolutionParams{Padding{1, 1, 1, 1}, Kernel{3, 3},
+                            Subsampling{2, 2}, Dilation{1, 1}, /*groups=*/1,
+                            /*group_input_channels=*/3,
+                            /*group_output_channels=*/4},
+          input_id, conv1_filter_id, conv1_bias_id, v1_id)
+      .AddDepthwiseConvolution2D(
+          DepthwiseConvolutionParams{Padding{1, 1, 1, 1}, Kernel{3, 3},
+                                     Subsampling{1, 1}, Dilation{1, 1},
+                                     /*depth_multiplier=*/1,
+                                     /*input_channels=*/4},
+          v1_id, dw_filter_id, dw_bias_id, v2_id)
+      .AddConvolution2D(
+          ConvolutionParams{Padding{0, 0, 0, 0}, Kernel{1, 1},
+                            Subsampling{1, 1}, Dilation{1, 1}, /*groups=*/1,
+                            /*group_input_channels=*/4,
+                            /*group_output_channels=*/4},
+          v2_id, conv2_filter_id, conv2_bias_id, v3_id)
+      .AddGlobalAveragePooling(v3_id, output_id);
+
+  xnn_status status = subgraph.CreateRuntime(
+      /*threadpool=*/nullptr,
+      XNN_FLAG_HINT_SPARSE_INFERENCE | extra_runtime_flags);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(status, xnn_status_success);
+
+  Tensor<Data> input(input_shape, XnnExtraBytes);
+  input.fill(static_cast<Data>(1.0f));
+  Tensor<Data> output(output_shape);
+
+  subgraph.ReshapeExternalTensor(input_shape, input.base(), input_id)
+      .ReshapeRuntime();
+  ASSERT_EQ(subgraph.GetExternalTensorShape(output_id), output_shape);
+  subgraph.SetupExternalTensor(output.base(), output_id)
+      .SetupRuntime()
+      .InvokeRuntime();
+  ASSERT_EQ(subgraph.Status(), xnn_status_success);
+
+  for (size_t c = 0; c < 4; ++c) {
+    EXPECT_NEAR(static_cast<float>(output(0, c)), 4.25f, 1e-3f);
+  }
+}
+
+TEST(DepthwiseConvolution2DF16F32, sparse_nchw) {
+#ifndef XNNPACK_USE_YNNPACK
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  const xnn_hardware_config* hw = xnn_init_hardware_config();
+  if (hw != nullptr && !xnn_is_f16_chw_compatible_config(hw)) {
+    struct HardwareConfigGuard {
+      explicit HardwareConfigGuard(const xnn_hardware_config& config) {
+        xnn_set_hardware_config(&config);
+      }
+      ~HardwareConfigGuard() { xnn_reset_hardware_config(); }
+    };
+    xnn_hardware_config mock_hw = *hw;
+#if XNN_ARCH_X86 || XNN_ARCH_X86_64
+    mock_hw.arch_flags &= ~xnn_arch_x86_avx;
+#endif  // XNN_ARCH_X86 || XNN_ARCH_X86_64
+    HardwareConfigGuard guard(mock_hw);
+
+    const std::vector<size_t> input_shape = {1, 4, 4, 4};
+    const std::vector<size_t> filter_shape = {1, 3, 3, 4};
+    const std::vector<size_t> bias_shape = {4};
+    const std::vector<size_t> output_shape = {1, 4, 4, 4};
+
+    Tensor<float> filter(filter_shape, XnnExtraBytes);
+    filter.fill(1.0f);
+    Tensor<float> bias(bias_shape, XnnExtraBytes);
+    bias.fill(0.0f);
+
+    xnn_subgraph_t subgraph = nullptr;
+    ASSERT_EQ(xnn_status_success, xnn_create_subgraph(2, 0, &subgraph));
+    std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+        subgraph, xnn_delete_subgraph);
+
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp16, input_shape.size(),
+                  input_shape.data(), nullptr, /*external_id=*/0,
+                  XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id));
+    uint32_t output_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp16, output_shape.size(),
+                  output_shape.data(), nullptr, /*external_id=*/1,
+                  XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id));
+    uint32_t filter_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp32, filter_shape.size(),
+                  filter_shape.data(), filter.base(), XNN_INVALID_VALUE_ID, 0,
+                  &filter_id));
+    uint32_t bias_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp32, bias_shape.size(),
+                  bias_shape.data(), bias.base(), XNN_INVALID_VALUE_ID, 0,
+                  &bias_id));
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_depthwise_convolution_2d(
+                  subgraph, 1, 1, 1, 1, 3, 3, 1, 1, 1, 1, 1, 4,
+                  -std::numeric_limits<float>::infinity(),
+                  std::numeric_limits<float>::infinity(), input_id, filter_id,
+                  bias_id, output_id, /*flags=*/0));
+
+    std::vector<xnn_runtime_value> values(subgraph->num_values);
+    for (size_t i = 0; i < subgraph->num_values; ++i) {
+      xnn_runtime_value_copy(&values[i], &subgraph->values[i]);
+      values[i].id = subgraph->values[i].id;
+    }
+    values[input_id].flags |= XNN_VALUE_FLAG_LAYOUT_NCHW;
+    values[output_id].flags |= XNN_VALUE_FLAG_LAYOUT_NCHW;
+
+    xnn_operator_data opdata = {};
+    const xnn_node* node = &subgraph->nodes[0];
+    const xnn_status status =
+        node->create(node, values.data(), values.size(), &opdata, nullptr);
+    if (opdata.operator_objects[0] != nullptr) {
+      xnn_delete_operator(opdata.operator_objects[0]);
+    }
+    EXPECT_EQ(status, xnn_status_unsupported_hardware);
+    EXPECT_EQ(opdata.operator_objects[0], nullptr);
+    return;
+  }
+#endif  // XNNPACK_USE_YNNPACK
+  TestSparseNchw<xnn_float16, float, float>();
+}
+
+TEST(DepthwiseConvolution2DF16F16F32, sparse_nchw) {
+  TestSparseNchw<xnn_float16, xnn_float16, float>();
+}
+
+TEST(DepthwiseConvolution2DF16, sparse_nchw) {
+  TestSparseNchw<xnn_float16, xnn_float16, xnn_float16>();
+}
+
+TEST(DepthwiseConvolution2DF32, sparse_nchw_force_fp16) {
+  TestSparseNchw<float, float, float>(XNN_FLAG_FORCE_FP16_INFERENCE);
 }
 
 TEST(DepthwiseConvolution2D, reshape_rejects_input_channel_mismatch) {

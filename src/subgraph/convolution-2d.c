@@ -59,7 +59,20 @@ enum xnn_status create_nchw_convolution(
               weights_cache, &opdata->operator_objects[0]);
           break;
         }
-        case xnn_datatype_fp16:
+        case xnn_datatype_fp16: {
+          if (!(values[input_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW)) {
+            flags |= XNN_FLAG_INPUT_NHWC;
+          }
+          if (values[filter_id].fp32_data != NULL &&
+              filter_data == values[filter_id].fp32_data) {
+            flags |= XNN_FLAG_FP32_STATIC_WEIGHTS;
+          }
+          if (bias_id != XNN_INVALID_VALUE_ID &&
+              (bias_datatype == xnn_datatype_fp32 ||
+               (values[bias_id].fp32_data != NULL &&
+                bias_data == values[bias_id].fp32_data))) {
+            flags |= XNN_FLAG_FP32_STATIC_BIASES;
+          }
           status = xnn_create_convolution2d_nchw_f16(
               input_padding_top, input_padding_right, input_padding_bottom,
               input_padding_left, kernel_height, kernel_width,
@@ -68,32 +81,59 @@ enum xnn_status create_nchw_convolution(
               group_output_channels,
               group_input_channels * groups /* input_pixel_stride */,
               group_output_channels * groups /* output_pixel_stride */,
-              filter_data, bias_data, output_min, output_max,
-              flags |
-                  (values[input_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW
-                       ? 0
-                       : XNN_FLAG_INPUT_NHWC) |
-                  XNN_FLAG_FP32_STATIC_WEIGHTS,
+              filter_data, bias_data, output_min, output_max, flags,
               weights_cache, &opdata->operator_objects[0]);
           break;
+        }
         default:
           XNN_UNREACHABLE;
           break;
       }
       break;
     case xnn_datatype_fp32:
-      status = xnn_create_convolution2d_nchw_f32(
-          input_padding_top, input_padding_right, input_padding_bottom,
-          input_padding_left, kernel_height, kernel_width, subsampling_height,
-          subsampling_width, dilation_height, dilation_width, groups,
-          group_input_channels, group_output_channels,
-          group_input_channels * groups /* input_pixel_stride */,
-          group_output_channels * groups /* output_pixel_stride */, filter_data,
-          bias_data, output_min, output_max,
-          flags | (values[input_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW
-                       ? 0
-                       : XNN_FLAG_INPUT_NHWC),
-          weights_cache, &opdata->operator_objects[0]);
+      switch (output_datatype) {
+        case xnn_datatype_fp32:
+          status = xnn_create_convolution2d_nchw_f32(
+              input_padding_top, input_padding_right, input_padding_bottom,
+              input_padding_left, kernel_height, kernel_width,
+              subsampling_height, subsampling_width, dilation_height,
+              dilation_width, groups, group_input_channels,
+              group_output_channels,
+              group_input_channels * groups /* input_pixel_stride */,
+              group_output_channels * groups /* output_pixel_stride */,
+              filter_data, bias_data, output_min, output_max,
+              flags | (values[input_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW
+                           ? 0
+                           : XNN_FLAG_INPUT_NHWC),
+              weights_cache, &opdata->operator_objects[0]);
+          break;
+        case xnn_datatype_fp16: {
+          if (!(values[input_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW)) {
+            flags |= XNN_FLAG_INPUT_NHWC;
+          }
+          flags |= XNN_FLAG_FP32_STATIC_WEIGHTS;
+          if (bias_id != XNN_INVALID_VALUE_ID &&
+              (bias_datatype == xnn_datatype_fp32 ||
+               (values[bias_id].fp32_data != NULL &&
+                bias_data == values[bias_id].fp32_data))) {
+            flags |= XNN_FLAG_FP32_STATIC_BIASES;
+          }
+          status = xnn_create_convolution2d_nchw_f16(
+              input_padding_top, input_padding_right, input_padding_bottom,
+              input_padding_left, kernel_height, kernel_width,
+              subsampling_height, subsampling_width, dilation_height,
+              dilation_width, groups, group_input_channels,
+              group_output_channels,
+              group_input_channels * groups /* input_pixel_stride */,
+              group_output_channels * groups /* output_pixel_stride */,
+              filter_data, bias_data, output_min, output_max, flags,
+              weights_cache, &opdata->operator_objects[0]);
+          break;
+        }
+        default:
+          XNN_UNREACHABLE;
+          break;
+      }
       break;
     default:
       XNN_UNREACHABLE;
