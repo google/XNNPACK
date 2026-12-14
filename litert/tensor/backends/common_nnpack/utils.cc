@@ -177,7 +177,8 @@ absl::Status ValidateFp32OrQuantizedConstantWeights(
   }
   LRT_TENSOR_RETURN_IF_ERROR(ValidateTensorType(
       op_name, weights_info,
-      absl::Span<const Type>({Type::kFP32, Type::kI8, Type::kI4, Type::kI2})));
+      absl::Span<const Type>(
+          {Type::kFP32, Type::kI8, Type::kI4, Type::kU4, Type::kI2})));
   return absl::OkStatus();
 }
 
