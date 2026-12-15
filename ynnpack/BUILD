@@ -294,6 +294,11 @@ define_build_option(
 )
 
 define_build_option(
+    name = "ynn_enable_x86_avx512vbmi",
+    default_all = [":ynn_enable_x86_avx512"],
+)
+
+define_build_option(
     name = "ynn_enable_x86_avx512vnni",
     default_all = [":ynn_enable_x86_avx512"],
 )

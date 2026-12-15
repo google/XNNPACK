@@ -38,6 +38,7 @@ enum {
   amxint8 = 1 << 17,
   ace = 1 << 18,
   avx512vnnigfni = 1 << 19,
+  avx512vbmi = 1 << 20,
 
   avx2_fma3 = avx2 | fma3,
   sse2_fma = sse2,

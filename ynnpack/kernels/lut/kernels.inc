@@ -13,6 +13,10 @@ YNN_LUT_KERNEL(arch_flag::neon, lut_u4_u8_arm_neon, uint4x2, 8)
 YNN_LUT_KERNEL(arch_flag::neon, lut_u4_u16_arm_neon, uint4x2, 16)
 #endif  // YNN_ARCH_ARM_NEON
 
+#ifdef YNN_ARCH_X86_AVX512VBMI
+YNN_LUT_KERNEL(arch_flag::avx512 | arch_flag::avx512vbmi, lut_u8_u8_avx512vbmi, uint8_t, 8)
+#endif  // YNN_ARCH_X86_AVX512VBMI
+
 #ifdef YNN_ARCH_X86_SSSE3
 YNN_LUT_KERNEL(arch_flag::ssse3, lut_u2_u8_ssse3, uint2x4, 8)
 YNN_LUT_KERNEL(arch_flag::ssse3, lut_u2_u16_ssse3, uint2x4, 16)

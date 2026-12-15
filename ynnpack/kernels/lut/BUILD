@@ -20,6 +20,7 @@ ynn_cc_library(
     per_arch_srcs = {
         "arm_neon": ["arm_neon.cc"],
         "arm64_neon": ["arm64_neon.cc"],
+        "x86_avx512vbmi": ["x86_avx512vbmi.cc"],
         "x86_ssse3": ["x86_ssse3.cc"],
     },
     visibility = ["//ynnpack:__subpackages__"],
