@@ -705,6 +705,79 @@ TEST(UnaryDynamicConvertZeroBatch, f16_to_qduint8) {
       xnn_datatype_qduint8, "Convert (NC, F16, QDU8)");
 }
 #endif  // XNN_EXCLUDE_F16_TESTS
+
+// Regression test: `resize_unary_elementwise_output_tensor` must measure the
+// previous dynamic quantization parameter size before it overwrites the output
+// rank with the input rank. Measuring it afterwards mixes the new rank with the
+// stale trailing dimensions, which hides the growth of the parameter buffer on
+// a rank-increasing reshape and leaves it sized for the previous batch.
+TEST(UnaryDynamicConvert, reshape_to_higher_rank_replans_quant_params) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr));
+  const size_t input_channels = 4;
+  const size_t output_channels = 2;
+  const uint32_t input_id = 0, filter_id = 1, output_id = 2;
+
+  UnarySubgraphTester subgraph(3);
+  uint32_t converted_id = XNN_INVALID_VALUE_ID;
+  subgraph.AddInputTensor({16, input_channels}, xnn_datatype_fp32, input_id)
+      .AddInternalDynamicallyQuantizedTensor({64, input_channels},
+                                             xnn_datatype_qdint8,
+                                             /*num_nonbatch_dims=*/1,
+                                             &converted_id)
+      .AddConvert(input_id, converted_id);
+
+  Tensor<int8_t> filter({output_channels, input_channels}, XnnExtraBytes);
+  filter.fill(0);
+  Tensor<float> filter_scale({output_channels});
+  filter_scale.fill(1.0f);
+  subgraph
+      .AddStaticChannelwiseQuantizedTensor(
+          {output_channels, input_channels}, /*channel_dim=*/0,
+          xnn_datatype_qcint8, filter_scale.base(), filter_id, /*flags=*/0,
+          filter.base())
+      .AddOutputTensor({64, output_channels}, xnn_datatype_fp32, output_id)
+      .AddFullyConnected(-std::numeric_limits<float>::infinity(),
+                         std::numeric_limits<float>::infinity(), converted_id,
+                         filter_id, XNN_INVALID_VALUE_ID, output_id);
+
+  const xnn_status create_status = subgraph.CreateRuntime();
+  if (create_status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, create_status);
+  const xnn_runtime_t runtime = subgraph.Runtime();
+  ASSERT_EQ(xnn_datatype_qdint8, runtime->values[converted_id].datatype);
+
+  Tensor<float> input({16, input_channels, input_channels}, XnnExtraBytes);
+  input.fill(0.0f);
+  Tensor<float> output({16, input_channels, output_channels});
+
+  // 16 rows of quantization parameters.
+  subgraph.ReshapeExternalTensor({16, input_channels}, input.base(), input_id)
+      .ReshapeRuntime();
+  ASSERT_EQ(xnn_status_success, subgraph.Status());
+  ASSERT_GE(reinterpret_cast<uintptr_t>(
+                runtime->values[converted_id].quantization.row_sum) -
+                reinterpret_cast<uintptr_t>(
+                    runtime->values[converted_id].quantization.dynamic_params),
+            runtime->values[converted_id].quantization.dynamic_params_size);
+
+  // Same element count at rank 3, but 64 rows of quantization parameters.
+  subgraph
+      .ReshapeExternalTensor({16, input_channels, input_channels},
+                             input.base(), input_id)
+      .ReshapeRuntime();
+  ASSERT_EQ(xnn_status_success, subgraph.Status());
+  ASSERT_GE(reinterpret_cast<uintptr_t>(
+                runtime->values[converted_id].quantization.row_sum) -
+                reinterpret_cast<uintptr_t>(
+                    runtime->values[converted_id].quantization.dynamic_params),
+            runtime->values[converted_id].quantization.dynamic_params_size);
+
+  subgraph.SetupExternalTensor(output.base(), output_id).SetupRuntime();
+  ASSERT_EQ(xnn_status_success, subgraph.Status());
+  ASSERT_EQ(xnn_status_success, subgraph.InvokeRuntime());
+}
 #endif  // XNNPACK_USE_YNNPACK
 
 template <typename T>
