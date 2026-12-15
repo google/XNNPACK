@@ -806,6 +806,130 @@ TEST_P(RewriteClampsTest, DoesNotRewriteSharedSequenceOfClamps) {
       /*expected_size_diff=*/0);
 }
 
+TEST_P(RewriteClampsTest, DoesNotRewriteBroadcastingPropagatedConstToClamp) {
+  // Keep static and external tensor data in this scope so that it lives for the
+  // duration of the test.
+  Tensor<float> extra_input_tensor;
+  Tensor<float> static_zero_tensor;
+  Tensor<float> static_one_tensor;
+
+  RewriteTestImpl(
+      GetParam(),
+      [&](ReplicableRandomDevice& rng, SubgraphTester& subgraph) {
+        const TensorShape input_shape(&subgraph.Value(input_id)->shape);
+
+        // Expand `input_id` with a leading unit dimension so `const_id` can
+        // broadcast it without having a higher rank.
+        std::vector<size_t> small_shape = {1};
+        small_shape.insert(small_shape.end(), input_shape.dims.begin(),
+                           input_shape.dims.end());
+        uint32_t small_value_id =
+            add_internal_dynamic_tensor<float>(subgraph, small_shape);
+        subgraph.AddExpandDims({0}, input_id, small_value_id);
+
+        // Create a multi-element propagated constant (IS_ZERO or IS_ONE) with a
+        // static shape that broadcasts the leading dimension of `small`.
+        std::vector<size_t> broadcast_shape = small_shape;
+        broadcast_shape[0] = 2;
+        extra_input_tensor = add_input_tensor<float>(
+            rng, subgraph, broadcast_shape, extra_external_value_id);
+
+        uint32_t static_zero_id;
+        std::tie(static_zero_tensor, static_zero_id) =
+            add_static_tensor<float>(rng, subgraph, /*shape=*/{}, 0.0, 0.0);
+        uint32_t mul_zero_id =
+            add_internal_dynamic_tensor<float>(subgraph, broadcast_shape);
+        subgraph.AddBinary(xnn_binary_multiply, /*params=*/nullptr,
+                           extra_external_value_id, static_zero_id,
+                           mul_zero_id);
+
+        uint32_t const_value_id =
+            add_internal_dynamic_tensor<float>(subgraph, broadcast_shape);
+        subgraph.AddReshape(broadcast_shape, mul_zero_id, const_value_id);
+
+        if (rng() % 2) {
+          uint32_t static_one_id;
+          std::tie(static_one_tensor, static_one_id) =
+              add_static_tensor<float>(rng, subgraph, /*shape=*/{}, 1.0, 1.0);
+          uint32_t const_one_id =
+              add_internal_dynamic_tensor<float>(subgraph, broadcast_shape);
+          subgraph.AddBinary(xnn_binary_add, /*params=*/nullptr, const_value_id,
+                             static_one_id, const_one_id);
+          const_value_id = const_one_id;
+        }
+
+        const xnn_binary_operator op =
+            (rng() % 2) ? xnn_binary_maximum : xnn_binary_minimum;
+        auto inputs = random_swap(rng, small_value_id, const_value_id);
+        subgraph.AddBinary(op, /*params=*/nullptr, inputs.first, inputs.second,
+                           output_id);
+      },
+      /*expected_size_diff=*/0,
+      /*expected_node_type_counts=*/{{xnn_node_type_unary_elementwise, 0}});
+}
+
+TEST(RewriteClamps, DoesNotRewriteDynamicShapePropagatedConstToClamp) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  ReplicableRandomDevice rng;
+
+  const std::vector<size_t> initial_shape = {1};
+  const std::vector<size_t> resized_shape = {4};
+  DatatypeGenerator<float> generator(-1.0f, 1.0f);
+
+  for (xnn_binary_operator op : {xnn_binary_maximum, xnn_binary_minimum}) {
+    Tensor<float> small_input(initial_shape, xnnpack::XnnExtraBytes);
+    small_input.generate([&]() { return generator(rng); });
+    Tensor<float> x_input(resized_shape, xnnpack::XnnExtraBytes);
+    x_input.generate([&]() { return generator(rng); });
+
+    SubgraphTester subgraph(num_external_values);
+    subgraph.AddInputTensor(initial_shape, xnn_datatype_fp32, input_id)
+        .AddInputTensor(initial_shape, xnn_datatype_fp32,
+                        extra_external_value_id)
+        .AddOutputTensor(resized_shape.size(), xnn_datatype_fp32, output_id);
+
+    Tensor<float> static_zero_tensor;
+    uint32_t static_zero_id;
+    std::tie(static_zero_tensor, static_zero_id) =
+        add_static_tensor<float>(rng, subgraph, /*shape=*/{}, 0.0, 0.0);
+    uint32_t dynamic_zero_id =
+        add_internal_dynamic_tensor<float>(subgraph, initial_shape);
+    subgraph.AddBinary(xnn_binary_multiply, /*params=*/nullptr,
+                       extra_external_value_id, static_zero_id,
+                       dynamic_zero_id);
+
+    auto inputs = random_swap(rng, dynamic_zero_id, input_id);
+    subgraph.AddBinary(op, /*params=*/nullptr, inputs.first, inputs.second,
+                       output_id);
+
+    auto run = [&](uint32_t flags) {
+      EXPECT_EQ(subgraph.CreateRuntime(/*threadpool=*/nullptr, flags),
+                xnn_status_success);
+      subgraph
+          .ReshapeExternalTensor(initial_shape, small_input.base(), input_id)
+          .ReshapeExternalTensor(resized_shape, x_input.base(),
+                                 extra_external_value_id)
+          .ReshapeRuntime();
+      EXPECT_EQ(subgraph.Status(), xnn_status_success);
+      Tensor<float> output(subgraph.GetExternalTensorShape(output_id));
+      subgraph.SetupExternalTensor(output.base(), output_id)
+          .SetupRuntime()
+          .InvokeRuntime();
+      return output;
+    };
+
+    Tensor<float> expected =
+        run(xnn_test_runtime_flags() | XNN_FLAG_NO_OPERATOR_FUSION);
+    Tensor<float> output = run(xnn_test_runtime_flags());
+
+    for (int k = 0; k < subgraph.NumNodes(); k++) {
+      ASSERT_NE(subgraph.Node(k)->type, xnn_node_type_unary_elementwise);
+    }
+    ASSERT_EQ(output.extents(), resized_shape);
+    ASSERT_THAT(output, testing::ElementsAreArray(expected));
+  }
+}
+
 class RewriteArithmeticTest : public ::testing::TestWithParam<int> {};
 
 TEST_P(RewriteArithmeticTest, DISABLED_ElidesNoOpStaticShapeMul) {

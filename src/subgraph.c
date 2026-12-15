@@ -3459,12 +3459,14 @@ static enum xnn_status optimize_common_subgraphs_min_max_to_clamp(
   struct xnn_value* arg_value = &subgraph->values[node->inputs[1]];
 
   const bool input_is_static_scalar =
-      xnn_value_is_const(input_value->flags) ||
-      (xnn_shape_multiply_all_dims(&input_value->shape) == 1 &&
+      (input_value->flags & XNN_VALUE_FLAG_SHAPE_IS_STATIC) &&
+      xnn_shape_multiply_all_dims(&input_value->shape) == 1 &&
+      (xnn_value_is_const(input_value->flags) ||
        xnn_value_is_static(input_value->allocation_type));
   const bool arg_is_static_scalar =
-      xnn_value_is_const(arg_value->flags) ||
-      (xnn_shape_multiply_all_dims(&arg_value->shape) == 1 &&
+      (arg_value->flags & XNN_VALUE_FLAG_SHAPE_IS_STATIC) &&
+      xnn_shape_multiply_all_dims(&arg_value->shape) == 1 &&
+      (xnn_value_is_const(arg_value->flags) ||
        xnn_value_is_static(arg_value->allocation_type));
 
   if (input_is_static_scalar) {
