@@ -21,6 +21,7 @@ py_library(
         "manual",
         "notap",
     ],
+    type_checking = False,
     visibility = [
         "//ynnpack/kernels/binary:__pkg__",
         "//ynnpack/kernels/ternary:__pkg__",
@@ -36,5 +37,6 @@ py_test(
         "notap",
         "xnnpack_tap_main_only",
     ],
+    type_checking = False,
     deps = [":generator"],
 )

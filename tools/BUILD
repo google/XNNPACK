@@ -19,5 +19,6 @@ py_binary(
         "//build_config:emscripten": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
+    type_checking = False,
     visibility = ["//:__subpackages__"],
 )

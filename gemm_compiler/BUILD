@@ -15,6 +15,7 @@ py_binary(
     tags = [
         "notap",
     ],
+    type_checking = False,
     deps = [
         ":generate_gemm_microkernels",
     ],
@@ -31,6 +32,7 @@ py_library(
         "generate_qs8_qc4w_gemm_microkernels.py",
         "generate_qs8_qc8w_gemm_microkernels.py",
     ],
+    type_checking = False,
     deps = [
         ":arm_isa_templates",
         ":base_architecture",
@@ -46,6 +48,7 @@ py_library(
         "avx512vnni_template.py",
         "fma3_template.py",
     ],
+    type_checking = False,
     deps = [":x64_arch_template"],
 )
 
@@ -54,6 +57,7 @@ py_library(
     srcs = [
         "x64_template.py",
     ],
+    type_checking = False,
     deps = [
         ":base_architecture",
     ],
@@ -66,6 +70,7 @@ py_library(
         "neonfma_template.py",
         "neonmlal_aarch32_template.py",
     ],
+    type_checking = False,
     deps = [":arm_arch_template"],
 )
 
@@ -76,6 +81,7 @@ py_library(
         "aarch64_template.py",
         "arm_template.py",
     ],
+    type_checking = False,
     deps = [
         ":base_architecture",
     ],
@@ -86,4 +92,5 @@ py_library(
     srcs = [
         "base_architecture.py",
     ],
+    type_checking = False,
 )

@@ -11,11 +11,13 @@ package(default_visibility = ["//ynnpack/kernels/dot:__pkg__"])
 py_library(
     name = "dot_base",
     srcs = ["dot_base.py"],
+    type_checking = False,
 )
 
 py_library(
     name = "arm",
     srcs = ["arm.py"],
+    type_checking = False,
     deps = [":dot_base"],
 )
 
@@ -45,6 +47,7 @@ py_library(
 py_library(
     name = "wasm",
     srcs = ["wasm.py"],
+    type_checking = False,
     deps = [":dot_base"],
 )
 
@@ -68,6 +71,7 @@ py_library(
 py_library(
     name = "x86",
     srcs = ["x86.py"],
+    type_checking = False,
     deps = [":dot_base"],
 )
 
@@ -103,6 +107,7 @@ py_library(
 py_library(
     name = "hexagon",
     srcs = ["hexagon.py"],
+    type_checking = False,
     deps = [":dot_base"],
 )
 
