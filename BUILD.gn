@@ -1389,7 +1389,14 @@ xnnpack_source_set("litert_tensor_api_core") {
     "litert/tensor/tensor.h",
     "litert/tensor/utils/macros.h",
     "litert/tensor/utils/matchers.h",
+    "litert/tensor/utils/parallel.cc",
+    "litert/tensor/utils/parallel.h",
   ]
+  if (!build_with_chromium) {
+    deps = [ "//third_party/pthreadpool:pthreadpool_standalone" ]
+  } else {
+    deps = [ "//third_party/pthreadpool" ]
+  }
   public_deps = [
     ":xnnpack_headers",
     "//third_party/abseil-cpp:absl",
