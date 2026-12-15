@@ -86,11 +86,11 @@ DECLARE_INIT_QU8_CONV_MINMAX_PARAMS_FUNCTION(
 XNN_INTERNAL void xnn_init_qs8_qc8w_scale_fp32_params(size_t channels,
                                                       size_t channels_tile,
                                                       size_t stride,
-                                                      const float* scale,
+                                                      const void* scale,
                                                       void* packed_w);
 
 XNN_INTERNAL void xnn_init_qs8_to_qs8_qc8w_scale_fp32_params(
-    size_t channels, size_t channels_tile, size_t stride, const float* scale,
+    size_t channels, size_t channels_tile, size_t stride, const void* scale,
     void* packed_w);
 
 XNN_INTERNAL void xnn_init_blockwise_scale_fp32_params(

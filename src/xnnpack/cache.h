@@ -95,29 +95,23 @@ enum xnn_status xnn_internal_release_weights_cache(
 // Ensures that cache has enough space for `n` bytes, locks the mutex to protect
 // future updates. Mutex must be unlocked using
 // xnn_internal_get_or_insert_weights_cache.
-void* xnn_internal_reserve_space_in_weights_cache(
-    struct xnn_internal_weights_cache* cache, size_t n);
+void* xnn_internal_reserve_space_in_weights_cache(void* context, size_t n);
 
 // Looks up packed weights at `ptr` in the cache. If it is found, reuse it.
 // Otherwise, it is added to the cache. Mutex must already be locked before
 // calling this, it will be unlocked at the end of this function.
 size_t xnn_internal_get_or_insert_weights_cache(
-    struct xnn_internal_weights_cache* cache,
-    const struct xnn_weights_cache_look_up_key* cache_key, void* ptr,
-    size_t size);
+    void* context, const struct xnn_weights_cache_look_up_key* cache_key,
+    void* ptr, size_t size);
 
-bool xnn_internal_weights_cache_is_finalized(
-    struct xnn_internal_weights_cache* cache);
+bool xnn_internal_weights_cache_is_finalized(void* context);
 
 size_t xnn_internal_weights_cache_look_up(
-    struct xnn_internal_weights_cache* cache,
-    const struct xnn_weights_cache_look_up_key* cache_key);
+    void* context, const struct xnn_weights_cache_look_up_key* cache_key);
 
-void* xnn_internal_weights_cache_offset_to_addr(
-    struct xnn_internal_weights_cache* weights_cache, size_t offset);
+void* xnn_internal_weights_cache_offset_to_addr(void* context, size_t offset);
 
-enum xnn_status xnn_internal_delete_weights_cache(
-    struct xnn_internal_weights_cache* weights_cache);
+enum xnn_status xnn_internal_delete_weights_cache(void* context);
 
 size_t xnn_look_up_or_insert_weights_cache(
     xnn_weights_cache_t cache,

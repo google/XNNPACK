@@ -585,10 +585,10 @@ static enum xnn_status setup_softmax_nc_floating_point(
 }
 
 static void compute_reciprocal_f16(
-    const float* input,
-    xnn_float16* output)
+    const void* input,
+    void* output)
 {
-  *output = xnn_float16_from_float(1.0f / *input);
+  *(xnn_float16*) output = xnn_float16_from_float(1.0f / *(const float*) input);
 }
 
 enum xnn_status xnn_setup_softmax_nc_f16(
@@ -602,10 +602,10 @@ enum xnn_status xnn_setup_softmax_nc_f16(
 }
 
 static void compute_reciprocal_f32(
-    const float* input,
-    float* output)
+    const void* input,
+    void* output)
 {
-  *output = 1.0f / *input;
+  *(float*) output = 1.0f / *(const float*) input;
 }
 
 enum xnn_status xnn_setup_softmax_nc_f32(
@@ -636,7 +636,7 @@ enum xnn_status xnn_reshape_softmax_nc_f16(
     /*log2_element_size=*/XNN_LOG2_SIZEOF_FLOAT16,
     softmax_op->reduce_config->ukernel,
     softmax_op->raddstoreexpminusmax_config, f16_vmul_config,
-    (xnn_compute_reciprocal_fn) compute_reciprocal_f16,
+    compute_reciprocal_f16,
     &rmax_init, sizeof(rmax_init),
     /*rmax_params=*/NULL, /*rmax_params_size=*/0,
     /*expminus_params=*/NULL, /*expminus_params_size=*/0,
@@ -661,7 +661,7 @@ enum xnn_status xnn_reshape_softmax_nc_f32(
     /*log2_element_size=*/XNN_LOG2_SIZEOF_FLOAT,
     softmax_op->reduce_config->ukernel,
     softmax_op->raddstoreexpminusmax_config, f32_vmul_config,
-    (xnn_compute_reciprocal_fn) compute_reciprocal_f32,
+    compute_reciprocal_f32,
     &rmax_init, sizeof(rmax_init),
     /*rmax_params=*/NULL, /*rmax_params_size=*/0,
     /*expminus_params=*/NULL, /*expminus_params_size=*/0,

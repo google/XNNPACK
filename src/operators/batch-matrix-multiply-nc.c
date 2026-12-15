@@ -265,7 +265,7 @@ static enum xnn_status setup_packing_params_qx8_f32_qc8w(
   }
   context->packing_params = &context->packing_params_;
   context->init_scale_b =
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params;
+      xnn_init_qs8_qc8w_scale_fp32_params;
   context->scale_b_size = sizeof(float);
   context->extra_weights_bytes = sizeof(float);
 
@@ -291,7 +291,7 @@ static enum xnn_status setup_packing_params_qx8_f32_qc8w(
 static enum xnn_status setup_packing_params_f32_qc8w(
     const struct bmm_variant* variant, struct bmm_context* context) {
   context->init_scale_b =
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params;
+      xnn_init_qs8_qc8w_scale_fp32_params;
   context->scale_b_size = sizeof(float);
   context->extra_weights_bytes = 0;
   return xnn_status_success;
@@ -334,7 +334,7 @@ static enum xnn_status setup_packing_params_qs8(
     }
     context->packing_params = &context->packing_params_;
     context->init_scale_b =
-        (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params;
+        xnn_init_qs8_qc8w_scale_fp32_params;
     context->scale_b = scale_params;
     context->scale_b_size = sizeof(float);
   } else {  // Non const weights.
@@ -1596,7 +1596,7 @@ enum xnn_status xnn_reshape_batch_matrix_multiply_nc_qs8(
       &batch_matrix_multiply_op->params.qs8_qc8w_conv_minmax,
       sizeof(batch_matrix_multiply_op->params.qs8_qc8w_conv_minmax),
       &batch_matrix_multiply_op->extra_params->qs8_packing,
-      (xnn_init_scale_params_fn)xnn_init_qs8_to_qs8_qc8w_scale_fp32_params,
+      xnn_init_qs8_to_qs8_qc8w_scale_fp32_params,
       &batch_matrix_multiply_op->extra_params->qs8_packing.scale_multiplier,
       /*extra_weights_bytes=*/sizeof(float), /*scale_b_batch_stride=*/0,
       /*scale_b_channel_stride=*/0, pthreadpool_get_threads_count(threadpool));
@@ -1637,7 +1637,7 @@ enum xnn_status xnn_reshape_batch_matrix_multiply_nc_qd8_f32_qc8w(
       &batch_matrix_multiply_op->params.f32_minmax,
       sizeof(batch_matrix_multiply_op->params.f32_minmax),
       &batch_matrix_multiply_op->extra_params->qs8_packing,
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
+      xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
       /*extra_weights_bytes=*/2 * sizeof(float),
       /*scale_b_batch_stride=*/n * sizeof(float),
       /*scale_b_channel_stride=*/sizeof(float),
@@ -1660,7 +1660,7 @@ enum xnn_status xnn_reshape_batch_matrix_multiply_nc_f32_qc8w(
       &batch_matrix_multiply_op->params.f32_minmax,
       sizeof(batch_matrix_multiply_op->params.f32_minmax),
       /*packing_params=*/NULL,
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
+      xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
       /*extra_weights_bytes=*/sizeof(float),
       /*scale_b_batch_stride=*/n * sizeof(float),
       /*scale_b_channel_stride=*/sizeof(float),
@@ -1721,7 +1721,7 @@ enum xnn_status xnn_reshape_batch_matrix_multiply_nc_qp8_f32_qc8w(
       &batch_matrix_multiply_op->params.f32_minmax,
       sizeof(batch_matrix_multiply_op->params.f32_minmax),
       &batch_matrix_multiply_op->extra_params->qs8_packing,
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
+      xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
       /*extra_weights_bytes=*/2 * sizeof(float),
       /*scale_b_batch_stride=*/n * sizeof(float),
       /*scale_b_channel_stride=*/sizeof(float),
@@ -1763,7 +1763,7 @@ enum xnn_status xnn_reshape_batch_matrix_multiply_nc_qdu8_f32_qc8w(
       &batch_matrix_multiply_op->params.f32_minmax,
       sizeof(batch_matrix_multiply_op->params.f32_minmax),
       &batch_matrix_multiply_op->extra_params->qs8_packing,
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
+      xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
       /*extra_weights_bytes=*/2 * sizeof(float),
       /*scale_b_batch_stride=*/n * sizeof(float),
       /*scale_b_channel_stride=*/sizeof(float),

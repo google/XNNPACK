@@ -1371,7 +1371,7 @@ typedef void (*xnn_init_scale_params_fn)(size_t channels, size_t channels_tile,
 typedef void (*xnn_init_qs8_qc8w_scale_params_fn)(size_t channels,
                                                   size_t channels_tile,
                                                   size_t stride,
-                                                  const float* scale,
+                                                  const void* scale,
                                                   void* packed_w);
 
 struct xnn_gemm_config;

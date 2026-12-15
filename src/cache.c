@@ -387,8 +387,9 @@ static inline bool cache_has_space(
   return required_capacity <= buf.capacity;
 }
 
-void* xnn_internal_reserve_space_in_weights_cache(struct xnn_internal_weights_cache* cache, size_t n)
+void* xnn_internal_reserve_space_in_weights_cache(void* context, size_t n)
 {
+  struct xnn_internal_weights_cache* cache = context;
   switch (cache->finalization_state) {
     case xnn_cache_state_hard_finalized:
       xnn_log_error("cannot reserve additional space in a finalized compact weights cache");
@@ -421,8 +422,9 @@ void* xnn_internal_reserve_space_in_weights_cache(struct xnn_internal_weights_ca
 }
 
 size_t xnn_internal_get_or_insert_weights_cache(
-  struct xnn_internal_weights_cache* cache, const struct xnn_weights_cache_look_up_key* cache_key, void* ptr, size_t size)
+  void* context, const struct xnn_weights_cache_look_up_key* cache_key, void* ptr, size_t size)
 {
+  struct xnn_internal_weights_cache* cache = context;
   size_t offset = XNN_CACHE_NOT_FOUND;
 
   switch (cache->finalization_state) {
@@ -468,21 +470,23 @@ size_t xnn_internal_get_or_insert_weights_cache(
   return offset;
 }
 
-bool xnn_internal_weights_cache_is_finalized(struct xnn_internal_weights_cache* cache)
+bool xnn_internal_weights_cache_is_finalized(void* context)
 {
+  struct xnn_internal_weights_cache* cache = context;
   return cache->finalization_state != xnn_cache_state_not_finalized;
 }
 
 size_t xnn_internal_weights_cache_look_up(
-  struct xnn_internal_weights_cache* cache, const struct xnn_weights_cache_look_up_key* cache_key)
+  void* context, const struct xnn_weights_cache_look_up_key* cache_key)
 {
   // The default implementation does not support this query.
   return XNN_CACHE_NOT_FOUND;
 }
 
 void* xnn_internal_weights_cache_offset_to_addr(
-  struct xnn_internal_weights_cache* weights_cache, size_t offset)
+  void* context, size_t offset)
 {
+  struct xnn_internal_weights_cache* weights_cache = context;
   if (weights_cache == NULL || offset == XNN_CACHE_NOT_FOUND ||
       offset >= weights_cache->cache.weights.capacity) {
     return NULL;
@@ -490,8 +494,9 @@ void* xnn_internal_weights_cache_offset_to_addr(
   return (void*) ((uintptr_t) weights_cache->cache.weights.start + offset);
 }
 
-enum xnn_status xnn_internal_delete_weights_cache(struct xnn_internal_weights_cache* weights_cache)
+enum xnn_status xnn_internal_delete_weights_cache(void* context)
 {
+  struct xnn_internal_weights_cache* weights_cache = context;
   enum xnn_status status = xnn_internal_release_weights_cache(weights_cache);
   if (status != xnn_status_success) {
     return status;

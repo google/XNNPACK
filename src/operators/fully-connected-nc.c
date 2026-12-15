@@ -511,7 +511,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
     if (gemm_config->pack_weights_and_biases) {
       const void* accumulator_init = bias;
       xnn_init_scale_params_fn pack_init_extra_data0_fn =
-          (xnn_init_scale_params_fn)init_scale_params;
+          init_scale_params;
       const void* pack_extra_data0 = scale_params;
       size_t pack_extra_data0_element_size =
           init_scale_params != NULL ? sizeof(float) : 0;
@@ -548,7 +548,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
             num_blocks, weights_stride, accumulator_init, kernel,
             pack_init_extra_data0_fn, pack_extra_data0,
             pack_extra_data0_element_size,
-            (xnn_init_scale_params_fn)init_kernel_scale_params,
+            init_kernel_scale_params,
             blockwise_kernel_scale_params,
             init_kernel_scale_params != NULL ? sizeof(float) : 0, weights_ptr,
             packing_params, qb4_scratch_to_release);
@@ -568,7 +568,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
             /*extra_data0=*/pack_extra_data0,
             /*extra_data0_size=*/pack_extra_data0_element_size,
             /*init_extra_data1_fn=*/
-            (xnn_init_scale_params_fn)init_kernel_scale_params,
+            init_kernel_scale_params,
             /*extra_data1=*/
             block_wise ? (const void*)blockwise_kernel_scale_params
                        : (const void*)kernel_scale_params,
