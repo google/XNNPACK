@@ -1085,42 +1085,132 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     ]
   }
 
-  xnnpack_source_set("avx512_microkernels") {
+  _avx512skx_cflags = [
+    "-mf16c",
+    "-mfma",
+    "-mavx512f",
+    "-mavx512cd",
+    "-mavx512bw",
+    "-mavx512dq",
+    "-mavx512vl",
+  ]
+  _avx512vnni_cflags = _avx512skx_cflags + [ "-mavx512vnni" ]
+  _avx512vnnigfni_cflags = _avx512vnni_cflags + [ "-mgfni" ]
+
+  xnnpack_source_set("avx512f_microkernels") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
     ]
+    sources = BUILT_AVX512F_MICROKERNEL_SRCS
+    cflags = [ "-mavx512f" ]
+  }
 
-    # TODO: we do not currently distinguish between AVX256 and AVX512
-    # Perhaps we should?
-    sources = BUILT_AVX256SKX_MICROKERNEL_SRCS
-    sources += BUILT_AVX512F_MICROKERNEL_SRCS
-    sources += BUILT_AVX512FP16_MICROKERNEL_SRCS
-    sources += BUILT_AVX512AMX_MICROKERNEL_SRCS
-    sources += BUILT_AVX512AMXFP16_MICROKERNEL_SRCS
-    sources += BUILT_AVX512SKX_MICROKERNEL_SRCS
-    sources += BUILT_AVX512VBMI_MICROKERNEL_SRCS
-    sources += BUILT_AVX512BF16_MICROKERNEL_SRCS
-    sources += BUILT_AVX256VNNI_MICROKERNEL_SRCS
-    sources += BUILT_AVX256VNNIGFNI_MICROKERNEL_SRCS
-    sources += BUILT_AVX512VNNI_MICROKERNEL_SRCS
-    sources += BUILT_AVX512VNNIGFNI_MICROKERNEL_SRCS
-
-    cflags = [
-      "-mavx512f",
-      "-mavx512bw",
-      "-mavx512fp16",
-      "-mavx512vl",
-      "-mavx512dq",
-      "-mamx-int8",
-      "-mamx-fp16",
-      "-mgfni",
-      "-mavx512vbmi",
-      "-mavx512bf16",
-      "-mavxvnniint8",
-      "-mavxvnni",
-      "-mavx512vnni",
+  xnnpack_source_set("avx512skx_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
     ]
+    sources = BUILT_AVX512SKX_MICROKERNEL_SRCS
+    cflags = _avx512skx_cflags
+  }
+
+  xnnpack_source_set("avx256skx_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_AVX256SKX_MICROKERNEL_SRCS
+    cflags = _avx512skx_cflags
+  }
+
+  xnnpack_source_set("avx512vbmi_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_AVX512VBMI_MICROKERNEL_SRCS
+    cflags = _avx512skx_cflags + [ "-mavx512vbmi" ]
+  }
+
+  xnnpack_source_set("avx512vnni_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_AVX512VNNI_MICROKERNEL_SRCS
+    cflags = _avx512vnni_cflags
+  }
+
+  xnnpack_source_set("avx256vnni_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_AVX256VNNI_MICROKERNEL_SRCS
+    cflags = _avx512vnni_cflags
+  }
+
+  xnnpack_source_set("avx512vnnigfni_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_AVX512VNNIGFNI_MICROKERNEL_SRCS
+    cflags = _avx512vnnigfni_cflags
+  }
+
+  xnnpack_source_set("avx256vnnigfni_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_AVX256VNNIGFNI_MICROKERNEL_SRCS
+    cflags = _avx512vnnigfni_cflags
+  }
+
+  xnnpack_source_set("avx512fp16_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_AVX512FP16_MICROKERNEL_SRCS
+    cflags = _avx512vnnigfni_cflags + [ "-mavx512fp16" ]
+  }
+
+  xnnpack_source_set("avx512bf16_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_AVX512BF16_MICROKERNEL_SRCS
+    cflags = _avx512vnnigfni_cflags + [ "-mavx512bf16" ]
+  }
+
+  xnnpack_source_set("avx512amx_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_AVX512AMX_MICROKERNEL_SRCS
+    cflags = _avx512vnnigfni_cflags + [
+               "-mamx-tile",
+               "-mamx-int8",
+             ]
+  }
+
+  xnnpack_source_set("avx512amxfp16_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_AVX512AMXFP16_MICROKERNEL_SRCS
+    cflags = _avx512vnnigfni_cflags + [
+               "-mavx512fp16",
+               "-mamx-tile",
+               "-mamx-int8",
+               "-mamx-fp16",
+             ]
   }
 
   if (xnnpack_enable_ace) {
@@ -1335,7 +1425,20 @@ template("xnnpack_library") {
         deps += [ ":avxvnniint8_microkernels" ]
       }
       if (xnnpack_enable_avx512) {
-        deps += [ ":avx512_microkernels" ]
+        deps += [
+          ":avx256skx_microkernels",
+          ":avx256vnni_microkernels",
+          ":avx256vnnigfni_microkernels",
+          ":avx512amx_microkernels",
+          ":avx512amxfp16_microkernels",
+          ":avx512bf16_microkernels",
+          ":avx512f_microkernels",
+          ":avx512fp16_microkernels",
+          ":avx512skx_microkernels",
+          ":avx512vbmi_microkernels",
+          ":avx512vnni_microkernels",
+          ":avx512vnnigfni_microkernels",
+        ]
       }
       if (xnnpack_enable_ace) {
         deps += [ ":ace_microkernels" ]
