@@ -36,6 +36,7 @@ limitations under the License.
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
+#include "absl/strings/string_view.h"
 #include "absl/synchronization/mutex.h"
 #include "absl/types/span.h"
 #include "litert/tensor/backends/common_nnpack/conversion.h"
@@ -43,6 +44,7 @@ limitations under the License.
 #include "litert/tensor/backends/xnnpack/dequantize.h"
 #include "litert/tensor/backends/xnnpack/graph.h"
 #include "litert/tensor/backends/xnnpack/utils.h"
+#include "litert/tensor/buffer.h"
 #include "litert/tensor/datatypes.h"
 #include "litert/tensor/internal/graph.h"
 #include "litert/tensor/internal/graph_traversal.h"
@@ -254,6 +256,97 @@ bool IsCachedWeightSentinelStub(const NnpackValue& value,
     expected_bytes = num_elements * bytes_per_element;
   }
   return value.data.size() < expected_bytes;
+}
+
+// Returns whether a static packed weight of shape `dims` can be defined using
+// `LazyCpuBuffer::IdentityToken()` instead of its data. XNNPACK reads every
+// single-element static value while optimizing the subgraph, and reads FP32
+// static biases (rank 1) of FP16 operators before the weight cache lookup.
+bool CanDeferLazyWeight(absl::Span<const size_t> dims) {
+  return dims.size() >= 2 &&
+         !absl::c_all_of(dims, [](size_t d) { return d == 1; });
+}
+
+// Returns whether `XnnpackBuildContext::DefineTensorValue` reads the data of
+// the constant tensor `info` while defining it: FP16/BF16 values (rewritten by
+// `xnn_subgraph_optimize`), per-channel values that it dequantizes, blockwise
+// INT8 and affine INT4 values that it re-quantizes on the CPU, and signed INT4
+// values that it biases for KleidiAI when `bias_signed_qb4w`.
+bool ReadsDataWhenDefined(const graph::TensorInformation& info,
+                          const bool bias_signed_qb4w) {
+  if (info.type == Type::kFP16 || info.type == Type::kBF16) {
+    return true;
+  }
+  if (info.quantization == nullptr) {
+    return false;
+  }
+  if (const auto pcq = info.quantization->As<PerChannelAffineQuantization>();
+      pcq.ok()) {
+    if (info.type == Type::kI2 || info.type == Type::kU4) {
+      return false;
+    }
+    const absl::StatusOr<int32_t> scalar_zp =
+        pcq->zero_points.Scalar<int32_t>();
+    const bool is_scalar_quantized =
+        pcq->scales.size() == 1 && info.type != Type::kI4 && scalar_zp.ok();
+    return !is_scalar_quantized && !pcq->zero_points.IsSymmetric();
+  }
+  if (const auto bwq = info.quantization->As<BlockwiseQuantization>();
+      bwq.ok()) {
+    if (info.type == Type::kI8) {
+      return true;
+    }
+    if (info.type != Type::kI4) {
+      return false;
+    }
+    // Lazy quantizations only have their zero points once materialized.
+    bwq->EnsureMaterialized();
+    const absl::StatusOr<int32_t> uniform_zp =
+        bwq->zero_points.Scalar<int32_t>();
+    if (bwq->HasCachedCpuSymmetricFallback() ||
+        (bwq->zero_points.Data<float>().ok() && !uniform_zp.ok())) {
+      return true;
+    }
+    return bias_signed_qb4w && uniform_zp.ok() && *uniform_zp == 0;
+  }
+  return false;
+}
+
+// Returns whether the constant `info` of shape `dims` can be defined using
+// `LazyCpuBuffer::IdentityToken()`: it's an unmaterialized `LazyCpuBuffer`
+// whose data `DefineTensorValue` doesn't read.
+bool IsDeferrableLazyWeight(const graph::TensorInformation& info,
+                            absl::Span<const size_t> dims,
+                            const bool bias_signed_qb4w) {
+  return info.buffer != nullptr &&
+         info.buffer->IsA(LazyCpuBuffer::TypeId()) &&
+         !info.buffer->IsMaterialized() && CanDeferLazyWeight(dims) &&
+         !ReadsDataWhenDefined(info, bias_signed_qb4w);
+}
+
+// Locks the constant `buffer` of the tensor `name` and keeps it alive in
+// `graph`. For a `LazyCpuBuffer`, also records the materialized address as an
+// alias of its `IdentityToken()`, which the weight cache hooks register.
+absl::StatusOr<LockedBufferSpan<const std::byte>> LockConstantBuffer(
+    absl::string_view name, const std::shared_ptr<Buffer>& buffer,
+    XnnpackGraph& graph) {
+  LockedBufferSpan<const std::byte> data = buffer->Lock();
+  if (data.data() == nullptr) {
+    LRT_TENSOR_ASSIGN_OR_RETURN(const size_t expected_bytes,
+                                buffer->ByteSize());
+    if (expected_bytes > 0) {
+      return absl::ResourceExhaustedError(
+          absl::StrCat(name, ": failed to materialize host buffer (",
+                       expected_bytes, " bytes)"));
+    }
+  }
+  graph.keep_alive_buffers().push_back(buffer);
+  if (buffer->IsA(LazyCpuBuffer::TypeId()) && data.data() != nullptr) {
+    graph.weight_aliases().emplace_back(
+        data.data(),
+        static_cast<const LazyCpuBuffer&>(*buffer).IdentityToken());
+  }
+  return data;
 }
 
 }  // namespace
@@ -509,8 +602,18 @@ void XnnpackBuildContext::MarkFcWeightUsageAmbiguous(
 
 absl::StatusOr<uint32_t> XnnpackBuildContext::DefineFullyConnectedWeights(
     const graph::Tensor& weights, const XnnFcWeightContext& fc_ctx) {
+  // XNNPACK only packs the weights, and stops reading their host data, when
+  // the weights and bias are both static.
+  const bool weights_and_bias_static =
+      IsStaticConstant(weights) &&
+      (fc_ctx.bias == nullptr || IsStaticConstant(*fc_ctx.bias));
+  const auto materialize_weights = [&]() -> absl::StatusOr<uint32_t> {
+    return weights_and_bias_static
+               ? DefinePackedWeightValue(weights, /*weights_cache_backed=*/true)
+               : DefineValue(weights);
+  };
   if (!IsSentinelEligibleActivation(fc_ctx)) {
-    LRT_TENSOR_ASSIGN_OR_RETURN(uint32_t id, DefineValue(weights));
+    LRT_TENSOR_ASSIGN_OR_RETURN(uint32_t id, materialize_weights());
     MarkFcWeightUsageAmbiguous(weights);
     return id;
   }
@@ -568,7 +671,7 @@ absl::StatusOr<uint32_t> XnnpackBuildContext::DefineFullyConnectedWeights(
     fc_sentinel_ids_.emplace(key, *sentinel_id);
     return *sentinel_id;
   }
-  LRT_TENSOR_ASSIGN_OR_RETURN(uint32_t id, DefineValue(weights));
+  LRT_TENSOR_ASSIGN_OR_RETURN(uint32_t id, materialize_weights());
   RecordMaterializedFcUsage(weights, fc_ctx);
   return id;
 }
@@ -590,13 +693,27 @@ absl::Status XnnpackBuildContext::DefineTensorValue(const graph::Tensor& tensor,
   }
   uint32_t external_id = is_external ? value.id : XNN_INVALID_VALUE_ID;
   xnn_subgraph_t sg = subgraph();
+  auto& xnn_graph = static_cast<XnnpackGraph&>(*graph_);
 
+  // Defines an unmaterialized lazy packed weight using its
+  // `LazyCpuBuffer::IdentityToken()`, without reading its data.
+  std::shared_ptr<LazyCpuBuffer> deferred_lazy_buffer;
   if (info.buffer && !is_external) {
-    value.data = info.buffer->Lock();
-    graph_->keep_alive_buffers().push_back(info.buffer);
+    if (options_.defer_lazy_packed_weights && defining_cache_backed_weight_ &&
+        IsDeferrableLazyWeight(info, dims,
+                               ShouldBiasSignedQb4wToZeroPoint8())) {
+      deferred_lazy_buffer =
+          std::static_pointer_cast<LazyCpuBuffer>(info.buffer);
+      graph_->keep_alive_buffers().push_back(info.buffer);
+    } else {
+      LRT_TENSOR_ASSIGN_OR_RETURN(
+          value.data, LockConstantBuffer(info.name, info.buffer, xnn_graph));
+    }
   }
+  const bool defer_lazy = deferred_lazy_buffer != nullptr;
 
-  const void* data_ptr = value.data.data();
+  const void* data_ptr = defer_lazy ? deferred_lazy_buffer->IdentityToken()
+                                    : static_cast<const void*>(value.data.data());
   xnn_datatype defined_dtype = GetXnnpackType(value);
   const bool is_non_scalar_2d = dims.size() == 2 && dims[0] > 0 &&
                                 dims[1] > 0 && (dims[0] > 1 || dims[1] > 1);
@@ -604,6 +721,7 @@ absl::Status XnnpackBuildContext::DefineTensorValue(const graph::Tensor& tensor,
   int32_t fp_zero_point = 0;
   int fp_quantized_dim = 0;
   size_t fp_block_size = 0;
+  bool used_dequantized_buffer = false;
 
   if (!info.quantization) {
     LRT_TENSOR_RETURN_IF_ERROR(xnn_define_tensor_value(
@@ -630,6 +748,7 @@ absl::Status XnnpackBuildContext::DefineTensorValue(const graph::Tensor& tensor,
       if (pcq.scales.size() == 1 && channels != 1) {
         graph_->dequantized_buffers().push_back(
             std::vector<float>(channels, pcq.scales[0]));
+        used_dequantized_buffer = true;
         return graph_->dequantized_buffers().back().data();
       }
       if (pcq.scales.size() != channels) {
@@ -647,6 +766,7 @@ absl::Status XnnpackBuildContext::DefineTensorValue(const graph::Tensor& tensor,
         LRT_TENSOR_ASSIGN_OR_RETURN(std::vector<float> channelwise_zps,
                                     pcq.zero_points.CopyAs<float>(channels));
         graph_->dequantized_buffers().push_back(std::move(channelwise_zps));
+        used_dequantized_buffer = true;
         channelwise_zp_ptr = graph_->dequantized_buffers().back().data();
       }
       LRT_TENSOR_RETURN_IF_ERROR(
@@ -668,6 +788,8 @@ absl::Status XnnpackBuildContext::DefineTensorValue(const graph::Tensor& tensor,
             "point of 8"));
       }
       LRT_TENSOR_ASSIGN_OR_RETURN(const float* scales, channel_scales());
+      LRT_TENSOR_RETURN_IF_ERROR(
+          pcq.zero_points.Validate<int32_t>(dims[pcq.quantized_dimension]));
       LRT_TENSOR_RETURN_IF_ERROR(
           xnn_define_channelwise_quantized_tensor_value_v3(
               sg, defined_dtype, /*zero_point=*/8, scales, dims.size(),
@@ -707,6 +829,7 @@ absl::Status XnnpackBuildContext::DefineTensorValue(const graph::Tensor& tensor,
             DequantizeConstantTensor(
                 info, absl::MakeSpan(value.data.data(), value.data.size())));
         graph_->dequantized_buffers().push_back(std::move(f32_data));
+        used_dequantized_buffer = true;
         data_ptr = graph_->dequantized_buffers().back().data();
         defined_dtype = xnn_datatype_fp32;
         LRT_TENSOR_RETURN_IF_ERROR(xnn_define_tensor_value(
@@ -1020,8 +1143,10 @@ absl::Status XnnpackBuildContext::DefineTensorValue(const graph::Tensor& tensor,
 
   // Sentinel stubs carry no weight content, so they must not register content
   // fingerprints (which would clobber the real weight's fingerprint); they
-  // resolve their packed entry by name via weight aliases instead.
-  if (!is_external && data_ptr != nullptr &&
+  // resolve their packed entry by name via weight aliases instead. Deferred
+  // lazy weights have no data to fingerprint either: the weight cache resolves
+  // their `IdentityToken()`.
+  if (!is_external && !defer_lazy && data_ptr != nullptr &&
       !IsCachedWeightSentinelStub(value, dims)) {
     auto& fps =
         static_cast<XnnpackGraph*>(graph_.get())->constant_fingerprints();
@@ -1047,12 +1172,20 @@ absl::Status XnnpackBuildContext::DefineTensorValue(const graph::Tensor& tensor,
     fp.block_size = fp_block_size;
     fps.push_back(std::move(fp));
   }
+  if (used_dequantized_buffer) {
+    xnn_graph.MarkDequantizedValue(value.id);
+  }
+  if (defer_lazy) {
+    xnn_graph.RecordDeferredLazyValue(value.id,
+                                      std::move(deferred_lazy_buffer));
+  }
   return absl::OkStatus();
 }
 
 absl::StatusOr<uint32_t>
 XnnpackBuildContext::DefinePerTensorQuantizedWeightsAsChannelwise(
-    const graph::Tensor& weights) {
+    const graph::Tensor& weights, const WeightRetention retention) {
+  const bool packed_only = retention == WeightRetention::kPackedOnly;
   LRT_TENSOR_ASSIGN_OR_RETURN(const graph::TensorInformation& info,
                               graph::GetInfo(weights));
   NnpackValue value;
@@ -1088,19 +1221,36 @@ XnnpackBuildContext::DefinePerTensorQuantizedWeightsAsChannelwise(
         ": negative dimensions are not supported in constant weights."));
   }
   std::vector<size_t> dims(value.info.shape.begin(), value.info.shape.end());
-  value.data = value.info.buffer->Lock();
-  graph_->keep_alive_buffers().push_back(value.info.buffer);
+  auto& xnn_graph = static_cast<XnnpackGraph&>(*graph_);
+  // Only packed weights can be defined without their data (see
+  // `DefineTensorValue`): XNNPACK's fully connected operator, the only user of
+  // these weights, looks them up in the weights cache first.
+  const bool defer_lazy =
+      options_.defer_lazy_packed_weights && packed_only &&
+      IsDeferrableLazyWeight(value.info, dims,
+                             ShouldBiasSignedQb4wToZeroPoint8());
+  const void* data_ptr = nullptr;
+  if (defer_lazy) {
+    data_ptr =
+        static_cast<const LazyCpuBuffer&>(*value.info.buffer).IdentityToken();
+    graph_->keep_alive_buffers().push_back(value.info.buffer);
+  } else {
+    LRT_TENSOR_ASSIGN_OR_RETURN(
+        value.data,
+        LockConstantBuffer(info.name, value.info.buffer, xnn_graph));
+    data_ptr = value.data.data();
+  }
   graph_->dequantized_buffers().emplace_back(dims[0], pcq.scales[0]);
   const float* scales = graph_->dequantized_buffers().back().data();
   LRT_TENSOR_RETURN_IF_ERROR(xnn_define_channelwise_quantized_tensor_value_v3(
       subgraph(), xnn_datatype_qcint8, zero_point, scales, dims.size(),
-      /*channel_dim=*/0, dims.data(), value.data.data(), XNN_INVALID_VALUE_ID,
+      /*channel_dim=*/0, dims.data(), data_ptr, XNN_INVALID_VALUE_ID,
       /*flags=*/0, &value.id, /*channelwise_zero_point=*/nullptr))
       << "Could not define per-tensor quantized weights as channelwise "
          "quantized weights.";
   // As in `DefineTensorValue`, cached-weight sentinel stubs have no content to
   // fingerprint; they resolve their packed entry by name.
-  if (value.data.data() != nullptr &&
+  if (!defer_lazy && value.data.data() != nullptr &&
       !IsCachedWeightSentinelStub(value, dims)) {
     XnnConstantFingerprint fp;
     fp.data_ptr = value.data.data();
@@ -1124,9 +1274,17 @@ XnnpackBuildContext::DefinePerTensorQuantizedWeightsAsChannelwise(
         ->constant_fingerprints()
         .push_back(std::move(fp));
   }
+  xnn_graph.MarkDequantizedValue(value.id);
+  if (defer_lazy) {
+    xnn_graph.RecordDeferredLazyValue(
+        value.id, std::static_pointer_cast<LazyCpuBuffer>(value.info.buffer));
+  }
+  if (!packed_only) {
+    xnn_graph.MarkRuntimeReadValue(value.id);
+  }
   // The value isn't in the tensor index: the other consumers of `weights` get
   // the per-tensor quantized value.
-  value.packed_only = true;
+  value.packed_only = packed_only;
   graph_->mutable_values().push_back(std::move(value));
   return graph_->mutable_values().back().id;
 }

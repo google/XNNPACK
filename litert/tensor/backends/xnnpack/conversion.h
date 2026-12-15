@@ -39,6 +39,7 @@ limitations under the License.
 #include "litert/tensor/internal/graph.h"
 #include "litert/tensor/internal/type_id.h"
 #include "litert/tensor/tensor.h"
+#include "litert/tensor/utils/macros.h"
 
 namespace litert::tensor {
 
@@ -94,6 +95,14 @@ using XnnPrepackedWeightLookup =
 
 struct XnnpackBuildOptions {
   XnnPrepackedWeightLookup prepacked_weight_lookup;
+  // Defines unmaterialized `LazyCpuBuffer` packed weights that XNNPACK looks
+  // up in the weights cache (see
+  // `XnnpackBuildContext::DefinePackedWeightValue()`) using their
+  // `IdentityToken()` instead of their data, so that warm weight cache hits
+  // skip unpacking them. The caller must create the runtime through a weights
+  // cache that resolves the tokens, and rebuild the graph without deferral if
+  // it misses (see `XnnpackRunner::CreateRuntime()`).
+  bool defer_lazy_packed_weights = false;
 };
 
 // Context from `FullyConnectedOperation::ToXnnpack` needed to match a
@@ -131,6 +140,56 @@ class XnnpackBuildContext : public NnpackBuildContext {
     return static_cast<XnnpackGraph&>(*graph_).GetSubgraph();
   }
 
+  // Defines `tensor` and marks it as read at runtime (`xnn_setup_runtime_v2` /
+  // `xnn_invoke_runtime`), so its backing buffer stays pinned after
+  // `xnn_create_runtime_v4`.
+  absl::StatusOr<uint32_t> DefineValue(const graph::Tensor& tensor) override {
+    LRT_TENSOR_ASSIGN_OR_RETURN(uint32_t id,
+                                NnpackBuildContext::DefineValue(tensor));
+    static_cast<XnnpackGraph&>(*graph_).MarkRuntimeReadValue(id);
+    return id;
+  }
+
+  // Defines a static weight or bias tensor that XNNPACK packs during
+  // `xnn_create_runtime_v4` (e.g. FullyConnected or Conv2D weights/bias) and
+  // does not read again during `xnn_setup_runtime_v2` or `xnn_invoke_runtime`.
+  // Its host buffer can be released after `xnn_create_runtime_v4` unless
+  // another op also defines the same tensor via `DefineValue`.
+  //
+  // Pass `weights_cache_backed` only when the XNNPACK operator looks up the
+  // packed weight in the weights cache before reading its data (fully
+  // connected), which lets `options_.defer_lazy_packed_weights` define it using
+  // `LazyCpuBuffer::IdentityToken()`. Other operators always get the data: e.g.
+  // XNNPACK's batch matmul ignores the weights cache, and the NCHW and FP16
+  // weight convolution paths read the filter before looking it up.
+  absl::StatusOr<uint32_t> DefinePackedWeightValue(
+      const graph::Tensor& tensor, const bool weights_cache_backed = false) {
+    const bool prev = defining_cache_backed_weight_;
+    defining_cache_backed_weight_ = weights_cache_backed;
+    absl::StatusOr<uint32_t> id = NnpackBuildContext::DefineValue(tensor);
+    defining_cache_backed_weight_ = prev;
+    return id;
+  }
+
+  // Returns whether XNNPACK sees `tensor` as static data: it has a host buffer
+  // and isn't an external output, which is defined without data.
+  bool IsStaticConstant(const graph::Tensor& tensor) const {
+    absl::StatusOr<const graph::TensorInformation&> info =
+        graph::GetInfo(tensor);
+    return info.ok() && info->buffer != nullptr &&
+           !graph_->external_outputs().contains(tensor);
+  }
+
+  // How the consumer of a packed weight reads its data.
+  enum class WeightRetention {
+    // Only packed during `xnn_create_runtime_v4`, so the host data can be
+    // released afterwards.
+    kPackedOnly,
+    // Also read during `xnn_setup_runtime_v2`, e.g. by an operator with
+    // dynamic weights or bias, so the host data stays pinned.
+    kRuntimeRead,
+  };
+
   // Defines the weight input (`op.inputs[1]`) of a `FullyConnected` op.
   // Unlike `DefineValue`, permits the zero-rematerialization prepacked-weight
   // sentinel path when `options_.prepacked_weight_lookup` is set and the bias
@@ -153,7 +212,8 @@ class XnnpackBuildContext : public NnpackBuildContext {
   // input. The value isn't shared with the other consumers of `weights`, which
   // keep the per-tensor quantized value.
   absl::StatusOr<uint32_t> DefinePerTensorQuantizedWeightsAsChannelwise(
-      const graph::Tensor& weights);
+      const graph::Tensor& weights,
+      WeightRetention retention = WeightRetention::kPackedOnly);
 
   // Controls whether signed `Type::kI4` blockwise weights (`zero_point == 0`)
   // are biased to unsigned (`zero_point == 8`, `byte ^ 0x88`) for Arm64
@@ -242,9 +302,14 @@ class XnnpackBuildContext : public NnpackBuildContext {
   absl::flat_hash_map<size_t, const float*> dummy_f32_scales_;
   absl::flat_hash_map<size_t, std::shared_ptr<const std::vector<bf16_t>>>
       dummy_bf16_scales_;
+  // Whether the value being defined is a packed weight that XNNPACK looks up
+  // in the weights cache (see `DefinePackedWeightValue()`), which
+  // `options_.defer_lazy_packed_weights` may define without its data.
+  bool defining_cache_backed_weight_ = false;
 };
 
-// Builds an XNNPACK graph from the given outputs.
+// Builds an XNNPACK graph from the given outputs. See
+// `XnnpackBuildOptions::defer_lazy_packed_weights` for deferred lazy weights.
 absl::StatusOr<std::unique_ptr<XnnpackGraph>> BuildXnnpackGraph(
     std::vector<TensorHandle> outputs, XnnpackBuildOptions options = {});
 

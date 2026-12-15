@@ -25,10 +25,13 @@ limitations under the License.
 #include <vector>
 
 #include "include/xnnpack.h"
+#include "absl/container/flat_hash_map.h"
+#include "absl/container/flat_hash_set.h"
 #include "absl/status/status.h"
 #include "litert/tensor/arithmetic_graph.h"
 #include "litert/tensor/backends/common_nnpack/graph.h"
 #include "litert/tensor/backends/xnnpack/utils.h"
+#include "litert/tensor/buffer.h"
 #include "litert/tensor/datatypes.h"
 #include "litert/tensor/utils/macros.h"
 
@@ -110,6 +113,10 @@ class XnnpackGraph : public NnpackGraph {
     return absl::OkStatus();
   }
 
+  // Deletes the underlying `xnn_subgraph_t` once a runtime has been created
+  // from it.
+  void ResetSubgraph() { subgraph_.reset(); }
+
   ~XnnpackGraph() override = default;
 
   xnn_subgraph_t GetSubgraph() const { return subgraph_.get(); }
@@ -121,6 +128,69 @@ class XnnpackGraph : public NnpackGraph {
   }
   const std::vector<XnnConstantFingerprint>& constant_fingerprints() const {
     return constant_fingerprints_;
+  }
+
+  // Marks `value_id` as read directly from `xnn_runtime_value.data` during
+  // `xnn_setup_runtime_v2` / `xnn_invoke_runtime` (i.e. not packed away during
+  // `xnn_create_runtime_v4`), so its backing buffer must outlive the runtime.
+  void MarkRuntimeReadValue(uint32_t value_id) {
+    runtime_read_value_ids_.insert(value_id);
+  }
+  bool IsRuntimeReadValue(uint32_t value_id) const {
+    return runtime_read_value_ids_.contains(value_id);
+  }
+
+  // Records that `value_id` points into the `dequantized_buffers()` entries
+  // added since the previous call, so they can be released with the value.
+  // Call it right after defining each value that added entries.
+  void MarkDequantizedValue(uint32_t value_id) {
+    std::vector<size_t>& indices = dequantized_buffer_indices_[value_id];
+    for (size_t i = num_assigned_dequantized_buffers_;
+         i < dequantized_buffers().size(); ++i) {
+      indices.push_back(i);
+    }
+    num_assigned_dequantized_buffers_ = dequantized_buffers().size();
+  }
+
+  // Frees the `dequantized_buffers()` entries of the values that aren't read
+  // at runtime (see `MarkRuntimeReadValue()`). Entries that weren't recorded
+  // for a value with `MarkDequantizedValue()` stay allocated.
+  void ReleaseDequantizedBuffersNotReadAtRuntime() {
+    for (const auto& [value_id, indices] : dequantized_buffer_indices_) {
+      if (IsRuntimeReadValue(value_id)) {
+        continue;
+      }
+      for (const size_t i : indices) {
+        std::vector<float>().swap(dequantized_buffers()[i]);
+      }
+    }
+    bool all_released = true;
+    for (const std::vector<float>& buffer : dequantized_buffers()) {
+      all_released = all_released && buffer.capacity() == 0;
+    }
+    if (all_released) {
+      dequantized_buffers().clear();
+      dequantized_buffers().shrink_to_fit();
+    }
+  }
+
+  // Releases build-time tracking sets once post-compile eviction has run.
+  void ClearBuildMetadata() {
+    runtime_read_value_ids_.clear();
+    dequantized_buffer_indices_.clear();
+    deferred_lazy_values_.clear();
+  }
+
+  // Records a packed-weight value defined using `buffer->IdentityToken()`
+  // without materializing `buffer`.
+  void RecordDeferredLazyValue(uint32_t value_id,
+                               std::shared_ptr<LazyCpuBuffer> buffer) {
+    deferred_lazy_values_.emplace(value_id, std::move(buffer));
+  }
+  bool HasDeferredLazyValues() const { return !deferred_lazy_values_.empty(); }
+  const absl::flat_hash_map<uint32_t, std::shared_ptr<LazyCpuBuffer>>&
+  deferred_lazy_values() const {
+    return deferred_lazy_values_;
   }
 
   struct BiasedQb4wBuffer {
@@ -150,8 +220,16 @@ class XnnpackGraph : public NnpackGraph {
  private:
   UniquePtr subgraph_;
   std::vector<XnnConstantFingerprint> constant_fingerprints_;
+  absl::flat_hash_set<uint32_t> runtime_read_value_ids_;
+  // The `dequantized_buffers()` indices of each value recorded with
+  // `MarkDequantizedValue()`.
+  absl::flat_hash_map<uint32_t, std::vector<size_t>>
+      dequantized_buffer_indices_;
+  size_t num_assigned_dequantized_buffers_ = 0;
   std::vector<BiasedQb4wBuffer> biased_qb4w_buffers_;
   std::vector<std::pair<const void*, const void*>> weight_aliases_;
+  absl::flat_hash_map<uint32_t, std::shared_ptr<LazyCpuBuffer>>
+      deferred_lazy_values_;
 };
 
 }  // namespace litert::tensor

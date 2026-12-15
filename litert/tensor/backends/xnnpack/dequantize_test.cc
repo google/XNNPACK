@@ -198,6 +198,15 @@ TEST(XnnpackDequantizeTest, DequantizeConstantTensorInt4OddSize) {
               IsOkAndHolds(Pointwise(FloatEq(), {1.0f, 4.0f, 12.0f})));
 }
 
+TEST(XnnpackDequantizeTest, DequantizeConstantTensorUInt4) {
+  const graph::TensorInformation info =
+      PerChannelInfo(Type::kU4, {2, 2}, {0.5f, 0.25f}, {8, 0});
+  // Channel 0: (0 - 8)*0.5 = -4.0, (15 - 8)*0.5 = 3.5
+  // Channel 1: (1 - 0)*0.25 = 0.25, (14 - 0)*0.25 = 3.5
+  EXPECT_THAT(Dequantize(info, std::vector<uint4_t>{{0, 15}, {1, 14}}),
+              IsOkAndHolds(Pointwise(FloatEq(), {-4.0f, 3.5f, 0.25f, 3.5f})));
+}
+
 TEST(XnnpackDequantizeTest, DequantizeConstantTensorInt2) {
   const graph::TensorInformation info =
       PerChannelInfo(Type::kI2, {4}, {0.5f, 0.5f, 0.5f, 0.5f}, {});
