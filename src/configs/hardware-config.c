@@ -419,11 +419,7 @@ static void init_hardware_config(void) {
   set_arch_flag(xnn_arch_arm_sve, cpuinfo_has_arm_sve());
   set_arch_flag(xnn_arch_arm_sve2,
                 XNN_ENABLE_ARM_SVE2 && cpuinfo_has_arm_sve2());
-  // TODO(b/581442477): Remove once
-  // https://github.com/pytorch/cpuinfo/issues/442 is fixed and smelen is
-  // implemented for Windows ARM.
-  const bool use_arm_sme =
-      cpuinfo_has_arm_sme() && cpuinfo_get_max_arm_sme_length() > 0;
+  const bool use_arm_sme = cpuinfo_has_arm_sme();
   set_arch_flag(xnn_arch_arm_sme, XNN_ENABLE_ARM_SME && use_arm_sme);
   set_arch_flag(xnn_arch_arm_sme2,
                 XNN_ENABLE_ARM_SME2 && use_arm_sme && cpuinfo_has_arm_sme2());
