@@ -1610,4 +1610,93 @@ TEST(SUBGRAPH_FP16, optimize_is_idempotent) {
   ASSERT_EQ(tester.Status(), xnn_status_success);
 }
 
+TEST(SUBGRAPH_FP16, no_external_inputs_with_external_output) {
+  // external qint8 input[0] -> [convert] -> internal fp32[internal_id] ->
+  // [square] -> external fp32 output[1].
+  // When rewriting for FP16, there are 0 external FP32 inputs and 1 external
+  // FP32 output. After inserting the output Convert node, output_node points
+  // to node 1 (the square node), so output_node == node. The cursor must still
+  // decrement so node 0 does not overwrite node 1 on the next iteration.
+  SubgraphTester tester(2);
+  uint32_t internal_id = XNN_INVALID_VALUE_ID;
+  tester.AddInputTensor({1, 4}, xnn_datatype_qint8, {0, 1.0f}, 0)
+      .AddInternalDynamicTensorF32({1, 4}, &internal_id)
+      .AddOutputTensorF32({1, 4}, 1)
+      .AddConvert(0, internal_id)
+      .AddUnary(xnn_unary_square, /*params=*/nullptr, internal_id, 1)
+      .RewriteForFp16();
+
+  ASSERT_EQ(tester.NumNodes(), 3);
+  ASSERT_EQ(tester.Node(0)->type, xnn_node_type_unary_elementwise);
+  ASSERT_EQ(tester.Node(0)->unary_operator, xnn_unary_convert);
+  ASSERT_EQ(tester.Node(1)->type, xnn_node_type_unary_elementwise);
+  ASSERT_EQ(tester.Node(1)->unary_operator, xnn_unary_square);
+  ASSERT_EQ(tester.Node(2)->type, xnn_node_type_convert);
+
+  ASSERT_EQ(tester.Node(0)->inputs[0], 0);
+  ASSERT_EQ(tester.Node(0)->outputs[0], internal_id);
+  ASSERT_EQ(tester.Node(1)->inputs[0], internal_id);
+  ASSERT_EQ(tester.Node(2)->inputs[0], tester.Node(1)->outputs[0]);
+  ASSERT_EQ(tester.Node(2)->outputs[0], 1);
+  ASSERT_EQ(tester.Value(internal_id)->datatype, xnn_datatype_fp16);
+  ASSERT_EQ(tester.Value(tester.Node(2)->inputs[0])->producer, 1);
+
+  // Also verify end-to-end execution with a reused shared workspace when FP16
+  // is supported by the hardware config.
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  if (hardware_config != nullptr &&
+      xnn_is_f16_compatible_config(hardware_config)) {
+    xnn_workspace_t workspace = nullptr;
+    ASSERT_EQ(xnn_status_success, xnn_create_workspace(&workspace));
+    std::unique_ptr<xnn_workspace, decltype(&xnn_release_workspace)>
+        auto_workspace(workspace, xnn_release_workspace);
+
+    // First runtime writes non-zero data into the shared workspace.
+    SubgraphTester seed_tester(2);
+    uint32_t seed_internal_id = XNN_INVALID_VALUE_ID;
+    xnnpack::Buffer<float> seed_input(4, xnnpack::XnnExtraBytes);
+    const std::array<float, 4> seed_values = {7.0f, 8.0f, 9.0f, 10.0f};
+    std::copy(seed_values.begin(), seed_values.end(), seed_input.begin());
+    std::vector<float> seed_output(4, 0.0f);
+    seed_tester.AddInputTensor({1, 4}, seed_input.data(), 0)
+        .AddInternalDynamicTensorF32({1, 4}, &seed_internal_id)
+        .AddOutputTensor({1, 4}, seed_output.data(), 1)
+        .AddUnary(xnn_unary_square, /*params=*/nullptr, 0, seed_internal_id)
+        .AddUnary(xnn_unary_abs, /*params=*/nullptr, seed_internal_id, 1);
+    ASSERT_EQ(xnn_status_success,
+              seed_tester.CreateRuntime(
+                  /*weights_cache=*/nullptr, workspace, /*threadpool=*/nullptr,
+                  xnn_test_runtime_flags() | XNN_FLAG_FORCE_FP16_INFERENCE));
+    seed_tester.ReshapeRuntime().SetupRuntime();
+    ASSERT_EQ(xnn_status_success, seed_tester.InvokeRuntime());
+
+    // Second runtime shares the workspace and has 0 external FP32 inputs and
+    // 1 external FP32 output.
+    SubgraphTester rt_tester(2);
+    uint32_t rt_internal_id = XNN_INVALID_VALUE_ID;
+    xnnpack::Buffer<int8_t> q_input(4, xnnpack::XnnExtraBytes);
+    const std::array<int8_t, 4> q_values = {2, -3, 4, -5};
+    std::copy(q_values.begin(), q_values.end(), q_input.begin());
+    std::array<float, 4> output = {0.0f, 0.0f, 0.0f, 0.0f};
+    rt_tester.AddInputTensor({1, 4}, xnn_datatype_qint8, {0, 1.0f}, 0)
+        .SetupExternalTensor(q_input.data(), 0)
+        .AddInternalDynamicTensorF32({1, 4}, &rt_internal_id)
+        .AddOutputTensor({1, 4}, output.data(), 1)
+        .AddConvert(0, rt_internal_id)
+        .AddUnary(xnn_unary_square, /*params=*/nullptr, rt_internal_id, 1);
+    ASSERT_EQ(xnn_status_success,
+              rt_tester.CreateRuntime(
+                  /*weights_cache=*/nullptr, workspace, /*threadpool=*/nullptr,
+                  xnn_test_runtime_flags() | XNN_FLAG_FORCE_FP16_INFERENCE));
+    rt_tester.ReshapeRuntime().SetupRuntime();
+    ASSERT_EQ(xnn_status_success, rt_tester.InvokeRuntime());
+
+    EXPECT_FLOAT_EQ(output[0], 4.0f);
+    EXPECT_FLOAT_EQ(output[1], 9.0f);
+    EXPECT_FLOAT_EQ(output[2], 16.0f);
+    EXPECT_FLOAT_EQ(output[3], 25.0f);
+  }
+}
+
 }  // namespace xnnpack

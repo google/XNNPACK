@@ -1507,7 +1507,7 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
     }
   }
 
-  struct xnn_node* output_node = &subgraph->nodes[subgraph->num_nodes - 1];
+  uint32_t output_node_idx = subgraph->num_nodes;
   for (uint32_t n = num_original_nodes; n != 0; n--) {
     const struct xnn_node* node = &subgraph->nodes[n - 1];
     // Insert Convert nodes for outputs
@@ -1519,21 +1519,24 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
         xnn_log_debug("Inserted FP16->FP32 Convert Node from tensor #%" PRIu32
                       " to output tensor #%" PRIu32,
                       value->id, fp32_id);
+        assert(output_node_idx > 0);
+        output_node_idx -= 1;
+        struct xnn_node* output_node = &subgraph->nodes[output_node_idx];
         const uint32_t output_node_id = output_node->id;
-        assert(output_node >= subgraph->nodes);
         xnn_node_clear(output_node);
         output_node->id = output_node_id;
         xnn_init_convert_node(output_node, value->id, fp32_id, 0 /* flags */);
-        output_node -= 1;
       }
     }
     // Move the Node to the new location
-    if (output_node != node) {
+    assert(output_node_idx > 0);
+    output_node_idx -= 1;
+    if (output_node_idx != n - 1) {
+      struct xnn_node* output_node = &subgraph->nodes[output_node_idx];
       const uint32_t output_node_id = output_node->id;
-      assert(output_node >= subgraph->nodes);
       memcpy(output_node, node, sizeof(struct xnn_node));
       output_node->id = output_node_id;
-      output_node -= 1;
+      node = output_node;
     }
     // Insert Convert nodes for inputs
     for (uint32_t i = 0; i < node->num_inputs; i++) {
@@ -1551,12 +1554,13 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
           xnn_log_debug("Inserted FP32->FP16 Convert Node from tensor #%" PRIu32
                         " to tensor #%" PRIu32,
                         fp32_id, value->id);
+          assert(output_node_idx > 0);
+          output_node_idx -= 1;
+          struct xnn_node* output_node = &subgraph->nodes[output_node_idx];
           const uint32_t output_node_id = output_node->id;
-          assert(output_node >= subgraph->nodes);
           xnn_node_clear(output_node);
           output_node->id = output_node_id;
           xnn_init_convert_node(output_node, fp32_id, value->id, 0 /* flags */);
-          output_node -= 1;
         }
       }
     }
