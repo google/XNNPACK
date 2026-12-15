@@ -2116,7 +2116,7 @@ void GEMMBenchmark(benchmark::State& state,
   xnnpack::fill_uniform_random_bits(k.data(), k.size(), rng);
 
   // Create a fake `gemm_config` for the packing functions.
-  struct xnn_gemm_config gemm_config;
+  struct xnn_gemm_config gemm_config = {};
   gemm_config.mr = static_cast<uint32_t>(mr_value);
   gemm_config.mr_packed = static_cast<uint32_t>(mr_packed_value);
   gemm_config.nr = static_cast<uint32_t>(nr_value);
@@ -2131,7 +2131,7 @@ void GEMMBenchmark(benchmark::State& state,
   const size_t num_buffers =
       1 + benchmark::utils::DivideRoundUp<size_t>(
               benchmark::utils::GetMaxCacheSize(),
-              sizeof(float) * (packed_w_size + c_elements));
+              packed_w_size + sizeof(float) * c_elements);
 
   xnnpack::Buffer<char, XNN_ALLOCATION_ALIGNMENT> w(packed_w_size *
                                                     num_buffers);
@@ -2146,7 +2146,7 @@ void GEMMBenchmark(benchmark::State& state,
                                          input_qp8.data());
 
   // RHS packing
-  xnnpack::Buffer<xnn_float16> kernel_scale2d(nc * k2 / bl);
+  xnnpack::Buffer<uint16_t> kernel_scale2d(nc * k2 / bl);
   std::generate(kernel_scale2d.begin(), kernel_scale2d.end(),
                 [&]() { return math_cvt_bf16_fp32(scalerng()); });
   const xnn_qs8_qc4w_packing_params packing_params = {/*input_zero_point=*/1,
@@ -2162,15 +2162,19 @@ void GEMMBenchmark(benchmark::State& state,
                /*init_extra_data1_fn=*/
                nullptr,
                /*extra_data1=*/kernel_scale2d.data(),
-               /*extra_data1_size=*/sizeof(float),
+               /*extra_data1_size=*/sizeof(uint16_t),
                /*packed_weights_ptr=*/w.data(), &packing_params);
+  for (size_t i = 1; i < num_buffers; ++i) {
+    std::copy(w.begin(), w.begin() + packed_w_size,
+              w.begin() + i * packed_w_size);
+  }
 
   xnnpack::Buffer<float> c(c_elements * num_buffers);
 
   // Prepare parameters.
   xnn_f32_qb4w_minmax_params minmax_params;
-  init_params(&minmax_params, std::numeric_limits<int8_t>::min(),
-              std::numeric_limits<int8_t>::max(), 8, bl);
+  init_params(&minmax_params, -std::numeric_limits<float>::infinity(),
+              std::numeric_limits<float>::infinity(), 8, bl);
 
   size_t buffer_index = 0;
   for (auto _ : state) {
@@ -2184,11 +2188,11 @@ void GEMMBenchmark(benchmark::State& state,
     buffer_index = (buffer_index + 1) % num_buffers;
     state.ResumeTiming();
 
-    for (uint32_t m = 0; m < mc; m += mr_value) {
-      const uint32_t mb = min(mc - m, mr_value);
+    for (size_t m = 0; m < mc; m += mr_value) {
+      const size_t mb = min(mc - m, mr_value);
       gemm(mb, nc, kc,
-           input_qp8.data() +
-               xnn_x8_packq_f32qp8_packed_offset(m, kc, mr_value, kr, sr),
+           input_qp8.data() + xnn_x8_packq_f32qp8_packed_offset(
+                                  m, kc, mr_packed_value, kr, sr),
            w.data() + packed_w_size * buffer_index,
            c.data() + (buffer_index * mc + m) * nc, nc * sizeof(float),
            sizeof(float), &minmax_params);

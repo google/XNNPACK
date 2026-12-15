@@ -753,6 +753,73 @@ std::vector<GemmTestParams> CreateTests(
         , test_func, arch_flags)
         .loop_k(k_block, k_block * 12, k_block, LoopStepType::Linear)
         .loop_bl(32, k_block * 32, 32));
+  $if INPUT_DATATYPE == "qp8" and WEIGHTS_DATATYPE == "qb4w" and ISA in ["sme", "sme2"]:
+    gemm_tests.push_back(GemmTestParams(
+        "n_gt_nr",
+        tester.clone()
+            .m(mr).k(k_block * 2)
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags)
+        .loop_n(nr + 1, nr > 0 ? nr * 2 - 1 : size_t{1}));
+    gemm_tests.push_back(GemmTestParams(
+        "n_gt_nr_subtile",
+        tester.clone()
+            .k(k_block * 2)
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags)
+        .loop_n(nr + 1, nr > 0 ? nr * 2 - 1 : size_t{1})
+        .loop_m(1, mr));
+    gemm_tests.push_back(GemmTestParams(
+        "n_div_nr",
+        tester.clone()
+            .m(mr).k(k_block * 2)
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags)
+        .loop_n(nr * 2, nr * 3, nr > 0 ? static_cast<size_t>(nr) : 1, LoopStepType::Linear));
+    gemm_tests.push_back(GemmTestParams(
+        "strided_cm",
+        tester.clone()
+            .m(mr).n(nr).k(k_block * 2)
+            .cm_stride(xnnpack::NextPrime(nr + 1))
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags));
+    gemm_tests.push_back(GemmTestParams(
+        "min",
+        tester.clone()
+            .m(mr).n(nr).k(k_block * 2)
+            .min(0.0f)
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags));
+    gemm_tests.push_back(GemmTestParams(
+        "max",
+        tester.clone()
+            .m(mr).n(nr).k(k_block * 2)
+            .max(0.0f)
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags));
+    gemm_tests.push_back(GemmTestParams(
+        "n_gt_nr_bl",
+        tester.clone()
+            .m(mr).n(nr * 2 + 3)
+            .b_zero_point(8)
+        , test_func, arch_flags)
+        .loop_k(k_block * 2, k_block * 8, k_block * 2, LoopStepType::Linear)
+        .loop_bl(32, 128, 32));
+    gemm_tests.push_back(GemmTestParams(
+        "n_gt_nr_bl_subtile",
+        tester.clone()
+            .n(nr * 2 + 3)
+            .b_zero_point(8)
+        , test_func, arch_flags)
+        .loop_k(k_block * 4, k_block * 8, k_block * 4, LoopStepType::Linear)
+        .loop_bl(64, 128, 64)
+        .loop_m(1, mr));
 
   $if INPUT_DATATYPE in ['qs8', 'qd8']:
     gemm_tests.push_back(GemmTestParams(

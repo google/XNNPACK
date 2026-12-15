@@ -1064,6 +1064,7 @@ jobs:
             --disk_cache=/home/xnnpack/.cache/bazel/disk_cache \
             ${BAZEL_DEFINES} \
             //test:qs8_qc8w_igemm_minmax_fp32_test \
+            //test:qp8_f32_qb4w_gemm_minmax_test \
             //test:qp8_f32_qc4w_gemm_minmax_test \
             //test:qp8_f32_qc8w_gemm_minmax_test \
             //test:pf32_gemm_minmax_test \
@@ -1092,6 +1093,7 @@ jobs:
             --test_tag_filters=-not_run:arm,-noemulator \
             ${BAZEL_DEFINES} \
             //test:qs8_qc8w_igemm_minmax_fp32_test \
+            //test:qp8_f32_qb4w_gemm_minmax_test \
             //test:qp8_f32_qc4w_gemm_minmax_test \
             //test:qp8_f32_qc8w_gemm_minmax_test \
             //test:pf32_gemm_minmax_test \
@@ -1101,6 +1103,27 @@ jobs:
             //test:x8_pack_lh_test \
             //test:x8_packq_test \
             //test:packing_test \
+            --cache_test_results=no \
+            --test_filter="*SME*:*sme*" \
+            --test_output=errors \
+            --test_timeout=600 \
+            --local_test_jobs=$(nproc)
+
+      - name: Run qp8-f32-qb4w microkernel tests (SVL=512)
+        if: ${{ inputs.run-tests }}
+        run: |
+          bazel test \
+            -c opt \
+            --copt=-g1 \
+            --copt=-DGOOGLE_COMMANDLINEFLAGS_FULL_API=1 \
+            --platforms=//build_config:aarch64_linux \
+            --run_under="qemu-aarch64 -cpu max,sme-default-vector-length=64 " \
+            --dynamic_mode=off \
+            --features=fully_static_link \
+            --disk_cache=/home/xnnpack/.cache/bazel/disk_cache \
+            --test_tag_filters=-not_run:arm,-noemulator \
+            ${BAZEL_DEFINES} \
+            //test:qp8_f32_qb4w_gemm_minmax_test \
             --cache_test_results=no \
             --test_filter="*SME*:*sme*" \
             --test_output=errors \

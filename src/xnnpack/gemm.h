@@ -4343,6 +4343,30 @@ DECLARE_QP8_F32_QB4W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_qp8_f32_qb4w_gemm_minmax_ukernel_16x64c8s2__neonsme2)
 #endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_KLEIDIAI
 
+#if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE
+XNN_INTERNAL size_t
+xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2_get_mr(void);
+XNN_INTERNAL size_t
+xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2_get_nr(void);
+DECLARE_QP8_F32_QB4W_GEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2)
+#endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE
+
+#if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+XNN_INTERNAL size_t
+xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme_get_mr(void);
+XNN_INTERNAL size_t
+xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme_get_nr(void);
+XNN_INTERNAL size_t
+xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme_get_mr(void);
+XNN_INTERNAL size_t
+xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme_get_nr(void);
+DECLARE_QP8_F32_QB4W_GEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme)
+DECLARE_QP8_F32_QB4W_GEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme)
+#endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+
 #define DECLARE_QD8_F32_QC2W_GEMM_MINMAX_UKERNEL_FUNCTION(fn_name)       \
   XNN_INTERNAL void fn_name(                                             \
       size_t mr, size_t nc, size_t kc, const int8_t* a, size_t a_stride, \

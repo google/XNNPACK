@@ -109,6 +109,134 @@ std::vector<GemmTestParams> CreateTests1(
   return gemm_tests;
 }
 
+// NOLINTNEXTLINE(clang-diagnostic-unused-function)
+std::vector<GemmTestParams> CreateTests2(
+    size_t k_block, size_t adj_k_block,
+    ConstantOrFunction mr, ConstantOrFunction nr, size_t kr, size_t sr,
+    ConstantOrFunction mr_packed,
+    bool is_igemm,
+    bool unsigned_inputs,
+    uint8_t planes,
+    std::function<void(GemmMicrokernelTester& tester)> test_func,
+    uint64_t arch_flags = 0) {
+  std::string kbs = std::to_string(k_block);
+
+  const GemmMicrokernelTester tester = GemmMicrokernelTester()
+      .mr(mr).nr(nr).kr(kr).sr(sr).mr_packed(mr_packed).unsigned_inputs(unsigned_inputs).planes(planes);
+
+  std::vector<GemmTestParams> gemm_tests;
+  gemm_tests.reserve(42);
+
+  gemm_tests.push_back(GemmTestParams(
+      "k_eq_" + kbs,
+      tester.clone()
+          .m(mr).n(nr).k(k_block)
+          .b_zero_point(8)
+          .bl(32)
+      , test_func, arch_flags));
+  gemm_tests.push_back(GemmTestParams(
+      "k_eq_" + kbs + "_subtile",
+      tester.clone()
+          .k(k_block)
+          .b_zero_point(8)
+          .bl(32)
+      , test_func, arch_flags)
+      .loop_n(1, nr)
+      .loop_m(1, mr));
+  gemm_tests.push_back(GemmTestParams(
+      "k_eq_" + kbs + "_subtile_m",
+      tester.clone()
+          .n(nr).k(k_block)
+          .b_zero_point(8)
+          .bl(32)
+      , test_func, arch_flags)
+      .loop_m(1, mr));
+  gemm_tests.push_back(GemmTestParams(
+      "k_eq_" + kbs + "_subtile_n",
+      tester.clone()
+          .m(mr).k(k_block)
+          .b_zero_point(8)
+          .bl(32)
+      , test_func, arch_flags)
+      .loop_n(1, nr));
+  gemm_tests.push_back(GemmTestParams(
+      "bl",
+      tester.clone()
+          .m(mr).n(nr).k(k_block * 12)
+          .b_zero_point(8)
+      , test_func, arch_flags)
+      .loop_k(k_block, k_block * 12, k_block, LoopStepType::Linear)
+      .loop_bl(32, k_block * 32, 32));
+  gemm_tests.push_back(GemmTestParams(
+      "n_gt_nr",
+      tester.clone()
+          .m(mr).k(k_block * 2)
+          .b_zero_point(8)
+          .bl(32)
+      , test_func, arch_flags)
+      .loop_n(nr + 1, nr > 0 ? nr * 2 - 1 : size_t{1}));
+  gemm_tests.push_back(GemmTestParams(
+      "n_gt_nr_subtile",
+      tester.clone()
+          .k(k_block * 2)
+          .b_zero_point(8)
+          .bl(32)
+      , test_func, arch_flags)
+      .loop_n(nr + 1, nr > 0 ? nr * 2 - 1 : size_t{1})
+      .loop_m(1, mr));
+  gemm_tests.push_back(GemmTestParams(
+      "n_div_nr",
+      tester.clone()
+          .m(mr).k(k_block * 2)
+          .b_zero_point(8)
+          .bl(32)
+      , test_func, arch_flags)
+      .loop_n(nr * 2, nr * 3, nr > 0 ? static_cast<size_t>(nr) : 1, LoopStepType::Linear));
+  gemm_tests.push_back(GemmTestParams(
+      "strided_cm",
+      tester.clone()
+          .m(mr).n(nr).k(k_block * 2)
+          .cm_stride(xnnpack::NextPrime(nr + 1))
+          .b_zero_point(8)
+          .bl(32)
+      , test_func, arch_flags));
+  gemm_tests.push_back(GemmTestParams(
+      "min",
+      tester.clone()
+          .m(mr).n(nr).k(k_block * 2)
+          .min(0.0f)
+          .b_zero_point(8)
+          .bl(32)
+      , test_func, arch_flags));
+  gemm_tests.push_back(GemmTestParams(
+      "max",
+      tester.clone()
+          .m(mr).n(nr).k(k_block * 2)
+          .max(0.0f)
+          .b_zero_point(8)
+          .bl(32)
+      , test_func, arch_flags));
+  gemm_tests.push_back(GemmTestParams(
+      "n_gt_nr_bl",
+      tester.clone()
+          .m(mr).n(nr * 2 + 3)
+          .b_zero_point(8)
+      , test_func, arch_flags)
+      .loop_k(k_block * 2, k_block * 8, k_block * 2, LoopStepType::Linear)
+      .loop_bl(32, 128, 32));
+  gemm_tests.push_back(GemmTestParams(
+      "n_gt_nr_bl_subtile",
+      tester.clone()
+          .n(nr * 2 + 3)
+          .b_zero_point(8)
+      , test_func, arch_flags)
+      .loop_k(k_block * 4, k_block * 8, k_block * 4, LoopStepType::Linear)
+      .loop_bl(64, 128, 64)
+      .loop_m(1, mr));
+
+  return gemm_tests;
+}
+
 }  // namespace
 
 
@@ -377,6 +505,156 @@ std::vector<GemmTestParams> CreateTests1(
 
   #endif  // XNN_ENABLE_KLEIDIAI
 #endif  // XNN_ENABLE_ARM_SME2 && XNN_ARCH_ARM64
+
+
+#if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
+  INSTANTIATE_TEST_SUITE_P(
+      QP8_F32_QB4W_GEMM_MINMAX_32X16C8S2__SME2, GemmTest,
+      testing::ValuesIn(CreateTests2(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
+          return xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2_get_mr();
+        } else {
+          return 0;
+        }
+      }
+  , /*nr=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
+          return xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2_get_nr();
+        } else {
+          return 0;
+        }
+      }
+  , /*kr=*/8, /*sr=*/2,
+          /*mr_packed=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
+          return xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2_get_mr();
+        } else {
+          return 0;
+        }
+      }
+  ,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2,
+                        xnn_init_f32_qb4w_minmax_scalar_params,
+                        xnn_pack_qs8_qb4w_weights_and_biases_sme,
+                        xnn_packed_stride_qs8_qb4w_weights_and_biases_sme);
+          },
+          xnn_arch_arm_sme2)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+#endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
+
+
+#if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
+  INSTANTIATE_TEST_SUITE_P(
+      QP8_F32_QB4W_GEMM_MINMAX_1X16C8S2__SME, GemmTest,
+      testing::ValuesIn(CreateTests2(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme_get_mr();
+        } else {
+          return 0;
+        }
+      }
+  , /*nr=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme_get_nr();
+        } else {
+          return 0;
+        }
+      }
+  , /*kr=*/8, /*sr=*/2,
+          /*mr_packed=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme_get_mr();
+        } else {
+          return 0;
+        }
+      }
+  ,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme,
+                        xnn_init_f32_qb4w_minmax_scalar_params,
+                        xnn_pack_qs8_qb4w_weights_and_biases_sme,
+                        xnn_packed_stride_qs8_qb4w_weights_and_biases_sme);
+          },
+          xnn_arch_arm_sme)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+
+  INSTANTIATE_TEST_SUITE_P(
+      QP8_F32_QB4W_GEMM_MINMAX_32X16C8S2__SME, GemmTest,
+      testing::ValuesIn(CreateTests2(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme_get_mr();
+        } else {
+          return 0;
+        }
+      }
+  , /*nr=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme_get_nr();
+        } else {
+          return 0;
+        }
+      }
+  , /*kr=*/8, /*sr=*/2,
+          /*mr_packed=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme_get_mr();
+        } else {
+          return 0;
+        }
+      }
+  ,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme,
+                        xnn_init_f32_qb4w_minmax_scalar_params,
+                        xnn_pack_qs8_qb4w_weights_and_biases_sme,
+                        xnn_packed_stride_qs8_qb4w_weights_and_biases_sme);
+          },
+          xnn_arch_arm_sme)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+#endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
 
 
 }  // namespace
