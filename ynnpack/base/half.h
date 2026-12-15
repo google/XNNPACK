@@ -38,8 +38,9 @@
 #define YNN_ARCH_FLOAT16 1
 #endif
 
-#if defined(__riscv) && defined(__riscv_zvfh) && defined(__clang__) && \
-    __clang_major__ >= 16
+#if defined(__riscv) && (defined(__riscv_zfh) || defined(__riscv_zfhmin)) && \
+    defined(__FLT16_MAX__) &&                                                \
+    ((defined(__clang__) && __clang_major__ >= 16) || (YNN_GNUC_ACTUAL >= 13))
 #define YNN_ARCH_FLOAT16 1
 #endif
 
