@@ -155,10 +155,17 @@ static void init_f32_avgpool_config(void) {
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
-    f32_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_f32_avgpool_minmax_ukernel_9p__rvv_u2v);
-    f32_avgpool_config.init.f32 = xnn_init_f32_scaleminmax_scalar_params;
-    f32_avgpool_config.primary_tile = 9;
-    f32_avgpool_config.channel_tile = 2 * hardware_config->vlenb / sizeof(float);
+    if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
+      f32_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_f32_avgpool_minmax_ukernel_9p__rvv_u2v);
+      f32_avgpool_config.init.f32 = xnn_init_f32_scaleminmax_scalar_params;
+      f32_avgpool_config.primary_tile = 9;
+      f32_avgpool_config.channel_tile = 2 * hardware_config->vlenb / sizeof(float);
+    } else {
+      f32_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_f32_avgpool_minmax_ukernel_9p__scalar_u1);
+      f32_avgpool_config.init.f32 = xnn_init_f32_scaleminmax_scalar_params;
+      f32_avgpool_config.primary_tile = 9;
+      f32_avgpool_config.channel_tile = 1;
+    }
   #else
     f32_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_f32_avgpool_minmax_ukernel_9p__scalar_u1);
     f32_avgpool_config.init.f32 = xnn_init_f32_scaleminmax_scalar_params;
@@ -257,10 +264,17 @@ static void init_qs8_avgpool_config(void) {
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
-    qs8_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_qs8_avgpool_minmax_fp32_ukernel_9p__rvv_u2v);
-    qs8_avgpool_config.init.qs8 = xnn_init_qs8_avgpool_minmax_scalar_params;
-    qs8_avgpool_config.primary_tile = 9;
-    qs8_avgpool_config.channel_tile = 2 * hardware_config->vlenb / sizeof(int8_t);
+    if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
+      qs8_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_qs8_avgpool_minmax_fp32_ukernel_9p__rvv_u2v);
+      qs8_avgpool_config.init.qs8 = xnn_init_qs8_avgpool_minmax_scalar_params;
+      qs8_avgpool_config.primary_tile = 9;
+      qs8_avgpool_config.channel_tile = 2 * hardware_config->vlenb / sizeof(int8_t);
+    } else {
+      qs8_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_qs8_avgpool_minmax_fp32_ukernel_9p__scalar_fmagic_u1);
+      qs8_avgpool_config.init.qs8 = xnn_init_qs8_avgpool_minmax_scalar_params;
+      qs8_avgpool_config.primary_tile = 9;
+      qs8_avgpool_config.channel_tile = 1;
+    }
   #else
     qs8_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_qs8_avgpool_minmax_fp32_ukernel_9p__scalar_fmagic_u1);
     qs8_avgpool_config.init.qs8 = xnn_init_qs8_avgpool_minmax_scalar_params;
@@ -341,10 +355,17 @@ static void init_qu8_avgpool_config(void) {
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
-    qu8_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_qu8_avgpool_minmax_fp32_ukernel_9p__rvv_u2v);
-    qu8_avgpool_config.init.qu8 = xnn_init_qu8_avgpool_minmax_scalar_params;
-    qu8_avgpool_config.primary_tile = 9;
-    qu8_avgpool_config.channel_tile = 2 * hardware_config->vlenb / sizeof(uint8_t);
+    if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
+      qu8_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_qu8_avgpool_minmax_fp32_ukernel_9p__rvv_u2v);
+      qu8_avgpool_config.init.qu8 = xnn_init_qu8_avgpool_minmax_scalar_params;
+      qu8_avgpool_config.primary_tile = 9;
+      qu8_avgpool_config.channel_tile = 2 * hardware_config->vlenb / sizeof(uint8_t);
+    } else {
+      qu8_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_qu8_avgpool_minmax_fp32_ukernel_9p__scalar_fmagic_u1);
+      qu8_avgpool_config.init.qu8 = xnn_init_qu8_avgpool_minmax_scalar_params;
+      qu8_avgpool_config.primary_tile = 9;
+      qu8_avgpool_config.channel_tile = 1;
+    }
   #else
     qu8_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_qu8_avgpool_minmax_fp32_ukernel_9p__scalar_fmagic_u1);
     qu8_avgpool_config.init.qu8 = xnn_init_qu8_avgpool_minmax_scalar_params;
