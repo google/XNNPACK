@@ -67,6 +67,7 @@ enum fully_connected_op_type {
   fc_type_pqs8_qs8_qc8w,
   fc_type_pqs8_qs8_qc4w,
   fc_type_bf16_bf16_f32,
+  fc_type_bf16_bf16_f32_dynamic,
   fc_type_pf16_f16_f16_dynamic,
   fc_type_pf32_f32_f32_dynamic,
   fc_type_qs8_qs8_qc2w,
@@ -175,7 +176,8 @@ enum fully_connected_op_type get_fully_connected_op_type(
         case xnn_datatype_bf16:
           switch (input_datatype) {
             case xnn_datatype_bf16:
-              return fc_type_bf16_bf16_f32;
+              return has_non_static_weights ? fc_type_bf16_bf16_f32_dynamic
+                                            : fc_type_bf16_bf16_f32;
             default:
               XNN_UNREACHABLE;
           }
@@ -393,6 +395,11 @@ static enum xnn_status create_fully_connected_operator(
           /*output_stride=*/output_channels, kernel_data, bias_data,
           node->activation.output_min, node->activation.output_max, node->flags,
           weights_cache, fully_connected_op_ptr);
+      break;
+    case fc_type_bf16_bf16_f32_dynamic:
+      status = xnn_create_dynamic_fully_connected_nc_bf16_f32(
+          node->activation.output_min, node->activation.output_max, node->flags,
+          fully_connected_op_ptr);
       break;
     case fc_type_f16_f16_f16_dynamic:
       status = xnn_create_dynamic_fully_connected_nc_f16(
@@ -1115,6 +1122,11 @@ static enum xnn_status reshape_fully_connected_operator(
       status = xnn_reshape_fully_connected_nc_bf16_f32(fully_connected_op,
                                                        batch_size, threadpool);
       break;
+    case xnn_operator_type_dynamic_fully_connected_nc_bf16_f32:
+      status = xnn_reshape_dynamic_fully_connected_nc_bf16_f32(
+          fully_connected_op, batch_size, input_channels, output_channels,
+          input_channels, output_channels, &opdata->workspace_size, threadpool);
+      break;
     case xnn_operator_type_dynamic_fully_connected_nc_f16:
       status = xnn_reshape_dynamic_fully_connected_nc_f16(
           fully_connected_op, batch_size, input_channels, output_channels,
@@ -1345,6 +1357,11 @@ static enum xnn_status setup_fully_connected_operator(
       assert(bias_data == NULL);
       return xnn_setup_fully_connected_nc_bf16_f32(fully_connected_op,
                                                    input_data, output_data);
+    case xnn_operator_type_dynamic_fully_connected_nc_bf16_f32:
+      assert(kernel_data != NULL);
+      return xnn_setup_dynamic_fully_connected_nc_bf16_f32(
+          fully_connected_op, opdata->workspace, input_data, kernel_data,
+          bias_data, output_data);
     case xnn_operator_type_dynamic_fully_connected_nc_f16:
       assert(kernel_data != NULL);
       return xnn_setup_dynamic_fully_connected_nc_f16(
@@ -1998,6 +2015,7 @@ enum xnn_status xnn_define_fully_connected(xnn_subgraph_t subgraph,
 
   // Non-static kernel is supported, but only for some data types
   switch (kernel_value->datatype) {
+    case xnn_datatype_bf16:
     case xnn_datatype_fp16:
     case xnn_datatype_fp32:
       break;  // non-static kernel is supported
