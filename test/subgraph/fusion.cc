@@ -701,10 +701,10 @@ TEST(CONSTANT_PAD_THEN_CONVOLUTION, fusion_fp16) {
   std::vector<size_t> pre_paddings = {0, 2, 4, 0};
   std::vector<size_t> post_paddings = {0, 6, 8, 0};
   float padding_value = 0.0f;
-  xnnpack::Buffer<xnn_float16> filter_data(32 * 3 * 3 * 3);
-  xnnpack::Buffer<xnn_float16> bias_data(32);
+  xnnpack::Buffer<xnn_float16> filter_data(32 * 3 * 3 * 3, xnn_float16(0.0f));
+  xnnpack::Buffer<xnn_float16> bias_data(32, xnn_float16(0.0f));
 
-  xnnpack::Buffer<xnn_float16> input_data(1 * 6 * 6 * 3);
+  xnnpack::Buffer<xnn_float16> input_data(1 * 6 * 6 * 3, xnn_float16(0.0f));
   tester.AddStaticTensor({1, 6, 6, 3}, input_id, input_data.data())
       .AddDynamicTensor({1, 14, 18, 3}, intermediate_id, xnn_datatype_fp16)
       .AddStaticTensorF16({32, 3, 3, 3}, filter_id, filter_data.data())
@@ -746,10 +746,10 @@ TEST(CONSTANT_PAD_THEN_CONVOLUTION,
   std::vector<size_t> pre_paddings = {0, 2, 4, 0};
   std::vector<size_t> post_paddings = {0, 6, 8, 0};
   float padding_value = 1.0f;
-  xnnpack::Buffer<xnn_float16> filter_data(32 * 3 * 3 * 3);
-  xnnpack::Buffer<xnn_float16> bias_data(32);
+  xnnpack::Buffer<xnn_float16> filter_data(32 * 3 * 3 * 3, xnn_float16(0.0f));
+  xnnpack::Buffer<xnn_float16> bias_data(32, xnn_float16(0.0f));
 
-  xnnpack::Buffer<xnn_float16> input_data(1 * 6 * 6 * 3);
+  xnnpack::Buffer<xnn_float16> input_data(1 * 6 * 6 * 3, xnn_float16(0.0f));
   tester.AddStaticTensor({1, 6, 6, 3}, input_id, input_data.data())
       .AddDynamicTensor({1, 14, 18, 3}, intermediate_id, xnn_datatype_fp16)
       .AddStaticTensorF16({32, 3, 3, 3}, filter_id, filter_data.data())
@@ -782,8 +782,10 @@ TEST(CONSTANT_PAD_THEN_CONVOLUTION,
 
 TEST(CONSTANT_PAD_THEN_CONVOLUTION, fp16_combined_padding_exceeds_uint32) {
   SubgraphTester tester(4);
-  xnnpack::Buffer<xnn_float16> input(1, xnnpack::XnnExtraBytes);
-  xnnpack::Buffer<xnn_float16> filter(1, xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<xnn_float16> input(1, xnn_float16(0.0f),
+                                     xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<xnn_float16> filter(1, xnn_float16(0.0f),
+                                      xnnpack::XnnExtraBytes);
   tester.AddStaticTensor({1, 1, 1, 1}, 0, input.data())
       .AddDynamicTensor({1, 2, 1, 1}, 1, xnn_datatype_fp16)
       .AddStaticTensor({1, 1, 1, 1}, 2, filter.data())
@@ -862,7 +864,7 @@ template <typename T, typename Y>
 static void TestPadThenConvEmptyHeight() {
   for (uint32_t flags : {0u, XNN_FLAG_NO_OPERATOR_FUSION}) {
     SubgraphTester tester(4);
-    xnnpack::Buffer<T> input(3, xnnpack::XnnExtraBytes);
+    xnnpack::Buffer<T> input(3, T(0.0f), xnnpack::XnnExtraBytes);
     xnnpack::Buffer<T> filter(9, T(1.0f), xnnpack::XnnExtraBytes);
     xnnpack::Buffer<Y> output(2);
     tester.AddInputTensor({1, 1, 3, 1}, input.data(), 0)
@@ -950,10 +952,10 @@ TEST(CONSTANT_PAD_THEN_DEPTHWISE_CONVOLUTION, fusion_fp16) {
   std::vector<size_t> pre_paddings = {0, 2, 4, 0};
   std::vector<size_t> post_paddings = {0, 6, 8, 0};
   float padding_value = 0.0f;
-  xnnpack::Buffer<xnn_float16> filter_data(1 * 3 * 3 * 4);
-  xnnpack::Buffer<xnn_float16> bias_data(4);
+  xnnpack::Buffer<xnn_float16> filter_data(1 * 3 * 3 * 4, xnn_float16(0.0f));
+  xnnpack::Buffer<xnn_float16> bias_data(4, xnn_float16(0.0f));
 
-  xnnpack::Buffer<xnn_float16> input_data(1 * 6 * 6 * 4);
+  xnnpack::Buffer<xnn_float16> input_data(1 * 6 * 6 * 4, xnn_float16(0.0f));
   tester.AddStaticTensor({1, 6, 6, 4}, input_id, input_data.data())
       .AddDynamicTensor({1, 14, 18, 4}, intermediate_id, xnn_datatype_fp16)
       .AddStaticTensorF16({1, 3, 3, 4}, filter_id, filter_data.data())
