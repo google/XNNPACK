@@ -75,7 +75,13 @@ namespace litert::tensor::graph {
 struct Operation;
 
 struct Quantization {
+  Quantization() : id_(NextQuantizationId()) {}
   virtual ~Quantization() = default;
+
+  // Returns a process-unique monotonic identifier for this `Quantization`
+  // instance (never reused after destruction).
+  uint64_t id() const { return id_; }
+
   virtual internal::TypeId GetTypeId() const = 0;
   virtual bool IsA(internal::TypeId id) const = 0;
 
@@ -94,6 +100,30 @@ struct Quantization {
     }
     return absl::InvalidArgumentError("Wrong quantization type.");
   }
+
+ protected:
+  Quantization(const Quantization&) : id_(NextQuantizationId()) {}
+  Quantization(Quantization&&) noexcept : id_(NextQuantizationId()) {}
+  Quantization& operator=(const Quantization& other) {
+    if (this != &other) {
+      id_ = NextQuantizationId();
+    }
+    return *this;
+  }
+  Quantization& operator=(Quantization&& other) noexcept {
+    if (this != &other) {
+      id_ = NextQuantizationId();
+    }
+    return *this;
+  }
+
+ private:
+  static uint64_t NextQuantizationId() {
+    static std::atomic<uint64_t> next_id{1};
+    return next_id.fetch_add(1, std::memory_order_relaxed);
+  }
+
+  uint64_t id_;
 };
 
 template <class T>
@@ -534,6 +564,10 @@ struct BlockwiseQuantization : Quantization {
     return lazy_.materialized.load(std::memory_order_acquire);
   }
 
+  // Returns true when this instance was created via `CreateLazily()` and its
+  // scales/zero-points are deterministically backed by a lazy materializer.
+  bool HasLazySpec() const { return has_lazy_spec_; }
+
   // Returns the number of quantization blocks without triggering lazy
   // materialization.
   size_t NumBlocks() const;
@@ -615,6 +649,16 @@ struct BlockwiseQuantization : Quantization {
   mutable ZeroPoints zero_points;
   int block_size = 0;
   int quantized_dimension = 0;
+  // When `scales_tensor_name` is set, the TFLite serializer writes no scale
+  // or zero point tensor of its own: the details reference the existing
+  // tensor of that name in the same subgraph (e.g. the float32 scale input of
+  // a "moe" custom op), and `block_shape` (one entry per dimension) is written
+  // when not empty. This is LiteRT Quantizer's multi-axis form for MoE
+  // experts. Non-zero `zero_points` with a `scales_tensor_name` are an error.
+  // A `block_shape` without `scales_tensor_name` is an error: inline `scales`
+  // are written for `block_size` only.
+  std::vector<int32_t> block_shape;
+  std::string scales_tensor_name;
 
  private:
   struct LazyMaterializer {
@@ -646,6 +690,7 @@ struct BlockwiseQuantization : Quantization {
   };
 
   bool pre_sanitized_ = false;
+  bool has_lazy_spec_ = false;
   mutable LazyMaterializer lazy_;
   mutable CachedBf16Scales bf16_cache_;
 };
@@ -781,6 +826,24 @@ struct Scope : public std::enable_shared_from_this<Scope> {
 
 // Returns the currently active Scope on the calling thread, or nullptr.
 std::shared_ptr<Scope> CurrentScope();
+
+// RAII guard controlling whether `Scope::BindTensor` retains strong references
+// to bound leaf tensors (`producer == nullptr`). Runtime backends that never
+// inspect scope boundary metadata disable strong retention while tracing
+// forward graphs so unfused per-layer weights replaced by fused projections
+// can be freed layer-by-layer instead of staying pinned for the whole pass.
+class ScopeBoundaryRetentionGuard {
+ public:
+  explicit ScopeBoundaryRetentionGuard(bool retain_leaf_tensors);
+  ~ScopeBoundaryRetentionGuard();
+
+  ScopeBoundaryRetentionGuard(const ScopeBoundaryRetentionGuard&) = delete;
+  ScopeBoundaryRetentionGuard& operator=(const ScopeBoundaryRetentionGuard&) =
+      delete;
+
+ private:
+  bool prev_retain_ = true;
+};
 
 // RAII guard that pushes a new hierarchical `Scope` onto the thread-local
 // scope stack. All `Operation`s constructed while the guard is active

@@ -164,6 +164,7 @@ IF(XNNPACK_TARGET_PROCESSOR MATCHES "^riscv")
 ENDIF()
 
 SET(MICROKERNEL_DWCONV_UNIT_TESTS
+    bf16-f32-dwconv-minmax
     f16-dwconv-minmax
     f16-dwconv2d-chw
     f32-dwconv-minmax
@@ -193,6 +194,8 @@ SHARD_TEST(qs8-dwconv-minmax-fp32-test 10)
 SHARD_TEST(qs8-qc8w-dwconv-minmax-fp32-test 10)
 
 SET(MICROKERNEL_GEMM_UNIT_TESTS
+    bf16-f32-gemm-minmax
+    bf16-f32-igemm-minmax
     bf16-gemm-minmax
     f16-f32acc-gemm-minmax
     f16-f32acc-igemm-minmax
@@ -429,6 +432,7 @@ SET(MICROKERNEL_VUNARY_TESTS
     f16-vrndz
     f16-vrsqrt
     f16-vsigmoid
+    f16-vsilu
     f16-vsin
     f16-vsqr
     f16-vsqrt
@@ -449,6 +453,7 @@ SET(MICROKERNEL_VUNARY_TESTS
     f32-vrndz
     f32-vrsqrt
     f32-vsigmoid
+    f32-vsilu
     f32-vsin
     f32-vsqr
     f32-vsqrt

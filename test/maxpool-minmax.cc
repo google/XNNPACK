@@ -7,10 +7,13 @@
 // LICENSE file in the root directory of this source tree.
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <limits>
 #include <string>
 
 #include <gtest/gtest.h>
+#include "src/xnnpack/buffer.h"
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/isa-checks.h"
 #include "src/xnnpack/math.h"
@@ -47,6 +50,52 @@ const XnnTestParam xnn_test_params[] = {
 #include "src/u8-maxpool/u8-maxpool-minmax.inc"
 };
 
+#undef XNN_UKERNEL
+
+template <typename T, typename Params, typename Kernel, typename Init>
+void TestFloatingPointWindow(uint64_t arch_flags, Kernel kernel, Init init) {
+  TEST_REQUIRES_ARCH_FLAGS(arch_flags);
+  constexpr size_t channels = 23;
+  std::array<const T*, 11> rows;
+  xnnpack::Buffer<T> input(rows.size() * channels, T(-2.0f),
+                           xnnpack::XnnExtraBytes);
+  xnnpack::Buffer<T> output(channels);
+  for (size_t i = 0; i < rows.size(); ++i) {
+    rows[i] = input.data() + i * channels;
+  }
+  for (size_t c = 0; c < 2; ++c) {
+    input[7 * channels + c] = c == 0 ? 0.0f : -0.0f;
+    input[8 * channels + c] = c == 0 ? -0.0f : 0.0f;
+  }
+  for (size_t c = 2; c < channels; ++c) {
+    input[(c % rows.size()) * channels + c] = c % 2 ? NAN : -NAN;
+  }
+  Params params;
+  init(&params, T(-1.0f), T(1.0f));
+  kernel(1, rows.size(), channels, rows.data(), 0, 0, output.data(), 0, 0,
+         &params);
+  for (size_t c = 0; c < 2; ++c) {
+    EXPECT_EQ(float(output[c]), 0.0f);
+#if XNN_ARCH_RISCV
+    if (arch_flags == xnn_arch_riscv_vector ||
+        arch_flags == xnn_arch_riscv_vector_fp16_arith) {
+      EXPECT_FALSE(std::signbit(float(output[c])));
+    }
+#endif
+  }
+  for (size_t c = 2; c < channels; ++c) {
+    EXPECT_TRUE(std::isnan(float(output[c]))) << c;
+  }
+}
+
+#define XNN_UKERNEL(arch_flags, ukernel, channel_tile, primary_tile, datatype, \
+                    params_type, init_params)                                  \
+  TEST(ukernel, floating_point_window) {                                       \
+    TestFloatingPointWindow<datatype, params_type>(arch_flags, ukernel,        \
+                                                   init_params);               \
+  }
+#include "src/f16-maxpool/f16-maxpool-minmax.inc"
+#include "src/f32-maxpool/f32-maxpool-minmax.inc"
 #undef XNN_UKERNEL
 
 TEST_P(XnnTest, channels_eq_channel_tile_unipass_fulltile) {

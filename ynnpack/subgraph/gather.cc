@@ -19,6 +19,7 @@
 #include "ynnpack/base/type.h"
 #include "ynnpack/include/ynnpack.h"
 #include "ynnpack/kernels/lut/lut.h"
+#include "ynnpack/subgraph/copy.h"
 #include "ynnpack/subgraph/runtime.h"
 #include "ynnpack/subgraph/slinky.h"
 #include "ynnpack/subgraph/subgraph.h"
@@ -97,8 +98,12 @@ auto make_gather_impl(std::vector<int32_t> gathered_axes, size_t output_rank,
         slinky::dim gathered_input_dims[max_tensor_rank];
         size_t num_gathered_dims = gathered_axes.size();
         for (size_t i = 0; i < num_gathered_dims; ++i) {
-          gathered_input_dims[i] = input.dim(gathered_axes[i]);
-          input.mutable_dim(gathered_axes[i]).set_stride(0);
+          if (gathered_axes[i] < static_cast<int32_t>(input.rank)) {
+            gathered_input_dims[i] = input.dim(gathered_axes[i]);
+            input.mutable_dim(gathered_axes[i]).set_stride(0);
+          } else {
+            gathered_input_dims[i] = slinky::dim::broadcast();
+          }
         }
 
         // We need two sets of buffers: one for defining an outer loop, and one
@@ -216,8 +221,10 @@ void define_gather(ynn_subgraph& subgraph, ynn_node& node,
         make_elementwise_bounds(dims, input.physical_extents());
     input_bounds.resize(input.rank(), slinky::point(0));
     for (size_t d : axes) {
-      // We need all of the gathered dimensions.
-      input_bounds[d] = all_bounds(input.physical_extents()[d]);
+      if (d < static_cast<size_t>(input.rank())) {
+        // We need all of the gathered dimensions.
+        input_bounds[d] = all_bounds(input.physical_extents()[d]);
+      }
     }
 
     slinky::box_expr index_bounds =
@@ -232,7 +239,8 @@ void define_gather(ynn_subgraph& subgraph, ynn_node& node,
       index_bounds.push_back(all_bounds(axes.size()));
     }
 
-    bool can_use_lut = axes.size() == 1 && axes[0] == 0;
+    bool can_use_lut = axes.size() == 1 && axes[0] == 0 && input.rank() > 0 &&
+                       input.extents[0].defined();
     lut_kernel_fn kernel =
         can_use_lut ? get_lut_kernel(index.type, type_size_bits(input.type))
                     : nullptr;
@@ -312,9 +320,19 @@ ynn_status ynn_define_gather(ynn_subgraph_t subgraph, size_t num_axes,
 
   std::vector<int32_t> axes_vec(num_axes);
   for (size_t i = 0; i < num_axes; ++i) {
-    YNN_RETURN_IF_ERROR(
-        ynn::validate_axis("gather", "input", input.rank(), axes[i]));
-    axes_vec[i] = ynn::axis_to_slinky_dim(input.rank(), axes[i]);
+    if (axes[i] < 0) {
+      const int dim = ynn::axis_to_slinky_dim(input.rank(), axes[i]);
+      if (dim >= YNN_MAX_TENSOR_RANK) {
+        YNN_LOG_ERROR() << "For node `gather`, axis " << axes[i]
+                        << " exceeds YNN_MAX_TENSOR_RANK";
+        return ynn_status_invalid_parameter;
+      }
+      axes_vec[i] = dim;
+    } else {
+      YNN_RETURN_IF_ERROR(
+          ynn::validate_axis("gather", "input", input.rank(), axes[i]));
+      axes_vec[i] = ynn::axis_to_slinky_dim(input.rank(), axes[i]);
+    }
     if (std::find(axes_vec.begin(), axes_vec.begin() + i, axes_vec[i]) !=
         axes_vec.begin() + i) {
       YNN_LOG_ERROR() << "For node `gather`, duplicate axis " << axes[i];
@@ -397,6 +415,36 @@ ynn_status ynn_define_gather(ynn_subgraph_t subgraph, size_t num_axes,
         return ynn_status_invalid_parameter;
       }
     }
+  }
+
+  const bool needs_dynamic_coord_check =
+      static_cast<size_t>(index.rank()) > output_rank &&
+      !slinky::as_constant(index.extent(output_rank)).has_value();
+  const bool all_broadcast =
+      output_rank >= static_cast<size_t>(input.rank()) &&
+      !needs_dynamic_coord_check &&
+      std::all_of(axes_vec.begin(), axes_vec.end(), [&](int32_t d) {
+        return d >= input.rank() || !input.extents[d].defined();
+      });
+  if (all_broadcast) {
+    std::vector<slinky::expr> output_extents(output_rank);
+    for (size_t d = 0; d < output_rank; ++d) {
+      if (d < static_cast<size_t>(index.rank()) && index.extents[d].defined()) {
+        output_extents[d] = index.extents[d];
+      }
+      if (d < static_cast<size_t>(input.rank()) && input.extents[d].defined()) {
+        if (!output_extents[d].defined() || slinky::is_one(output_extents[d])) {
+          output_extents[d] = input.extents[d];
+        }
+      }
+    }
+    ynn_node node;
+    ynn::define_static_broadcast(*subgraph, node, std::move(output_extents),
+                                 input_id, output_id);
+    if (node.is_valid()) {
+      subgraph->add_node(std::move(node));
+    }
+    return ynn_status_success;
   }
 
   ynn_node node;

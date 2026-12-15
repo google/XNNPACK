@@ -23,6 +23,13 @@ class arm_int8_int4_int32(arm_neon):
   def b_tile_size_bytes(self):
     return f"{self.tile_shape[1] * self.tile_shape[2] // 2}"
 
+  def begin_func(self, func_name):
+    result = super().begin_func(func_name)
+    result += (
+        "  const int8x16_t b_mask = vdupq_n_s8(static_cast<int8_t>(0xf0));\n"
+    )
+    return result
+
 
 class arm_neondot_int8_int4_int32(arm_int8_int4_int32):
 
@@ -51,14 +58,14 @@ class arm_neondot_int8_int4_int32(arm_int8_int4_int32):
     if self.shuffle_a():
       return f"""
 int8x16_t b_{k}_{j} = vld1q_s8({self.b_ptr(k, j, "int8_t")});
-int8x16_t b_{k+1}_{j} = vshrq_n_s8(b_{k}_{j}, 4);
-b_{k+0}_{j} = vshrq_n_s8(vshlq_n_s8(b_{k}_{j}, 4), 4);
+int8x16_t b_{k+1}_{j} = vandq_s8(b_{k}_{j}, b_mask);
+b_{k+0}_{j} = vshlq_n_s8(b_{k}_{j}, 4);
 """
     else:
       return f"""
 int8x16_t b_{k}_{j}_eo = vld1q_s8({self.b_ptr(k, j, "int8_t")});
-int8x16_t b_{k}_{j}_o = vshrq_n_s8(b_{k}_{j}_eo, 4);
-int8x16_t b_{k}_{j}_e = vshrq_n_s8(vshlq_n_s8(b_{k}_{j}_eo, 4), 4);
+int8x16_t b_{k}_{j}_o = vandq_s8(b_{k}_{j}_eo, b_mask);
+int8x16_t b_{k}_{j}_e = vshlq_n_s8(b_{k}_{j}_eo, 4);
 int8x16x2_t zipped_{k}_{j} = vzipq_s8(b_{k}_{j}_e, b_{k}_{j}_o);
 int32x4x2_t unzipped_{k}_{j} = vuzpq_s32(vreinterpretq_s32_s8(zipped_{k}_{j}.val[0]), vreinterpretq_s32_s8(zipped_{k}_{j}.val[1]));
 int8x16_t b_{k+0}_{j} = vreinterpretq_s8_s32(unzipped_{k}_{j}.val[0]);
@@ -79,6 +86,9 @@ int8x16_t b_{k+4}_{j} = vreinterpretq_s8_s32(unzipped_{k}_{j}.val[1]);
 {c_ij} = vdotq_lane_s32({c_ij}, b_{k+4}_{j}, {a}, 1);
 """
 
+  def finalize_c_tile(self, i, j):
+    return f"c_{i}_{j} = vshrq_n_s32(c_{i}_{j}, 4);\n"
+
 
 class arm64_neoni8mm_int8_int4_int32(arm_int8_int4_int32):
 
@@ -92,8 +102,8 @@ class arm64_neoni8mm_int8_int4_int32(arm_int8_int4_int32):
   def load_b_tile(self, k, j):
     return f"""
 int8x16_t b_{k}_{j}_eo = vld1q_s8({self.b_ptr(k, j, "int8_t")});
-int8x16_t b_{k}_{j}_o = vshrq_n_s8(b_{k}_{j}_eo, 4);
-int8x16_t b_{k}_{j}_e = vshrq_n_s8(vshlq_n_s8(b_{k}_{j}_eo, 4), 4);
+int8x16_t b_{k}_{j}_o = vandq_s8(b_{k}_{j}_eo, b_mask);
+int8x16_t b_{k}_{j}_e = vshlq_n_s8(b_{k}_{j}_eo, 4);
 int8x16_t b_{k}_{j+0} = vzip1q_s8(b_{k}_{j}_e, b_{k}_{j}_o);
 int8x16_t b_{k}_{j+2} = vzip2q_s8(b_{k}_{j}_e, b_{k}_{j}_o);
 """
@@ -126,8 +136,8 @@ vst1q_s32({self.c_out_ptr(i+0, j)}, c_{i+0}_{j});
     c0 = f"c_{i}_{j+0}"
     c2 = f"c_{i}_{j+2}"
     return f"""
-int32x4_t c_{i+1}_{j} = vcombine_s32(vget_high_s32({c0}), vget_high_s32({c2}));
-c_{i+0}_{j} = vcombine_s32(vget_low_s32({c0}), vget_low_s32({c2}));
+int32x4_t c_{i+1}_{j} = vshrq_n_s32(vcombine_s32(vget_high_s32({c0}), vget_high_s32({c2})), 4);
+c_{i+0}_{j} = vshrq_n_s32(vcombine_s32(vget_low_s32({c0}), vget_low_s32({c2})), 4);
 """
 
 

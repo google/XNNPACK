@@ -22,7 +22,11 @@
 #include "include/xnnpack.h"
 #include "src/subgraph/subgraph-utils.h"
 #include "src/xnnpack/buffer.h"
+#include "src/xnnpack/config-types.h"
+#include "src/xnnpack/config.h"
 #include "src/xnnpack/datatype.h"
+#include "src/xnnpack/hardware-config.h"
+#include "src/xnnpack/math.h"
 #include "src/xnnpack/node-type.h"
 #include "src/xnnpack/subgraph.h"
 #include "test/replicable_random_device.h"
@@ -2070,10 +2074,354 @@ TEST_P(RewriteGemmTest, DoesNotRewritesGoiToGioWithNonSpuriousTranspose) {
       });
 }
 
+struct ReduceSquaredDifferenceParams {
+  xnn_reduce_operator reduce_operator = xnn_reduce_mean;
+  bool add_sub = true;
+  bool sub_after_reduce = false;
+  bool share_sqrdiff = false;
+  float sub_output_min = -INFINITY;
+  float sub_output_max = INFINITY;
+  uint32_t flags = 0;
+  std::vector<size_t> shape;
+  std::vector<int64_t> axes;
+  bool expect_rewrite = true;
+};
+
+// Builds `out = sub(x, mu) + reduce(sqrdiff(x, mu))` with `mu = mean(x)` and
+// checks whether the `sqrdiff` was rewritten to a `reduce_*_squared` of the
+// `sub`.
+void ReduceSquaredDifferenceTestImpl(size_t rank,
+                                     const ReduceSquaredDifferenceParams& p) {
+  ReplicableRandomDevice rng;
+
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  for (auto _ : FuzzTest(std::chrono::milliseconds(100))) {
+    std::vector<size_t> input_shape = p.shape;
+    std::vector<int64_t> axes = p.axes;
+    if (input_shape.empty()) {
+      input_shape = random_shape(rng, rank);
+      for (size_t i = 0; i + 1 < rank; i++) {
+        if (rng() % 2) {
+          axes.push_back(i);
+        }
+      }
+      axes.push_back(rank - 1);
+    }
+    rank = input_shape.size();
+    std::vector<size_t> reduced_shape = input_shape;
+    for (int64_t axis : axes) {
+      reduced_shape[axis < 0 ? axis + rank : axis] = 1;
+    }
+
+    DatatypeGenerator<float> generator(-1, 1);
+    Tensor<float> input(input_shape, xnnpack::XnnExtraBytes);
+    input.generate([&]() { return generator(rng); });
+
+    SubgraphTester subgraph(num_external_values);
+    subgraph.AddInputTensor(input_shape, xnn_datatype_of<float>(), input_id);
+    subgraph.AddOutputTensor(rank, xnn_datatype_of<float>(), output_id);
+
+    const uint32_t mean_id =
+        add_internal_dynamic_tensor<float>(subgraph, reduced_shape);
+    subgraph.AddReduce(xnn_reduce_mean, axes, input_id, mean_id,
+                       XNN_FLAG_KEEP_DIMS);
+    uint32_t diff_id = input_id;
+    auto add_sub = [&]() {
+      diff_id = add_internal_dynamic_tensor<float>(subgraph, input_shape);
+      xnn_binary_params params = {p.sub_output_min, p.sub_output_max};
+      subgraph.AddBinary(xnn_binary_subtract, &params, input_id, mean_id,
+                         diff_id);
+    };
+    if (p.add_sub && !p.sub_after_reduce) {
+      add_sub();
+    }
+    const uint32_t sqrdiff_id =
+        add_internal_dynamic_tensor<float>(subgraph, input_shape);
+    subgraph.AddBinary(xnn_binary_squared_difference, /*params=*/nullptr,
+                       input_id, mean_id, sqrdiff_id);
+    const uint32_t var_id =
+        add_internal_dynamic_tensor<float>(subgraph, reduced_shape);
+    subgraph.AddReduce(p.reduce_operator, axes, sqrdiff_id, var_id,
+                       XNN_FLAG_KEEP_DIMS);
+    if (p.add_sub && p.sub_after_reduce) {
+      add_sub();
+    }
+    if (p.share_sqrdiff) {
+      const uint32_t sum_id =
+          add_internal_dynamic_tensor<float>(subgraph, input_shape);
+      subgraph.AddAddition(diff_id, var_id, sum_id);
+      subgraph.AddAddition(sum_id, sqrdiff_id, output_id);
+    } else {
+      subgraph.AddAddition(diff_id, var_id, output_id);
+    }
+
+    ASSERT_EQ(subgraph.CreateRuntime(
+                  /*threadpool=*/nullptr,
+                  xnn_test_runtime_flags() | XNN_FLAG_NO_OPERATOR_FUSION),
+              xnn_status_success);
+    subgraph.ReshapeExternalTensor(input_shape, input.base(), input_id)
+        .ReshapeRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+    Tensor<float> expected(subgraph.GetExternalTensorShape(output_id));
+    subgraph.SetupExternalTensor(expected.base(), output_id)
+        .SetupRuntime()
+        .InvokeRuntime();
+
+    ASSERT_EQ(subgraph.CreateRuntime(/*threadpool=*/nullptr,
+                                     xnn_test_runtime_flags() | p.flags),
+              xnn_status_success);
+    subgraph.ReshapeExternalTensor(input_shape, input.base(), input_id)
+        .ReshapeRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+
+    size_t num_sqrdiff = 0;
+    size_t num_reduce_squared = 0;
+    for (int k = 0; k < subgraph.NumNodes(); k++) {
+      const xnn_node* node = subgraph.Node(k);
+      num_sqrdiff += node->type == xnn_node_type_binary_elementwise &&
+                     node->binary_operator == xnn_binary_squared_difference;
+      num_reduce_squared += node->type == xnn_node_type_static_sum_squared ||
+                            node->type == xnn_node_type_static_mean_squared;
+    }
+    ASSERT_EQ(num_sqrdiff, p.expect_rewrite ? 0 : 1);
+    ASSERT_EQ(num_reduce_squared, p.expect_rewrite ? 1 : 0);
+
+    Tensor<float> output(subgraph.GetExternalTensorShape(output_id));
+    subgraph.SetupExternalTensor(output.base(), output_id)
+        .SetupRuntime()
+        .InvokeRuntime();
+    ASSERT_EQ(output.extents(), expected.extents());
+    for (size_t i = 0; i < expected.size(); i++) {
+      ASSERT_NEAR(output.data()[i], expected.data()[i],
+                  1e-5f * std::max(1.0f, std::abs(expected.data()[i])));
+    }
+  }
+}
+
+size_t MinDiscontiguousOutputsF32() {
+  const xnn_reduce_config* config = xnn_init_f32_rsum2_config();
+  const size_t rd_width =
+      config != nullptr && config->rd_width > 0 ? config->rd_width : 1;
+  return 4 * rd_width;
+}
+
+class RewriteReduceSquaredDifferenceTest
+    : public ::testing::TestWithParam<int> {};
+
+TEST_P(RewriteReduceSquaredDifferenceTest, RewritesReduceMean) {
+  ReduceSquaredDifferenceTestImpl(GetParam(), ReduceSquaredDifferenceParams());
+}
+
+TEST_P(RewriteReduceSquaredDifferenceTest, RewritesReduceSum) {
+  ReduceSquaredDifferenceParams params;
+  params.reduce_operator = xnn_reduce_sum;
+  ReduceSquaredDifferenceTestImpl(GetParam(), params);
+}
+
+TEST_P(RewriteReduceSquaredDifferenceTest, RewritesWithSubAfterReduce) {
+  ReduceSquaredDifferenceParams params;
+  params.sub_after_reduce = true;
+  ReduceSquaredDifferenceTestImpl(GetParam(), params);
+}
+
+TEST_P(RewriteReduceSquaredDifferenceTest, DoesNotRewriteWithoutSub) {
+  ReduceSquaredDifferenceParams params;
+  params.add_sub = false;
+  params.expect_rewrite = false;
+  ReduceSquaredDifferenceTestImpl(GetParam(), params);
+}
+
+TEST_P(RewriteReduceSquaredDifferenceTest, DoesNotRewriteSharedSqrdiff) {
+  ReduceSquaredDifferenceParams params;
+  params.share_sqrdiff = true;
+  params.expect_rewrite = false;
+  ReduceSquaredDifferenceTestImpl(GetParam(), params);
+}
+
+TEST_P(RewriteReduceSquaredDifferenceTest, RewritesWithClampedSub) {
+  ReduceSquaredDifferenceParams params;
+  params.sub_output_min = -0.25f;
+  params.sub_output_max = 0.25f;
+  ReduceSquaredDifferenceTestImpl(GetParam(), params);
+}
+
+TEST_P(RewriteReduceSquaredDifferenceTest, RewritesOuterAxesWithManyOutputs) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  ReduceSquaredDifferenceParams params;
+  params.shape = {7, 5, MinDiscontiguousOutputsF32()};
+  params.axes = {0, 1};
+  ReduceSquaredDifferenceTestImpl(GetParam(), params);
+}
+
+TEST_P(RewriteReduceSquaredDifferenceTest,
+       DoesNotRewriteOuterAxesWithFewOutputs) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  ReduceSquaredDifferenceParams params;
+  params.shape = {1, 256, MinDiscontiguousOutputsF32() - 1};
+  params.axes = {-2};
+  params.expect_rewrite = false;
+  ReduceSquaredDifferenceTestImpl(GetParam(), params);
+}
+
+TEST_P(RewriteReduceSquaredDifferenceTest, DoesNotRewriteWithNoFusion) {
+  ReduceSquaredDifferenceParams params;
+  params.flags = XNN_FLAG_NO_OPERATOR_FUSION;
+  params.expect_rewrite = false;
+  ReduceSquaredDifferenceTestImpl(GetParam(), params);
+}
+
+TEST_P(RewriteReduceSquaredDifferenceTest,
+       DoesNotRewriteWithSlowConsistentArithmetic) {
+  ReduceSquaredDifferenceParams params;
+  params.flags = XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC;
+  params.expect_rewrite = false;
+  ReduceSquaredDifferenceTestImpl(GetParam(), params);
+}
+
+TEST(RewriteReduceSquaredDifference, OutOfRangeAxisDoesNotRewrite) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  for (int64_t axis : {3, 99, -4, -99}) {
+    const std::vector<size_t> shape = {2, 3, 64};
+    const std::vector<size_t> reduced_shape = {2, 3, 1};
+    SubgraphTester subgraph(/*external_value_ids=*/2);
+    subgraph.AddInputTensor(shape, xnn_datatype_fp32, /*external_id=*/0);
+    subgraph.AddOutputTensor(shape.size(), xnn_datatype_fp32,
+                             /*external_id=*/1);
+    const uint32_t mean_id =
+        add_internal_dynamic_tensor<float>(subgraph, reduced_shape);
+    subgraph.AddReduce(xnn_reduce_mean, {2}, 0, mean_id, XNN_FLAG_KEEP_DIMS);
+    const uint32_t diff_id =
+        add_internal_dynamic_tensor<float>(subgraph, shape);
+    subgraph.AddBinary(xnn_binary_subtract, /*params=*/nullptr, 0, mean_id,
+                       diff_id);
+    const uint32_t sqrdiff_id =
+        add_internal_dynamic_tensor<float>(subgraph, shape);
+    subgraph.AddBinary(xnn_binary_squared_difference, /*params=*/nullptr, 0,
+                       mean_id, sqrdiff_id);
+    const uint32_t var_id =
+        add_internal_dynamic_tensor<float>(subgraph, reduced_shape);
+    subgraph.AddReduce(xnn_reduce_mean, {axis}, sqrdiff_id, var_id,
+                       XNN_FLAG_KEEP_DIMS);
+    subgraph.AddAddition(diff_id, var_id, 1);
+
+    subgraph.Optimize();
+    size_t num_sqrdiff = 0;
+    for (int k = 0; k < subgraph.NumNodes(); k++) {
+      const xnn_node* node = subgraph.Node(k);
+      num_sqrdiff += node->type == xnn_node_type_binary_elementwise &&
+                     node->binary_operator == xnn_binary_squared_difference;
+    }
+    ASSERT_EQ(num_sqrdiff, 1) << "axis " << axis;
+  }
+}
+
+TEST(RewriteReduceSquaredDifference, Fp16StaysFp16WithoutConvert) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  const xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+  ASSERT_NE(hardware_config, nullptr);
+  const xnn_reduce_config* rsum2_config = xnn_init_f16_f32acc_rsum2_config();
+  if (!xnn_is_f16_compatible_config(hardware_config) ||
+      rsum2_config == nullptr || rsum2_config->ukernel == nullptr ||
+      rsum2_config->rd_width <= 4) {
+    GTEST_SKIP();
+  }
+
+  ReplicableRandomDevice rng;
+  const std::vector<size_t> shape = {2, 3, 64};
+  const std::vector<size_t> reduced_shape = {2, 3, 1};
+  const uint32_t runtime_flags =
+      xnn_test_runtime_flags() & ~XNN_FLAG_FORCE_FP16_INFERENCE;
+
+  for (xnn_reduce_operator op : {xnn_reduce_mean, xnn_reduce_sum}) {
+    DatatypeGenerator<xnn_float16> generator(-1.0f, 1.0f);
+    Tensor<xnn_float16> input(shape, xnnpack::XnnExtraBytes);
+    input.generate([&]() { return generator(rng); });
+
+    SubgraphTester subgraph(num_external_values);
+    subgraph.AddInputTensor(shape, xnn_datatype_fp16, input_id);
+    subgraph.AddOutputTensor(shape.size(), xnn_datatype_fp16, output_id);
+    const uint32_t mean_id =
+        add_internal_dynamic_tensor<xnn_float16>(subgraph, reduced_shape);
+    subgraph.AddReduce(xnn_reduce_mean, {2}, input_id, mean_id,
+                       XNN_FLAG_KEEP_DIMS);
+    const uint32_t diff_id =
+        add_internal_dynamic_tensor<xnn_float16>(subgraph, shape);
+    subgraph.AddBinary(xnn_binary_subtract, /*params=*/nullptr, input_id,
+                       mean_id, diff_id);
+    const uint32_t sqrdiff_id =
+        add_internal_dynamic_tensor<xnn_float16>(subgraph, shape);
+    subgraph.AddBinary(xnn_binary_squared_difference, /*params=*/nullptr,
+                       input_id, mean_id, sqrdiff_id);
+    const uint32_t var_id =
+        add_internal_dynamic_tensor<xnn_float16>(subgraph, reduced_shape);
+    subgraph.AddReduce(op, {2}, sqrdiff_id, var_id, XNN_FLAG_KEEP_DIMS);
+    subgraph.AddAddition(diff_id, var_id, output_id);
+
+    ASSERT_EQ(subgraph.CreateRuntime(
+                  /*threadpool=*/nullptr,
+                  runtime_flags | XNN_FLAG_NO_OPERATOR_FUSION),
+              xnn_status_success);
+    subgraph.ReshapeExternalTensor(shape, input.base(), input_id)
+        .ReshapeRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+    Tensor<xnn_float16> expected(subgraph.GetExternalTensorShape(output_id));
+    subgraph.SetupExternalTensor(expected.base(), output_id)
+        .SetupRuntime()
+        .InvokeRuntime();
+
+    ASSERT_EQ(subgraph.CreateRuntime(/*threadpool=*/nullptr, runtime_flags),
+              xnn_status_success);
+    subgraph.ReshapeExternalTensor(shape, input.base(), input_id)
+        .ReshapeRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+
+    size_t num_sqrdiff = 0;
+    size_t num_reduce_squared = 0;
+    size_t num_convert = 0;
+    const xnn_node* reduce_squared_node = nullptr;
+    for (int k = 0; k < subgraph.NumNodes(); k++) {
+      const xnn_node* node = subgraph.Node(k);
+      num_sqrdiff += node->type == xnn_node_type_binary_elementwise &&
+                     node->binary_operator == xnn_binary_squared_difference;
+      if (node->type == xnn_node_type_static_sum_squared ||
+          node->type == xnn_node_type_static_mean_squared) {
+        num_reduce_squared++;
+        reduce_squared_node = node;
+      }
+      num_convert += node->type == xnn_node_type_convert ||
+                     (node->type == xnn_node_type_unary_elementwise &&
+                      node->unary_operator == xnn_unary_convert);
+    }
+    ASSERT_EQ(num_sqrdiff, 0);
+    ASSERT_EQ(num_reduce_squared, 1);
+    ASSERT_EQ(num_convert, 0);
+    ASSERT_NE(reduce_squared_node, nullptr);
+    EXPECT_EQ(subgraph.Value(reduce_squared_node->inputs[0])->datatype,
+              xnn_datatype_fp16);
+    EXPECT_EQ(subgraph.Value(reduce_squared_node->outputs[0])->datatype,
+              xnn_datatype_fp16);
+
+    Tensor<xnn_float16> output(subgraph.GetExternalTensorShape(output_id));
+    subgraph.SetupExternalTensor(output.base(), output_id)
+        .SetupRuntime()
+        .InvokeRuntime();
+    ASSERT_EQ(output.extents(), expected.extents());
+    for (size_t i = 0; i < expected.size(); i++) {
+      const float expected_val = expected.data()[i];
+      const float output_val = output.data()[i];
+      ASSERT_NEAR(output_val, expected_val,
+                  1e-2f * std::max(1.0f, std::abs(expected_val)));
+    }
+  }
+}
+
 INSTANTIATE_TEST_SUITE_P(Rewrite, RewriteShapesTest, testing::Range(0, 3));
 INSTANTIATE_TEST_SUITE_P(Rewrite, RewriteClampsTest, testing::Values(0, 1, 3));
 INSTANTIATE_TEST_SUITE_P(Rewrite, RewriteArithmeticTest,
                          testing::Values(0, 1, 3));
 INSTANTIATE_TEST_SUITE_P(Rewrite, RewriteGemmTest, testing::Values(3, 4));
+INSTANTIATE_TEST_SUITE_P(Rewrite, RewriteReduceSquaredDifferenceTest,
+                         testing::Range(1, 5));
 
 }  // namespace xnnpack

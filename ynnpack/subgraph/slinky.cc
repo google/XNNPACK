@@ -244,7 +244,7 @@ std::vector<slinky::expr> make_split_factors(
 
   auto alignment_of = [&](int d) {
     if (d < alignments.size() && alignments[d].defined()) {
-      return alignments[d];
+      return globals.get(alignments[d], "align");
     }
     return slinky::expr(1);
   };
@@ -257,6 +257,7 @@ std::vector<slinky::expr> make_split_factors(
     if (!extents[d].defined() || d < given_splits.size()) continue;
     tile_area_so_far = slinky::simplify(tile_area_so_far * alignment_of(d));
   }
+  tile_area_so_far = globals.get(tile_area_so_far, "area");
 
   for (int index_d = 0; index_d < rank; ++index_d) {
     int d = get_loop_dim(index_d);
@@ -265,9 +266,9 @@ std::vector<slinky::expr> make_split_factors(
     if (d < given_splits.size()) {
       splits[d] = given_splits[d];
       if (splits[d].defined()) {
-        tile_area_so_far = slinky::simplify(tile_area_so_far * splits[d]);
+        tile_area_so_far = globals.get(tile_area_so_far * splits[d], "area");
       } else {
-        tile_area_so_far = slinky::simplify(tile_area_so_far * extents[d]);
+        tile_area_so_far = globals.get(tile_area_so_far * extents[d], "area");
       }
     } else {
       const slinky::expr align = alignment_of(d);
@@ -283,8 +284,8 @@ std::vector<slinky::expr> make_split_factors(
       // The reservation is already a factor of tile_area_so_far, so multiply
       // by the number of blocks the split uses rather than by the split
       // itself.
-      tile_area_so_far = slinky::simplify(tile_area_so_far *
-                                          slinky::ceil_div(splits[d], align));
+      tile_area_so_far = globals.get(
+          tile_area_so_far * slinky::ceil_div(splits[d], align), "area");
     }
   }
   return splits;
@@ -310,5 +311,58 @@ void padded_copy(const slinky::raw_buffer& src, const slinky::raw_buffer& dst,
     slinky::copy(src, dst, pad);
   }
 }
+
+namespace internal {
+
+void fuse_and_slice_leading_dims_subbyte(slinky::dim* x_dims, int x_elem_count,
+                                         slinky::raw_buffer& x,
+                                         slinky::dim* a_dims, int a_elem_count,
+                                         slinky::raw_buffer& a) {
+  assert(x.rank > 0);
+  do {
+    const slinky::dim& x_dim_0 = x.dims[0];
+    if (x_dim_0.empty()) {
+      return;
+    }
+
+    if (a.rank > 0) {
+      const slinky::dim& a_dim_0 = a.dim(0);
+      const bool same_dim0_logical_bounds =
+          x_dims[0].min() * x_elem_count == a_dims[0].min() * a_elem_count &&
+          x_dims[0].extent() * x_elem_count ==
+              a_dims[0].extent() * a_elem_count;
+      const bool x_remains_contiguous =
+          x_dim_0.is_point() ||
+          x_dim_0.stride() ==
+              x_dims[0].extent() * static_cast<slinky::index_t>(x.elem_size);
+      const bool a_remains_contiguous =
+          a_dim_0.is_point() ||
+          a_dim_0.stride() ==
+              a_dims[0].extent() * static_cast<slinky::index_t>(a.elem_size);
+      if (same_dim0_logical_bounds && same_bounds(x_dim_0, a_dim_0) &&
+          x_remains_contiguous && a_remains_contiguous &&
+          slinky::can_fuse(x_dims[0], x_dim_0) &&
+          slinky::can_fuse(a_dims[0], a_dim_0)) {
+        x_dims[0] = slinky::fuse(x_dims[0], x_dim_0);
+        --x.rank;
+        ++x.dims;
+        const slinky::dim& sliced_a_dim_0 =
+            slice_dim0(a, slinky::in_bounds{x_dim_0.min()});
+        a_dims[0] = slinky::fuse(a_dims[0], sliced_a_dim_0);
+        continue;
+      }
+    }
+
+    if (x_dim_0.is_point() && x_dim_0.fold_factor() <= 0) {
+      const slinky::index_t x_min_0 = slice_dim0(x).min();
+      a.slice(0, slinky::in_bounds{x_min_0});
+      continue;
+    }
+
+    return;
+  } while (x.rank > 0);
+}
+
+}  // namespace internal
 
 }  // namespace ynn

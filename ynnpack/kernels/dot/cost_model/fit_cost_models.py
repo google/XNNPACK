@@ -565,6 +565,14 @@ def main():
         shared_load = (5, 11)
       elif "sme" in field_name:
         shared_load = (1, 1)
+      elif field_name == "x86_avx2_uint8_int2_int32":
+        # Only block_n=16 survives m>1 filtering after removing spilling n=32
+        # shapes, leaving load_a and load_b poorly conditioned.
+        shared_load = (11, 2)
+      elif field_name == "x86_avx2_uint8_int4_int32":
+        # Only (4, 8, 32) survives m>1 and >=4-tile filtering after removing
+        # spilling n=16 shapes, making load_a and load_b collinear.
+        shared_load = (2, 1)
 
       try:
         coeffs, ratios, y = fit_model(

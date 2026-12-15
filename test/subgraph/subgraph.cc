@@ -322,4 +322,175 @@ TEST(SUBGRAPH, blockwise_quantized_tensor_scale_validation) {
   }
 }
 
+TEST(SUBGRAPH, clean_up_rejects_self_loop_cycle) {
+  const size_t dims[1] = {4};
+  {
+    SubgraphTester tester(/*external_value_ids=*/2, /*flags=*/0);
+    xnn_subgraph_t subgraph = tester.Subgraph();
+
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    uint32_t output_id = XNN_INVALID_VALUE_ID;
+    uint32_t cycle_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, /*external_id=*/0,
+                                      XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, /*external_id=*/1,
+                                      XNN_VALUE_FLAG_EXTERNAL_OUTPUT,
+                                      &output_id),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, XNN_INVALID_VALUE_ID,
+                                      /*flags=*/0, &cycle_id),
+              xnn_status_success);
+
+    // Self-loop node first, followed by a schedulable node so topological sort
+    // moves the schedulable node and sets `changes = true`.
+    ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_abs, /*params=*/nullptr,
+                               cycle_id, cycle_id, /*flags=*/0),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_abs, /*params=*/nullptr,
+                               input_id, output_id, /*flags=*/0),
+              xnn_status_success);
+
+    EXPECT_EQ(xnn_subgraph_clean_up(subgraph), xnn_status_invalid_state);
+  }
+
+  {
+    SubgraphTester tester(/*external_value_ids=*/2, /*flags=*/0);
+    xnn_subgraph_t subgraph = tester.Subgraph();
+
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    uint32_t output_id = XNN_INVALID_VALUE_ID;
+    uint32_t cycle_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, /*external_id=*/0,
+                                      XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, /*external_id=*/1,
+                                      XNN_VALUE_FLAG_EXTERNAL_OUTPUT,
+                                      &output_id),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, XNN_INVALID_VALUE_ID,
+                                      /*flags=*/0, &cycle_id),
+              xnn_status_success);
+
+    ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_abs, /*params=*/nullptr,
+                               cycle_id, cycle_id, /*flags=*/0),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_abs, /*params=*/nullptr,
+                               input_id, output_id, /*flags=*/0),
+              xnn_status_success);
+
+    xnn_runtime_t runtime = nullptr;
+    EXPECT_EQ(
+        xnn_create_runtime_v4(subgraph, /*weights_cache=*/nullptr,
+                              /*workspace=*/nullptr, /*threadpool=*/nullptr,
+                              /*flags=*/0, &runtime),
+        xnn_status_invalid_state);
+    EXPECT_EQ(runtime, nullptr);
+  }
+}
+
+TEST(SUBGRAPH, clean_up_rejects_two_node_cycle) {
+  SubgraphTester tester(/*external_value_ids=*/2, /*flags=*/0);
+  xnn_subgraph_t subgraph = tester.Subgraph();
+  const size_t dims[1] = {4};
+
+  uint32_t input_id = XNN_INVALID_VALUE_ID;
+  uint32_t output_id = XNN_INVALID_VALUE_ID;
+  uint32_t cycle_a_id = XNN_INVALID_VALUE_ID;
+  uint32_t cycle_b_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                    /*data=*/nullptr, /*external_id=*/0,
+                                    XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                    /*data=*/nullptr, /*external_id=*/1,
+                                    XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                    /*data=*/nullptr, XNN_INVALID_VALUE_ID,
+                                    /*flags=*/0, &cycle_a_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                    /*data=*/nullptr, XNN_INVALID_VALUE_ID,
+                                    /*flags=*/0, &cycle_b_id),
+            xnn_status_success);
+
+  ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_abs, /*params=*/nullptr,
+                             cycle_a_id, cycle_b_id, /*flags=*/0),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_abs, /*params=*/nullptr,
+                             cycle_b_id, cycle_a_id, /*flags=*/0),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_abs, /*params=*/nullptr,
+                             input_id, output_id, /*flags=*/0),
+            xnn_status_success);
+
+  EXPECT_EQ(xnn_subgraph_optimize(subgraph, /*flags=*/0),
+            xnn_status_invalid_state);
+}
+
+TEST(SUBGRAPH, clean_up_all_nodes_dead_and_invalid_node_before_valid_node) {
+  const size_t dims[1] = {4};
+  {
+    SubgraphTester tester(/*external_value_ids=*/1, /*flags=*/0);
+    xnn_subgraph_t subgraph = tester.Subgraph();
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    uint32_t dead_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, /*external_id=*/0,
+                                      XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, XNN_INVALID_VALUE_ID,
+                                      /*flags=*/0, &dead_id),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_abs, /*params=*/nullptr,
+                               input_id, dead_id, /*flags=*/0),
+              xnn_status_success);
+
+    EXPECT_EQ(xnn_subgraph_clean_up(subgraph), xnn_status_success);
+    EXPECT_EQ(subgraph->num_nodes, 0);
+  }
+
+  {
+    SubgraphTester tester(/*external_value_ids=*/2, /*flags=*/0);
+    xnn_subgraph_t subgraph = tester.Subgraph();
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    uint32_t output_id = XNN_INVALID_VALUE_ID;
+    uint32_t dead_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, /*external_id=*/0,
+                                      XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, /*external_id=*/1,
+                                      XNN_VALUE_FLAG_EXTERNAL_OUTPUT,
+                                      &output_id),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 1, dims,
+                                      /*data=*/nullptr, XNN_INVALID_VALUE_ID,
+                                      /*flags=*/0, &dead_id),
+              xnn_status_success);
+    // Node 0 produces dead_id (removed by dead-code elimination), leaving
+    // node 0 invalid and dead_id invalid (producer=0), while node 1 bubbles
+    // down to index 0.
+    ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_abs, /*params=*/nullptr,
+                               input_id, dead_id, /*flags=*/0),
+              xnn_status_success);
+    ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_abs, /*params=*/nullptr,
+                               input_id, output_id, /*flags=*/0),
+              xnn_status_success);
+
+    EXPECT_EQ(xnn_subgraph_clean_up(subgraph), xnn_status_success);
+    EXPECT_EQ(subgraph->num_nodes, 1);
+    EXPECT_EQ(subgraph->values[output_id].producer, 0);
+  }
+}
+
 }  // namespace xnnpack

@@ -49,10 +49,29 @@ YNN_INTRINSIC int64_t unaligned_load_u8x8(const uint8_t* ptr) {
     else:
       return f"__m{self.bits}i a_{i}_{k} = {self._mm()}_set1_epi64x({a});\n"
 
+  def use_shift_unpack(self):
+    return False
+
+  def use_gfni_unpack(self):
+    return False
+
   def load_b_tile(self, k, j):
     bits = self.bits
     mm = self._mm()
     n = self.tile_shape[1] // 2
+    if self.use_shift_unpack():
+      b_e = (
+          f"{mm}_gf2p8affine_epi64_epi8(b_{k}_{j}_eo, vshl4, 0)"
+          if self.use_gfni_unpack()
+          else f"{mm}_and_si{bits}({mm}_slli_epi32(b_{k}_{j}_eo, 4), mask)"
+      )
+      return f"""
+__m{bits}i b_{k}_{j}_eo = {mm}_load_si{bits}({self.b_ptr(k, j, f"__m{bits}i")});
+__m{bits}i b_{k}_{j}_e = {b_e};
+__m{bits}i b_{k}_{j}_o = {mm}_and_si{bits}(b_{k}_{j}_eo, mask);
+__m{bits}i b_{k}_{j+0} = {mm}_unpacklo_epi8(b_{k}_{j}_e, b_{k}_{j}_o);
+__m{bits}i b_{k}_{j+n} = {mm}_unpackhi_epi8(b_{k}_{j}_e, b_{k}_{j}_o);
+"""
     return f"""
 __m{bits}i b_{k}_{j}_eo = {mm}_load_si{bits}({self.b_ptr(k, j, f"__m{bits}i")});
 __m{bits}i b_{k}_{j}_e = {mm}_and_si{bits}(b_{k}_{j}_eo, mask);
@@ -104,6 +123,11 @@ __m{self.bits}i c_{i}_{j+n} = {mm}_setzero_si{self.bits}();
   def finalize_c_tile(self, i, j):
     mm = self._mm()
     n = self.tile_shape[1] // 2
+    if self.use_shift_unpack():
+      return (
+          f"c_{i}_{j} = {mm}_srai_epi32({mm}_hadd_epi32(c_{i}_{j},"
+          f" c_{i}_{j+n}), 4);\n"
+      )
     return f"c_{i}_{j} = {mm}_hadd_epi32(c_{i}_{j}, c_{i}_{j+n});\n"
 
 
@@ -114,7 +138,13 @@ class x86_avx2_uint8_int4_int32(x86_uint8_int4_int32, x86_avx):
 
   def begin_func(self, func_name):
     result = super().begin_func(func_name)
-    result += """
+    if self.use_shift_unpack():
+      result += (
+          "\n  const __m256i mask ="
+          " _mm256_set1_epi8(static_cast<char>(0xF0));\n"
+      )
+    else:
+      result += """
   const __m256i mask = _mm256_set1_epi8(0x0F);
   const __m256i sign_lut = _mm256_setr_epi8(
       0, 1, 2, 3, 4, 5, 6, 7, -8, -7, -6, -5, -4, -3, -2, -1,
@@ -133,8 +163,8 @@ class x86_avx512_uint8_int4_int32(x86_uint8_int4_int32, x86_avx512):
 namespace {
 
 YNN_INTRINSIC __m512i _mm512_hadd_epi32(__m512i a, __m512i b) {
-    a = _mm512_add_epi32(a, _mm512_shuffle_epi32(a, _MM_SHUFFLE(2, 3, 0, 1)));
-    b = _mm512_add_epi32(b, _mm512_shuffle_epi32(b, _MM_SHUFFLE(2, 3, 0, 1)));
+    a = _mm512_add_epi32(a, _mm512_shuffle_epi32(a, _MM_PERM_CDAB));
+    b = _mm512_add_epi32(b, _mm512_shuffle_epi32(b, _MM_PERM_CDAB));
     return _mm512_permutex2var_epi32(a,
         _mm512_setr_epi32(0, 2, 16, 18, 4, 6, 20, 22, 8, 10, 24, 26, 12, 14, 28, 30),
         b
@@ -146,7 +176,18 @@ YNN_INTRINSIC __m512i _mm512_hadd_epi32(__m512i a, __m512i b) {
 
   def begin_func(self, func_name):
     result = super().begin_func(func_name)
-    result += """
+    if self.use_shift_unpack():
+      result += (
+          "\n  const __m512i mask ="
+          " _mm512_set1_epi8(static_cast<char>(0xF0));\n"
+      )
+      if self.use_gfni_unpack():
+        result += (
+            "  const __m512i vshl4 ="
+            " _mm512_set1_epi64(0x0000000001020408ULL);\n"
+        )
+    else:
+      result += """
   const __m512i mask = _mm512_set1_epi8(0x0F);
   const __m512i sign_lut = _mm512_set_epi8(
       -1, -2, -3, -4, -5, -6, -7, -8, 7, 6, 5, 4, 3, 2, 1, 0,
@@ -162,6 +203,9 @@ class x86_avx512vnni_uint8_int4_int32(x86_avx512_uint8_int4_int32):
   def __init__(self, arch="avx512vnni"):
     super().__init__(arch)
 
+  def use_shift_unpack(self):
+    return True
+
   def product(self, i, j, k):
     mm = self._mm()
     return f"""
@@ -170,10 +214,56 @@ c_{i}_{j+8} = {mm}_dpbusd_epi32(c_{i}_{j+8}, a_{i}_{k}, b_{k}_{j+8});
 """
 
 
+class x86_avx512vnnigfni_uint8_int4_int32(x86_avx512vnni_uint8_int4_int32):
+
+  def __init__(self, arch="avx512vnnigfni"):
+    super().__init__(arch)
+
+  def use_gfni_unpack(self):
+    return True
+
+
 class x86_avxvnni_uint8_int4_int32(x86_avx2_uint8_int4_int32):
 
   def __init__(self, arch="avxvnni"):
     super().__init__(arch)
+
+  def begin_func(self, func_name):
+    result = super(x86_avx2_uint8_int4_int32, self).begin_func(func_name)
+    result += """
+#ifdef __GFNI__
+  // Sign-extend low and high nibbles to int8_t (same matrices as x86_amx.h).
+  const __m256i gfni_lo = _mm256_set1_epi64x(0x0102040808080808ULL);
+  const __m256i gfni_hi = _mm256_set1_epi64x(0x1020408080808080ULL);
+#else
+  const __m256i mask = _mm256_set1_epi8(static_cast<char>(0xF0));
+#endif
+"""
+    return result
+
+  def load_b_tile(self, k, j):
+    n = self.tile_shape[1] // 2
+    return f"""
+__m256i b_{k}_{j}_eo = _mm256_load_si256({self.b_ptr(k, j, "__m256i")});
+#ifdef __GFNI__
+__m256i b_{k}_{j}_e = _mm256_gf2p8affine_epi64_epi8(b_{k}_{j}_eo, gfni_lo, 0);
+__m256i b_{k}_{j}_o = _mm256_gf2p8affine_epi64_epi8(b_{k}_{j}_eo, gfni_hi, 0);
+#else
+__m256i b_{k}_{j}_e = _mm256_and_si256(_mm256_slli_epi32(b_{k}_{j}_eo, 4), mask);
+__m256i b_{k}_{j}_o = _mm256_and_si256(b_{k}_{j}_eo, mask);
+#endif
+__m256i b_{k}_{j+0} = _mm256_unpacklo_epi8(b_{k}_{j}_e, b_{k}_{j}_o);
+__m256i b_{k}_{j+n} = _mm256_unpackhi_epi8(b_{k}_{j}_e, b_{k}_{j}_o);
+"""
+
+  def finalize_c_tile(self, i, j):
+    n = self.tile_shape[1] // 2
+    return f"""#ifdef __GFNI__
+c_{i}_{j} = _mm256_hadd_epi32(c_{i}_{j}, c_{i}_{j+n});
+#else
+c_{i}_{j} = _mm256_srai_epi32(_mm256_hadd_epi32(c_{i}_{j}, c_{i}_{j+n}), 4);
+#endif
+"""
 
   def product(self, i, j, k):
     mm = self._mm()
@@ -206,6 +296,21 @@ generate_dot_kernels(
 
 generate_dot_kernels(
     x86_avx512vnni_uint8_int4_int32(),
+    [
+        (1, 32, 8),
+        (2, 32, 8),
+        (3, 32, 8),
+        (4, 32, 8),
+        (5, 32, 8),
+        (1, 16, 8),
+        (5, 16, 8),
+        (8, 16, 8),
+        (12, 16, 8),
+    ],
+)
+
+generate_dot_kernels(
+    x86_avx512vnnigfni_uint8_int4_int32(),
     [
         (1, 32, 8),
         (2, 32, 8),

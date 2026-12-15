@@ -31,9 +31,12 @@
 #include "ynnpack/kernels/dot/cost_model/golden_cove.h"
 #include "ynnpack/kernels/dot/cost_model/haswell.h"
 #include "ynnpack/kernels/dot/cost_model/redwood_cove.h"
+#include "ynnpack/kernels/dot/cost_model/sunny_cove.h"
 #include "ynnpack/kernels/dot/cost_model/zen2.h"
 #include "ynnpack/kernels/dot/cost_model/zen3.h"
 #include "ynnpack/kernels/dot/cost_model/zen4.h"
+#include "ynnpack/kernels/dot/cost_model/zen5.h"
+#include "ynnpack/kernels/dot/cost_model/zen6.h"
 #endif  // YNN_ARCH_X86
 #ifdef YNN_ARCH_ARM
 #include "ynnpack/kernels/dot/cost_model/cortex_a510.h"
@@ -582,9 +585,10 @@ const dot_cost_models& get_dot_cost_models() {
         return broadwell;
       case cpuinfo_uarch_sky_lake:
       case cpuinfo_uarch_palm_cove:
+        return cascade_lake;
       case cpuinfo_uarch_sunny_cove:
       case cpuinfo_uarch_willow_cove:
-        return cascade_lake;
+        return sunny_cove;
       case cpuinfo_uarch_golden_cove:
       case cpuinfo_uarch_raptor_cove:
         return golden_cove;
@@ -597,9 +601,11 @@ const dot_cost_models& get_dot_cost_models() {
       case cpuinfo_uarch_zen3:
         return zen3;
       case cpuinfo_uarch_zen4:
-      case cpuinfo_uarch_zen5:
-      case cpuinfo_uarch_zen6:
         return zen4;
+      case cpuinfo_uarch_zen5:
+        return zen5;
+      case cpuinfo_uarch_zen6:
+        return zen6;
 #endif  // YNN_ARCH_X86
 #ifdef YNN_ARCH_ARM
       case cpuinfo_uarch_cortex_a53:

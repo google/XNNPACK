@@ -327,11 +327,17 @@
 #define XNN_DISABLE_UBSAN
 #endif
 
-// Disable function sanitization here. XNNPACK calls these functions
-// via function pointers with void* contexts, which triggers false positives in
-// the function sanitizer when casting and calling the actual context type.
+// Disable function, CFI, and KCFI sanitization here. XNNPACK calls these
+// functions via function pointers with void* contexts, which triggers false
+// positives in function/CFI/KCFI sanitizers when casting and calling the
+// actual context/microkernel types.
 #if defined(__clang__) && XNN_COMPILER_HAS_ATTRIBUTE(no_sanitize)
-#define XNN_NO_SANITIZE_FUNCTION __attribute__((no_sanitize("function")))
+#if !defined(__apple_build_version__) && __clang_major__ >= 16
+#define XNN_NO_SANITIZE_FUNCTION \
+  __attribute__((no_sanitize("function", "cfi", "kcfi")))
+#else
+#define XNN_NO_SANITIZE_FUNCTION __attribute__((no_sanitize("function", "cfi")))
+#endif
 #else
 #define XNN_NO_SANITIZE_FUNCTION
 #endif

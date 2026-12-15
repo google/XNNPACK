@@ -60,8 +60,12 @@ void xnn_f32_conv_hwc2chw_ukernel_3x3s2p1c3x2v__rvv_1x1(
     size_t c = output_channels;
     float* o0 = output0;
 
+    size_t vl = vlmax;
+
     do {
-      size_t vl = __riscv_vsetvl_e32m2(c);
+      if XNN_UNLIKELY(c < vlmax) {
+        vl = __riscv_vsetvl_e32m2(c);
+      }
 
       // Left edge padding
       float vi00c0 = 0.0f;

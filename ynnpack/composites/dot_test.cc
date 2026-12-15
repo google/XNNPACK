@@ -242,17 +242,17 @@ TEST(DotTest, BlockwiseDot) {
             ynn_status_success);
 
   // B is static: shape [K, N] = [4, 2], type int8
-  const int8_t b_data[K * N] = {
+  static constexpr int8_t b_data[K * N] = {
       1, 2, 3, 4, 5, 6, 7, 8,
   };
   const size_t b_dims[2] = {K, N};
   uint32_t b_id = YNN_INVALID_VALUE_ID;
   ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int8, 2, b_dims, b_data,
-                              YNN_VALUE_FLAG_COPY_DATA, &b_id),
+                              /*flags=*/0, &b_id),
             ynn_status_success);
 
   // B scales: shape [N, num_blocks] = [2, 2], type fp32
-  const float b_scale_data[N * num_blocks] = {
+  static constexpr float b_scale_data[N * num_blocks] = {
       0.5f,
       0.25f,
       2.0f,
@@ -260,10 +260,9 @@ TEST(DotTest, BlockwiseDot) {
   };
   const size_t b_scale_dims[2] = {N, num_blocks};
   uint32_t b_scale_id = YNN_INVALID_VALUE_ID;
-  ASSERT_EQ(
-      ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2, b_scale_dims,
-                        b_scale_data, YNN_VALUE_FLAG_COPY_DATA, &b_scale_id),
-      ynn_status_success);
+  ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2, b_scale_dims,
+                              b_scale_data, /*flags=*/0, &b_scale_id),
+            ynn_status_success);
 
   uint32_t out_id = 1;
   ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2, nullptr,
@@ -357,53 +356,52 @@ TEST(DotTest, BlockwiseDotWithZeroPoints) {
           ynn_status_success);
 
       // A zero point: [M, 1] = [2, 1]
-      const int8_t a_zp_data[M] = {1, -1};
+      static constexpr int8_t a_zp_data[M] = {1, -1};
       const size_t a_zp_dims[2] = {M, 1};
       uint32_t a_zp_id = YNN_INVALID_VALUE_ID;
       if (has_a_zp) {
-        ASSERT_EQ(
-            ynn_define_tensor(subgraph.get(), ynn_type_int8, 2, a_zp_dims,
-                              a_zp_data, YNN_VALUE_FLAG_COPY_DATA, &a_zp_id),
-            ynn_status_success);
+        ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int8, 2, a_zp_dims,
+                                    a_zp_data, /*flags=*/0, &a_zp_id),
+                  ynn_status_success);
       }
 
       // A scale: [M, 1] = [2, 1]
-      const float a_scale_data[M] = {2.0f, 0.5f};
+      static constexpr float a_scale_data[M] = {2.0f, 0.5f};
       const size_t a_scale_dims[2] = {M, 1};
       uint32_t a_scale_id = YNN_INVALID_VALUE_ID;
       ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2,
-                                  a_scale_dims, a_scale_data,
-                                  YNN_VALUE_FLAG_COPY_DATA, &a_scale_id),
+                                  a_scale_dims, a_scale_data, /*flags=*/0,
+                                  &a_scale_id),
                 ynn_status_success);
 
       // B: [K, N] = [4, 2], type int8
-      const int8_t b_data[K * N] = {
+      static constexpr int8_t b_data[K * N] = {
           1, 2, 3, 4, 5, 6, 7, 8,
       };
       const size_t b_dims[2] = {K, N};
       uint32_t b_id = YNN_INVALID_VALUE_ID;
       ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int8, 2, b_dims,
-                                  b_data, YNN_VALUE_FLAG_COPY_DATA, &b_id),
+                                  b_data, /*flags=*/0, &b_id),
                 ynn_status_success);
 
       // B zero point: [N, num_blocks] = [2, 2]
-      const int8_t b_zp_data[N * num_blocks] = {1, 2, -1, 3};
+      static constexpr int8_t b_zp_data[N * num_blocks] = {1, 2, -1, 3};
       const size_t b_zp_dims[2] = {N, num_blocks};
       uint32_t b_zp_id = YNN_INVALID_VALUE_ID;
       if (has_b_zp) {
-        ASSERT_EQ(
-            ynn_define_tensor(subgraph.get(), ynn_type_int8, 2, b_zp_dims,
-                              b_zp_data, YNN_VALUE_FLAG_COPY_DATA, &b_zp_id),
-            ynn_status_success);
+        ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int8, 2, b_zp_dims,
+                                    b_zp_data, /*flags=*/0, &b_zp_id),
+                  ynn_status_success);
       }
 
       // B scale: [N, num_blocks] = [2, 2]
-      const float b_scale_data[N * num_blocks] = {0.5f, 2.0f, 0.25f, 1.0f};
+      static constexpr float b_scale_data[N * num_blocks] = {0.5f, 2.0f, 0.25f,
+                                                             1.0f};
       const size_t b_scale_dims[2] = {N, num_blocks};
       uint32_t b_scale_id = YNN_INVALID_VALUE_ID;
       ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2,
-                                  b_scale_dims, b_scale_data,
-                                  YNN_VALUE_FLAG_COPY_DATA, &b_scale_id),
+                                  b_scale_dims, b_scale_data, /*flags=*/0,
+                                  &b_scale_id),
                 ynn_status_success);
 
       ASSERT_EQ(
@@ -486,69 +484,75 @@ TEST(DotTest, BlockwiseDotWithFloatZeroPoints) {
           ynn_status_success);
 
       // A zero point: [M, 1] = [2, 1]
-      const int8_t a_zp_data[M] = {1, -2};
+      static constexpr int8_t a_zp_data[M] = {1, -2};
       const size_t a_zp_dims[2] = {M, 1};
       uint32_t a_zp_id = YNN_INVALID_VALUE_ID;
       if (has_a_zp) {
-        ASSERT_EQ(
-            ynn_define_tensor(subgraph.get(), ynn_type_int8, 2, a_zp_dims,
-                              a_zp_data, YNN_VALUE_FLAG_COPY_DATA, &a_zp_id),
-            ynn_status_success);
+        ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int8, 2, a_zp_dims,
+                                    a_zp_data, /*flags=*/0, &a_zp_id),
+                  ynn_status_success);
       }
 
       // A scale: [M, 1] = [2, 1]
-      const float a_scale_data[M] = {2.0f, 0.5f};
+      static constexpr float a_scale_data[M] = {2.0f, 0.5f};
       const size_t a_scale_dims[2] = {M, 1};
       uint32_t a_scale_id = YNN_INVALID_VALUE_ID;
       ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2,
-                                  a_scale_dims, a_scale_data,
-                                  YNN_VALUE_FLAG_COPY_DATA, &a_scale_id),
+                                  a_scale_dims, a_scale_data, /*flags=*/0,
+                                  &a_scale_id),
                 ynn_status_success);
 
       // B: [K, N] = [4, 4] in [-2, 1] so values fit both int8 and int2.
-      const int8_t b_vals[K * N] = {
+      static constexpr int8_t b_vals[K * N] = {
           -2, -1, 0,  1,   // k = 0
           1,  -2, -1, 0,   // k = 1
           0,  1,  -2, -1,  // k = 2
           -1, 0,  1,  -2,  // k = 3
       };
+      constexpr auto pack4 = [](int8_t a, int8_t b, int8_t c,
+                                int8_t d) -> uint8_t {
+        return (static_cast<uint8_t>(a) & 0x03) |
+               ((static_cast<uint8_t>(b) & 0x03) << 2) |
+               ((static_cast<uint8_t>(c) & 0x03) << 4) |
+               ((static_cast<uint8_t>(d) & 0x03) << 6);
+      };
+      static constexpr uint8_t packed_b[K * N / 4] = {
+          pack4(b_vals[0], b_vals[1], b_vals[2], b_vals[3]),
+          pack4(b_vals[4], b_vals[5], b_vals[6], b_vals[7]),
+          pack4(b_vals[8], b_vals[9], b_vals[10], b_vals[11]),
+          pack4(b_vals[12], b_vals[13], b_vals[14], b_vals[15]),
+      };
       const size_t b_dims[2] = {K, N};
       uint32_t b_id = YNN_INVALID_VALUE_ID;
       if (b_type == ynn_type_int8) {
         ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int8, 2, b_dims,
-                                    b_vals, YNN_VALUE_FLAG_COPY_DATA, &b_id),
+                                    b_vals, /*flags=*/0, &b_id),
                   ynn_status_success);
       } else {
-        uint8_t packed_b[K * N / 4] = {};
-        for (size_t i = 0; i < K * N; ++i) {
-          packed_b[i / 4] |= (static_cast<uint8_t>(b_vals[i]) & 0x03)
-                             << ((i % 4) * 2);
-        }
         ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int2, 2, b_dims,
-                                    packed_b, YNN_VALUE_FLAG_COPY_DATA, &b_id),
+                                    packed_b, /*flags=*/0, &b_id),
                   ynn_status_success);
       }
 
       // Fractional B zero point: [N, num_blocks] = [4, 2]
-      const float b_zp_data[N * num_blocks] = {
+      static constexpr float b_zp_data[N * num_blocks] = {
           -0.5f, 0.25f, 1.5f, -0.75f, 0.5f, -1.25f, -0.5f, 0.75f,
       };
       const size_t b_zp_dims[2] = {N, num_blocks};
       uint32_t b_zp_id = YNN_INVALID_VALUE_ID;
-      ASSERT_EQ(
-          ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2, b_zp_dims,
-                            b_zp_data, YNN_VALUE_FLAG_COPY_DATA, &b_zp_id),
-          ynn_status_success);
+      ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2, b_zp_dims,
+                                  b_zp_data, /*flags=*/0, &b_zp_id),
+                ynn_status_success);
 
       // B scale: [N, num_blocks] = [4, 2]
-      const float b_scale_data[N * num_blocks] = {
+      static constexpr float b_scale_data[N * num_blocks] = {
           0.5f, 2.0f, 0.25f, 1.0f, 1.5f, 0.75f, 0.5f, 1.25f,
       };
       const size_t b_scale_dims[2] = {N, num_blocks};
       uint32_t b_scale_id = YNN_INVALID_VALUE_ID;
       ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2,
-                                  b_scale_dims, b_scale_data,
-                                  YNN_VALUE_FLAG_COPY_DATA, &b_scale_id),
+                                  b_scale_dims, b_scale_data, /*flags=*/0,
+                                  &b_scale_id),
                 ynn_status_success);
 
       ASSERT_EQ(

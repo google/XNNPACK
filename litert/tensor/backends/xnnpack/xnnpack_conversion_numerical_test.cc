@@ -16,6 +16,7 @@ limitations under the License.
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -109,6 +110,34 @@ struct XnnpackTraits {
 
 INSTANTIATE_TYPED_TEST_SUITE_P(Xnnpack, NumericalTestSuite, XnnpackTraits);
 
+// `Clamp` with infinite or one-sided bounds.
+TEST(XnnpackClampTest, HandlesUnboundedAndOneSidedRanges) {
+  constexpr float kInf = std::numeric_limits<float>::infinity();
+  const std::vector<float> data = {-3.0f, -0.5f, 0.5f, 3.0f};
+  struct TestCase {
+    float min;
+    float max;
+    std::vector<float> expected;
+  };
+  const TestCase test_cases[] = {
+      {-kInf, kInf, {-3.0f, -0.5f, 0.5f, 3.0f}},
+      {-kInf, 1.0f, {-3.0f, -0.5f, 0.5f, 1.0f}},
+      {-1.0f, kInf, {-1.0f, -0.5f, 0.5f, 3.0f}},
+  };
+  for (const TestCase& tc : test_cases) {
+    XnnpackTestBackendBridge bridge;
+    ASSERT_OK(bridge.Initialize());
+    Tensor<XnnpackMixinTag> input({.type = Type::kFP32, .shape = {4}});
+    Tensor<XnnpackMixinTag> output = Clamp(input, tc.min, tc.max);
+    ASSERT_OK(bridge.BuildGraph({input}, {output}));
+    ASSERT_OK(bridge.SetInput(input, AsBytes(data)));
+    ASSERT_OK(bridge.Execute());
+    std::vector<float> actual(tc.expected.size());
+    ASSERT_OK(bridge.GetOutput(output, AsBytes(actual)));
+    EXPECT_EQ(actual, tc.expected) << "[" << tc.min << ", " << tc.max << "]";
+  }
+}
+
 // Runs `FullyConnected` on XNNPACK with `[4, 32]` weights holding `levels`
 // quantized with `scales` and `zero_points`, and compares it against a float
 // reference. Runs a `BatchMatMul` with `adj_y` instead if `batch_matmul`.
@@ -200,6 +229,26 @@ TEST(XnnpackInt2Test, FullyConnectedWithSingleScaleAndNoZeroPoint) {
 TEST(XnnpackInt4Test, FullyConnectedWithSingleScale) {
   ExpectQuantizedFullyConnectedMatchesReference<Type::kI4>(
       {-8, -1, 0, 7}, /*scales=*/{0.125f}, /*zero_points=*/{});
+}
+
+// QAT TFLite weights store an explicit all-zero integer zero point per
+// channel; they must keep the native channelwise (qcint2/qcint4/qcint8) paths.
+TEST(XnnpackPerChannelExplicitZeroZeroPointTest, Int2FullyConnected) {
+  ExpectQuantizedFullyConnectedMatchesReference<Type::kI2>(
+      {-2, -1, 0, 1}, /*scales=*/{0.25f, 0.5f, 0.125f, 1.0f},
+      /*zero_points=*/ZeroPoints::Int({0, 0, 0, 0}));
+}
+
+TEST(XnnpackPerChannelExplicitZeroZeroPointTest, Int4FullyConnected) {
+  ExpectQuantizedFullyConnectedMatchesReference<Type::kI4>(
+      {-8, -1, 0, 7}, /*scales=*/{0.125f, 0.25f, 0.0625f, 0.5f},
+      /*zero_points=*/ZeroPoints::Int({0, 0, 0, 0}));
+}
+
+TEST(XnnpackPerChannelExplicitZeroZeroPointTest, Int8FullyConnected) {
+  ExpectQuantizedFullyConnectedMatchesReference<Type::kI8>(
+      {-127, -1, 0, 127}, /*scales=*/{0.001f, 0.002f, 0.0005f, 0.004f},
+      /*zero_points=*/ZeroPoints::Int({0, 0, 0, 0}));
 }
 
 // The right-hand side is dequantized to floats, so the batch matmul isn't

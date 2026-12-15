@@ -114,7 +114,6 @@ xnnpack_unit_test(
 
 NO_YNNPACK = [
     "input_output",
-    "rewrites",
     "static_resize_bilinear_2d",
 ]
 
@@ -133,7 +132,6 @@ NO_YNNPACK = [
     "depth_to_space_2d",
     "even_split",
     "input_output",
-    "rewrites",
     "softmax",
     "space_to_depth_2d",
     "split_fuse",
@@ -143,6 +141,16 @@ NO_YNNPACK = [
     "static_resize_bilinear_2d",
     "static_slice",
 ]]
+
+xnnpack_unit_test(
+    name = "rewrites_test",
+    srcs = ["rewrites.cc"],
+    tags = ["no_ynnpack"],
+    deps = SUBGRAPH_TEST_DEPS + [
+        "//:subgraph",
+        "//src/configs:config_hdrs",
+    ],
+)
 
 xnnpack_unit_test(
     name = "fp16_to_fp32_fallback_test",
@@ -231,7 +239,14 @@ xnnpack_unit_test(
 xnnpack_unit_test(
     name = "convolution_2d_test",
     srcs = ["convolution-2d.cc"],
-    deps = SUBGRAPH_TEST_DEPS + [":stencil"],
+    deps = SUBGRAPH_TEST_DEPS + [":stencil"] + select({
+        "//ynnpack/xnnpack:use_ynnpack": [],
+        "//conditions:default": [
+            "//:operator_h",
+            "//:operator_type",
+            "//src/configs:config_h",
+        ],
+    }),
 )
 
 xnnpack_unit_test(
@@ -290,7 +305,7 @@ xnnpack_unit_test(
     name = "static_reduce_test",
     srcs = ["static-reduce.cc"],
     shard_count = 5,
-    deps = SUBGRAPH_TEST_DEPS,
+    deps = SUBGRAPH_TEST_DEPS + [":runtime_tester"],
 )
 
 xnnpack_unit_test(
@@ -318,9 +333,14 @@ xnnpack_unit_test(
         ":runtime_tester",
         ":subgraph_tester",
         "//:buffer",
+        "//:common",
+        "//:math",
         "//:node_type",
+        "//:params",
         "//:subgraph_h",
         "//:xnnpack_h",
+        "//src/configs:hardware_config",
+        "//test:unary_ops",
     ],
 )
 

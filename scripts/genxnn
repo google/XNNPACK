@@ -1,36 +1,25 @@
 #!/bin/bash
 
 export PYTHONDONTWRITEBYTECODE=1
-export FORCE='true'
 export VERBOSE='false'
-export DEBUG='false'
 export UPDATE='true'
 export GEMM='false'
 
 function usage() {
-  echo "Usage: $(basename "$0") [-f] [-n] [-u] [-v] [-d] [-h]"
+  echo "Usage: $(basename "$0") [-f] [-u] [-v] [-h]"
   echo "  -f  Full regeneration, including gemm_compiler assembly (.S) microkernels"
-  echo "  -n  Only regenerate changed files (disable force)"
   echo "  -u  Skip running update-microkernels.py"
   echo "  -v  Verbose output"
-  echo "  -d  Debug output"
   echo "  -h  Display this help message"
 }
 
-while getopts ':vfdnuh' 'OPTKEY'; do
+while getopts ':vfuh' 'OPTKEY'; do
     case ${OPTKEY} in
         'v')
             export VERBOSE='true'
             ;;
-        'd')
-            export DEBUG='true'
-            ;;
         'f')
-            export FORCE='true'
             export GEMM='true'
-            ;;
-        'n')
-            export FORCE='false'
             ;;
         'u')
             export UPDATE='false'
@@ -80,16 +69,76 @@ import sys
 
 scripts_dir = 'scripts/'
 tools_dir = 'tools/'
-sys.path.insert(0, scripts_dir)
 sys.path.insert(0, tools_dir)
-import check_files_changed
 import xngen
+try:
+  import yaml  # Pre-import before fork so workers inherit it.
+except ImportError:
+  pass
 
-force = os.environ.get('FORCE') == 'true'
 verbose = os.environ.get('VERBOSE') == 'true'
-debug = os.environ.get('DEBUG') == 'true'
+xngen_bin = tools_dir + 'xngen'
+gen_prefix = tools_dir + 'generate-'
+pid_re = re.compile(r'^[a-zA-Z0-9_]+=\$!$')
+cont_re = re.compile(r'\\[ \t]*\r?\n')
+
+xngen_tasks = []
+py_tasks = []
+sh_fallbacks = []
+for script in sorted(glob.glob(os.path.join(scripts_dir, 'generate-*.sh'))):
+  if verbose:
+    print(script)
+
+  with open(script, 'r', encoding='utf-8') as f:
+    raw = f.read()
+  content = cont_re.sub(' ', raw) if '\\' in raw else raw
+  script_xngen = []
+  script_py = []
+  fallback = False
+  for raw_line in content.splitlines():
+    line = raw_line.strip()
+    if (
+        not line
+        or line[0] == '#'
+        or line == 'wait'
+        or line == 'status=0'
+        or line.startswith('wait ')
+        or line.startswith('exit ')
+        or pid_re.match(line)
+    ):
+      continue
+    if line[-1] == '&':
+      line = line[:-1].strip()
+    if '$' in line or '`' in line:
+      fallback = True
+      break
+    if '"' in line or "'" in line or '\\' in line:
+      tokens = shlex.split(line)
+    else:
+      tokens = line.split()
+    cmd0 = tokens[0]
+    if cmd0 == xngen_bin:
+      script_xngen.append(('xngen', tokens))
+    elif cmd0.startswith(gen_prefix) and cmd0.endswith('.py'):
+      script_py.append(('py', tokens))
+    else:
+      fallback = True
+      break
+  if fallback:
+    sh_fallbacks.append(script)
+  else:
+    xngen_tasks.extend(script_xngen)
+    py_tasks.extend(script_py)
+
+for s in sh_fallbacks:
+  subprocess.run(['bash', s], check=True)
 
 _script_code_cache = {}
+for _, cmd in py_tasks:
+  path = cmd[0]
+  if path not in _script_code_cache:
+    with open(path, 'r', encoding='utf-8') as f:
+      _script_code_cache[path] = compile(f.read(), path, 'exec')
 
 
 def run_batch(batch):
@@ -98,81 +147,28 @@ def run_batch(batch):
     if kind == 'xngen':
       xngen.main(cmd[1:])
     elif kind == 'py':
-      code = _script_code_cache.get(cmd[0])
-      if code is None:
-        with open(cmd[0], 'r', encoding='utf-8') as f:
-          code = compile(f.read(), cmd[0], 'exec')
-        _script_code_cache[cmd[0]] = code
-      exec(code, {'__name__': '__main__', '__file__': cmd[0]})
+      exec(
+          _script_code_cache[cmd[0]],
+          {'__name__': '__main__', '__file__': cmd[0]},
+      )
 
 
-tasks = []
-sh_fallbacks = []
-file_edit_dates = {}
-for script in sorted(glob.glob(os.path.join(scripts_dir, 'generate-*.sh'))):
-  if not force:
-    changed = check_files_changed.find_changed_files(
-        script, file_edit_dates=file_edit_dates
-    )
-    if not changed:
-      continue
-    if verbose:
-      print(script)
-    if debug:
-      print('\n'.join(changed))
-    changed_set = set(changed)
-  else:
-    if verbose:
-      print(script)
-    changed_set = None
+workers = os.cpu_count() or 32
+batches = [py_tasks[i : i + 2] for i in range(0, len(py_tasks), 2)]
+if xngen_tasks:
+  xngen_batch_size = max(1, min(50, (len(xngen_tasks) + workers - 1) // workers))
+  batches.extend(
+      xngen_tasks[i : i + xngen_batch_size]
+      for i in range(0, len(xngen_tasks), xngen_batch_size)
+  )
 
-  with open(script, 'r', encoding='utf-8') as f:
-    content = re.sub(r'\\[ \t]*\r?\n', ' ', f.read())
-  script_tasks = []
-  fallback = False
-  for raw_line in content.splitlines():
-    line = raw_line.strip()
-    if (
-        not line
-        or line.startswith('#')
-        or line == 'wait'
-        or re.match(r'^[a-zA-Z0-9_]+=\$!$', line)
-        or line == 'status=0'
-        or line.startswith('wait ')
-        or line.startswith('exit ')
-    ):
-      continue
-    if line.endswith('&'):
-      line = line[:-1].strip()
-    if changed_set is not None and not any(out in line for out in changed_set):
-      continue
-    tokens = shlex.split(line)
-    if tokens[0] == tools_dir + 'xngen':
-      script_tasks.append(('xngen', tokens))
-    elif tokens[0].startswith(tools_dir + 'generate-') and tokens[0].endswith(
-        '.py'
-    ):
-      script_tasks.append(('py', tokens))
-    else:
-      fallback = True
-      break
-  if fallback:
-    sh_fallbacks.append(script)
-  else:
-    tasks.extend(script_tasks)
-
-for s in sh_fallbacks:
-  subprocess.run(['bash', s], check=True)
-
-if tasks:
-  batch_size = max(1, min(50, (len(tasks) + 31) // 32))
-  batches = [tasks[i : i + batch_size] for i in range(0, len(tasks), batch_size)]
+if batches:
   # This script is read from stdin, so worker processes must be forked: the
   # 'spawn' (macOS default) and 'forkserver' (Linux default from Python 3.14)
   # start methods cannot re-import run_batch from __main__.
   if 'fork' in multiprocessing.get_all_start_methods():
     with concurrent.futures.ProcessPoolExecutor(
-        max_workers=min(32, len(batches)),
+        max_workers=min(workers, len(batches)),
         mp_context=multiprocessing.get_context('fork'),
     ) as ex:
       for _ in ex.map(run_batch, batches):

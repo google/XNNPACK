@@ -575,12 +575,12 @@ def _source_list_aspect_impl(_target, ctx):
     srcs = []
     if hasattr(ctx.rule.attr, "srcs"):
         srcs += [s for src in ctx.rule.attr.srcs for s in src.files.to_list()]
-    transitive = [dep[SrcListInfo].srcs for dep in ctx.rule.attr.deps]
+    transitive = [dep[SrcListInfo].srcs for dep in ctx.rule.attr.deps + getattr(ctx.rule.attr, "implementation_deps", [])]
     return [SrcListInfo(srcs = depset(srcs, transitive = transitive))]
 
 source_list_aspect = aspect(
     implementation = _source_list_aspect_impl,
-    attr_aspects = ["deps"],
+    attr_aspects = ["deps", "implementation_deps"],
 )
 
 def _transitive_source_list_rule_impl(ctx):

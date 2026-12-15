@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <memory>
 #include <random>
 #include <utility>
 #include <vector>
@@ -23,6 +24,16 @@
 #include "test/subgraph/quantization-helpers.h"
 #include "test/subgraph/stencil.h"
 #include "test/subgraph/subgraph-tester.h"
+
+#ifndef XNNPACK_USE_YNNPACK
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/config.h"
+#include "src/xnnpack/hardware-config.h"
+#include "src/xnnpack/node-type.h"
+#include "src/xnnpack/operator-type.h"
+#include "src/xnnpack/operator.h"
+#include "src/xnnpack/subgraph.h"
+#endif  // XNNPACK_USE_YNNPACK
 
 namespace xnnpack {
 
@@ -377,6 +388,10 @@ TEST(Convolution2DF16F16F32, test) {
 }
 TEST(Convolution2DF16F32, test) { TestImpl<xnn_float16, float, float>(); }
 TEST(Convolution2DF32, test) { TestImpl<float, float, float>(); }
+TEST(Convolution2DBF16, test) { TestImpl<xnn_bfloat16, xnn_bfloat16, float>(); }
+TEST(Convolution2DBF16BF16BF16, test) {
+  TestImpl<xnn_bfloat16, xnn_bfloat16, xnn_bfloat16>();
+}
 TEST(Convolution2DF32F16, test) { TestImpl<float, xnn_float16, xnn_float16>(); }
 TEST(Convolution2DQD8F16QC8W, test) {
   TestImpl<xnn_float16, qcint8, float>(
@@ -385,6 +400,352 @@ TEST(Convolution2DQD8F16QC8W, test) {
 TEST(Convolution2DQD8F32QC8W, test) {
   TestImpl<float, qcint8, float>(/*convert_to=*/xnn_datatype_qdint8);
 }
+
+template <typename Data, typename Filter, typename Bias>
+void TestSparseNchw(uint32_t extra_runtime_flags = 0) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  const std::vector<size_t> input_shape = {1, 8, 8, 3};
+  const std::vector<size_t> conv1_filter_shape = {4, 3, 3, 3};
+  const std::vector<size_t> conv1_bias_shape = {4};
+  const std::vector<size_t> v1_shape = {1, 4, 4, 4};
+  const std::vector<size_t> conv2_filter_shape = {4, 1, 1, 4};
+  const std::vector<size_t> conv2_bias_shape = {4};
+  const std::vector<size_t> v2_shape = {1, 4, 4, 4};
+  const std::vector<size_t> output_shape = {1, 4};
+
+  Tensor<Filter> conv1_filter(conv1_filter_shape, XnnExtraBytes);
+  conv1_filter.fill(static_cast<Filter>(0.0f));
+  for (size_t oc = 0; oc < 4; ++oc) {
+    conv1_filter(oc, 1, 1, 0) = static_cast<Filter>(1.0f);
+  }
+  Tensor<Bias> conv1_bias(conv1_bias_shape, XnnExtraBytes);
+  conv1_bias.fill(static_cast<Bias>(0.5f));
+
+  // >= 2/3 zeros in 1x1 conv filter enables NCHW sparse inference rewrite.
+  Tensor<Filter> conv2_filter(conv2_filter_shape, XnnExtraBytes);
+  conv2_filter.fill(static_cast<Filter>(0.0f));
+  for (size_t c = 0; c < 4; ++c) {
+    conv2_filter(c, 0, 0, c) = static_cast<Filter>(2.0f);
+  }
+  Tensor<Bias> conv2_bias(conv2_bias_shape, XnnExtraBytes);
+  conv2_bias.fill(static_cast<Bias>(1.25f));
+
+  xnn_subgraph_t subgraph = nullptr;
+  ASSERT_EQ(xnn_status_success, xnn_create_subgraph(2, 0, &subgraph));
+  std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+      subgraph, xnn_delete_subgraph);
+
+  uint32_t input_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(
+                subgraph, xnn_datatype_of<Data>(), input_shape.size(),
+                input_shape.data(), nullptr, /*external_id=*/0,
+                XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id));
+  uint32_t output_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(
+                subgraph, xnn_datatype_of<Data>(), output_shape.size(),
+                output_shape.data(), nullptr, /*external_id=*/1,
+                XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id));
+
+  uint32_t conv1_filter_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(
+                subgraph, xnn_datatype_of<Filter>(), conv1_filter_shape.size(),
+                conv1_filter_shape.data(), conv1_filter.base(),
+                XNN_INVALID_VALUE_ID, 0, &conv1_filter_id));
+  uint32_t conv1_bias_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(
+                subgraph, xnn_datatype_of<Bias>(), conv1_bias_shape.size(),
+                conv1_bias_shape.data(), conv1_bias.base(),
+                XNN_INVALID_VALUE_ID, 0, &conv1_bias_id));
+  uint32_t v1_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(subgraph, xnn_datatype_of<Data>(),
+                                    v1_shape.size(), v1_shape.data(), nullptr,
+                                    XNN_INVALID_VALUE_ID, 0, &v1_id));
+
+  uint32_t conv2_filter_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(
+                subgraph, xnn_datatype_of<Filter>(), conv2_filter_shape.size(),
+                conv2_filter_shape.data(), conv2_filter.base(),
+                XNN_INVALID_VALUE_ID, 0, &conv2_filter_id));
+  uint32_t conv2_bias_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(
+                subgraph, xnn_datatype_of<Bias>(), conv2_bias_shape.size(),
+                conv2_bias_shape.data(), conv2_bias.base(),
+                XNN_INVALID_VALUE_ID, 0, &conv2_bias_id));
+  uint32_t v2_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(subgraph, xnn_datatype_of<Data>(),
+                                    v2_shape.size(), v2_shape.data(), nullptr,
+                                    XNN_INVALID_VALUE_ID, 0, &v2_id));
+
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_convolution_2d(
+                subgraph, 1, 1, 1, 1, 3, 3, 2, 2, 1, 1, /*groups=*/1,
+                /*group_input_channels=*/3, /*group_output_channels=*/4,
+                -std::numeric_limits<float>::infinity(),
+                std::numeric_limits<float>::infinity(), input_id,
+                conv1_filter_id, conv1_bias_id, v1_id, /*flags=*/0));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_convolution_2d(
+                subgraph, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, /*groups=*/1,
+                /*group_input_channels=*/4, /*group_output_channels=*/4,
+                -std::numeric_limits<float>::infinity(),
+                std::numeric_limits<float>::infinity(), v1_id, conv2_filter_id,
+                conv2_bias_id, v2_id, /*flags=*/0));
+  const size_t reduction_axes[2] = {1, 2};
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_static_reduce(subgraph, xnn_reduce_mean,
+                                     /*num_reduction_axes=*/2, reduction_axes,
+                                     v2_id, output_id, /*flags=*/0));
+
+  xnn_runtime_t runtime = nullptr;
+  const xnn_status status = xnn_create_runtime_v4(
+      subgraph, nullptr, nullptr, nullptr,
+      XNN_FLAG_HINT_SPARSE_INFERENCE | extra_runtime_flags, &runtime);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_runtime, decltype(&xnn_delete_runtime)> auto_runtime(
+      runtime, xnn_delete_runtime);
+
+#ifndef XNNPACK_USE_YNNPACK
+  if (xnn_is_f16_chw_compatible_config(xnn_init_hardware_config())) {
+    bool saw_nchw_conv = false;
+    for (size_t i = 0; i < runtime->num_ops; i++) {
+      if (runtime->opdata[i].type == xnn_node_type_convolution_2d ||
+          runtime->opdata[i].type == xnn_node_type_fully_connected) {
+        ASSERT_NE(runtime->opdata[i].operator_objects[0], nullptr);
+        EXPECT_EQ(runtime->opdata[i].operator_objects[0]->type,
+                  xnn_operator_type_convolution_nchw_f16);
+        saw_nchw_conv = true;
+      }
+    }
+    EXPECT_TRUE(saw_nchw_conv);
+  }
+#endif  // XNNPACK_USE_YNNPACK
+
+  Tensor<Data> input(input_shape, XnnExtraBytes);
+  input.fill(static_cast<Data>(1.0f));
+  Tensor<Data> output(output_shape);
+
+  ASSERT_EQ(xnn_status_success, xnn_reshape_runtime(runtime));
+  const xnn_external_value external_values[2] = {
+      {input_id, input.base()},
+      {output_id, output.base()},
+  };
+  ASSERT_EQ(xnn_status_success,
+            xnn_setup_runtime(runtime, 2, external_values));
+  ASSERT_EQ(xnn_status_success, xnn_invoke_runtime(runtime));
+
+  for (size_t c = 0; c < 4; ++c) {
+    EXPECT_NEAR(static_cast<float>(output(0, c)), 4.25f, 1e-3f);
+  }
+}
+
+TEST(Convolution2DF16F32, sparse_nchw) {
+#ifndef XNNPACK_USE_YNNPACK
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  const xnn_hardware_config* hw = xnn_init_hardware_config();
+  if (hw != nullptr && !xnn_is_f16_chw_compatible_config(hw)) {
+    struct HardwareConfigGuard {
+      explicit HardwareConfigGuard(const xnn_hardware_config& config) {
+        xnn_set_hardware_config(&config);
+      }
+      ~HardwareConfigGuard() { xnn_reset_hardware_config(); }
+    };
+    xnn_hardware_config mock_hw = *hw;
+#if XNN_ARCH_X86 || XNN_ARCH_X86_64
+    mock_hw.arch_flags &= ~xnn_arch_x86_avx;
+#endif  // XNN_ARCH_X86 || XNN_ARCH_X86_64
+    HardwareConfigGuard guard(mock_hw);
+
+    const std::vector<size_t> input_shape = {1, 4, 4, 4};
+    const std::vector<size_t> filter_shape = {4, 1, 1, 4};
+    const std::vector<size_t> bias_shape = {4};
+    const std::vector<size_t> output_shape = {1, 4, 4, 4};
+
+    Tensor<float> filter(filter_shape, XnnExtraBytes);
+    filter.fill(0.0f);
+    for (size_t c = 0; c < 4; ++c) {
+      filter(c, 0, 0, c) = 1.0f;
+    }
+    Tensor<float> bias(bias_shape, XnnExtraBytes);
+    bias.fill(0.0f);
+
+    xnn_subgraph_t subgraph = nullptr;
+    ASSERT_EQ(xnn_status_success, xnn_create_subgraph(2, 0, &subgraph));
+    std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+        subgraph, xnn_delete_subgraph);
+
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp16, input_shape.size(),
+                  input_shape.data(), nullptr, /*external_id=*/0,
+                  XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id));
+    uint32_t output_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp16, output_shape.size(),
+                  output_shape.data(), nullptr, /*external_id=*/1,
+                  XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id));
+    uint32_t filter_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp32, filter_shape.size(),
+                  filter_shape.data(), filter.base(), XNN_INVALID_VALUE_ID, 0,
+                  &filter_id));
+    uint32_t bias_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp32, bias_shape.size(),
+                  bias_shape.data(), bias.base(), XNN_INVALID_VALUE_ID, 0,
+                  &bias_id));
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_convolution_2d(
+                  subgraph, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, /*groups=*/1,
+                  /*group_input_channels=*/4, /*group_output_channels=*/4,
+                  -std::numeric_limits<float>::infinity(),
+                  std::numeric_limits<float>::infinity(), input_id, filter_id,
+                  bias_id, output_id, /*flags=*/0));
+
+    std::vector<xnn_runtime_value> values(subgraph->num_values);
+    for (size_t i = 0; i < subgraph->num_values; ++i) {
+      xnn_runtime_value_copy(&values[i], &subgraph->values[i]);
+      values[i].id = subgraph->values[i].id;
+    }
+    values[input_id].flags |= XNN_VALUE_FLAG_LAYOUT_NCHW;
+    values[output_id].flags |= XNN_VALUE_FLAG_LAYOUT_NCHW;
+
+    xnn_operator_data opdata = {};
+    const xnn_node* node = &subgraph->nodes[0];
+    const xnn_status status =
+        node->create(node, values.data(), values.size(), &opdata, nullptr);
+    if (opdata.operator_objects[0] != nullptr) {
+      xnn_delete_operator(opdata.operator_objects[0]);
+    }
+    EXPECT_EQ(status, xnn_status_unsupported_hardware);
+    EXPECT_EQ(opdata.operator_objects[0], nullptr);
+    return;
+  }
+#endif  // XNNPACK_USE_YNNPACK
+  TestSparseNchw<xnn_float16, float, float>();
+}
+
+TEST(Convolution2DF16F16F32, sparse_nchw) {
+  TestSparseNchw<xnn_float16, xnn_float16, float>();
+}
+
+TEST(Convolution2DF16, sparse_nchw) {
+  TestSparseNchw<xnn_float16, xnn_float16, xnn_float16>();
+}
+
+TEST(Convolution2DF32, sparse_nchw_force_fp16) {
+  TestSparseNchw<float, float, float>(XNN_FLAG_FORCE_FP16_INFERENCE);
+}
+
+#ifndef XNNPACK_USE_YNNPACK
+// Returns the type of the operator created for the only convolution node of a
+// bf16 -> bf16 convolution runtime.
+xnn_operator_type Bf16ConvolutionOperatorType(const ConvolutionParams& params) {
+  const std::vector<size_t> input_shape = {
+      1, 5, 7, params.groups * params.group_input_channels};
+  const std::vector<size_t> output_shape = {
+      1, 5 - params.kernel.height + 1, 7 - params.kernel.width + 1,
+      params.groups * params.group_output_channels};
+  const std::vector<size_t> filter_shape = {
+      params.groups * params.group_output_channels, params.kernel.height,
+      params.kernel.width, params.group_input_channels};
+  Tensor<xnn_bfloat16> filter(filter_shape, XnnExtraBytes);
+  filter.fill(xnn_bfloat16(0.5f));
+
+  xnn_subgraph_t subgraph = nullptr;
+  EXPECT_EQ(xnn_status_success, xnn_create_subgraph(2, 0, &subgraph));
+  std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+      subgraph, xnn_delete_subgraph);
+  uint32_t input_id = XNN_INVALID_VALUE_ID;
+  EXPECT_EQ(
+      xnn_status_success,
+      xnn_define_tensor_value(subgraph, xnn_datatype_bf16, input_shape.size(),
+                              input_shape.data(), nullptr, 0,
+                              XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id));
+  uint32_t filter_id = XNN_INVALID_VALUE_ID;
+  EXPECT_EQ(
+      xnn_status_success,
+      xnn_define_tensor_value(subgraph, xnn_datatype_bf16, filter_shape.size(),
+                              filter_shape.data(), filter.base(),
+                              XNN_INVALID_VALUE_ID, 0, &filter_id));
+  uint32_t output_id = XNN_INVALID_VALUE_ID;
+  EXPECT_EQ(
+      xnn_status_success,
+      xnn_define_tensor_value(subgraph, xnn_datatype_bf16, output_shape.size(),
+                              output_shape.data(), nullptr, 1,
+                              XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id));
+  EXPECT_EQ(
+      xnn_status_success,
+      xnn_define_convolution_2d(
+          subgraph, 0, 0, 0, 0, params.kernel.height, params.kernel.width, 1, 1,
+          1, 1, params.groups, params.group_input_channels,
+          params.group_output_channels, -std::numeric_limits<float>::infinity(),
+          std::numeric_limits<float>::infinity(), input_id, filter_id,
+          XNN_INVALID_VALUE_ID, output_id, /*flags=*/0));
+
+  xnn_runtime_t runtime = nullptr;
+  EXPECT_EQ(xnn_status_success,
+            xnn_create_runtime_v3(subgraph, nullptr, nullptr, 0, &runtime));
+  std::unique_ptr<xnn_runtime, decltype(&xnn_delete_runtime)> auto_runtime(
+      runtime, xnn_delete_runtime);
+  xnn_operator_type type = xnn_operator_type_invalid;
+  for (size_t i = 0; runtime != nullptr && i < runtime->num_ops; i++) {
+    if (runtime->opdata[i].type == xnn_node_type_convolution_2d) {
+      type = runtime->opdata[i].operator_objects[0]->type;
+    }
+  }
+  return type;
+}
+
+static bool PreferNativeBf16Gemm() {
+  return !(XNN_PLATFORM_IOS || XNN_PLATFORM_MAC) &&
+         xnn_is_bf16_compatible_config(xnn_init_hardware_config());
+}
+
+TEST(Convolution2DBF16, depthwise_uses_bf16_f32_operator) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  ConvolutionParams params;
+  params.kernel = {1, 4};
+  params.groups = 48;
+  params.group_input_channels = 1;
+  params.group_output_channels = 1;
+  EXPECT_EQ(
+      Bf16ConvolutionOperatorType(params),
+      PreferNativeBf16Gemm() && xnn_init_bf16_f32_dwconv_config() != nullptr
+          ? xnn_operator_type_convolution_nhwc_bf16_f32
+          : xnn_operator_type_convolution_nhwc_f32);
+}
+
+TEST(Convolution2DBF16, uses_bf16_f32_operator) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  ConvolutionParams params;
+  params.kernel = {3, 3};
+  params.groups = 1;
+  params.group_input_channels = 5;
+  params.group_output_channels = 17;
+  EXPECT_EQ(Bf16ConvolutionOperatorType(params),
+            PreferNativeBf16Gemm() && xnn_init_bf16_f32_igemm_config()->mr != 0
+                ? xnn_operator_type_convolution_nhwc_bf16_f32
+                : xnn_operator_type_convolution_nhwc_f32);
+}
+#endif  // XNNPACK_USE_YNNPACK
 
 TEST(Convolution2D, reshape_rejects_input_channel_mismatch) {
   ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));

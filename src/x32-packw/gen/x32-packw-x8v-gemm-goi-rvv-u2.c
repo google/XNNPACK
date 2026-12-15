@@ -118,17 +118,18 @@ void xnn_x32_packw_gemm_goi_ukernel_x8v__rvv_u2(
         unsigned char remaining_blocks = 2;
         size_t remaining_n = n;
         do {
+          size_t vl;
           if XNN_LIKELY(remaining_n >= vlmax) {
             vl = vlmax;
           } else {
             vl = __riscv_vsetvl_e32m4(remaining_n);
           }
-          vuint32m4x2_t v_w_m4x2 = __riscv_vlsseg2e32_v_u32m4x2(w_ptr, n_stride_bytes, vlmax);
+          vuint32m4x2_t v_w_m4x2 = __riscv_vlsseg2e32_v_u32m4x2(w_ptr, n_stride_bytes, vl);
           w_ptr += n_stride * vl;
           vuint32m4_t v_w0 = __riscv_vget_v_u32m4x2_u32m4(v_w_m4x2, 0);
-          __riscv_vse32_v_u32m4(out0, v_w0, vlmax); out0 += vlmax;
+          __riscv_vse32_v_u32m4(out0, v_w0, vl); out0 += vlmax;
           vuint32m4_t v_w1 = __riscv_vget_v_u32m4x2_u32m4(v_w_m4x2, 1);
-          __riscv_vse32_v_u32m4(out1, v_w1, vlmax); out1 += vlmax;
+          __riscv_vse32_v_u32m4(out1, v_w1, vl); out1 += vlmax;
           remaining_n -= vl;
           remaining_blocks--;
         } while(remaining_n > 0);
@@ -145,7 +146,6 @@ void xnn_x32_packw_gemm_goi_ukernel_x8v__rvv_u2(
         w0 += 1;
       }
       out = (uint32_t*) ((uintptr_t) out0 + extra_bytes);
-      w0 += (nr - 1) * n_stride + n_stride - kc; 
     }
     weights += nc * n_stride;
   } while (--g != 0);

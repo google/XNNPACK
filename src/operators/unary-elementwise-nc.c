@@ -663,6 +663,21 @@ static enum xnn_status create_unary_elementwise_nc(
   return xnn_status_success;
 }
 
+enum xnn_status xnn_create_silu_nc(enum xnn_datatype datatype, uint32_t flags,
+                                   xnn_operator_t* op_out) {
+  assert(datatype == xnn_datatype_fp16 || datatype == xnn_datatype_fp32);
+  const bool fp16 = datatype == xnn_datatype_fp16;
+  XNN_RETURN_IF_ERROR(create_unary_elementwise_nc(
+      flags, fp16 ? xnn_init_f16_silu_config() : xnn_init_f32_silu_config(),
+      NULL, 0,
+      fp16 ? xnn_operator_type_silu_nc_f16 : xnn_operator_type_silu_nc_f32,
+      op_out));
+  const uint32_t log2_size = xnn_datatype_log2_size_bytes(datatype);
+  (*op_out)->unary_elementwise.log2_input_size = log2_size;
+  (*op_out)->unary_elementwise.log2_output_size = log2_size;
+  return xnn_status_success;
+}
+
 static bool is_copy_operator(enum xnn_operator_type operator_type) {
   switch (operator_type) {
     case xnn_operator_type_copy_nc_x8:

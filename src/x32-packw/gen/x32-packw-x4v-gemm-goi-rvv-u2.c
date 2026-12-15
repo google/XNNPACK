@@ -127,7 +127,6 @@ void xnn_x32_packw_gemm_goi_ukernel_x4v__rvv_u2(
         w0 += 1;
       }
       out = (uint32_t*) ((uintptr_t) out0 + extra_bytes);
-      w0 += (nr - 1) * n_stride + n_stride - kc; 
     }
     weights += nc * n_stride;
   } while (--g != 0);

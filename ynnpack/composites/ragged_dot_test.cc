@@ -27,18 +27,17 @@ TEST(RaggedDotTest, InvalidParameters) {
 
   uint32_t b_id = 1;
   const size_t b_dims[2] = {4, 2};
-  const int8_t b_data[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+  static constexpr int8_t b_data[8] = {1, 2, 3, 4, 5, 6, 7, 8};
   ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int8, 2, b_dims, b_data,
-                              YNN_VALUE_FLAG_COPY_DATA, &b_id),
+                              /*flags=*/0, &b_id),
             ynn_status_success);
 
   uint32_t b_scale_id = 2;
   const size_t b_scale_dims[2] = {2, 2};
-  const float b_scale_data[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-  ASSERT_EQ(
-      ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2, b_scale_dims,
-                        b_scale_data, YNN_VALUE_FLAG_COPY_DATA, &b_scale_id),
-      ynn_status_success);
+  static constexpr float b_scale_data[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+  ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2, b_scale_dims,
+                              b_scale_data, /*flags=*/0, &b_scale_id),
+            ynn_status_success);
 
   uint32_t out_id = YNN_INVALID_VALUE_ID;
 
@@ -57,9 +56,9 @@ TEST(RaggedDotTest, InvalidParameters) {
                         YNN_VALUE_FLAG_EXTERNAL_INPUT, &fp32_a_id),
       ynn_status_success);
   uint32_t b_zp_id = YNN_INVALID_VALUE_ID;
-  const int32_t b_zp_data[4] = {1, 2, 3, 4};
+  static constexpr int32_t b_zp_data[4] = {1, 2, 3, 4};
   ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int32, 2, b_scale_dims,
-                              b_zp_data, YNN_VALUE_FLAG_COPY_DATA, &b_zp_id),
+                              b_zp_data, /*flags=*/0, &b_zp_id),
             ynn_status_success);
   for (uint32_t zp : {uint32_t{YNN_INVALID_VALUE_ID}, b_zp_id}) {
     EXPECT_EQ(define_blockwise_dot(
@@ -76,20 +75,19 @@ TEST(RaggedDotTest, InvalidParameters) {
                               nullptr, YNN_VALUE_FLAG_EXTERNAL_INPUT, &rg_id),
             ynn_status_success);
   const size_t ragged_b_dims[3] = {2, 4, 2};
-  const int8_t ragged_b_data[16] = {1, 2, 3, 4, 5, 6, 7, 8,
-                                    1, 2, 3, 4, 5, 6, 7, 8};
+  static constexpr int8_t ragged_b_data[16] = {1, 2, 3, 4, 5, 6, 7, 8,
+                                               1, 2, 3, 4, 5, 6, 7, 8};
   uint32_t ragged_b_id = YNN_INVALID_VALUE_ID;
-  ASSERT_EQ(
-      ynn_define_tensor(subgraph.get(), ynn_type_int8, 3, ragged_b_dims,
-                        ragged_b_data, YNN_VALUE_FLAG_COPY_DATA, &ragged_b_id),
-      ynn_status_success);
+  ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int8, 3, ragged_b_dims,
+                              ragged_b_data, /*flags=*/0, &ragged_b_id),
+            ynn_status_success);
   const size_t ragged_param_dims[3] = {2, 2, 2};
-  const float ragged_scale_data[8] = {1.0f, 1.0f, 1.0f, 1.0f,
-                                      1.0f, 1.0f, 1.0f, 1.0f};
+  static constexpr float ragged_scale_data[8] = {1.0f, 1.0f, 1.0f, 1.0f,
+                                                 1.0f, 1.0f, 1.0f, 1.0f};
   uint32_t ragged_scale_id = YNN_INVALID_VALUE_ID;
   ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 3,
                               ragged_param_dims, ragged_scale_data,
-                              YNN_VALUE_FLAG_COPY_DATA, &ragged_scale_id),
+                              /*flags=*/0, &ragged_scale_id),
             ynn_status_success);
   EXPECT_EQ(
       define_blockwise_dot(
@@ -123,6 +121,21 @@ void RunBlockwiseRaggedCase(const BlockwiseRaggedCase& tc) {
   const size_t batches = tc.batch == 0 ? 1 : tc.batch;
   const size_t param_g = tc.b_param_g == 0 ? tc.g : tc.b_param_g;
   const size_t num_blocks = tc.k / tc.block_size;
+
+  std::vector<int8_t> b_data(tc.g * tc.k * tc.n);
+  for (size_t i = 0; i < b_data.size(); ++i) {
+    b_data[i] = static_cast<int8_t>(static_cast<int>(i % 15) - 7);
+  }
+  std::vector<int32_t> b_zp_data(param_g * tc.n * num_blocks);
+  std::vector<float> b_scale_data(param_g * tc.n * num_blocks);
+  for (size_t i = 0; i < b_scale_data.size(); ++i) {
+    b_zp_data[i] = static_cast<int32_t>(i % 5) - 2;
+    b_scale_data[i] = 0.125f * static_cast<float>((i % 4) + 1);
+  }
+  std::vector<float> bias_data(tc.n);
+  for (size_t n = 0; n < tc.n; ++n) {
+    bias_data[n] = 0.25f * static_cast<float>(static_cast<int>(n) - 3);
+  }
 
   const uint32_t num_external =
       3 + (tc.has_a_zp ? 1 : 0) + (tc.has_a_scale ? 1 : 0);
@@ -170,47 +183,30 @@ void RunBlockwiseRaggedCase(const BlockwiseRaggedCase& tc) {
                               nullptr, YNN_VALUE_FLAG_EXTERNAL_OUTPUT, &out_id),
             ynn_status_success);
 
-  std::vector<int8_t> b_data(tc.g * tc.k * tc.n);
-  for (size_t i = 0; i < b_data.size(); ++i) {
-    b_data[i] = static_cast<int8_t>(static_cast<int>(i % 15) - 7);
-  }
   const size_t b_dims[3] = {tc.g, tc.k, tc.n};
   uint32_t b_id = YNN_INVALID_VALUE_ID;
   ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int8, 3, b_dims,
-                              b_data.data(), YNN_VALUE_FLAG_COPY_DATA, &b_id),
+                              b_data.data(), /*flags=*/0, &b_id),
             ynn_status_success);
 
-  std::vector<int32_t> b_zp_data(param_g * tc.n * num_blocks);
-  std::vector<float> b_scale_data(param_g * tc.n * num_blocks);
-  for (size_t i = 0; i < b_scale_data.size(); ++i) {
-    b_zp_data[i] = static_cast<int32_t>(i % 5) - 2;
-    b_scale_data[i] = 0.125f * static_cast<float>((i % 4) + 1);
-  }
   const size_t b_param_dims[3] = {param_g, tc.n, num_blocks};
   uint32_t b_zp_id = YNN_INVALID_VALUE_ID;
   if (tc.has_b_zp) {
-    ASSERT_EQ(
-        ynn_define_tensor(subgraph.get(), ynn_type_int32, 3, b_param_dims,
-                          b_zp_data.data(), YNN_VALUE_FLAG_COPY_DATA, &b_zp_id),
-        ynn_status_success);
+    ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int32, 3, b_param_dims,
+                                b_zp_data.data(), /*flags=*/0, &b_zp_id),
+              ynn_status_success);
   }
   uint32_t b_scale_id = YNN_INVALID_VALUE_ID;
   ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 3, b_param_dims,
-                              b_scale_data.data(), YNN_VALUE_FLAG_COPY_DATA,
-                              &b_scale_id),
+                              b_scale_data.data(), /*flags=*/0, &b_scale_id),
             ynn_status_success);
 
-  std::vector<float> bias_data(tc.n);
-  for (size_t n = 0; n < tc.n; ++n) {
-    bias_data[n] = 0.25f * static_cast<float>(static_cast<int>(n) - 3);
-  }
   uint32_t bias_id = YNN_INVALID_VALUE_ID;
   if (tc.has_bias) {
     const size_t bias_dims[1] = {tc.n};
-    ASSERT_EQ(
-        ynn_define_tensor(subgraph.get(), ynn_type_fp32, 1, bias_dims,
-                          bias_data.data(), YNN_VALUE_FLAG_COPY_DATA, &bias_id),
-        ynn_status_success);
+    ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 1, bias_dims,
+                                bias_data.data(), /*flags=*/0, &bias_id),
+              ynn_status_success);
   }
 
   ASSERT_EQ(define_blockwise_dot(subgraph.get(), a_id, a_zp_id, a_scale_id,
@@ -411,9 +407,6 @@ TEST(RaggedDotTest, BlockwiseRaggedDot) {
 }
 
 TEST(RaggedDotTest, BlockwiseRaggedDotUnusedPoisonedGroupAndOutOfRangeFails) {
-  subgraph_ptr subgraph = create_subgraph(4, 0);
-  ASSERT_NE(subgraph, nullptr);
-
   constexpr size_t G = 3;
   constexpr size_t M = 6;
   constexpr size_t K = 32;
@@ -421,6 +414,20 @@ TEST(RaggedDotTest, BlockwiseRaggedDotUnusedPoisonedGroupAndOutOfRangeFails) {
   constexpr size_t block_size = 16;
   constexpr size_t num_blocks = K / block_size;
   const size_t col_dims[2] = {0, 1};
+
+  std::vector<int8_t> b_data(G * K * N, 2);
+  std::vector<float> b_scale_data(G * N * num_blocks, 0.5f);
+  // Poison unused group 1 in b_scale with NaN and -Inf.
+  for (size_t n = 0; n < N; ++n) {
+    for (size_t b = 0; b < num_blocks; ++b) {
+      b_scale_data[(1 * N + n) * num_blocks + b] =
+          (b % 2 == 0) ? std::numeric_limits<float>::quiet_NaN()
+                       : -std::numeric_limits<float>::infinity();
+    }
+  }
+
+  subgraph_ptr subgraph = create_subgraph(4, 0);
+  ASSERT_NE(subgraph, nullptr);
 
   uint32_t a_id = 0;
   uint32_t a_scale_id = 1;
@@ -440,27 +447,16 @@ TEST(RaggedDotTest, BlockwiseRaggedDotUnusedPoisonedGroupAndOutOfRangeFails) {
                               nullptr, YNN_VALUE_FLAG_EXTERNAL_OUTPUT, &out_id),
             ynn_status_success);
 
-  std::vector<int8_t> b_data(G * K * N, 2);
   const size_t b_dims[3] = {G, K, N};
   uint32_t b_id = YNN_INVALID_VALUE_ID;
   ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_int8, 3, b_dims,
-                              b_data.data(), YNN_VALUE_FLAG_COPY_DATA, &b_id),
+                              b_data.data(), /*flags=*/0, &b_id),
             ynn_status_success);
 
-  std::vector<float> b_scale_data(G * N * num_blocks, 0.5f);
-  // Poison unused group 1 in b_scale with NaN and -Inf.
-  for (size_t n = 0; n < N; ++n) {
-    for (size_t b = 0; b < num_blocks; ++b) {
-      b_scale_data[(1 * N + n) * num_blocks + b] =
-          (b % 2 == 0) ? std::numeric_limits<float>::quiet_NaN()
-                       : -std::numeric_limits<float>::infinity();
-    }
-  }
   const size_t b_param_dims[3] = {G, N, num_blocks};
   uint32_t b_scale_id = YNN_INVALID_VALUE_ID;
   ASSERT_EQ(ynn_define_tensor(subgraph.get(), ynn_type_fp32, 3, b_param_dims,
-                              b_scale_data.data(), YNN_VALUE_FLAG_COPY_DATA,
-                              &b_scale_id),
+                              b_scale_data.data(), /*flags=*/0, &b_scale_id),
             ynn_status_success);
 
   ASSERT_EQ(define_blockwise_dot(subgraph.get(), a_id, YNN_INVALID_VALUE_ID,

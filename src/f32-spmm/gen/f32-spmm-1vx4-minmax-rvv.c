@@ -35,8 +35,7 @@ void xnn_f32_spmm_minmax_ukernel_1vx4__rvv(
   mc >>= XNN_LOG2_SIZEOF_FLOAT;
   const float min = params->scalar.min;
   const float max = params->scalar.max;
-  size_t vlmax = __riscv_vsetvlmax_e32m1();
-  size_t output_decrement = output_stride * nc - vlmax * sizeof(float);
+  const size_t output_decrement = output_stride * nc;
   while (mc > 0) {
     size_t vl = __riscv_vsetvl_e32m1(mc);
     const float* w = weights;
@@ -108,7 +107,7 @@ void xnn_f32_spmm_minmax_ukernel_1vx4__rvv(
         output = (float*) ((uintptr_t) output + output_stride);
       } while(--n != 0);
     }
-    output = (float*) ((uintptr_t) output - output_decrement);
+    output = (float*) ((uintptr_t) output - output_decrement) + vl;
     input += vl;
     mc -= vl;
   }

@@ -3,10 +3,13 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include <gtest/gtest.h>
+#include "src/xnnpack/buffer.h"
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/gemm.h"
 #include "src/xnnpack/hardware-config.h"
@@ -157,6 +160,38 @@ TEST_P(XnnTest, mr_kr_sr_mixed) {
 INSTANTIATE_TEST_SUITE_P(x8_packq, XnnTest, testing::ValuesIn(xnn_test_params),
                          GetTestName);
 
+#if XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) && \
+    XNN_ENABLE_ARM_SME_ACLE
+void TestSmeOverflowSaturation(xnn_x8_packq_f32qp8_ukernel_fn ukernel,
+                               size_t mr) {
+  const size_t m = std::max<size_t>(mr, 32);
+  const size_t k = 129;
+  const size_t k_internal = k_roundedup(k, /*kr=*/4, /*sr=*/1);
+  xnnpack::Buffer<float> input(m * k, xnnpack::XnnExtraBytes);
+  for (size_t r = 0; r < m; ++r) {
+    for (size_t c = 0; c < k; ++c) {
+      input[r * k + c] = (c % 2 == 0) ? -2e-38f : 2e-38f;
+    }
+  }
+  const size_t packed_size =
+      xnn_x8_packq_f32qp8_packed_size(m, k, mr, /*kr=*/4, /*sr=*/1);
+  xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed(packed_size);
+  ukernel(m, k, mr, /*kr=*/4, /*sr=*/1, /*m_idx_start=*/0, input.data(),
+          k * sizeof(float), packed.data());
+  for (size_t r = 0; r < m; ++r) {
+    for (size_t c = 0; c < k_internal; ++c) {
+      const int8_t expected = (c < k && (c % 2 != 0)) ? INT8_MAX : INT8_MIN;
+      ASSERT_EQ(static_cast<int32_t>(xnn_x8_packq_f32qp8_get_quantized(
+                    r, c, packed.data(), k, mr, /*kr=*/4, /*sr=*/1)),
+                static_cast<int32_t>(expected))
+          << "at r=" << r << ", c=" << c << ", m=" << m << ", k=" << k
+          << ", mr=" << mr;
+    }
+  }
+}
+#endif  // XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) &&
+        // XNN_ENABLE_ARM_SME_ACLE
+
 #if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
 void TestSmeKr4(size_t m, size_t k, size_t mr) {
   xnnpack::PackQMicrokernelTester()
@@ -209,6 +244,60 @@ TEST(x8_packq_sme, kr_eq_4_mr_eq_32_m_gt_32) {
   for (size_t m : {mr + 1, mr + 15, 2 * mr, 2 * mr + 1, 3 * mr + 4}) {
     for (size_t k : kKr4Ks) {
       TestSmeKr4(m, k, mr);
+    }
+  }
+}
+
+TEST(x8_packq_sme, m_idx_start) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme);
+  const size_t mr = Kr4Mr();
+  for (size_t m_idx_start : {size_t{1}, mr - 1, mr, mr + 3, 2 * mr}) {
+    for (size_t m : {size_t{1}, mr / 2 + 1, mr, mr + 5}) {
+      for (size_t k : {size_t{1}, size_t{15}, size_t{32}, size_t{64},
+                       size_t{97}}) {
+        xnnpack::PackQMicrokernelTester()
+            .m(m)
+            .k(k)
+            .mr(mr)
+            .kr(4)
+            .m_idx_start(m_idx_start)
+            .Test(xnn_x8_packq_f32qp8_ukernel__sme);
+      }
+    }
+  }
+}
+
+TEST(x8_packq_sme, overflow_saturation) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme);
+  TestSmeOverflowSaturation(xnn_x8_packq_f32qp8_ukernel__sme, Kr4Mr());
+}
+
+TEST(x8_packq_sme, k_eq_0) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme);
+  const size_t mr = Kr4Mr();
+  xnn_x8_packq_f32qp8_ukernel__sme(
+      /*m=*/1, /*k=*/0, /*mr=*/1, /*kr=*/4, /*sr=*/1, /*m_idx_start=*/0,
+      /*lhs=*/nullptr, /*lhs_stride=*/0, /*lhs_packed=*/nullptr);
+  xnn_x8_packq_f32qp8_ukernel__sme(
+      /*m=*/std::max<size_t>(mr, 32), /*k=*/0, mr, /*kr=*/4, /*sr=*/1,
+      /*m_idx_start=*/0, /*lhs=*/nullptr, /*lhs_stride=*/0,
+      /*lhs_packed=*/nullptr);
+}
+
+TEST(x8_packq_sme, unaligned_output) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme);
+  const size_t mr = Kr4Mr();
+  for (size_t packed_offset : {size_t{1}, size_t{2}, size_t{3}}) {
+    for (size_t m : {size_t{1}, mr / 2 + 1, mr}) {
+      for (size_t k : {size_t{1}, size_t{32}, size_t{65}}) {
+        xnnpack::PackQMicrokernelTester()
+            .m(m)
+            .k(k)
+            .mr(mr)
+            .kr(4)
+            .packed_offset(packed_offset)
+            .Test(xnn_x8_packq_f32qp8_ukernel__sme);
+      }
     }
   }
 }
@@ -266,6 +355,60 @@ TEST(x8_packq_sme2, kr_eq_4_mr_eq_32_m_gt_32) {
   for (size_t m : {mr + 1, mr + 15, 2 * mr, 2 * mr + 1, 3 * mr + 4}) {
     for (size_t k : kKr4Ks) {
       TestSme2Kr4(m, k, mr);
+    }
+  }
+}
+
+TEST(x8_packq_sme2, m_idx_start) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme2);
+  const size_t mr = Kr4Mr();
+  for (size_t m_idx_start : {size_t{1}, mr - 1, mr, mr + 3, 2 * mr}) {
+    for (size_t m : {size_t{1}, mr / 2 + 1, mr, mr + 5}) {
+      for (size_t k : {size_t{1}, size_t{15}, size_t{32}, size_t{64},
+                       size_t{97}}) {
+        xnnpack::PackQMicrokernelTester()
+            .m(m)
+            .k(k)
+            .mr(mr)
+            .kr(4)
+            .m_idx_start(m_idx_start)
+            .Test(xnn_x8_packq_f32qp8_ukernel__sme2);
+      }
+    }
+  }
+}
+
+TEST(x8_packq_sme2, overflow_saturation) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme2);
+  TestSmeOverflowSaturation(xnn_x8_packq_f32qp8_ukernel__sme2, Kr4Mr());
+}
+
+TEST(x8_packq_sme2, k_eq_0) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme2);
+  const size_t mr = Kr4Mr();
+  xnn_x8_packq_f32qp8_ukernel__sme2(
+      /*m=*/1, /*k=*/0, /*mr=*/1, /*kr=*/4, /*sr=*/1, /*m_idx_start=*/0,
+      /*lhs=*/nullptr, /*lhs_stride=*/0, /*lhs_packed=*/nullptr);
+  xnn_x8_packq_f32qp8_ukernel__sme2(
+      /*m=*/std::max<size_t>(mr, 32), /*k=*/0, mr, /*kr=*/4, /*sr=*/1,
+      /*m_idx_start=*/0, /*lhs=*/nullptr, /*lhs_stride=*/0,
+      /*lhs_packed=*/nullptr);
+}
+
+TEST(x8_packq_sme2, unaligned_output) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme2);
+  const size_t mr = Kr4Mr();
+  for (size_t packed_offset : {size_t{1}, size_t{2}, size_t{3}}) {
+    for (size_t m : {size_t{1}, mr / 2 + 1, mr}) {
+      for (size_t k : {size_t{1}, size_t{32}, size_t{65}}) {
+        xnnpack::PackQMicrokernelTester()
+            .m(m)
+            .k(k)
+            .mr(mr)
+            .kr(4)
+            .packed_offset(packed_offset)
+            .Test(xnn_x8_packq_f32qp8_ukernel__sme2);
+      }
     }
   }
 }

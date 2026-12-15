@@ -714,6 +714,7 @@ enum ynn_status ynn_create_threadpool(ynn_scheduler_t scheduler,
 void ynn_delete_threadpool(ynn_threadpool_t threadpool);
 
 #define YNN_RUNTIME_FLAG_NO_SCHEDULE (1 << 0)
+#define YNN_RUNTIME_FLAG_RETAIN_MEMORY (1 << 1)
 
 enum ynn_status ynn_create_runtime(ynn_subgraph_t subgraph,
                                    ynn_threadpool_t threadpool, uint32_t flags,
@@ -757,6 +758,9 @@ enum ynn_status ynn_get_external_value_strides(ynn_runtime_t runtime,
                                                size_t* rank, size_t* strides);
 
 enum ynn_status ynn_invoke_runtime(ynn_runtime_t runtime);
+
+// Release scratch memory retained when `YNN_RUNTIME_FLAG_RETAIN_MEMORY` is set.
+void ynn_release_runtime_memory(ynn_runtime_t runtime);
 
 enum ynn_runtime_property {
   // The maximum number of tasks the runtime expects to run concurrently.

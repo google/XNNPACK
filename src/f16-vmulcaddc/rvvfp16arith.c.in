@@ -57,9 +57,12 @@ void xnn_f16_vmulcaddc_minmax_ukernel_c${LMUL}v__rvvfp16arith_${ROW_TILE}x(
     const xnn_float16* w = weights;
     size_t c = channels / sizeof(xnn_float16);
     const size_t vlmax = __riscv_vsetvlmax_e16m${LMUL}();
+    size_t vl = vlmax;
 
     while (c > 0) {
-      size_t vl = __riscv_vsetvl_e16m${LMUL}(c);
+      if XNN_UNLIKELY(c < vlmax) {
+        vl = __riscv_vsetvl_e16m${LMUL}(c);
+      }
 
       vfloat16m${LMUL}_t vscale = __riscv_vle16_v_f16m${LMUL}(w, vl);
       vfloat16m${LMUL}_t vbias = __riscv_vle16_v_f16m${LMUL}(w + vlmax, vl);

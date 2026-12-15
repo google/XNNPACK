@@ -140,4 +140,7 @@ tools/xngen src/f16-igemm/wasmrelaxedsimd-splat.c.in -D MR=4 -D NR=16 -o src/f16
 tools/xngen src/f16-igemm/wasmrelaxedsimd-splat.c.in -D MR=6 -D NR=16 -o src/f16-igemm/gen/f16-igemm-6x16-minmax-wasmrelaxedsimd-splat.c &
 tools/xngen src/f16-igemm/wasmrelaxedsimd-splat.c.in -D MR=8 -D NR=16 -o src/f16-igemm/gen/f16-igemm-8x16-minmax-wasmrelaxedsimd-splat.c &
 
+################################# Hexagon HMX #################################
+tools/xngen src/f16-igemm/c2-hmx.c.in -D MR=32 -D NR=64 -o src/f16-igemm/gen/f16-igemm-32x64c2-minmax-hmx.c &
+
 wait

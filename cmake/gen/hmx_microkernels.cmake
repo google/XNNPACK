@@ -11,6 +11,7 @@
 
 SET(PROD_HMX_MICROKERNEL_SRCS
   src/f16-gemm/gen/f16-gemm-32x64c2-minmax-hmx.c
+  src/f16-igemm/gen/f16-igemm-32x64c2-minmax-hmx.c
   src/qd8-f32-qc4w-gemm/gen/qd8-f32-qc4w-gemm-32x64c4-minmax-hmx.c
   src/qd8-f32-qc8w-gemm/gen/qd8-f32-qc8w-gemm-32x64c4-minmax-hmx.c
   src/qd8-f32-qc8w-igemm/gen/qd8-f32-qc8w-igemm-32x64c4-minmax-hmx.c

@@ -59,6 +59,11 @@ exports_files(["LICENSE"] + glob(["**/*.h"]))
 
 exports_files(["preamble.js.lds"])
 
+# TODO(b/596000712): Remove once microkernel function pointers use void*
+# signatures. Until then, indirect calls through them need CFI pointer
+# generalization.
+CFI_GENERALIZE_POINTERS = ["cfi_icall_generalize_pointers_optin"]
+
 MICROKERNEL_DEPS = [
     ":ace_h",
     ":assembly",
@@ -714,6 +719,7 @@ xnnpack_cc_library(
     name = "cache",
     srcs = ["src/cache.c"],
     hdrs = ["src/xnnpack/cache.h"],
+    features = CFI_GENERALIZE_POINTERS,
     deps = [
         ":allocator",
         ":common",
@@ -781,6 +787,7 @@ xnnpack_cc_library(
     name = "operator_utils",
     srcs = ["src/operator-utils.c"],
     hdrs = ["src/xnnpack/operator-utils.h"],
+    features = CFI_GENERALIZE_POINTERS,
     deps = [
         ":allocator",
         ":common",
@@ -891,6 +898,7 @@ xnnpack_cc_library(
         ":xnn_enable_hmp_explicit_false": ["-DXNN_MAX_UARCH_TYPES=1"],
         "//conditions:default": [],
     }),
+    features = CFI_GENERALIZE_POINTERS,
     deps = [
         ":allocator",
         ":cache",

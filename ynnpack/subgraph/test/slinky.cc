@@ -391,5 +391,83 @@ TEST(FuseAndSliceLeadingDims, EmptyDimReturnsFalse) {
   EXPECT_FALSE(fuse_and_slice_leading_dims<2>(x_dims, x, a_dims, a));
 }
 
+TEST(FuseAndSliceLeadingDims, SubbyteContiguousFusesLeadingDims) {
+  // Simulates packed int4x2 -> int8: [tile_k=4, block_n=16, tiles_k=8].
+  slinky::dim x_storage[3] = {
+      slinky::dim(0, 3, 1),
+      slinky::dim(0, 15, 4),
+      slinky::dim(0, 7, 64),
+  };
+  slinky::dim a_storage[3] = {
+      slinky::dim(0, 1, 1),
+      slinky::dim(0, 15, 2),
+      slinky::dim(0, 7, 32),
+  };
+  slinky::raw_buffer x = make_raw_buffer(kBaseX, 1, 3, x_storage);
+  slinky::raw_buffer a = make_raw_buffer(kBaseA, 1, 3, a_storage);
+
+  slinky::dim x_dims[2], a_dims[2];
+  ASSERT_TRUE(fuse_and_slice_leading_dims<2>(x_dims, /*x_elem_count=*/1, x,
+                                             a_dims, /*a_elem_count=*/2, a));
+
+  EXPECT_EQ(x_dims[0].extent(), 4 * 16 * 8);
+  EXPECT_EQ(x_dims[0].stride(), 1);
+  EXPECT_EQ(a_dims[0].extent(), 2 * 16 * 8);
+  EXPECT_EQ(a_dims[0].stride(), 1);
+  EXPECT_EQ(x_dims[1].extent(), 1);
+  EXPECT_EQ(x.rank, 0);
+}
+
+TEST(FuseAndSliceLeadingDims, SubbyteNonContiguousStopsFusing) {
+  // dim 1 of `a` has padding stride (4 instead of 2), so dim 1 cannot fuse
+  // into dim 0, though dim 2 can still fuse into dim 1.
+  slinky::dim x_storage[3] = {
+      slinky::dim(0, 3, 1),
+      slinky::dim(0, 15, 4),
+      slinky::dim(0, 7, 64),
+  };
+  slinky::dim a_storage[3] = {
+      slinky::dim(0, 1, 1),
+      slinky::dim(0, 15, 4),
+      slinky::dim(0, 7, 64),
+  };
+  slinky::raw_buffer x = make_raw_buffer(kBaseX, 1, 3, x_storage);
+  slinky::raw_buffer a = make_raw_buffer(kBaseA, 1, 3, a_storage);
+
+  slinky::dim x_dims[2], a_dims[2];
+  ASSERT_TRUE(fuse_and_slice_leading_dims<2>(x_dims, /*x_elem_count=*/1, x,
+                                             a_dims, /*a_elem_count=*/2, a));
+
+  EXPECT_EQ(x_dims[0].extent(), 4);
+  EXPECT_EQ(a_dims[0].extent(), 2);
+  EXPECT_EQ(x_dims[1].extent(), 16 * 8);
+  EXPECT_EQ(a_dims[1].stride(), 4);
+  EXPECT_EQ(x.rank, 0);
+}
+
+TEST(FuseAndSliceLeadingDims, SubbyteBroadcastNotFused) {
+  slinky::dim x_storage[2] = {
+      slinky::dim(0, 1, 1),
+      slinky::dim(0, 15, 2),
+  };
+  slinky::dim a_storage[2] = {
+      slinky::dim(0, 0, 1),
+      slinky::dim::broadcast(),
+  };
+  slinky::raw_buffer x = make_raw_buffer(kBaseX, 1, 2, x_storage);
+  slinky::raw_buffer a = make_raw_buffer(kBaseA, 1, 2, a_storage);
+
+  slinky::dim x_dims[2], a_dims[2];
+  ASSERT_TRUE(fuse_and_slice_leading_dims<2>(x_dims, /*x_elem_count=*/1, x,
+                                             a_dims, /*a_elem_count=*/2, a));
+
+  EXPECT_EQ(x_dims[0].extent(), 2);
+  EXPECT_EQ(a_dims[0].extent(), 1);
+  EXPECT_EQ(a_dims[0].stride(), 1);
+  EXPECT_EQ(x_dims[1].extent(), 16);
+  EXPECT_EQ(a_dims[1].stride(), 0);
+  EXPECT_EQ(x.rank, 0);
+}
+
 }  // namespace
 }  // namespace ynn

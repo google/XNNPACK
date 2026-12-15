@@ -150,9 +150,9 @@ void xnn_f32_raddstoreexpminusmax_ukernel__hvx_rr2_p5_u128_acc2(
     output += 128;
 
     vacc0 = xnn_add_f32(vacc0, vf0);
-    vacc0 = xnn_add_f32(vacc0, vf1);
+    vacc1 = xnn_add_f32(vacc1, vf1);
     vacc0 = xnn_add_f32(vacc0, vf2);
-    vacc0 = xnn_add_f32(vacc0, vf3);
+    vacc1 = xnn_add_f32(vacc1, vf3);
   }
   vacc0 = xnn_add_f32(vacc0, vacc1);
 

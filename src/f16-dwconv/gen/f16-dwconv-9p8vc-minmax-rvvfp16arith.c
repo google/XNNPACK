@@ -23,7 +23,7 @@ void xnn_f16_dwconv_minmax_ukernel_9p8vc__rvvfp16arith(
     size_t input_offset,
     size_t input_pixel_stride,
     const xnn_float16* zero,
-    const struct xnn_f16_minmax_params* restrict params) XNN_OOB_READS
+    const struct xnn_f16_minmax_params* restrict params)
 {
   assert(channels != 0);
   assert(output_width != 0);
@@ -84,9 +84,12 @@ void xnn_f16_dwconv_minmax_ukernel_9p8vc__rvvfp16arith(
     size_t c = channels;
     const xnn_float16* w = weights;
     const size_t vlmax = __riscv_vsetvlmax_e16m8();
+    size_t vl = vlmax;
 
     do {
-      size_t vl = __riscv_vsetvl_e16m8(c);
+      if XNN_UNLIKELY(c < vlmax) {
+        vl = __riscv_vsetvl_e16m8(c);
+      }
       vfloat16m8_t vacc = __riscv_vle16_v_f16m8(w, vl);
       w += vlmax;
 
@@ -95,47 +98,47 @@ void xnn_f16_dwconv_minmax_ukernel_9p8vc__rvvfp16arith(
       va = __riscv_vle16_v_f16m8(i0, vl);
       vb = __riscv_vle16_v_f16m8(w, vl);
       w  += vlmax;
-      i0 += vlmax;
+      i0 += vl;
       vacc = __riscv_vfmacc_vv_f16m8(vacc, va, vb, vl);
       va = __riscv_vle16_v_f16m8(i1, vl);
       vb = __riscv_vle16_v_f16m8(w, vl);
       w  += vlmax;
-      i1 += vlmax;
+      i1 += vl;
       vacc = __riscv_vfmacc_vv_f16m8(vacc, va, vb, vl);
       va = __riscv_vle16_v_f16m8(i2, vl);
       vb = __riscv_vle16_v_f16m8(w, vl);
       w  += vlmax;
-      i2 += vlmax;
+      i2 += vl;
       vacc = __riscv_vfmacc_vv_f16m8(vacc, va, vb, vl);
       va = __riscv_vle16_v_f16m8(i3, vl);
       vb = __riscv_vle16_v_f16m8(w, vl);
       w  += vlmax;
-      i3 += vlmax;
+      i3 += vl;
       vacc = __riscv_vfmacc_vv_f16m8(vacc, va, vb, vl);
       va = __riscv_vle16_v_f16m8(i4, vl);
       vb = __riscv_vle16_v_f16m8(w, vl);
       w  += vlmax;
-      i4 += vlmax;
+      i4 += vl;
       vacc = __riscv_vfmacc_vv_f16m8(vacc, va, vb, vl);
       va = __riscv_vle16_v_f16m8(i5, vl);
       vb = __riscv_vle16_v_f16m8(w, vl);
       w  += vlmax;
-      i5 += vlmax;
+      i5 += vl;
       vacc = __riscv_vfmacc_vv_f16m8(vacc, va, vb, vl);
       va = __riscv_vle16_v_f16m8(i6, vl);
       vb = __riscv_vle16_v_f16m8(w, vl);
       w  += vlmax;
-      i6 += vlmax;
+      i6 += vl;
       vacc = __riscv_vfmacc_vv_f16m8(vacc, va, vb, vl);
       va = __riscv_vle16_v_f16m8(i7, vl);
       vb = __riscv_vle16_v_f16m8(w, vl);
       w  += vlmax;
-      i7 += vlmax;
+      i7 += vl;
       vacc = __riscv_vfmacc_vv_f16m8(vacc, va, vb, vl);
       va = __riscv_vle16_v_f16m8(i8, vl);
       vb = __riscv_vle16_v_f16m8(w, vl);
       w  += vlmax;
-      i8 += vlmax;
+      i8 += vl;
       vacc = __riscv_vfmacc_vv_f16m8(vacc, va, vb, vl);
 
       vacc = __riscv_vfmax_vf_f16m8(vacc, vmin, vl);

@@ -14,6 +14,11 @@ load(
 
 package(default_visibility = ["//:__subpackages__"])
 
+# TODO(b/596000712): Remove once microkernel function pointers use void*
+# signatures. Until then, indirect calls through them need CFI pointer
+# generalization.
+CFI_GENERALIZE_POINTERS = ["cfi_icall_generalize_pointers_optin"]
+
 MICROKERNEL_TEST_DEPS = [
     ":next_prime",
     ":replicable_random_device",
@@ -62,6 +67,7 @@ xnnpack_cxx_library(
     testonly = True,
     srcs = ["gemm-microkernel-tester.cc"],
     hdrs = ["gemm-microkernel-tester.h"],
+    features = CFI_GENERALIZE_POINTERS,
     deps = MICROKERNEL_TEST_DEPS + xnnpack_test_deps_for_library() + [
         "//:XNNPACK",
         "//src/configs:config_hdrs",
@@ -88,6 +94,7 @@ xnnpack_cxx_library(
     testonly = True,
     srcs = ["vbinary-microkernel-tester.cc"],
     hdrs = ["vbinary-microkernel-tester.h"],
+    features = CFI_GENERALIZE_POINTERS,
     deps = MICROKERNEL_TEST_DEPS + xnnpack_test_deps_for_library(),
 )
 
@@ -96,6 +103,7 @@ xnnpack_cxx_library(
     testonly = True,
     srcs = ["dwconv-microkernel-tester.cc"],
     hdrs = ["dwconv-microkernel-tester.h"],
+    features = CFI_GENERALIZE_POINTERS,
     deps = MICROKERNEL_TEST_DEPS + xnnpack_test_deps_for_library() + [
         "//:microkernel_utils",
     ],
@@ -147,6 +155,7 @@ xnnpack_cxx_library(
     "f16_vrndz",
     "f16_vrsqrt",
     "f16_vsigmoid",
+    "f16_vsilu",
     "f16_vsin",
     "f16_vsqr",
     "f16_vsqrt",
@@ -172,6 +181,7 @@ xnnpack_cxx_library(
     "f32_vrndz",
     "f32_vrsqrt",
     "f32_vsigmoid",
+    "f32_vsilu",
     "f32_vsin",
     "f32_vsqr",
     "f32_vsqrt",
@@ -315,6 +325,7 @@ xnnpack_cxx_library(
         ":dwconv_microkernel_tester",
     ],
 ) for (kernel, shard_count) in [
+    ("bf16_f32_dwconv_minmax", 1),
     ("f16_dwconv_minmax", 5),
     ("f32_dwconv_minmax", 5),
     ("f32_dwconv", 5),
@@ -349,6 +360,16 @@ xnnpack_unit_test(
     name = "bf16_f32_gemm_minmax_test",
     srcs = [
         "bf16-f32-gemm-minmax.cc",
+    ],
+    deps = MICROKERNEL_TEST_DEPS + [
+        ":gemm_microkernel_tester",
+    ],
+)
+
+xnnpack_unit_test(
+    name = "bf16_f32_igemm_minmax_test",
+    srcs = [
+        "bf16-f32-igemm-minmax.cc",
     ],
     deps = MICROKERNEL_TEST_DEPS + [
         ":gemm_microkernel_tester",

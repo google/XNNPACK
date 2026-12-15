@@ -43,6 +43,21 @@ jobs:
         arch: [x86, x64]
     steps:
       - uses: actions/checkout@v6
+      # Temporary workaround until https://github.com/hendrikmuhs/ccache-action/issues/487 is fixed.
+      - name: Install ccache
+        shell: pwsh
+        run: |
+          if (Get-Command ccache -ErrorAction SilentlyContinue) { exit 0 }
+          $ver = "4.13.6"
+          $zip = Join-Path $env:RUNNER_TEMP "ccache-$ver-windows-x86_64.zip"
+          $url = "https://github.com/ccache/ccache/releases/download/v$ver/ccache-$ver-windows-x86_64.zip"
+          Invoke-WebRequest -Uri $url -OutFile $zip -MaximumRetryCount 5 -RetryIntervalSec 2 -ErrorAction Stop
+          $expected = "3d7cebb05850ad704e197b3f1d3f0f924ab6c9fdfc561578e146184fe9d89380"
+          $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "SHA256 mismatch: got $actual, expected $expected" }
+          $dest = Join-Path $env:RUNNER_TEMP "ccache-bin"
+          Expand-Archive -Path $zip -DestinationPath $dest -Force
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $dest "ccache-$ver-windows-x86_64")
       - name: Setup ccache
         uses: hendrikmuhs/ccache-action@v1.2
         with:

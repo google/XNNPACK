@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <random>
 #include <tuple>
 #include <type_traits>
@@ -1001,6 +1002,49 @@ TEST(BatchMatrixMultiply, CreateRuntimeConstWeightsAlignedSizeOverflow) {
   }
   EXPECT_EQ(xnn_status_out_of_memory, status);
 }
+TEST(BatchMatrixMultiplyF32, static_b_reshape_does_not_grow_workspace) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  const uint32_t input_a_id = 0;
+  const uint32_t input_b_id = 1;
+  const uint32_t output_id = 2;
+  const std::vector<size_t> a_shape = {2, 67, 37};
+  const std::vector<size_t> b_shape = {37, 19};
+  Tensor<float> input_a(a_shape, XnnExtraBytes);
+  input_a.fill(1.0f);
+  Tensor<float> input_b(b_shape, XnnExtraBytes);
+  input_b.fill(1.0f);
+
+  xnn_workspace_t workspace = nullptr;
+  ASSERT_EQ(xnn_status_success, xnn_create_workspace(&workspace));
+  std::unique_ptr<xnn_workspace, decltype(&xnn_release_workspace)>
+      auto_workspace(workspace, xnn_release_workspace);
+
+  SubgraphTester subgraph(3);
+  subgraph
+      .AddInputTensor(a_shape.size(), xnn_datatype_fp32,
+                      xnn_quantization_params{0, 1.0f}, input_a_id)
+      .AddStaticTensor(input_b.shape(), input_b_id, input_b.base())
+      .AddOutputTensor(a_shape.size(), xnn_datatype_fp32,
+                       xnn_quantization_params{0, 1.0f}, output_id)
+      .AddBatchMatrixMultiply(input_a_id, input_b_id, output_id, /*flags=*/0);
+  const xnn_status status = subgraph.CreateRuntime(
+      /*weights_cache=*/nullptr, workspace, /*threadpool=*/nullptr,
+      xnn_test_runtime_flags());
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, status);
+
+  subgraph.ReshapeExternalTensor(a_shape, input_a.base(), input_a_id)
+      .ReshapeRuntime();
+  const size_t workspace_size = workspace->size;
+  for (int i = 0; i < 4; ++i) {
+    subgraph.ReshapeRuntime();
+    ASSERT_EQ(workspace->size, workspace_size) << "reshape #" << i;
+  }
+}
+
 #endif  // XNNPACK_USE_YNNPACK
 
 }  // namespace xnnpack

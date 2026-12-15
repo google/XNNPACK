@@ -161,6 +161,12 @@ TEST_P(ConsistentTernary, Consistent) {
   } else if (a_type == ynn_type_int32 && b_type == ynn_type_fp32 &&
              c_type == ynn_type_fp32 && x_type == ynn_type_fp32) {
     TestTernary(int32_t(), float(), float(), float(), op, n);
+  } else if (a_type == ynn_type_int32 && b_type == ynn_type_bf16 &&
+             c_type == ynn_type_fp32 && x_type == ynn_type_fp32) {
+    TestTernary(int32_t(), bfloat16(), float(), float(), op, n);
+  } else if (a_type == ynn_type_int32 && b_type == ynn_type_fp16 &&
+             c_type == ynn_type_fp32 && x_type == ynn_type_fp32) {
+    TestTernary(int32_t(), half(), float(), float(), op, n);
   } else if (a_type == ynn_type_fp32 && b_type == ynn_type_fp32 &&
              c_type == ynn_type_int32 && x_type == ynn_type_fp32) {
     TestTernary(float(), float(), int32_t(), float(), op, n);

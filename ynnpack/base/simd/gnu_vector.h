@@ -7,7 +7,6 @@
 #define XNNPACK_YNNPACK_BASE_SIMD_GNU_VECTOR_H_
 
 #include <cassert>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -148,12 +147,7 @@ YNN_ALWAYS_INLINE vec<T, 1> elementwise_loop(vec<T, 1> first, Args... rest) {
   }                                                                          \
   friend YNN_ALWAYS_INLINE vec<T, N_> fma(vec<T, N_> a, vec<T, N_> b,        \
                                           vec<T, N_> acc) {                  \
-    vec<T, N_> r;                                                            \
-    using std::fma;                                                          \
-    for (size_t i = 0; i < N_; ++i) {                                        \
-      r.v_[i] = fma(a.v_[i], b.v_[i], acc.v_[i]);                            \
-    }                                                                        \
-    return r;                                                                \
+    return vec<T, N_>{__builtin_elementwise_fma(a.v_, b.v_, acc.v_)};        \
   }
 
 #define DEFINE_GNU_VEC(T)                                                   \

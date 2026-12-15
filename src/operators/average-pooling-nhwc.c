@@ -571,71 +571,8 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_average_pooling2d(
   size_t* output_height_out,
   size_t* output_width_out,
   pthreadpool_t threadpool,
-  enum xnn_operator_type operator_type,
   bool is_pixelwise)
 {
-  if (channels == 0) {
-    xnn_log_error(
-      "failed to create %s operator with %zu channels: number of channels must be non-zero",
-      xnn_operator_type_to_string(operator_type), channels);
-    return xnn_status_invalid_parameter;
-  }
-  if (input_pixel_stride < channels) {
-    xnn_log_error(
-        "failed to create %s operator with input pixel stride of %zu: stride "
-        "must be at least as large as the number of channels (%zu)",
-        xnn_operator_type_to_string(operator_type), input_pixel_stride,
-        channels);
-    return xnn_status_invalid_parameter;
-  }
-
-  if (output_pixel_stride < channels) {
-    xnn_log_error(
-        "failed to create %s operator with output pixel stride of %zu: stride "
-        "must be at least as large as the number of channels (%zu)",
-        xnn_operator_type_to_string(operator_type), output_pixel_stride,
-        channels);
-    return xnn_status_invalid_parameter;
-  }
-
-  size_t zero_bytes = 0;
-  if (!xnn_safe_mul(channels, (size_t) 1 << log2_data_element_size,
-                    &zero_bytes) ||
-      !xnn_safe_add(zero_bytes, XNN_EXTRA_BYTES, &zero_bytes)) {
-    xnn_log_error(
-        "failed to create %s operator: zero padding size overflows size_t",
-        xnn_operator_type_to_string(operator_type));
-    return xnn_status_out_of_memory;
-  }
-
-  const size_t last_input_channels = average_pooling_op->convolution_op->last_input_channels;
-  const size_t last_input_height = average_pooling_op->convolution_op->last_input_height;
-  const size_t last_input_width = average_pooling_op->convolution_op->last_input_width;
-
-  const bool input_size_changed =  (input_height != last_input_height || input_width != last_input_width || channels != last_input_channels);
-  void* zero_buffer = average_pooling_op->zero_buffer;
-  if (input_size_changed) {
-    xnn_release_simd_memory(zero_buffer);
-    zero_buffer =
-      (void*) xnn_allocate_zero_simd_memory(zero_bytes);
-    if (zero_buffer == NULL) {
-      xnn_log_error(
-          "failed to allocate %zu bytes for %s operator zero padding",
-          zero_bytes, xnn_operator_type_to_string(operator_type));
-      return xnn_status_out_of_memory;
-    }
-    if (average_pooling_op->padding.pad_value != 0) {
-      memset(zero_buffer, average_pooling_op->padding.pad_value,
-             channels * ((size_t) 1 << log2_data_element_size));
-    }
-    average_pooling_op->zero_buffer = zero_buffer;
-  }
-  average_pooling_op->channels = channels;
-  average_pooling_op->input_pixel_stride = input_pixel_stride;
-  average_pooling_op->output_pixel_stride = output_pixel_stride;
-
-  assert(!is_pixelwise || (indirection_init_pavgpool2d != NULL));
-
   average_pooling_op->state = xnn_run_state_invalid;
 
   if ((xnn_params.init_flags & XNN_INIT_FLAG_XNNPACK) == 0) {
@@ -653,11 +590,36 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_average_pooling2d(
     return xnn_status_invalid_parameter;
   }
 
-  if (batch_size == 0) {
-    average_pooling_op->state = xnn_run_state_skip;
-    return xnn_status_success;
+  if (channels == 0) {
+    xnn_log_error(
+        "failed to reshape %s operator with %zu channels: number of channels "
+        "must be non-zero",
+        xnn_operator_type_to_string_v2(average_pooling_op), channels);
+    return xnn_status_invalid_parameter;
+  }
+  if (input_pixel_stride < channels) {
+    xnn_log_error(
+        "failed to reshape %s operator with input pixel stride of %zu: stride "
+        "must be at least as large as the number of channels (%zu)",
+        xnn_operator_type_to_string_v2(average_pooling_op), input_pixel_stride,
+        channels);
+    return xnn_status_invalid_parameter;
   }
 
+  if (output_pixel_stride < channels) {
+    xnn_log_error(
+        "failed to reshape %s operator with output pixel stride of %zu: stride "
+        "must be at least as large as the number of channels (%zu)",
+        xnn_operator_type_to_string_v2(average_pooling_op), output_pixel_stride,
+        channels);
+    return xnn_status_invalid_parameter;
+  }
+
+  assert(!is_pixelwise || (indirection_init_pavgpool2d != NULL));
+
+  average_pooling_op->channels = channels;
+  average_pooling_op->input_pixel_stride = input_pixel_stride;
+  average_pooling_op->output_pixel_stride = output_pixel_stride;
   average_pooling_op->convolution_op->input_height = input_height;
   average_pooling_op->convolution_op->input_width = input_width;
 
@@ -697,6 +659,21 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_average_pooling2d(
   if (output_width_out != NULL) {
     *output_width_out = average_pooling_op->convolution_op->output_width;
   }
+
+  if (batch_size == 0) {
+    average_pooling_op->state = xnn_run_state_skip;
+    return xnn_status_success;
+  }
+
+  const size_t last_input_channels =
+      average_pooling_op->convolution_op->last_input_channels;
+  const size_t last_input_height =
+      average_pooling_op->convolution_op->last_input_height;
+  const size_t last_input_width =
+      average_pooling_op->convolution_op->last_input_width;
+  const bool input_size_changed =
+      (input_height != last_input_height || input_width != last_input_width ||
+       channels != last_input_channels);
 
   const size_t output_height = average_pooling_op->convolution_op->output_height;
   const size_t output_width = average_pooling_op->convolution_op->output_width;
@@ -750,6 +727,16 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_average_pooling2d(
   }
 
   if (input_size_changed) {
+    size_t zero_bytes = 0;
+    if (!xnn_safe_mul(channels, (size_t)1 << log2_data_element_size,
+                      &zero_bytes) ||
+        !xnn_safe_add(zero_bytes, XNN_EXTRA_BYTES, &zero_bytes)) {
+      xnn_log_error(
+          "failed to reshape %s operator: zero padding size overflows size_t",
+          xnn_operator_type_to_string_v2(average_pooling_op));
+      return xnn_status_out_of_memory;
+    }
+
     size_t indirection_buffer_elements = 0;
     size_t indirection_buffer_size = 0;
     if (!xnn_safe_mul(indirection_buffer_output_height, step_height,
@@ -766,16 +753,34 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_average_pooling2d(
       return xnn_status_out_of_memory;
     }
 
+    void* zero_buffer = xnn_allocate_zero_simd_memory(zero_bytes);
+    if (zero_buffer == NULL) {
+      xnn_log_error("failed to allocate %zu bytes for %s operator zero padding",
+                    zero_bytes,
+                    xnn_operator_type_to_string_v2(average_pooling_op));
+      return xnn_status_out_of_memory;
+    }
+    if (average_pooling_op->padding.pad_value != 0) {
+      memset(zero_buffer, average_pooling_op->padding.pad_value,
+             channels * ((size_t)1 << log2_data_element_size));
+    }
+
     const void** indirection_buffer =
       (const void**) xnn_reallocate_memory(average_pooling_op->convolution_op->indirection_buffer, indirection_buffer_size);
     if (indirection_buffer == NULL) {
+      xnn_release_simd_memory(zero_buffer);
       xnn_log_error(
           "failed to allocate %zu bytes for %s operator indirection buffer",
           indirection_buffer_size,
           xnn_operator_type_to_string_v2(average_pooling_op));
       return xnn_status_out_of_memory;
     }
+    xnn_release_simd_memory(average_pooling_op->zero_buffer);
+    average_pooling_op->zero_buffer = zero_buffer;
     average_pooling_op->convolution_op->indirection_buffer = indirection_buffer;
+    average_pooling_op->convolution_op->last_input_height = 0;
+    average_pooling_op->convolution_op->last_input_width = 0;
+    average_pooling_op->convolution_op->last_input_channels = 0;
     xnn_log_debug("allocated %zu bytes for indirection buffer in %s operator",
                   indirection_buffer_size,
                   xnn_operator_type_to_string_v2(average_pooling_op));
@@ -799,10 +804,6 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_average_pooling2d(
       step_height, step_width,
       indirect_top_height, indirect_bot_height,
       /*primary_tile=*/0);
-
-    average_pooling_op->convolution_op->last_input_height = input_height;
-    average_pooling_op->convolution_op->last_input_width = input_width;
-    average_pooling_op->convolution_op->last_input_channels = channels;
   }
 
   const size_t indirect_input_height_stride = step_height * sizeof(void*);
@@ -930,6 +931,11 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_average_pooling2d(
   average_pooling_op->compute[0].task_2d = (pthreadpool_task_2d_t) xnn_compute_average_pooling;
   average_pooling_op->compute[0].range[0] = batch_size;
   average_pooling_op->compute[0].range[1] = output_height;
+  if (input_size_changed) {
+    average_pooling_op->convolution_op->last_input_height = input_height;
+    average_pooling_op->convolution_op->last_input_width = input_width;
+    average_pooling_op->convolution_op->last_input_channels = channels;
+  }
   average_pooling_op->state = xnn_run_state_needs_setup;
 
   return xnn_status_success;
@@ -973,7 +979,6 @@ enum xnn_status xnn_reshape_average_pooling2d_nhwc_f16(
     pooling_params, pooling_params_size,
     output_height_out, output_width_out,
     threadpool,
-    xnn_operator_type_average_pooling_nhwc_f16,
     is_pixelwise);
 }
 
@@ -1015,7 +1020,6 @@ enum xnn_status xnn_reshape_average_pooling2d_nhwc_f32(
     pooling_params, pooling_params_size,
     output_height_out, output_width_out,
     threadpool,
-    xnn_operator_type_average_pooling_nhwc_f32,
     is_pixelwise);
 }
 
@@ -1057,7 +1061,6 @@ enum xnn_status xnn_reshape_average_pooling2d_nhwc_qs8(
     pooling_params, pooling_params_size,
     output_height_out, output_width_out,
     threadpool,
-    xnn_operator_type_average_pooling_nhwc_qs8,
     is_pixelwise);
 }
 
@@ -1099,7 +1102,6 @@ enum xnn_status xnn_reshape_average_pooling2d_nhwc_qu8(
     pooling_params, pooling_params_size,
     output_height_out, output_width_out,
     threadpool,
-    xnn_operator_type_average_pooling_nhwc_qu8,
     is_pixelwise);
 }
 

@@ -798,6 +798,7 @@ uint32_t xnn_check_nchw_compatibility(xnn_subgraph_t subgraph,
             xnn_node_type_to_string(node->type));
         return 0;
       }
+    case xnn_node_type_silu:
     case xnn_node_type_unary_elementwise:
       assert(node->num_inputs == 1);
       assert(node->num_outputs == 1);
@@ -1718,6 +1719,30 @@ static bool can_reorder_use(xnn_subgraph_t subgraph, uint32_t value_id,
   return true;
 }
 
+// A separate pad can turn an empty spatial dimension into a valid input.
+static bool has_nonempty_static_spatial_dims(xnn_subgraph_t subgraph,
+                                             const struct xnn_value* input) {
+  const struct xnn_shape* shape = &input->shape;
+  if (!xnn_value_is_static(input->allocation_type) &&
+      !(input->flags & XNN_VALUE_FLAG_SHAPE_IS_STATIC)) {
+    if (input->producer == XNN_INVALID_NODE_ID ||
+        subgraph->nodes[input->producer].type != xnn_node_type_static_reshape) {
+      return false;
+    }
+    shape = &subgraph->nodes[input->producer].params.static_reshape.new_shape;
+  }
+  return shape->num_dims == 4 && shape->dim[1] != 0 && shape->dim[2] != 0;
+}
+
+static bool combined_padding_fits(const struct xnn_node* pad, uint32_t top,
+                                  uint32_t right, uint32_t bottom,
+                                  uint32_t left) {
+  return pad->params.static_pad.pre_paddings[1] <= UINT32_MAX - top &&
+         pad->params.static_pad.post_paddings[2] <= UINT32_MAX - right &&
+         pad->params.static_pad.post_paddings[1] <= UINT32_MAX - bottom &&
+         pad->params.static_pad.pre_paddings[2] <= UINT32_MAX - left;
+}
+
 enum xnn_status xnn_subgraph_fusion(xnn_subgraph_t subgraph) {
   // Fuse Nodes where possible
   for (uint32_t i = 0; i < subgraph->num_values; i++) {
@@ -1763,6 +1788,11 @@ enum xnn_status xnn_subgraph_fusion(xnn_subgraph_t subgraph) {
             producer->params.static_pad.padding_value;
         const bool is_zero_padding =
             (padding_datatype == xnn_datatype_fp32 && padding_value == 0) ||
+            ((padding_datatype == xnn_datatype_fp16 ||
+              padding_datatype == xnn_datatype_bf16) &&
+             padding_value == 0 &&
+             has_nonempty_static_spatial_dims(
+                 subgraph, &subgraph->values[producer->inputs[0]])) ||
             ((padding_datatype == xnn_datatype_qint8 ||
               padding_datatype == xnn_datatype_quint8) &&
              padding_value == (uint32_t)subgraph->values[producer->outputs[0]]
@@ -1770,7 +1800,12 @@ enum xnn_status xnn_subgraph_fusion(xnn_subgraph_t subgraph) {
         switch (consumer->type) {
           case xnn_node_type_convolution_2d:
             if (is_spatial_2d_padding && is_zero_padding &&
-                !(consumer->flags & XNN_FLAG_TENSORFLOW_SAME_PADDING)) {
+                !(consumer->flags & XNN_FLAG_TENSORFLOW_SAME_PADDING) &&
+                combined_padding_fits(
+                    producer, consumer->params.convolution_2d.input_padding_top,
+                    consumer->params.convolution_2d.input_padding_right,
+                    consumer->params.convolution_2d.input_padding_bottom,
+                    consumer->params.convolution_2d.input_padding_left)) {
               xnn_log_info("fuse Constant Pad Node #%" PRIu32
                            " into Convolution 2D Node #%" PRIu32,
                            consumer_id, producer_id);
@@ -1801,7 +1836,12 @@ enum xnn_status xnn_subgraph_fusion(xnn_subgraph_t subgraph) {
             break;
           case xnn_node_type_depthwise_convolution_2d:
             if (is_spatial_2d_padding && is_zero_padding &&
-                !(consumer->flags & XNN_FLAG_TENSORFLOW_SAME_PADDING)) {
+                !(consumer->flags & XNN_FLAG_TENSORFLOW_SAME_PADDING) &&
+                combined_padding_fits(
+                    producer, consumer->params.depthwise_convolution_2d.input_padding_top,
+                    consumer->params.depthwise_convolution_2d.input_padding_right,
+                    consumer->params.depthwise_convolution_2d.input_padding_bottom,
+                    consumer->params.depthwise_convolution_2d.input_padding_left)) {
               xnn_log_info("fuse Constant Pad Node #%" PRIu32
                            " into Depthwise Convolution 2D Node #%" PRIu32,
                            consumer_id, producer_id);
@@ -2336,8 +2376,7 @@ static void recursive_remove_node(xnn_subgraph_t subgraph, uint32_t node_id) {
   xnn_node_clear(node);
 }
 
-void xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
-
+enum xnn_status xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
   // Start by removing any unreferenced values and the nodes that generate them.
   bool changes;
   do {
@@ -2366,6 +2405,10 @@ void xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
     }
   } while (changes);
 
+  if (subgraph->num_nodes == 0) {
+    return xnn_status_success;
+  }
+
   // Compact the nodes and sort them hierarchically (stably), if needed. The
   // temporary memory needed for `nodes_map` and `values_ready` is allocated as
   // a single block to reduce overheads.
@@ -2377,12 +2420,15 @@ void xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
       !xnn_safe_add(nodes_map_size, values_ready_size, &total_scratch_size)) {
     xnn_log_error(
         "failed to allocate nodes_map scratch buffer: size overflows size_t");
-    return;
+    return xnn_status_out_of_memory;
   }
   uint32_t* nodes_map = xnn_allocate_memory(total_scratch_size);
   if (nodes_map == NULL) {
     xnn_log_error("failed to allocate nodes_map scratch buffer");
-    return;
+    return xnn_status_out_of_memory;
+  }
+  for (uint32_t i = 0; i < subgraph->num_nodes; i++) {
+    nodes_map[i] = XNN_INVALID_NODE_ID;
   }
   bool* values_ready = (bool*)&nodes_map[subgraph->num_nodes];
   for (uint32_t i = 0; i < subgraph->num_values; i++) {
@@ -2435,7 +2481,12 @@ void xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
       }
     }
     if (left == old_left) {
-      xnn_log_error("Failed to schedule all nodes in subgraph (possible cycle).");
+      if (left + num_invalid_nodes < subgraph->num_nodes) {
+        xnn_log_error(
+            "Failed to schedule all nodes in subgraph (possible cycle).");
+        xnn_release_memory(nodes_map);
+        return xnn_status_invalid_state;
+      }
       break;
     }
   }
@@ -2444,10 +2495,15 @@ void xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
   if (changes) {
     for (uint32_t i = 0; i < subgraph->num_values; i++) {
       struct xnn_value* value = &subgraph->values[i];
+      if (value->type == xnn_value_type_invalid) {
+        continue;
+      }
       if (value->producer != XNN_INVALID_NODE_ID) {
+        assert(value->producer < subgraph->num_nodes);
         value->producer = nodes_map[value->producer];
       }
       if (value->first_consumer != XNN_INVALID_NODE_ID) {
+        assert(value->first_consumer < subgraph->num_nodes);
         value->first_consumer = nodes_map[value->first_consumer];
       }
     }
@@ -2459,6 +2515,7 @@ void xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
 
   // Release temporarily allocated memory.
   xnn_release_memory(nodes_map);
+  return xnn_status_success;
 }
 
 static bool convert_gemm_to_qduint8(
@@ -2711,6 +2768,55 @@ static struct xnn_node* move_last_node_to(xnn_subgraph_t subgraph,
   *node = subgraph->nodes[--subgraph->num_nodes];
   node->id = node_id;
   return node;
+}
+
+static bool fuse_silu(xnn_subgraph_t subgraph, uint32_t node_id) {
+  struct xnn_node* mul = &subgraph->nodes[node_id];
+  if (mul->type != xnn_node_type_binary_elementwise ||
+      mul->binary_operator != xnn_binary_multiply || mul->flags != 0) {
+    return false;
+  }
+  const enum xnn_datatype datatype = subgraph->values[mul->outputs[0]].datatype;
+  if (!((datatype == xnn_datatype_fp16 && xnn_init_f16_silu_config() != NULL) ||
+        (datatype == xnn_datatype_fp32 &&
+         xnn_init_f32_silu_config() != NULL))) {
+    return false;
+  }
+  for (size_t i = 0; i < 2; i++) {
+    const struct xnn_value* intermediate = &subgraph->values[mul->inputs[i]];
+    if (intermediate->allocation_type != xnn_allocation_type_workspace ||
+        intermediate->producer == XNN_INVALID_NODE_ID ||
+        intermediate->num_consumers != 1 ||
+        xnn_value_is_external(intermediate->flags)) {
+      continue;
+    }
+    const uint32_t input_id = mul->inputs[1 - i];
+    const struct xnn_node* sigmoid = &subgraph->nodes[intermediate->producer];
+    if (sigmoid->type == xnn_node_type_unary_elementwise &&
+        sigmoid->unary_operator == xnn_unary_sigmoid && sigmoid->flags == 0 &&
+        sigmoid->inputs[0] == input_id) {
+      xnn_init_silu_node(mul, input_id, mul->outputs[0]);
+      return true;
+    }
+  }
+  return false;
+}
+
+static enum xnn_status expand_silu(xnn_subgraph_t subgraph, uint32_t node_id) {
+  const struct xnn_node* node = &subgraph->nodes[node_id];
+  const uint32_t input_id = node->inputs[0];
+  const uint32_t output_id = node->outputs[0];
+  const struct xnn_shape shape = subgraph->values[input_id].shape;
+  uint32_t sigmoid_id;
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
+  XNN_RETURN_IF_ERROR(xnn_define_tensor_value(
+      subgraph, subgraph->values[input_id].datatype, shape.num_dims, shape.dim,
+      NULL, XNN_INVALID_VALUE_ID, 0, &sigmoid_id));
+  XNN_RETURN_IF_ERROR(xnn_define_unary(subgraph, xnn_unary_sigmoid, NULL,
+                                       input_id, sigmoid_id, 0));
+  move_last_node_to(subgraph, node_id);
+  return xnn_define_binary(subgraph, xnn_binary_multiply, NULL, input_id,
+                           sigmoid_id, output_id, 0);
 }
 
 // Replace `mul(x, x)` with `sqr(x)` for consistency.
@@ -2998,6 +3104,128 @@ static enum xnn_status optimize_common_subgraphs_reduce_sum_to_square(
       input_value->producer, node->inputs[0],
       node_type == xnn_node_type_static_sum ? "sum" : "mean", node_id,
       node->inputs[0]);
+  (*changes)++;
+
+  return xnn_status_success;
+}
+
+// Convert `reduce_sum(squared_difference(x, mu))` or
+// `reduce_mean(squared_difference(x, mu))` to `reduce_sum_squared(d)` or
+// `reduce_mean_squared(d)`, respectively, if `d = sub(x, mu)` already exists.
+static enum xnn_status optimize_common_subgraphs_reduce_sqrdiff_to_square(
+    xnn_subgraph_t subgraph, uint32_t node_id, size_t* changes) {
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
+
+  struct xnn_node* node = &subgraph->nodes[node_id];
+  if (node->type != xnn_node_type_static_sum &&
+      node->type != xnn_node_type_static_mean) {
+    return xnn_status_success;
+  }
+
+  const uint32_t sqrdiff_id = node->inputs[0];
+  const struct xnn_value* sqrdiff_value = &subgraph->values[sqrdiff_id];
+  if (!(sqrdiff_value->datatype == xnn_datatype_fp16 ||
+        sqrdiff_value->datatype == xnn_datatype_fp32) ||
+      sqrdiff_value->producer == XNN_INVALID_NODE_ID ||
+      sqrdiff_value->num_consumers != 1 ||
+      xnn_value_is_external(sqrdiff_value->flags)) {
+    return xnn_status_success;
+  }
+  const uint32_t sqrdiff_node_id = sqrdiff_value->producer;
+  const struct xnn_node* sqrdiff_node = &subgraph->nodes[sqrdiff_node_id];
+  if (sqrdiff_node->type != xnn_node_type_binary_elementwise ||
+      sqrdiff_node->binary_operator != xnn_binary_squared_difference) {
+    return xnn_status_success;
+  }
+
+  const uint32_t x_id = sqrdiff_node->inputs[0];
+  const uint32_t mu_id = sqrdiff_node->inputs[1];
+
+  // A reduction over non-innermost axes is parallelized over its outputs. With
+  // few outputs, keep the parallel `squared_difference` instead.
+  // Reduction axes are only validated at reshape time, so skip the rewrite for
+  // axes outside the defined rank.
+  const struct xnn_shape* shape = &sqrdiff_value->shape;
+  const int64_t num_dims = (int64_t)shape->num_dims;
+  bool reduced[XNN_MAX_TENSOR_DIMS] = {false};
+  for (size_t i = 0; i < node->params.reduce.num_reduction_axes; i++) {
+    int64_t axis = node->params.reduce.reduction_axes[i];
+    if (axis < 0) {
+      axis += num_dims;
+    }
+    if (axis < 0 || axis >= num_dims) {
+      return xnn_status_success;
+    }
+    reduced[axis] = true;
+  }
+  if (num_dims > 0 && !reduced[num_dims - 1]) {
+    const struct xnn_reduce_config* reduce_config =
+        sqrdiff_value->datatype == xnn_datatype_fp16
+            ? xnn_init_f16_f32acc_rsum2_config()
+            : xnn_init_f32_rsum2_config();
+    if (reduce_config == NULL || reduce_config->rd_width == 0) {
+      reduce_config = xnn_init_f32_rsum2_config();
+    }
+    // Discontiguous reductions tile outputs by `rd_width`; require 4 tiles
+    // for multi-threaded parallelism.
+    const size_t min_outputs =
+        4 * max(reduce_config != NULL ? reduce_config->rd_width : 1, 1);
+    size_t num_outputs = 1;
+    for (int64_t i = 0; i < num_dims && num_outputs < min_outputs; i++) {
+      if (!reduced[i]) {
+        num_outputs = shape->dim[i] >= min_outputs
+                          ? min_outputs
+                          : num_outputs * shape->dim[i];
+      }
+    }
+    if (num_outputs < min_outputs) {
+      return xnn_status_success;
+    }
+  }
+
+  uint32_t diff_id = XNN_INVALID_VALUE_ID;
+  for (uint32_t k = 0; k < subgraph->num_nodes; k++) {
+    const struct xnn_node* sub_node = &subgraph->nodes[k];
+    if (sub_node->type == xnn_node_type_binary_elementwise &&
+        sub_node->binary_operator == xnn_binary_subtract &&
+        sub_node->inputs[0] == x_id && sub_node->inputs[1] == mu_id &&
+        subgraph->values[sub_node->outputs[0]].datatype ==
+            sqrdiff_value->datatype) {
+      diff_id = sub_node->outputs[0];
+      break;
+    }
+  }
+  if (diff_id == XNN_INVALID_VALUE_ID) {
+    return xnn_status_success;
+  }
+
+  const uint32_t output_id = node->outputs[0];
+  const size_t num_reduction_axes = node->params.reduce.num_reduction_axes;
+  int64_t reduction_axes[XNN_MAX_TENSOR_DIMS];
+  memcpy(reduction_axes, node->params.reduce.reduction_axes,
+         num_reduction_axes * sizeof(int64_t));
+  const enum xnn_node_type node_type = node->type;
+  XNN_RETURN_IF_ERROR(
+      xnn_define_static_reduce_v2(
+          subgraph,
+          node_type == xnn_node_type_static_sum ? xnn_reduce_sum_squared
+                                                : xnn_reduce_mean_squared,
+          num_reduction_axes, reduction_axes, diff_id, output_id, node->flags),
+      "Failed to create new `%s` node.",
+      xnn_node_type_to_string(node_type == xnn_node_type_static_sum
+                                  ? xnn_node_type_static_sum_squared
+                                  : xnn_node_type_static_mean_squared));
+  move_last_node_to(subgraph, node_id);
+  subgraph->values[sqrdiff_id].num_consumers--;
+  subgraph->values[diff_id].num_consumers++;
+
+  xnn_log_info(
+      "Converted reduce_%s[#%u](sqrdiff[#%u](v%03u, v%03u)) to "
+      "reduce_%s_squared[#%u](v%03u).",
+      node_type == xnn_node_type_static_sum ? "sum" : "mean", node_id,
+      sqrdiff_node_id, x_id, mu_id,
+      node_type == xnn_node_type_static_sum ? "sum" : "mean", node_id,
+      diff_id);
   (*changes)++;
 
   return xnn_status_success;
@@ -3409,6 +3637,7 @@ static enum xnn_status optimize_common_subgraphs_merge_clamps(
 
   // Elide the `clamp` node by just skipping it.
   input_producer_node->outputs[0] = node->outputs[0];
+  subgraph->values[node->outputs[0]].producer = input_producer_node->id;
   xnn_node_clear(node);
   xnn_log_info("Merged clamp[#%u](%s[#%u](...)) into clamping %s[#%u](...).",
                node_id, xnn_node_type_to_string(input_producer_node->type),
@@ -3495,6 +3724,7 @@ static void propagate_constants(xnn_subgraph_t subgraph, uint32_t node_id) {
     } break;
 
     // Operations that propagate some constants.
+    case xnn_node_type_silu:
     case xnn_node_type_static_sum_squared:
     case xnn_node_type_static_sum:
       if (subgraph->values[node->inputs[0]].flags & XNN_VALUE_FLAG_IS_ZERO) {
@@ -4091,6 +4321,7 @@ static enum xnn_status optimize_common_subgraphs_iter(
     if (all_input_shapes_are_static) {
       // Propagate static shapes for nodes for which we know how to do so.
       switch (node->type) {
+        case xnn_node_type_silu:
         case xnn_node_type_unary_elementwise:
           // Unary elementwise ops output always have the same shape as their
           // input.
@@ -4129,6 +4360,11 @@ static enum xnn_status optimize_common_subgraphs_iter(
         // have a use case for these yet.
         // XNN_RETURN_IF_ERROR(optimize_common_subgraphs_binary_to_const(
         //     subgraph, node_id, changes));
+
+        if (fuse_silu(subgraph, node_id)) {
+          (*changes)++;
+          break;
+        }
 
         // Widen fp16 accumulators for `mul(reduce_sum(x), y)` or
         // `div(reduce_sum(x), y)`. This is a bit of a hack to make subgraphs
@@ -4175,6 +4411,11 @@ static enum xnn_status optimize_common_subgraphs_iter(
         // Convert `reduce_sum(sqr(a))` or `reduce_mean(sqr(a))` to
         // `reduce_sum_squared(a)` or `reduce_mean_squared(a)`, respectively.
         XNN_RETURN_IF_ERROR(optimize_common_subgraphs_reduce_sum_to_square(
+            subgraph, node_id, changes));
+
+        // Convert `reduce_{sum,mean}(squared_difference(x, mu))` to
+        // `reduce_{sum,mean}_squared(sub(x, mu))` if the `sub` already exists.
+        XNN_RETURN_IF_ERROR(optimize_common_subgraphs_reduce_sqrdiff_to_square(
             subgraph, node_id, changes));
         break;
 
@@ -4276,7 +4517,7 @@ enum xnn_status xnn_subgraph_optimize_common_subgraphs(
 
     // Clean up after ourselves.
     if (changes) {
-      xnn_subgraph_clean_up(subgraph);
+      XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
     } else {
       break;
     }
@@ -4396,14 +4637,24 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
               }
             } else if (output_datatype == xnn_datatype_fp32) {
               switch (kernel_datatype) {
-                case xnn_datatype_qbint4:
-                  // The qp8_f32_qb4w kernels only support unsigned 4-bit
-                  // weights.
-                  if (kernel_value->quantization.zero_point == 8 &&
+                case xnn_datatype_qbint4: {
+                  // On macOS, keep signed int4 (zero_point == 0) on
+                  // qd8_f32_qb4w NEON I8MM: KleidiAI SME2 is disabled on macOS
+                  // and qp8 NEON I8MM packing (nr=4) regresses cold init time.
+#if XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS
+                  const bool supported_zero_point =
+                      kernel_value->quantization.zero_point == 8;
+#else
+                  const bool supported_zero_point =
+                      kernel_value->quantization.zero_point == 8 ||
+                      kernel_value->quantization.zero_point == 0;
+#endif
+                  if (supported_zero_point &&
                       (gemm_config = xnn_init_qp8_f32_qb4w_gemm_config())) {
                     assumed_datatype = xnn_datatype_qpint8;
                   }
                   break;
+                }
                 case xnn_datatype_qcint2: {
                   bool zero_points_are_zero = true;
                   const float* zero_points =
@@ -4691,7 +4942,7 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
 
   // Clean up after ourselves.
   if (changes) {
-    xnn_subgraph_clean_up(subgraph);
+    XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
   }
 
   return xnn_status_success;
@@ -4838,7 +5089,7 @@ enum xnn_status xnn_subgraph_rewrite_dequant_bmm(xnn_subgraph_t subgraph) {
   }
 
   if (any_changes) {
-    xnn_subgraph_clean_up(subgraph);
+    XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
   }
   return xnn_status_success;
 }
@@ -5130,6 +5381,202 @@ enum xnn_status xnn_subgraph_pack_static_values_to_fp16(
   return xnn_status_success;
 }
 
+static bool compute_pooling_1d_output_dim(uint64_t input_dim, uint64_t kernel,
+                                          uint64_t stride, uint64_t dilation,
+                                          uint64_t padding, bool same_padding,
+                                          uint64_t* output_dim_out) {
+  assert(input_dim > 0);
+  assert(kernel > 0);
+  assert(stride > 0);
+  if (same_padding) {
+    *output_dim_out = (input_dim - 1) / stride + 1;
+    return true;
+  }
+  if (input_dim > UINT64_MAX - padding) {
+    return false;
+  }
+  const uint64_t padded_in = input_dim + padding;
+  const uint64_t effective_kernel = (kernel - 1) * dilation + 1;
+  const uint64_t excess =
+      padded_in > effective_kernel ? padded_in - effective_kernel : 0;
+  *output_dim_out = excess / stride + 1;
+  return true;
+}
+
+static bool should_decompose_separable_pooling(
+    const struct xnn_subgraph* subgraph, const struct xnn_node* node,
+    uint32_t optimization_flags, bool* horizontal_first_out) {
+  const enum xnn_node_type type = node->type;
+  if (type != xnn_node_type_max_pooling_2d &&
+      type != xnn_node_type_average_pooling_2d) {
+    return false;
+  }
+
+  const uint32_t kh = node->params.pooling_2d.pooling_height;
+  const uint32_t kw = node->params.pooling_2d.pooling_width;
+  const uint32_t sh = node->params.pooling_2d.stride_height;
+  const uint32_t sw = node->params.pooling_2d.stride_width;
+  // Run the larger-stride axis first; on equal strides > 1, run the smaller
+  // kernel first to minimize pass2_stride * pass1_kernel + pass2_kernel.
+  const bool horizontal_first = sw != sh ? sw > sh : (sh == 1 || kw <= kh);
+  const uint64_t pooling_size = (uint64_t)kh * kw;
+  const uint64_t pass1_kernel = horizontal_first ? kw : kh;
+  const uint64_t pass2_kernel = horizontal_first ? kh : kw;
+  const uint64_t pass2_stride = horizontal_first ? sh : sw;
+
+  // Require >= 2x asymptotic tap reduction to amortize the intermediate pass.
+  if (kh < 3 || kw < 3 || pooling_size < 25 || pass2_stride == 0 ||
+      pass2_stride >= pass2_kernel ||
+      pooling_size / 2 < pass2_stride * pass1_kernel + pass2_kernel) {
+    return false;
+  }
+
+  const struct xnn_value* input_value = &subgraph->values[node->inputs[0]];
+  const bool same_padding =
+      (node->flags & XNN_FLAG_TENSORFLOW_SAME_PADDING) != 0;
+  if (type == xnn_node_type_average_pooling_2d) {
+    if ((optimization_flags & XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC) != 0 ||
+        (input_value->datatype != xnn_datatype_fp32 &&
+         input_value->datatype != xnn_datatype_fp16)) {
+      return false;
+    }
+    // One-axis-only explicit padding diverges on pixelwise divisors when
+    // input_dim < pooling_dim.
+    if (!same_padding) {
+      const bool has_vpad = (node->params.pooling_2d.padding_top |
+                             node->params.pooling_2d.padding_bottom) != 0;
+      const bool has_hpad = (node->params.pooling_2d.padding_left |
+                             node->params.pooling_2d.padding_right) != 0;
+      if (has_vpad != has_hpad) {
+        return false;
+      }
+    }
+  }
+
+  // For static spatial shapes, gate on exact total taps so global and
+  // small-output VALID pooling layers without Pass 2 overlap stay fused.
+  if (input_value->shape.num_dims == 4 && input_value->shape.dim[1] > 0 &&
+      input_value->shape.dim[2] > 0) {
+    const uint64_t pass2_in = horizontal_first ? input_value->shape.dim[1]
+                                               : input_value->shape.dim[2];
+    const uint64_t pass2_padding =
+        horizontal_first ? (uint64_t)node->params.pooling_2d.padding_top +
+                               node->params.pooling_2d.padding_bottom
+                         : (uint64_t)node->params.pooling_2d.padding_left +
+                               node->params.pooling_2d.padding_right;
+    const uint64_t pass2_dilation =
+        type == xnn_node_type_max_pooling_2d
+            ? (horizontal_first ? node->params.pooling_2d.dilation_height
+                                : node->params.pooling_2d.dilation_width)
+            : 1;
+    uint64_t pass2_out = 0;
+    if (!compute_pooling_1d_output_dim(pass2_in, pass2_kernel, pass2_stride,
+                                       pass2_dilation, pass2_padding,
+                                       same_padding, &pass2_out)) {
+      return false;
+    }
+    if (pass2_out > UINT64_MAX / pooling_size ||
+        pass2_in > UINT64_MAX / pass1_kernel ||
+        pass2_out > UINT64_MAX / pass2_kernel) {
+      return false;
+    }
+    const uint64_t direct_taps = pass2_out * pooling_size;
+    const uint64_t pass1_taps = pass2_in * pass1_kernel;
+    const uint64_t pass2_taps = pass2_out * pass2_kernel;
+    if (pass1_taps > UINT64_MAX - pass2_taps ||
+        direct_taps / 2 < pass1_taps + pass2_taps) {
+      return false;
+    }
+  }
+
+  *horizontal_first_out = horizontal_first;
+  return true;
+}
+
+static enum xnn_status decompose_separable_pooling_node(
+    xnn_subgraph_t subgraph, uint32_t node_id, uint32_t optimization_flags,
+    size_t* changes) {
+  const struct xnn_node* node = &subgraph->nodes[node_id];
+  bool horizontal_first = false;
+  if (!should_decompose_separable_pooling(subgraph, node, optimization_flags,
+                                          &horizontal_first)) {
+    return xnn_status_success;
+  }
+
+  const enum xnn_node_type type = node->type;
+  const struct xnn_value* input_value = &subgraph->values[node->inputs[0]];
+  const enum xnn_datatype datatype = input_value->datatype;
+  const int32_t zero_point = input_value->quantization.zero_point;
+  const float scale = input_value->quantization.scale;
+
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_values(subgraph, 1));
+
+  uint32_t intermediate_id = XNN_INVALID_VALUE_ID;
+  const size_t intermediate_dims[4] = {0, 0, 0, 0};
+  enum xnn_status status;
+  if (datatype == xnn_datatype_qint8 || datatype == xnn_datatype_quint8) {
+    status = xnn_define_quantized_tensor_value(
+        subgraph, datatype, zero_point, scale, /*num_dims=*/4,
+        intermediate_dims, /*data=*/NULL,
+        /*external_id=*/XNN_INVALID_VALUE_ID, /*flags=*/0, &intermediate_id);
+  } else {
+    status = xnn_define_tensor_value(
+        subgraph, datatype, /*num_dims=*/4, intermediate_dims, /*data=*/NULL,
+        /*external_id=*/XNN_INVALID_VALUE_ID, /*flags=*/0, &intermediate_id);
+  }
+  if (status != xnn_status_success) {
+    return status;
+  }
+
+  struct xnn_node* pass2 = xnn_subgraph_new_node(subgraph);
+  assert(pass2 != NULL);
+  struct xnn_node* pass1 = &subgraph->nodes[node_id];
+  xnn_node_copy(pass2, pass1);
+
+  pass1->outputs[0] = intermediate_id;
+  pass1->activation.output_min = -INFINITY;
+  pass1->activation.output_max = INFINITY;
+  pass2->inputs[0] = intermediate_id;
+
+  struct xnn_node* horiz = horizontal_first ? pass1 : pass2;
+  struct xnn_node* vert = horizontal_first ? pass2 : pass1;
+  horiz->params.pooling_2d.padding_top = 0;
+  horiz->params.pooling_2d.padding_bottom = 0;
+  horiz->params.pooling_2d.pooling_height = 1;
+  horiz->params.pooling_2d.stride_height = 1;
+  vert->params.pooling_2d.padding_left = 0;
+  vert->params.pooling_2d.padding_right = 0;
+  vert->params.pooling_2d.pooling_width = 1;
+  vert->params.pooling_2d.stride_width = 1;
+  if (type == xnn_node_type_max_pooling_2d) {
+    horiz->params.pooling_2d.dilation_height = 1;
+    vert->params.pooling_2d.dilation_width = 1;
+  }
+
+  (*changes)++;
+  return xnn_status_success;
+}
+
+static enum xnn_status xnn_subgraph_decompose_separable_pooling(
+    xnn_subgraph_t subgraph, uint32_t optimization_flags) {
+  if ((optimization_flags & XNN_FLAG_NO_OPERATOR_FUSION) != 0) {
+    return xnn_status_success;
+  }
+
+  const uint32_t num_orig_nodes = subgraph->num_nodes;
+  size_t changes = 0;
+  for (uint32_t node_id = 0; node_id < num_orig_nodes; node_id++) {
+    XNN_RETURN_IF_ERROR(decompose_separable_pooling_node(
+        subgraph, node_id, optimization_flags, &changes));
+  }
+  if (changes > 0) {
+    XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
+    xnn_subgraph_analyze_consumers_and_producers(subgraph);
+  }
+  return xnn_status_success;
+}
+
 enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
                                       uint32_t optimization_flags) {
   // If the subgraph has no nodes, then there is nothing for us to do here, but
@@ -5141,8 +5588,19 @@ enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
 
   XNN_RETURN_IF_ERROR(xnn_subgraph_pack_static_values_to_fp16(subgraph));
 
+  // A previous runtime may have fused this graph with different flags.
+  if (optimization_flags &
+      (XNN_FLAG_FORCE_FP16_INFERENCE | XNN_FLAG_HINT_FP16_INFERENCE |
+       XNN_FLAG_NO_OPERATOR_FUSION | XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC)) {
+    for (uint32_t i = 0; i < subgraph->num_nodes; ++i) {
+      if (subgraph->nodes[i].type == xnn_node_type_silu) {
+        XNN_RETURN_IF_ERROR(expand_silu(subgraph, i));
+      }
+    }
+  }
+
   // Start with a clean and ordered subgraph.
-  xnn_subgraph_clean_up(subgraph);
+  XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
 
   if (!(optimization_flags & XNN_FLAG_NO_OPERATOR_FUSION)) {
     xnn_subgraph_fusion(subgraph);
@@ -5185,6 +5643,9 @@ enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
   // Apply some common subgraph optimizations.
   XNN_RETURN_IF_ERROR(
       xnn_subgraph_optimize_common_subgraphs(subgraph, optimization_flags));
+
+  XNN_RETURN_IF_ERROR(
+      xnn_subgraph_decompose_separable_pooling(subgraph, optimization_flags));
 
 #if XNN_ENABLE_SPARSE
   if ((optimization_flags & XNN_FLAG_HINT_SPARSE_INFERENCE) &&

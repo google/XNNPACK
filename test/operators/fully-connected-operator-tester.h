@@ -2877,11 +2877,15 @@ class FullyConnectedOperatorTester {
                   transpose_weights() ? (k_index * kernel_stride) + (ni / 2)
                                       : (ni * kernel_stride) + (k_index / 2);
               const size_t plane_idx = transpose_weights() ? ni : ki;
-              const int32_t kernel_value =
+              int32_t kernel_value =
                   static_cast<int32_t>((plane_idx % 2 == 0)
                                            ? (kernel[nb_index] & UINT8_C(0xF))
                                            : (kernel[nb_index] >> 4)) -
                   kernel_zero_point();
+              if (kernel_zero_point() == 0) {
+                kernel_value =
+                    sign_extend_int4(static_cast<int8_t>(kernel_value));
+              }
               ksum += kernel_value;
               c_ref_acc +=
                   static_cast<int32_t>(xnn_x8_packq_f32qp8_get_quantized(

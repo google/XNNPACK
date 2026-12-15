@@ -166,10 +166,12 @@ void xnn_qs8_dwconv_minmax_fp32_ukernel_25p8vc__rvv(
     size_t c = channels;
     const void* w = weights;
     const size_t vlmax = __riscv_vsetvlmax_e32m8();
-    size_t vl;
+    size_t vl = vlmax;
 
     do {
-      vl = __riscv_vsetvl_e32m8(c);
+      if XNN_UNLIKELY(c < vlmax) {
+        vl = __riscv_vsetvl_e32m8(c);
+      }
       // load bias to vacc
       vint32m8_t vacc = __riscv_vle32_v_i32m8(w, vl);
       w = (const void*) ((uintptr_t) w + vlmax * sizeof(int32_t));
@@ -179,7 +181,7 @@ void xnn_qs8_dwconv_minmax_fp32_ukernel_25p8vc__rvv(
         vint8m2_t vk = __riscv_vle8_v_i8m2((const int8_t*) w, vl);
         w = (const void*) ((uintptr_t) w + vlmax * sizeof(int8_t));
 
-        i[k] += vlmax;
+        i[k] += vl;
         vint16m4_t vtmp16 =  __riscv_vwmul_vv_i16m4(vi, vk, vl);
         vacc =  __riscv_vwadd_wv_i32m8(vacc, vtmp16, vl);
       }

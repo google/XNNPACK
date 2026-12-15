@@ -61,7 +61,8 @@ void BM_MultiplyReduceInt32Fp32(benchmark::State& state) {
       thread_count > 1 ? create_threadpool(scheduler.scheduler(), &scheduler)
                        : threadpool_ptr(nullptr, &ynn_delete_threadpool);
 
-  subgraph_ptr subgraph = create_subgraph(2);
+  std::vector<float> b_data(num_blocks * n, 1.0f);
+  subgraph_ptr subgraph = create_subgraph(2, YNN_FLAG_FAST_MATH);
 
   const size_t a_dims[4] = {kBatch, num_blocks, m, n};
   const size_t b_dims[3] = {num_blocks, 1, n};
@@ -81,10 +82,9 @@ void BM_MultiplyReduceInt32Fp32(benchmark::State& state) {
     return;
   }
 
-  std::vector<float> b_data(num_blocks * n, 1.0f);
   uint32_t b_id = YNN_INVALID_VALUE_ID;
   if (ynn_define_tensor(subgraph.get(), type_of<float>(), 3, b_dims,
-                        b_data.data(), YNN_VALUE_FLAG_COPY_DATA,
+                        b_data.data(), /*flags=*/0,
                         &b_id) != ynn_status_success) {
     state.SkipWithError("Failed to define b_scale tensor");
     return;

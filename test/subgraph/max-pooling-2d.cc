@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cassert>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -19,6 +20,7 @@
 #include "src/xnnpack/datatype.h"
 #include "src/xnnpack/math.h"
 #include "test/replicable_random_device.h"
+#include "test/subgraph/runtime-flags.h"
 #include "test/subgraph/stencil.h"
 #include "test/subgraph/subgraph-tester.h"
 
@@ -155,7 +157,426 @@ TEST(MaxPooling2DQU8, test) { TestImpl<quantized<uint8_t>>(); }
 TEST(MaxPooling2DF16, test) { TestImpl<xnn_float16>(); }
 TEST(MaxPooling2DF32, test) { TestImpl<float>(); }
 
+template <typename T>
+void TestChainedZeroBatchSequenceImpl(
+    const std::vector<std::vector<size_t>>& sequence) {
+  ReplicableRandomDevice rng;
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  const xnn_datatype datatype = xnn_datatype_of<T>();
+  const xnn_quantization_params quantization =
+      datatype == xnn_datatype_quint8 ? xnn_quantization_params{128, 0.5f}
+                                      : xnn_quantization_params{0, 0.5f};
+
+  struct Case {
+    StencilParams kh;
+    StencilParams kw;
+    bool same_padding;
+  };
+  const float kInf = std::numeric_limits<float>::infinity();
+  const std::vector<Case> cases = {
+      {{3, 1, 1, 1, 1}, {3, 1, 1, 1, 1}, false},
+      {{3, 1, 1, 0, 0}, {3, 1, 1, 0, 0}, true},
+  };
+
+  for (const Case& c : cases) {
+    SubgraphTester subgraph(3);
+    subgraph.AddInputTensor(sequence.front(), datatype, quantization, 0)
+        .AddDynamicTensor(4, 1, datatype, quantization)
+        .AddOutputTensor(4, datatype, quantization, 2);
+    const uint32_t flags =
+        c.same_padding ? XNN_FLAG_TENSORFLOW_SAME_PADDING : 0;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_max_pooling_2d(
+                  subgraph.Subgraph(), c.kh.padding_min, c.kw.padding_max,
+                  c.kh.padding_max, c.kw.padding_min, c.kh.size, c.kw.size,
+                  c.kh.stride, c.kw.stride, c.kh.dilation, c.kw.dilation, -kInf,
+                  kInf, 0, 1, flags));
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_max_pooling_2d(
+                  subgraph.Subgraph(), c.kh.padding_min, c.kw.padding_max,
+                  c.kh.padding_max, c.kw.padding_min, c.kh.size, c.kw.size,
+                  c.kh.stride, c.kw.stride, c.kh.dilation, c.kw.dilation, -kInf,
+                  kInf, 1, 2, flags));
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_unsupported_hardware) {
+      GTEST_SKIP();
+      return;
+    }
+    ASSERT_EQ(xnn_status_success, status);
+
+    for (const std::vector<size_t>& input_shape : sequence) {
+      StencilParams kh1 = c.kh;
+      StencilParams kw1 = c.kw;
+      if (c.same_padding) {
+        kh1.compute_tf_same_padding(input_shape[1]);
+        kw1.compute_tf_same_padding(input_shape[2]);
+      }
+      const size_t mid_h = kh1.output_extent(input_shape[1], c.same_padding);
+      const size_t mid_w = kw1.output_extent(input_shape[2], c.same_padding);
+      StencilParams kh2 = c.kh;
+      StencilParams kw2 = c.kw;
+      if (c.same_padding) {
+        kh2.compute_tf_same_padding(mid_h);
+        kw2.compute_tf_same_padding(mid_w);
+      }
+      const std::vector<size_t> output_shape = {
+          input_shape[0],
+          kh2.output_extent(mid_h, c.same_padding),
+          kw2.output_extent(mid_w, c.same_padding),
+          input_shape[3],
+      };
+
+      Tensor<T> input(input_shape, XnnExtraBytes);
+      DatatypeGenerator<T> gen(-40.0f, 40.0f, quantization);
+      input.generate([&]() { return gen(rng); });
+
+      subgraph.ReshapeExternalTensor(input_shape, input.base(), 0)
+          .ReshapeRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+      EXPECT_EQ(subgraph.GetExternalTensorShape(2), output_shape);
+
+      Tensor<T> output(output_shape);
+      subgraph.SetupExternalTensor(output.base(), 2).SetupRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+      ASSERT_EQ(subgraph.InvokeRuntime(), xnn_status_success);
+
+      if (input_shape[0] > 0) {
+        Tensor<T> mid = ReferenceImpl(input, kh1, kw1);
+        Tensor<T> expected = ReferenceImpl(mid, kh2, kw2);
+        ASSERT_THAT(output, Pointwise(FloatNear(epsilon(datatype)), expected))
+            << "input_shape=" << index_to_string(input_shape) << ", kh=" << kh1
+            << ", kw=" << kw1;
+      }
+    }
+  }
+}
+
+TEST(MaxPooling2DQS8, chained_zero_batch) {
+  TestChainedZeroBatchSequenceImpl<quantized<int8_t>>(
+      {{0, 9, 11, 16}, {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DQU8, chained_zero_batch) {
+  TestChainedZeroBatchSequenceImpl<quantized<uint8_t>>(
+      {{0, 9, 11, 16}, {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DF16, chained_zero_batch) {
+  TestChainedZeroBatchSequenceImpl<xnn_float16>(
+      {{0, 9, 11, 16}, {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DF32, chained_zero_batch) {
+  TestChainedZeroBatchSequenceImpl<float>({{0, 9, 11, 16}, {1, 9, 11, 16}});
+}
+
+TEST(MaxPooling2DQS8, chained_zero_batch_roundtrip) {
+  TestChainedZeroBatchSequenceImpl<quantized<int8_t>>({{1, 9, 11, 16},
+                                                       {0, 9, 11, 16},
+                                                       {1, 9, 11, 16},
+                                                       {0, 13, 15, 16},
+                                                       {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DQU8, chained_zero_batch_roundtrip) {
+  TestChainedZeroBatchSequenceImpl<quantized<uint8_t>>({{1, 9, 11, 16},
+                                                        {0, 9, 11, 16},
+                                                        {1, 9, 11, 16},
+                                                        {0, 13, 15, 16},
+                                                        {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DF16, chained_zero_batch_roundtrip) {
+  TestChainedZeroBatchSequenceImpl<xnn_float16>({{1, 9, 11, 16},
+                                                 {0, 9, 11, 16},
+                                                 {1, 9, 11, 16},
+                                                 {0, 13, 15, 16},
+                                                 {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DF32, chained_zero_batch_roundtrip) {
+  TestChainedZeroBatchSequenceImpl<float>({{1, 9, 11, 16},
+                                           {0, 9, 11, 16},
+                                           {1, 9, 11, 16},
+                                           {0, 13, 15, 16},
+                                           {1, 9, 11, 16}});
+}
+
+template <typename T>
+void TestLargeKernelImpl() {
+  ReplicableRandomDevice rng;
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  const xnn_datatype datatype = xnn_datatype_of<T>();
+  const xnn_quantization_params quantization =
+      datatype == xnn_datatype_quint8 ? xnn_quantization_params{128, 0.5f}
+                                      : xnn_quantization_params{0, 0.5f};
+
+  struct Case {
+    StencilParams kh;
+    StencilParams kw;
+    bool same_padding;
+    float output_min;
+    float output_max;
+  };
+  const float kInf = std::numeric_limits<float>::infinity();
+  const std::vector<Case> cases = {
+      {{5, 1, 1, 2, 2}, {5, 1, 1, 2, 2}, false, -kInf, kInf},
+      {{5, 1, 2, 1, 2}, {5, 2, 1, 0, 3}, false, -10.0f, 10.0f},
+      {{9, 2, 1, 0, 0}, {9, 1, 2, 0, 0}, true, -10.0f, 10.0f},
+      {{13, 1, 1, 0, 0}, {13, 1, 1, 0, 0}, true, -kInf, kInf},
+  };
+
+  const std::vector<std::vector<size_t>> input_shapes = {
+      {1, 14, 15, 19},
+      {2, 23, 27, 19},
+      {1, 11, 13, 19},
+  };
+
+  for (const Case& c : cases) {
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(4, datatype, quantization, 0)
+        .AddOutputTensor(4, datatype, quantization, 1);
+    const uint32_t flags =
+        c.same_padding ? XNN_FLAG_TENSORFLOW_SAME_PADDING : 0;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_max_pooling_2d(
+                  subgraph.Subgraph(), c.kh.padding_min, c.kw.padding_max,
+                  c.kh.padding_max, c.kw.padding_min, c.kh.size, c.kw.size,
+                  c.kh.stride, c.kw.stride, c.kh.dilation, c.kw.dilation,
+                  c.output_min, c.output_max, 0, 1, flags));
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_unsupported_hardware) {
+      GTEST_SKIP();
+      return;
+    }
+    ASSERT_EQ(xnn_status_success, status);
+
+    for (const std::vector<size_t>& input_shape : input_shapes) {
+      StencilParams kh = c.kh;
+      StencilParams kw = c.kw;
+      if (c.same_padding) {
+        kh.compute_tf_same_padding(input_shape[1]);
+        kw.compute_tf_same_padding(input_shape[2]);
+      }
+      const std::vector<size_t> output_shape = {
+          input_shape[0],
+          kh.output_extent(input_shape[1], c.same_padding),
+          kw.output_extent(input_shape[2], c.same_padding),
+          input_shape[3],
+      };
+
+      Tensor<T> input(input_shape, XnnExtraBytes);
+      DatatypeGenerator<T> gen(-40.0f, 40.0f, quantization);
+      input.generate([&]() { return gen(rng); });
+
+      subgraph.ReshapeExternalTensor(input_shape, input.base(), 0)
+          .ReshapeRuntime();
+      ASSERT_EQ(subgraph.GetExternalTensorShape(1), output_shape);
+
+      Tensor<T> output(output_shape);
+      subgraph.SetupExternalTensor(output.base(), 1)
+          .SetupRuntime()
+          .InvokeRuntime();
+
+      Tensor<T> expected = ReferenceImpl(input, kh, kw);
+      if (std::isfinite(c.output_min) || std::isfinite(c.output_max)) {
+        const T qmin = xnn_datatype_is_quantized(datatype)
+                           ? quantize<T>(c.output_min, quantization)
+                           : static_cast<T>(c.output_min);
+        const T qmax = xnn_datatype_is_quantized(datatype)
+                           ? quantize<T>(c.output_max, quantization)
+                           : static_cast<T>(c.output_max);
+        for (T& v : expected) {
+          v = std::clamp(v, qmin, qmax);
+        }
+      }
+      ASSERT_THAT(output, Pointwise(FloatNear(epsilon(datatype)), expected))
+          << "input_shape=" << index_to_string(input_shape) << ", kh=" << kh
+          << ", kw=" << kw;
+    }
+  }
+}
+
+TEST(MaxPooling2DQS8, large_kernel_separable) {
+  TestLargeKernelImpl<quantized<int8_t>>();
+}
+TEST(MaxPooling2DQU8, large_kernel_separable) {
+  TestLargeKernelImpl<quantized<uint8_t>>();
+}
+TEST(MaxPooling2DF16, large_kernel_separable) {
+  TestLargeKernelImpl<xnn_float16>();
+}
+TEST(MaxPooling2DF32, large_kernel_separable) { TestLargeKernelImpl<float>(); }
+
+template <typename T>
+void TestLargeKernelZeroBatchSequenceImpl(
+    const std::vector<std::vector<size_t>>& sequence) {
+  ReplicableRandomDevice rng;
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  const xnn_datatype datatype = xnn_datatype_of<T>();
+  const xnn_quantization_params quantization =
+      datatype == xnn_datatype_quint8 ? xnn_quantization_params{128, 0.5f}
+                                      : xnn_quantization_params{0, 0.5f};
+
+  struct Case {
+    StencilParams kh;
+    StencilParams kw;
+    bool same_padding;
+  };
+  const float kInf = std::numeric_limits<float>::infinity();
+  const std::vector<Case> cases = {
+      {{5, 1, 1, 2, 2}, {5, 1, 1, 2, 2}, false},
+      {{5, 1, 1, 0, 0}, {5, 1, 1, 0, 0}, true},
+  };
+
+  for (const Case& c : cases) {
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(sequence.front(), datatype, quantization, 0)
+        .AddOutputTensor(4, datatype, quantization, 1);
+    const uint32_t flags =
+        c.same_padding ? XNN_FLAG_TENSORFLOW_SAME_PADDING : 0;
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_max_pooling_2d(
+                  subgraph.Subgraph(), c.kh.padding_min, c.kw.padding_max,
+                  c.kh.padding_max, c.kw.padding_min, c.kh.size, c.kw.size,
+                  c.kh.stride, c.kw.stride, c.kh.dilation, c.kw.dilation, -kInf,
+                  kInf, 0, 1, flags));
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_unsupported_hardware) {
+      GTEST_SKIP();
+      return;
+    }
+    ASSERT_EQ(xnn_status_success, status);
 #ifndef XNNPACK_USE_YNNPACK
+    if ((xnn_test_runtime_flags() & XNN_FLAG_NO_OPERATOR_FUSION) == 0) {
+      ASSERT_GE(subgraph.NumNodes(), 2u);
+    }
+#endif  // XNNPACK_USE_YNNPACK
+
+    for (const std::vector<size_t>& input_shape : sequence) {
+      StencilParams kh = c.kh;
+      StencilParams kw = c.kw;
+      if (c.same_padding) {
+        kh.compute_tf_same_padding(input_shape[1]);
+        kw.compute_tf_same_padding(input_shape[2]);
+      }
+      const std::vector<size_t> output_shape = {
+          input_shape[0],
+          kh.output_extent(input_shape[1], c.same_padding),
+          kw.output_extent(input_shape[2], c.same_padding),
+          input_shape[3],
+      };
+
+      Tensor<T> input(input_shape, XnnExtraBytes);
+      DatatypeGenerator<T> gen(-40.0f, 40.0f, quantization);
+      input.generate([&]() { return gen(rng); });
+
+      subgraph.ReshapeExternalTensor(input_shape, input.base(), 0)
+          .ReshapeRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+      EXPECT_EQ(subgraph.GetExternalTensorShape(1), output_shape);
+
+      Tensor<T> output(output_shape);
+      subgraph.SetupExternalTensor(output.base(), 1).SetupRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+      ASSERT_EQ(subgraph.InvokeRuntime(), xnn_status_success);
+
+      if (input_shape[0] > 0) {
+        Tensor<T> expected = ReferenceImpl(input, kh, kw);
+        ASSERT_THAT(output, Pointwise(FloatNear(epsilon(datatype)), expected))
+            << "input_shape=" << index_to_string(input_shape) << ", kh=" << kh
+            << ", kw=" << kw;
+      }
+    }
+  }
+}
+
+TEST(MaxPooling2DQS8, large_kernel_separable_zero_batch) {
+  TestLargeKernelZeroBatchSequenceImpl<quantized<int8_t>>(
+      {{0, 9, 11, 16}, {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DQU8, large_kernel_separable_zero_batch) {
+  TestLargeKernelZeroBatchSequenceImpl<quantized<uint8_t>>(
+      {{0, 9, 11, 16}, {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DF16, large_kernel_separable_zero_batch) {
+  TestLargeKernelZeroBatchSequenceImpl<xnn_float16>(
+      {{0, 9, 11, 16}, {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DF32, large_kernel_separable_zero_batch) {
+  TestLargeKernelZeroBatchSequenceImpl<float>({{0, 9, 11, 16}, {1, 9, 11, 16}});
+}
+
+TEST(MaxPooling2DQS8, large_kernel_separable_zero_batch_roundtrip) {
+  TestLargeKernelZeroBatchSequenceImpl<quantized<int8_t>>({{1, 9, 11, 16},
+                                                           {0, 9, 11, 16},
+                                                           {1, 9, 11, 16},
+                                                           {0, 13, 15, 16},
+                                                           {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DQU8, large_kernel_separable_zero_batch_roundtrip) {
+  TestLargeKernelZeroBatchSequenceImpl<quantized<uint8_t>>({{1, 9, 11, 16},
+                                                            {0, 9, 11, 16},
+                                                            {1, 9, 11, 16},
+                                                            {0, 13, 15, 16},
+                                                            {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DF16, large_kernel_separable_zero_batch_roundtrip) {
+  TestLargeKernelZeroBatchSequenceImpl<xnn_float16>({{1, 9, 11, 16},
+                                                     {0, 9, 11, 16},
+                                                     {1, 9, 11, 16},
+                                                     {0, 13, 15, 16},
+                                                     {1, 9, 11, 16}});
+}
+TEST(MaxPooling2DF32, large_kernel_separable_zero_batch_roundtrip) {
+  TestLargeKernelZeroBatchSequenceImpl<float>({{1, 9, 11, 16},
+                                               {0, 9, 11, 16},
+                                               {1, 9, 11, 16},
+                                               {0, 13, 15, 16},
+                                               {1, 9, 11, 16}});
+}
+#ifndef XNNPACK_USE_YNNPACK
+
+template <typename T>
+void TestMaxPoolNaN() {
+  for (size_t width : {3, 11}) {
+    Tensor<T> input({1, 1, width, 19}, XnnExtraBytes);
+    input.fill(-2.0f);
+    for (size_t c = 0; c < 18; ++c) {
+      input(0, 0, c % width, c) = c % 2 ? -NAN : NAN;
+    }
+    input(0, 0, 1, 18) = INFINITY;
+    Tensor<T> output({1, 1, 3, 19});
+    const float upper = width == 3 ? INFINITY : 1.0f;
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(input.extents(), input.base(), 0)
+        .AddOutputTensor(output.extents(), output.base(), 1);
+    ASSERT_EQ(
+        xnn_define_max_pooling_2d(subgraph.Subgraph(), 0, 1, 0, 1, 1, width, 1,
+                                  1, 1, 1, -INFINITY, upper, 0, 1, 0),
+        xnn_status_success);
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_unsupported_hardware) {
+      GTEST_SKIP();
+    }
+    ASSERT_EQ(status, xnn_status_success);
+    ASSERT_EQ(subgraph.ReshapeRuntime().SetupRuntime().InvokeRuntime(),
+              xnn_status_success);
+    for (size_t x = 0; x < 3; ++x) {
+      for (size_t c = 0; c < 18; ++c) {
+        const size_t nan_x = c % width + 1;  // In padded coordinates.
+        const float actual = output(0, 0, x, c);
+        if (x <= nan_x && nan_x < x + width) {
+          EXPECT_TRUE(std::isnan(actual)) << x << ", " << c;
+        } else {
+          EXPECT_EQ(actual, -2.0f);
+        }
+      }
+      EXPECT_EQ(float(output(0, 0, x, 18)), upper);
+    }
+  }
+}
+
+TEST(MaxPooling2DF16, PropagatesNaN) { TestMaxPoolNaN<xnn_float16>(); }
+TEST(MaxPooling2DF32, PropagatesNaN) { TestMaxPoolNaN<float>(); }
+
 static xnn_status DefineMaxPooling2D(xnn_subgraph_t subgraph) {
   return xnn_define_max_pooling_2d(
       subgraph, /*input_padding_top=*/0, /*input_padding_right=*/0,

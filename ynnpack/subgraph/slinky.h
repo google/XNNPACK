@@ -153,16 +153,27 @@ std::vector<slinky::expr> make_split_factors(
     ynn::span<const int> loop_order = {},
     ynn::span<const slinky::expr> alignments = {});
 
+enum class step_priority : uint8_t {
+  optional,
+  preferred,
+  required,
+};
+
 // A loop split for a given function.
 struct scheduling_split {
   slinky::var var;
   slinky::expr step;
   slinky::expr extent;
-  // If this is true the corresponding loop is required to have this specific
-  // step, i.e. it can not get scheduled in the loop of the other function
-  // unless the step matches or the other loop doesn't have required step yet.
-  // In the latter case this step will override the existing step of that loop.
-  bool step_is_required = false;
+  // Priority of this split's step when reconciling shared loops and deciding
+  // loop elision/reordering:
+  // - `optional`: may be overridden by a higher-priority step or elided.
+  // - `preferred`: beats `optional` (e.g., dot tile over elementwise), is not
+  //   elided, and reconciles with `max` against another `preferred` step, but
+  //   does not force `lcm_sat` or block out-of-order fusion with other dots.
+  // - `required`: hard kernel blocking (e.g., `pack_b`, `transpose_a`);
+  //   reconciles with `lcm_sat` against another `required` step and preserves
+  //   required blocking order.
+  step_priority priority = step_priority::optional;
 };
 
 struct scheduling_info {
@@ -368,6 +379,15 @@ YNN_NO_INLINE void fuse_and_slice_leading_dims(int i, slinky::dim* x_dims,
   } while (x.rank > 0);
 }
 
+// Helper for fusing dimensions > 0 into dim 0 when `x` or `a` is sub-byte
+// packed along dim 0. Dimensions > 0 have 1-to-1 element counts and can be
+// fused as long as dim 0 has matching logical bounds and both buffers are
+// contiguous across the fused dimension.
+void fuse_and_slice_leading_dims_subbyte(slinky::dim* x_dims, int x_elem_count,
+                                         slinky::raw_buffer& x,
+                                         slinky::dim* a_dims, int a_elem_count,
+                                         slinky::raw_buffer& a);
+
 }  // namespace internal
 
 // Peels off the innermost `NumInnerDims` dimensions of `x` and `inputs`,
@@ -443,7 +463,8 @@ YNN_ALWAYS_INLINE bool fuse_and_slice_leading_dims(
       internal::fuse_and_slice_leading_dims</*AllowBroadcastDim0=*/false>(
           0, x_dims, x, a_dims, a);
     } else {
-      // We might be able to fuse in this case too.
+      internal::fuse_and_slice_leading_dims_subbyte(x_dims, x_elem_count, x,
+                                                    a_dims, a_elem_count, a);
     }
   }
 

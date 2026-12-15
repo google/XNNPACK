@@ -105,9 +105,12 @@ void TestPackLhOffset(PackLhFn pack_fn, PackLhSizeFn size_fn,
 }
 
 std::vector<size_t> Ks(size_t vl) {
-  return {1,          2,          3,          4,           5,
-          7,          4 * vl - 1, 4 * vl,     4 * vl + 1,  4 * vl + 5,
-          8 * vl - 1, 8 * vl,     8 * vl + 3, 12 * vl + 2, 16 * vl + 9};
+  return {1,          2,          3,          4,      5,          7,
+          8,          9,          12,         15,     16,         17,
+          21,         25,         31,         32,     33,         63,
+          64,         65,         128,        129,    4 * vl - 1, 4 * vl,
+          4 * vl + 1, 4 * vl + 5, 8 * vl - 1, 8 * vl, 8 * vl + 3, 12 * vl + 2,
+          16 * vl + 9};
 }
 
 void TestMrEq1(PackLhFn pack_fn, PackLhSizeFn size_fn, size_t vl) {
@@ -180,6 +183,51 @@ void TestOffsets(PackLhFn pack_fn, PackLhSizeFn size_fn,
   }
 }
 
+void TestUnaligned(PackLhFn pack_fn, PackLhSizeFn size_fn, size_t mr) {
+  const size_t vl = mr / 2;
+  constexpr int8_t kGuard = 0x3C;
+  for (size_t mr_value : {static_cast<size_t>(1), mr}) {
+    for (size_t m : {static_cast<size_t>(1), static_cast<size_t>(5), vl + 1,
+                     mr, mr + 2}) {
+      for (size_t k : {static_cast<size_t>(1), static_cast<size_t>(3),
+                       static_cast<size_t>(4), static_cast<size_t>(7),
+                       static_cast<size_t>(8), static_cast<size_t>(9),
+                       static_cast<size_t>(15), static_cast<size_t>(16),
+                       static_cast<size_t>(19), static_cast<size_t>(21),
+                       static_cast<size_t>(25), static_cast<size_t>(31),
+                       static_cast<size_t>(32), static_cast<size_t>(33),
+                       static_cast<size_t>(63), static_cast<size_t>(64),
+                       static_cast<size_t>(65), static_cast<size_t>(129),
+                       static_cast<size_t>(255)}) {
+        const size_t stride = k + 3;
+        const size_t lhs_count = (m - 1) * stride + k;
+        const size_t packed_size = size_fn(m, k, mr_value, 4, 1);
+        xnnpack::Buffer<int8_t> lhs_buf(lhs_count + 1);
+        int8_t* lhs = lhs_buf.data() + 1;
+        for (size_t i = 0; i < lhs_count; i++) {
+          lhs[i] = static_cast<int8_t>((i * 131 + 7) & 0xFF);
+        }
+        xnnpack::Buffer<int8_t> packed_buf(packed_size + 2);
+        std::fill(packed_buf.begin(), packed_buf.end(),
+                  static_cast<int8_t>(0x5A));
+        packed_buf[0] = kGuard;
+        packed_buf[packed_size + 1] = kGuard;
+        xnnpack::Buffer<int8_t> expected(packed_size);
+        std::fill(expected.begin(), expected.end(), static_cast<int8_t>(0xA5));
+        ReferencePackLh(m, k, mr_value, lhs, stride, expected.data());
+        pack_fn(m, k, mr_value, 4, 1, 0, lhs, stride, packed_buf.data() + 1);
+        ASSERT_EQ(packed_buf[0], kGuard);
+        ASSERT_EQ(packed_buf[packed_size + 1], kGuard);
+        for (size_t i = 0; i < packed_size; i++) {
+          ASSERT_EQ(packed_buf[i + 1], expected[i])
+              << "m=" << m << " k=" << k << " mr=" << mr_value << " at byte "
+              << i;
+        }
+      }
+    }
+  }
+}
+
 void TestZeroMOrK(PackLhFn pack_fn, PackLhSizeFn size_fn, size_t mr) {
   xnnpack::Buffer<int8_t> lhs(64);
   for (size_t i = 0; i < lhs.size(); i++) {
@@ -238,6 +286,12 @@ TEST(X8_PACK_LH__SME2, packed_offset) {
               xnn_x8_pack_lh_offset__sme2, MrSme2());
 }
 
+TEST(X8_PACK_LH__SME2, unaligned) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme2);
+  TestUnaligned(xnn_x8_pack_lh_ukernel__sme2, xnn_x8_pack_lh_size__sme2,
+                MrSme2());
+}
+
 TEST(X8_PACK_LH__SME2, zero_m_or_k) {
   TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme2);
   TestZeroMOrK(xnn_x8_pack_lh_ukernel__sme2, xnn_x8_pack_lh_size__sme2,
@@ -287,6 +341,12 @@ TEST(X8_PACK_LH__SME, packed_offset) {
               xnn_x8_pack_lh_offset__sme, MrSme());
 }
 
+TEST(X8_PACK_LH__SME, unaligned) {
+  TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme);
+  TestUnaligned(xnn_x8_pack_lh_ukernel__sme, xnn_x8_pack_lh_size__sme,
+                MrSme());
+}
+
 TEST(X8_PACK_LH__SME, zero_m_or_k) {
   TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme);
   TestZeroMOrK(xnn_x8_pack_lh_ukernel__sme, xnn_x8_pack_lh_size__sme, MrSme());
@@ -301,8 +361,12 @@ TEST(X8_PACK_LH__SME_VS_SME2, byte_identical) {
   const size_t vl = mr / 2;
   for (size_t m : {static_cast<size_t>(1), vl - 1, vl, vl + 1, mr - 1, mr,
                    mr + 1, mr + vl + 3, 2 * mr + 5}) {
-    for (size_t k : {static_cast<size_t>(1), static_cast<size_t>(7), 4 * vl - 1,
-                     4 * vl + 5, 8 * vl + 3, 256 * vl + 3}) {
+    for (size_t k : {static_cast<size_t>(1), static_cast<size_t>(7),
+                     static_cast<size_t>(8), static_cast<size_t>(15),
+                     static_cast<size_t>(31), static_cast<size_t>(32),
+                     static_cast<size_t>(63), static_cast<size_t>(64),
+                     static_cast<size_t>(65), static_cast<size_t>(129),
+                     4 * vl - 1, 4 * vl + 5, 8 * vl + 3, 256 * vl + 3}) {
       const size_t stride = k + 7;
       const size_t sz1 = xnn_x8_pack_lh_size__sme(m, k, mr, 4, 1);
       const size_t sz2 = xnn_x8_pack_lh_size__sme2(m, k, mr, 4, 1);

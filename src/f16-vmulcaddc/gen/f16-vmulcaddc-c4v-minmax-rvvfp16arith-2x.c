@@ -51,9 +51,12 @@ void xnn_f16_vmulcaddc_minmax_ukernel_c4v__rvvfp16arith_2x(
     const xnn_float16* w = weights;
     size_t c = channels / sizeof(xnn_float16);
     const size_t vlmax = __riscv_vsetvlmax_e16m4();
+    size_t vl = vlmax;
 
     while (c > 0) {
-      size_t vl = __riscv_vsetvl_e16m4(c);
+      if XNN_UNLIKELY(c < vlmax) {
+        vl = __riscv_vsetvl_e16m4(c);
+      }
 
       vfloat16m4_t vscale = __riscv_vle16_v_f16m4(w, vl);
       vfloat16m4_t vbias = __riscv_vle16_v_f16m4(w + vlmax, vl);

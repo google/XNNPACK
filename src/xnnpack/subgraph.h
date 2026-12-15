@@ -669,7 +669,7 @@ void xnn_subgraph_rewrite_for_nchw(xnn_subgraph_t subgraph);
 // Rewrites subgraph for FP16, returns true if success, false if rewrite failed.
 bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph);
 
-void xnn_subgraph_clean_up(xnn_subgraph_t subgraph);
+enum xnn_status xnn_subgraph_clean_up(xnn_subgraph_t subgraph);
 
 void xnn_node_clear(struct xnn_node* node);
 void xnn_node_copy(struct xnn_node* dst_node, const struct xnn_node* src_node);
@@ -680,6 +680,9 @@ void xnn_value_copy(struct xnn_value* dst_value,
 
 void xnn_runtime_value_copy(struct xnn_runtime_value* dst_value,
                             const struct xnn_value* src_value);
+
+XNN_INTERNAL void xnn_init_silu_node(struct xnn_node* node, uint32_t input_id,
+                                     uint32_t output_id);
 
 void xnn_init_convert_node(struct xnn_node* node, uint32_t input_id,
                            uint32_t output_id, uint32_t flags);

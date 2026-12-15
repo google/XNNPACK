@@ -18,6 +18,10 @@
 #include <type_traits>
 #include <utility>
 
+#ifdef YNN_ARCH_X86
+#include <xmmintrin.h>
+#endif  // YNN_ARCH_X86
+
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include "ynnpack/base/arithmetic.h"
@@ -1064,6 +1068,33 @@ void test_sub_sat() {
 #define TEST_SUB_SAT(test_class, type, N) \
   TEST_F(test_class, sub_sat_##type##x##N) { test_sub_sat<type, N>(); }
 
+class scoped_flush_to_zero {
+ public:
+  scoped_flush_to_zero() {
+#ifdef YNN_ARCH_X86
+    mxcsr_ = _mm_getcsr();
+    _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
+#elif defined(__aarch64__) && !defined(_MSC_VER)
+    asm volatile("mrs %0, fpcr" : "=r"(fpcr_));
+    asm volatile("msr fpcr, %0" :: "r"(fpcr_ | (uint64_t{1} << 24)) : "memory");
+#endif
+  }
+  ~scoped_flush_to_zero() {
+#ifdef YNN_ARCH_X86
+    _mm_setcsr(mxcsr_);
+#elif defined(__aarch64__) && !defined(_MSC_VER)
+    asm volatile("msr fpcr, %0" :: "r"(fpcr_) : "memory");
+#endif
+  }
+
+ private:
+#ifdef YNN_ARCH_X86
+  unsigned int mxcsr_;
+#elif defined(__aarch64__) && !defined(_MSC_VER)
+  uint64_t fpcr_;
+#endif
+};
+
 template <typename scalar, size_t N, typename F, typename Ref>
 void test_unary(F f, Ref ref, float epsilons,
                 double min_val = -std::numeric_limits<double>::infinity(),
@@ -1071,11 +1102,18 @@ void test_unary(F f, Ref ref, float epsilons,
   using vector = vec<scalar, N>;
   using scalar_info = type_info<scalar>;
 
+  const double log_min =
+      std::log(static_cast<double>(scalar_info::smallest_normal()));
   scalar special_values[] = {
       static_cast<scalar>(0.0),
       static_cast<scalar>(-0.0),
       scalar_info::smallest_normal(),
       -scalar_info::smallest_normal(),
+      // Inputs where exp(x) is just above smallest_normal(), exercising
+      // subnormal intermediates under flush-to-zero.
+      static_cast<scalar>(log_min + 0.1),
+      static_cast<scalar>(log_min + 0.5),
+      static_cast<scalar>(log_min + 2.0),
       scalar_info::max(),
       -scalar_info::max(),
       scalar_info::infinity(),
@@ -1090,11 +1128,20 @@ void test_unary(F f, Ref ref, float epsilons,
     std::fill_n(a, vector::N, input);
 
     scalar result[vector::N];
-    store(result, f(load(a, vector::N)));
+    {
+      scoped_flush_to_zero ftz;
+      store(result, f(load(a, vector::N)));
+    }
     if (ynn::isnan(expected)) {
       ASSERT_TRUE(ynn::isnan(result[0])) << input;
+    } else if (std::isinf(static_cast<double>(expected))) {
+      ASSERT_EQ(result[0], expected) << input;
+    } else if (std::abs(expected) <= scalar_info::smallest_normal()) {
+      ASSERT_LE(std::abs(result[0]), scalar_info::smallest_normal()) << input;
     } else {
-      ASSERT_NEAR(result[0], expected, scalar_info::epsilon()) << input;
+      const scalar abs_error =
+          (scalar_info::epsilon() * epsilons) * std::abs(expected);
+      ASSERT_NEAR(result[0], expected, abs_error) << input;
     }
   }
 
@@ -1108,7 +1155,10 @@ void test_unary(F f, Ref ref, float epsilons,
     fill_random(a, vector::N, rng, min_val, max_val);
 
     scalar result[vector::N];
-    store(result, f(load(a, vector::N)));
+    {
+      scoped_flush_to_zero ftz;
+      store(result, f(load(a, vector::N)));
+    }
 
     for (size_t i = 0; i < vector::N; ++i) {
       auto k = ref(a[i]);
@@ -1116,7 +1166,7 @@ void test_unary(F f, Ref ref, float epsilons,
         ASSERT_TRUE(ynn::isnan(result[i])) << a[i];
       } else if (std::abs(k) <= scalar_info::smallest_normal()) {
         // Treat all denormals as equal.
-        ASSERT_LE(result[i], scalar_info::smallest_normal()) << a[i];
+        ASSERT_LE(std::abs(result[i]), scalar_info::smallest_normal()) << a[i];
       } else {
         const double d_res = static_cast<double>(result[i]);
         const double d_ref = static_cast<double>(k);

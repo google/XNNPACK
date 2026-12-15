@@ -18,6 +18,7 @@ limitations under the License.
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -63,9 +64,21 @@ class LockedBufferSpan {
   LockedBufferSpan(std::unique_ptr<Y, Deleter> data, size_t count)
       : data_(data.release(), data.get_deleter()), bytes_(count * sizeof(T)) {}
 
-  static LockedBufferSpan Empty() {
-    return LockedBufferSpan(nullptr, [](T*) {}, 0);
+  // Returns a span over `count` elements at `data` that doesn't own or keep
+  // alive the data; the caller must keep `data` valid while the span is used.
+  static LockedBufferSpan Unowned(T* data, size_t count) noexcept {
+    return LockedBufferSpan(std::shared_ptr<T>(), data, count);
   }
+
+  // Returns a span over `count` elements at `data` that keeps `owner` (which
+  // must own `data`) alive, without allocating a control block.
+  template <class U>
+  static LockedBufferSpan Aliasing(const std::shared_ptr<U>& owner, T* data,
+                                   size_t count) noexcept {
+    return LockedBufferSpan(owner, data, count);
+  }
+
+  static LockedBufferSpan Empty() noexcept { return Unowned(nullptr, 0); }
 
   // Casts the span to a specific type.
   template <class U>
@@ -118,7 +131,13 @@ class LockedBufferSpan {
 // The main interface for buffers.
 class Buffer {
  public:
+  Buffer() : id_(NextBufferId()) {}
   virtual ~Buffer() = default;
+
+  // Returns a process-unique monotonic identifier for this `Buffer` instance
+  // (never reused after destruction), allowing caches to key on buffer identity
+  // without raw-pointer ABA hazards.
+  uint64_t id() const { return id_; }
 
   // Returns the type identifier of the buffer.
   //
@@ -222,6 +241,21 @@ class Buffer {
   // caller-owned CPU buffers.
   virtual void ReleaseMaterializedData() {}
 
+  // Appends all underlying constituent `Buffer`s owned by a composite lazy
+  // buffer (e.g. `LazyConcatBuffer`, `LazyPermutedBlockwiseBuffer`) so callers
+  // performing buffer usage analysis or concurrent eviction can account for
+  // shared parts. No-op for leaf buffers.
+  virtual void AppendConstituentBuffers(
+      std::vector<const Buffer*>* /*out*/) const {}
+
+  // Returns true when `ReleaseMaterializedData()` evicts physical backing
+  // pages (e.g., `MADV_DONTNEED` on a file-backed mmap) while keeping the
+  // buffer's virtual address range stably reserved and backed by the same
+  // immutable bytes for the buffer's lifetime. Heap- or anonymous-mmap-backed
+  // buffers must return false so backends with pointer-keyed constant caches
+  // (such as YNNPACK) do not free virtual addresses that the allocator could
+  // later recycle.
+  virtual bool HasStableAddressAfterRelease() const { return false; }
   // Returns true when the buffer owns its immutable storage or
   // deterministically materializes from an immutable backing store, making it
   // safe for derived weight-concatenation caches to key entries by buffer
@@ -245,6 +279,30 @@ class Buffer {
     }
     return absl::InvalidArgumentError("Wrong buffer type.");
   }
+
+ protected:
+  Buffer(const Buffer&) : id_(NextBufferId()) {}
+  Buffer(Buffer&&) noexcept : id_(NextBufferId()) {}
+  Buffer& operator=(const Buffer& other) {
+    if (this != &other) {
+      id_ = NextBufferId();
+    }
+    return *this;
+  }
+  Buffer& operator=(Buffer&& other) noexcept {
+    if (this != &other) {
+      id_ = NextBufferId();
+    }
+    return *this;
+  }
+
+ private:
+  static uint64_t NextBufferId() {
+    static std::atomic<uint64_t> next_id{1};
+    return next_id.fetch_add(1, std::memory_order_relaxed);
+  }
+
+  uint64_t id_;
 };
 
 // Provides a view to constant data.
@@ -293,7 +351,13 @@ class SpanCpuBuffer : public Buffer {
   //
   // Note: For CPU buffers, (un)locking is a no-op.
   LockedBufferSpan<const std::byte> Lock() override {
-    return {data_, [](const std::byte*) {}, bytes_};
+    return LockedBufferSpan<const std::byte>::Unowned(data_, bytes_);
+  }
+
+  // Rebinds this view to `bytes` bytes at `data` without reallocating.
+  void ResetSpan(const std::byte* data, size_t bytes) noexcept {
+    data_ = const_cast<std::byte*>(data);
+    bytes_ = bytes;
   }
 
   // Because we know that a CPU buffer is always accessible, we can provide
@@ -335,6 +399,10 @@ class MutableSpanCpuBuffer : public SpanCpuBuffer {
   template <class T, size_t N>
   explicit MutableSpanCpuBuffer(const T (&arr)[N]) = delete;
 
+  // Don't rebind a mutable span buffer to constant data either; use
+  // `ResetMutableSpan()`.
+  void ResetSpan(const std::byte* data, size_t bytes) = delete;
+
   // Returns the type id for this class.
   static internal::TypeId TypeId() {
     return internal::TypeId::Get<MutableSpanCpuBuffer>();
@@ -353,7 +421,13 @@ class MutableSpanCpuBuffer : public SpanCpuBuffer {
   //
   // Note: For CPU buffers, (un)locking is a no-op.
   LockedBufferSpan<std::byte> LockMutable() override {
-    return {data_, [](std::byte*) {}, bytes_};
+    return LockedBufferSpan<std::byte>::Unowned(data_, bytes_);
+  }
+
+  // Rebinds this view to `bytes` mutable bytes at `data` without reallocating.
+  void ResetMutableSpan(std::byte* data, size_t bytes) noexcept {
+    data_ = data;
+    bytes_ = bytes;
   }
 
   // Because we know that a CPU buffer is always accessible, we can provide
@@ -418,8 +492,11 @@ class OwningCpuBuffer : public Buffer {
       : data_(std::move(other.data_)), bytes_(std::exchange(other.bytes_, 0)) {}
 
   OwningCpuBuffer& operator=(OwningCpuBuffer&& other) {
-    data_ = std::move(other.data_);
-    bytes_ = std::exchange(other.bytes_, 0);
+    if (this != &other) {
+      Buffer::operator=(std::move(other));
+      data_ = std::move(other.data_);
+      bytes_ = std::exchange(other.bytes_, 0);
+    }
     return *this;
   }
 
@@ -440,14 +517,13 @@ class OwningCpuBuffer : public Buffer {
   // Locks the buffer so that it's accessible from the CPU and returns an RAII
   // object that allows reading the data.
   LockedBufferSpan<const std::byte> Lock() override {
-    return {data(), [d = data_](const std::byte*) mutable { d.reset(); },
-            size()};
+    return LockedBufferSpan<const std::byte>::Aliasing(data_, data(), size());
   }
 
   // Locks the buffer so that it's accessible from the CPU and returns an RAII
   // object that allows reading and writing the data.
   LockedBufferSpan<std::byte> LockMutable() override {
-    return {data(), [d = data_](std::byte*) mutable { d.reset(); }, size()};
+    return LockedBufferSpan<std::byte>::Aliasing(data_, data(), size());
   }
 
   // Owning buffers hold dedicated, stable storage whose lifetime is tied to
@@ -624,19 +700,18 @@ class OwningCpuBuffer : public Buffer {
                                       std::forward<F>(transform));
   }
 
-  // Allocates an array with an alignment of `kBufferAlignment`.
+  // Allocations at or above this size use anonymous OS virtual memory (`mmap`
+  // on POSIX, `VirtualAlloc` on Windows) so freeing large transient weight or
+  // staging buffers returns physical pages to the OS immediately instead of
+  // sitting in delayed allocator purge caches.
+  static constexpr size_t kMmapAllocationThresholdBytes = 256 * 1024;
+
+  // Allocates an array with an alignment of `kCpuBufferAlignment`.
   //
   // Note: This is different from `std::aligned_alloc` because it doesn't
-  // require the array size to be a multiple of the alignment.
-  //
-  // To do so we allocate a bigger buffer than requested, get the first
-  // aligned address in it and prepend the offset to the real allocation.
-  //
-  // ```
-  // [data    ][off][aligned_data... ]
-  //                ↑
-  //      This pointer is returned.
-  // ```
+  // require the array size to be a multiple of the alignment. Buffers of at
+  // least `kMmapAllocationThresholdBytes` use anonymous virtual memory so
+  // `AlignedFree` returns their pages immediately to the OS.
   static CustomAllocPtr AlignedAlloc(size_t bytes);
 
   // Frees an array allocated with `AlignedAlloc`.

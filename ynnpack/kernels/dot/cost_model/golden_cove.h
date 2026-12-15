@@ -16,330 +16,346 @@ namespace ynn {
 
 static constexpr dot_cost_models golden_cove = {
 #ifdef YNN_ARCH_X86_AMXBF16
-    // Ratio (predicted / actual): std=0.086, min=0.881, max=1.139 (n=15)
+    // Ratio (predicted / actual): std=0.089, min=0.881, max=1.141 (n=15)
     .x86_amx_bf16 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/5.25e-12f,
-        /*load_b_cost=*/1.16e-11f,
-        /*output_c=*/3.30e-11f,
+        /*load_a_cost=*/5.33e-12f,
+        /*load_b_cost=*/1.17e-11f,
+        /*output_c=*/3.39e-11f,
     },
 #endif  // YNN_ARCH_X86_AMXBF16
 #ifdef YNN_ARCH_X86_AMXINT8
-    // Ratio (predicted / actual): std=0.087, min=0.843, max=1.169 (n=22)
+    // Ratio (predicted / actual): std=0.090, min=0.831, max=1.132 (n=22)
     .x86_amx_int8 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/2.28e-12f,
-        /*load_b_cost=*/5.01e-12f,
-        /*output_c=*/3.01e-11f,
+        /*load_a_cost=*/2.40e-12f,
+        /*load_b_cost=*/5.28e-12f,
+        /*output_c=*/3.10e-11f,
     },
-    // Ratio (predicted / actual): std=0.087, min=0.843, max=1.169 (n=22)
+    // Ratio (predicted / actual): std=0.090, min=0.831, max=1.132 (n=22)
     .x86_amx_uint8 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/2.28e-12f,
-        /*load_b_cost=*/5.01e-12f,
-        /*output_c=*/3.01e-11f,
+        /*load_a_cost=*/2.40e-12f,
+        /*load_b_cost=*/5.28e-12f,
+        /*output_c=*/3.10e-11f,
     },
-    // Ratio (predicted / actual): std=0.020, min=0.969, max=1.033 (n=9)
+    // Ratio (predicted / actual): std=0.025, min=0.962, max=1.040 (n=9)
     .x86_amx_uint8_int4 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/4.28e-12f,
-        /*load_b_cost=*/9.41e-12f,
-        /*output_c=*/3.72e-11f,
+        /*load_a_cost=*/4.37e-12f,
+        /*load_b_cost=*/9.62e-12f,
+        /*output_c=*/3.61e-11f,
     },
-    // Ratio (predicted / actual): std=0.027, min=0.954, max=1.059 (n=11)
+    // Ratio (predicted / actual): std=0.022, min=0.967, max=1.037 (n=11)
     .x86_amx_uint8_int2 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/4.35e-12f,
-        /*load_b_cost=*/9.57e-12f,
-        /*output_c=*/3.60e-11f,
+        /*load_a_cost=*/4.48e-12f,
+        /*load_b_cost=*/9.85e-12f,
+        /*output_c=*/3.50e-11f,
     },
 #endif  // YNN_ARCH_X86_AMXINT8
+#ifdef YNN_ARCH_X86_AVX512VNNIGFNI
+    // Ratio (predicted / actual): std=0.085, min=0.839, max=1.183 (n=119)
+    .x86_avx512vnnigfni_uint8_int2_int32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/8.45e-11f,
+        /*load_b_cost=*/5.07e-12f,
+        /*output_c=*/1.23e-11f,
+    },
+    // Ratio (predicted / actual): std=0.094, min=0.796, max=1.160 (n=140)
+    .x86_avx512vnnigfni_uint8_int4_int32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/3.01e-11f,
+        /*load_b_cost=*/7.07e-12f,
+        /*output_c=*/4.11e-11f,
+    },
+#endif  // YNN_ARCH_X86_AVX512VNNIGFNI
 #ifdef YNN_ARCH_X86_AVX512VNNI
-    // Ratio (predicted / actual): std=0.084, min=0.837, max=1.229 (n=119)
+    // Ratio (predicted / actual): std=0.077, min=0.854, max=1.166 (n=119)
     .x86_avx512vnni_uint8_int2_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/8.85e-11f,
-        /*load_b_cost=*/6.51e-12f,
-        /*output_c=*/3.25e-12f,
+        /*load_a_cost=*/8.41e-11f,
+        /*load_b_cost=*/6.66e-12f,
+        /*output_c=*/1.28e-11f,
     },
-    // Ratio (predicted / actual): std=0.080, min=0.804, max=1.144 (n=140)
+    // Ratio (predicted / actual): std=0.086, min=0.824, max=1.142 (n=140)
     .x86_avx512vnni_uint8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/2.99e-11f,
-        /*load_b_cost=*/1.03e-11f,
-        /*output_c=*/3.29e-11f,
+        /*load_a_cost=*/2.93e-11f,
+        /*load_b_cost=*/8.16e-12f,
+        /*output_c=*/3.89e-11f,
     },
-    // Ratio (predicted / actual): std=0.151, min=0.640, max=1.407 (n=238)
+    // Ratio (predicted / actual): std=0.153, min=0.625, max=1.431 (n=238)
     .x86_avx512vnni_uint8_int8_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/4.09e-11f,
+        /*load_a_cost=*/4.04e-11f,
         /*load_b_cost=*/4.47e-12f,
-        /*output_c=*/1.58e-11f,
+        /*output_c=*/1.55e-11f,
     },
-    // Ratio (predicted / actual): std=0.090, min=0.745, max=1.216 (n=80)
+    // Ratio (predicted / actual): std=0.086, min=0.744, max=1.211 (n=80)
     .x86_avx512vnni_uint8_int8_int32_k16 = {
-        /*block_overhead=*/1.21e-09f,
-        /*load_a_cost=*/9.22e-12f,
-        /*load_b_cost=*/7.20e-12f,
-        /*output_c=*/8.31e-11f,
+        /*block_overhead=*/1.28e-09f,
+        /*load_a_cost=*/9.19e-12f,
+        /*load_b_cost=*/7.26e-12f,
+        /*output_c=*/7.96e-11f,
     },
 #endif  // YNN_ARCH_X86_AVX512VNNI
 #ifdef YNN_ARCH_X86_AVXVNNI
-    // Ratio (predicted / actual): std=0.071, min=0.849, max=1.115 (n=80)
+    // Ratio (predicted / actual): std=0.067, min=0.871, max=1.123 (n=80)
     .x86_avxvnni_uint8_int2_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/5.40e-11f,
-        /*load_b_cost=*/1.12e-11f,
-        /*output_c=*/2.33e-11f,
+        /*load_a_cost=*/5.41e-11f,
+        /*load_b_cost=*/1.10e-11f,
+        /*output_c=*/1.99e-11f,
     },
-    // Ratio (predicted / actual): std=0.092, min=0.761, max=1.113 (n=80)
+    // Ratio (predicted / actual): std=0.034, min=0.933, max=1.083 (n=60)
     .x86_avxvnni_uint8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/1.73e-11f,
-        /*load_b_cost=*/1.43e-11f,
-        /*output_c=*/8.83e-11f,
+        /*load_a_cost=*/2.65e-11f,
+        /*load_b_cost=*/8.78e-12f,
+        /*output_c=*/8.95e-11f,
     },
-    // Ratio (predicted / actual): std=0.128, min=0.716, max=1.344 (n=120)
+    // Ratio (predicted / actual): std=0.127, min=0.750, max=1.345 (n=120)
     .x86_avxvnni_uint8_int8_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/4.37e-11f,
-        /*load_b_cost=*/7.12e-12f,
-        /*output_c=*/3.57e-11f,
+        /*load_a_cost=*/4.38e-11f,
+        /*load_b_cost=*/7.04e-12f,
+        /*output_c=*/3.65e-11f,
     },
 #endif  // YNN_ARCH_X86_AVXVNNI
 #ifdef YNN_ARCH_X86_AVX512BF16
-    // Ratio (predicted / actual): std=0.225, min=0.564, max=1.517 (n=258)
+    // Ratio (predicted / actual): std=0.209, min=0.604, max=1.465 (n=258)
     .x86_avx512bf16_bf16_bf16_fp32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/3.61e-10f,
-        /*load_b_cost=*/2.88e-11f,
-        /*output_c=*/1.89e-11f,
+        /*load_a_cost=*/3.48e-10f,
+        /*load_b_cost=*/2.72e-11f,
+        /*output_c=*/1.96e-11f,
     },
 #endif  // YNN_ARCH_X86_AVX512BF16
 #ifdef YNN_ARCH_X86_AVX512
-    // Ratio (predicted / actual): std=0.145, min=0.557, max=1.293 (n=258)
+    // Ratio (predicted / actual): std=0.107, min=0.739, max=1.236 (n=199)
     .x86_avx512_bf16_bf16_fp32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/3.62e-10f,
-        /*load_b_cost=*/2.05e-11f,
-        /*output_c=*/1.59e-11f,
+        /*load_a_cost=*/3.11e-10f,
+        /*load_b_cost=*/2.14e-11f,
+        /*output_c=*/1.40e-11f,
     },
-    // Ratio (predicted / actual): std=0.094, min=0.654, max=1.226 (n=260)
+    // Ratio (predicted / actual): std=0.083, min=0.673, max=1.215 (n=260)
     .x86_avx512_bf16_bf16_fp32_k1 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/5.56e-10f,
-        /*load_b_cost=*/2.77e-11f,
-        /*output_c=*/1.27e-11f,
+        /*load_a_cost=*/5.55e-10f,
+        /*load_b_cost=*/2.68e-11f,
+        /*output_c=*/1.15e-11f,
     },
-    // Ratio (predicted / actual): std=0.088, min=0.791, max=1.184 (n=180)
+    // Ratio (predicted / actual): std=0.086, min=0.780, max=1.176 (n=180)
     .x86_avx512_fp16_fp16_fp32 = {
-        /*block_overhead=*/1.43e-10f,
-        /*load_a_cost=*/6.27e-10f,
-        /*load_b_cost=*/3.17e-11f,
-        /*output_c=*/1.01e-11f,
+        /*block_overhead=*/2.65e-10f,
+        /*load_a_cost=*/6.29e-10f,
+        /*load_b_cost=*/3.06e-11f,
+        /*output_c=*/9.09e-12f,
     },
-    // Ratio (predicted / actual): std=0.119, min=0.683, max=1.240 (n=178)
+    // Ratio (predicted / actual): std=0.114, min=0.651, max=1.218 (n=178)
     .x86_avx512_fp32 = {
-        /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/1.92e-10f,
-        /*load_b_cost=*/1.60e-11f,
-        /*output_c=*/2.09e-11f,
+        /*block_overhead=*/1.77e-10f,
+        /*load_a_cost=*/2.18e-10f,
+        /*load_b_cost=*/1.43e-11f,
+        /*output_c=*/1.90e-11f,
     },
-    // Ratio (predicted / actual): std=0.135, min=0.689, max=1.251 (n=140)
+    // Ratio (predicted / actual): std=0.133, min=0.702, max=1.240 (n=140)
     .x86_avx512_fp32_k2 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/8.35e-11f,
-        /*load_b_cost=*/1.77e-11f,
-        /*output_c=*/5.93e-11f,
+        /*load_a_cost=*/8.53e-11f,
+        /*load_b_cost=*/1.82e-11f,
+        /*output_c=*/5.71e-11f,
     },
-    // Ratio (predicted / actual): std=0.117, min=0.724, max=1.268 (n=179)
+    // Ratio (predicted / actual): std=0.115, min=0.728, max=1.274 (n=179)
     .x86_avx512_fp32_k4 = {
-        /*block_overhead=*/3.91e-10f,
-        /*load_a_cost=*/4.45e-11f,
-        /*load_b_cost=*/1.87e-11f,
-        /*output_c=*/1.49e-10f,
+        /*block_overhead=*/4.91e-10f,
+        /*load_a_cost=*/4.55e-11f,
+        /*load_b_cost=*/1.86e-11f,
+        /*output_c=*/1.43e-10f,
     },
-    // Ratio (predicted / actual): std=0.115, min=0.685, max=1.227 (n=178)
+    // Ratio (predicted / actual): std=0.113, min=0.642, max=1.222 (n=178)
     .x86_avx512_fp64 = {
-        /*block_overhead=*/3.89e-11f,
-        /*load_a_cost=*/1.90e-10f,
-        /*load_b_cost=*/3.22e-11f,
-        /*output_c=*/4.16e-11f,
+        /*block_overhead=*/2.10e-10f,
+        /*load_a_cost=*/2.18e-10f,
+        /*load_b_cost=*/2.94e-11f,
+        /*output_c=*/3.66e-11f,
     },
-    // Ratio (predicted / actual): std=0.031, min=0.951, max=1.076 (n=20)
+    // Ratio (predicted / actual): std=0.032, min=0.948, max=1.093 (n=20)
     .x86_avx512_int8_int8_int32_symmetric_b = {
         /*block_overhead=*/0.00e+00f,
         /*load_a_cost=*/0.00e+00f,
-        /*load_b_cost=*/1.11e-11f,
-        /*output_c=*/3.86e-12f,
+        /*load_b_cost=*/1.10e-11f,
+        /*output_c=*/2.89e-12f,
     },
-    // Ratio (predicted / actual): std=0.104, min=0.815, max=1.237 (n=140)
+    // Ratio (predicted / actual): std=0.105, min=0.822, max=1.219 (n=140)
     .x86_avx512_int8_int8_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/1.71e-10f,
+        /*load_a_cost=*/1.70e-10f,
         /*load_b_cost=*/1.95e-11f,
-        /*output_c=*/3.19e-11f,
+        /*output_c=*/3.20e-11f,
     },
-    // Ratio (predicted / actual): std=0.057, min=0.889, max=1.091 (n=120)
+    // Ratio (predicted / actual): std=0.064, min=0.882, max=1.149 (n=120)
     .x86_avx512_int8_int8_int32_k1 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/3.90e-10f,
-        /*load_b_cost=*/1.96e-11f,
-        /*output_c=*/1.61e-11f,
+        /*load_a_cost=*/3.92e-10f,
+        /*load_b_cost=*/1.93e-11f,
+        /*output_c=*/1.75e-11f,
     },
-    // Ratio (predicted / actual): std=0.124, min=0.741, max=1.160 (n=140)
+    // Ratio (predicted / actual): std=0.123, min=0.740, max=1.182 (n=140)
     .x86_avx512_int8_int8_int32_k16 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/3.88e-11f,
-        /*load_b_cost=*/1.74e-11f,
-        /*output_c=*/2.98e-10f,
+        /*load_a_cost=*/3.85e-11f,
+        /*load_b_cost=*/1.75e-11f,
+        /*output_c=*/3.02e-10f,
     },
-    // Ratio (predicted / actual): std=0.100, min=0.805, max=1.195 (n=115)
+    // Ratio (predicted / actual): std=0.100, min=0.806, max=1.177 (n=115)
     .x86_avx512_uint8_int2_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/1.43e-10f,
-        /*load_b_cost=*/1.05e-11f,
-        /*output_c=*/2.68e-11f,
+        /*load_a_cost=*/1.45e-10f,
+        /*load_b_cost=*/1.03e-11f,
+        /*output_c=*/2.53e-11f,
     },
-    // Ratio (predicted / actual): std=0.116, min=0.810, max=1.173 (n=116)
+    // Ratio (predicted / actual): std=0.040, min=0.851, max=1.072 (n=59)
     .x86_avx512_uint8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/6.33e-11f,
-        /*load_b_cost=*/1.54e-11f,
-        /*output_c=*/5.76e-11f,
+        /*load_a_cost=*/6.52e-11f,
+        /*load_b_cost=*/1.24e-11f,
+        /*output_c=*/4.07e-11f,
     },
 #endif  // YNN_ARCH_X86_AVX512
 #ifdef YNN_ARCH_X86_FMA3
-    // Ratio (predicted / actual): std=0.122, min=0.740, max=1.305 (n=140)
+    // Ratio (predicted / actual): std=0.106, min=0.726, max=1.234 (n=140)
     .x86_fma3_fp32 = {
-        /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/1.62e-10f,
-        /*load_b_cost=*/2.67e-11f,
-        /*output_c=*/4.17e-11f,
+        /*block_overhead=*/1.70e-10f,
+        /*load_a_cost=*/2.12e-10f,
+        /*load_b_cost=*/2.01e-11f,
+        /*output_c=*/3.90e-11f,
     },
-    // Ratio (predicted / actual): std=0.125, min=0.754, max=1.300 (n=140)
+    // Ratio (predicted / actual): std=0.108, min=0.719, max=1.235 (n=140)
     .x86_fma3_fp64 = {
-        /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/1.57e-10f,
-        /*load_b_cost=*/5.55e-11f,
-        /*output_c=*/8.32e-11f,
+        /*block_overhead=*/4.17e-10f,
+        /*load_a_cost=*/2.13e-10f,
+        /*load_b_cost=*/4.00e-11f,
+        /*output_c=*/7.13e-11f,
     },
 #endif  // YNN_ARCH_X86_FMA3
 #ifdef YNN_ARCH_X86_AVX2_FMA3
-    // Ratio (predicted / actual): std=0.127, min=0.734, max=1.394 (n=160)
+    // Ratio (predicted / actual): std=0.110, min=0.714, max=1.275 (n=160)
     .x86_avx2_fma3_bf16_bf16_fp32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/2.13e-10f,
-        /*load_b_cost=*/4.14e-11f,
-        /*output_c=*/3.82e-11f,
+        /*load_a_cost=*/2.28e-10f,
+        /*load_b_cost=*/3.30e-11f,
+        /*output_c=*/4.08e-11f,
     },
-    // Ratio (predicted / actual): std=0.048, min=0.873, max=1.150 (n=140)
+    // Ratio (predicted / actual): std=0.064, min=0.715, max=1.168 (n=120)
     .x86_avx2_fma3_bf16_bf16_fp32_k1 = {
-        /*block_overhead=*/5.26e-10f,
-        /*load_a_cost=*/3.23e-10f,
-        /*load_b_cost=*/4.14e-11f,
-        /*output_c=*/3.28e-11f,
+        /*block_overhead=*/4.86e-10f,
+        /*load_a_cost=*/3.73e-10f,
+        /*load_b_cost=*/3.46e-11f,
+        /*output_c=*/3.64e-11f,
     },
-    // Ratio (predicted / actual): std=0.042, min=0.906, max=1.082 (n=40)
+    // Ratio (predicted / actual): std=0.040, min=0.920, max=1.086 (n=40)
     .x86_avx2_fma3_fp32_k8 = {
-        /*block_overhead=*/8.16e-10f,
-        /*load_a_cost=*/1.43e-11f,
-        /*load_b_cost=*/5.44e-11f,
-        /*output_c=*/6.14e-10f,
+        /*block_overhead=*/8.97e-10f,
+        /*load_a_cost=*/1.46e-11f,
+        /*load_b_cost=*/5.26e-11f,
+        /*output_c=*/5.97e-10f,
     },
-    // Ratio (predicted / actual): std=0.114, min=0.788, max=1.302 (n=180)
+    // Ratio (predicted / actual): std=0.108, min=0.789, max=1.307 (n=180)
     .x86_avx2_fma3_fp32_k2 = {
-        /*block_overhead=*/1.89e-09f,
-        /*load_a_cost=*/7.98e-11f,
-        /*load_b_cost=*/2.55e-11f,
-        /*output_c=*/5.24e-11f,
+        /*block_overhead=*/1.79e-09f,
+        /*load_a_cost=*/7.81e-11f,
+        /*load_b_cost=*/2.67e-11f,
+        /*output_c=*/5.46e-11f,
     },
 #endif  // YNN_ARCH_X86_AVX2_FMA3
 #ifdef YNN_ARCH_X86_AVX2
-    // Ratio (predicted / actual): std=0.096, min=0.838, max=1.214 (n=80)
+    // Ratio (predicted / actual): std=0.094, min=0.879, max=1.207 (n=80)
     .x86_avx2_int8_int8_int32_symmetric_b = {
-        /*block_overhead=*/1.17e-10f,
-        /*load_a_cost=*/1.58e-10f,
-        /*load_b_cost=*/1.35e-11f,
-        /*output_c=*/3.26e-11f,
+        /*block_overhead=*/4.66e-11f,
+        /*load_a_cost=*/1.56e-10f,
+        /*load_b_cost=*/1.36e-11f,
+        /*output_c=*/3.42e-11f,
     },
-    // Ratio (predicted / actual): std=0.030, min=0.914, max=1.063 (n=60)
+    // Ratio (predicted / actual): std=0.026, min=0.935, max=1.058 (n=60)
     .x86_avx2_int8_int8_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/9.85e-11f,
-        /*load_b_cost=*/2.02e-11f,
-        /*output_c=*/8.76e-11f,
+        /*load_a_cost=*/9.80e-11f,
+        /*load_b_cost=*/2.04e-11f,
+        /*output_c=*/8.47e-11f,
     },
-    // Ratio (predicted / actual): std=0.028, min=0.889, max=1.078 (n=60)
+    // Ratio (predicted / actual): std=0.061, min=0.839, max=1.150 (n=60)
     .x86_avx2_int8_int8_int32_k1 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/2.66e-10f,
-        /*load_b_cost=*/2.55e-11f,
-        /*output_c=*/3.79e-11f,
+        /*load_a_cost=*/2.73e-10f,
+        /*load_b_cost=*/2.41e-11f,
+        /*output_c=*/5.43e-11f,
     },
-    // Ratio (predicted / actual): std=0.157, min=0.722, max=1.343 (n=120)
+    // Ratio (predicted / actual): std=0.108, min=0.861, max=1.193 (n=60)
     .x86_avx2_uint8_int2_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/8.52e-11f,
-        /*load_b_cost=*/1.42e-11f,
-        /*output_c=*/8.26e-11f,
+        /*load_a_cost=*/7.43e-11f,
+        /*load_b_cost=*/1.35e-11f,
+        /*output_c=*/4.77e-11f,
     },
-    // Ratio (predicted / actual): std=0.070, min=0.888, max=1.085 (n=60)
+    // Ratio (predicted / actual): std=0.006, min=0.985, max=1.011 (n=20)
     .x86_avx2_uint8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,
-        /*load_a_cost=*/3.62e-11f,
-        /*load_b_cost=*/2.06e-11f,
-        /*output_c=*/6.74e-11f,
+        /*load_a_cost=*/3.71e-11f,
+        /*load_b_cost=*/1.85e-11f,
+        /*output_c=*/7.21e-11f,
     },
-    // Ratio (predicted / actual): std=0.140, min=0.620, max=1.301 (n=180)
+    // Ratio (predicted / actual): std=0.139, min=0.707, max=1.300 (n=180)
     .x86_avx2_fp32_k2 = {
-        /*block_overhead=*/1.33e-09f,
-        /*load_a_cost=*/7.92e-11f,
-        /*load_b_cost=*/3.95e-11f,
-        /*output_c=*/8.93e-11f,
+        /*block_overhead=*/1.22e-09f,
+        /*load_a_cost=*/7.87e-11f,
+        /*load_b_cost=*/3.96e-11f,
+        /*output_c=*/9.24e-11f,
     },
 #endif  // YNN_ARCH_X86_AVX2
 #ifdef YNN_ARCH_X86_AVX
-    // Ratio (predicted / actual): std=0.100, min=0.688, max=1.179 (n=140)
+    // Ratio (predicted / actual): std=0.088, min=0.749, max=1.172 (n=140)
     .x86_avx_fp32 = {
-        /*block_overhead=*/1.52e-09f,
-        /*load_a_cost=*/1.53e-10f,
-        /*load_b_cost=*/3.53e-11f,
-        /*output_c=*/2.56e-11f,
+        /*block_overhead=*/1.56e-09f,
+        /*load_a_cost=*/2.33e-10f,
+        /*load_b_cost=*/2.54e-11f,
+        /*output_c=*/2.73e-11f,
     },
-    // Ratio (predicted / actual): std=0.093, min=0.753, max=1.183 (n=140)
+    // Ratio (predicted / actual): std=0.094, min=0.761, max=1.181 (n=140)
     .x86_avx_fp64 = {
-        /*block_overhead=*/1.62e-09f,
-        /*load_a_cost=*/1.52e-10f,
-        /*load_b_cost=*/7.16e-11f,
-        /*output_c=*/4.65e-11f,
+        /*block_overhead=*/1.59e-09f,
+        /*load_a_cost=*/2.32e-10f,
+        /*load_b_cost=*/5.02e-11f,
+        /*output_c=*/5.53e-11f,
     },
 #endif  // YNN_ARCH_X86_AVX
 #ifdef YNN_ARCH_X86_F16C_FMA3
-    // Ratio (predicted / actual): std=0.044, min=0.918, max=1.159 (n=100)
+    // Ratio (predicted / actual): std=0.077, min=0.753, max=1.149 (n=100)
     .x86_f16c_fma3_fp16_fp16_fp32 = {
-        /*block_overhead=*/1.26e-09f,
-        /*load_a_cost=*/5.19e-10f,
-        /*load_b_cost=*/2.27e-11f,
-        /*output_c=*/1.36e-11f,
+        /*block_overhead=*/1.69e-09f,
+        /*load_a_cost=*/5.39e-10f,
+        /*load_b_cost=*/2.04e-11f,
+        /*output_c=*/1.42e-11f,
     },
 #endif  // YNN_ARCH_X86_F16C_FMA3
 #ifdef YNN_ARCH_X86_F16C
-    // Ratio (predicted / actual): std=0.053, min=0.895, max=1.170 (n=140)
+    // Ratio (predicted / actual): std=0.073, min=0.784, max=1.151 (n=140)
     .x86_f16c_fp16_fp16_fp32 = {
-        /*block_overhead=*/1.25e-09f,
-        /*load_a_cost=*/6.06e-10f,
-        /*load_b_cost=*/4.07e-11f,
-        /*output_c=*/7.62e-12f,
+        /*block_overhead=*/1.49e-09f,
+        /*load_a_cost=*/6.29e-10f,
+        /*load_b_cost=*/3.74e-11f,
+        /*output_c=*/1.29e-11f,
     },
 #endif  // YNN_ARCH_X86_F16C
 #ifdef YNN_ARCH_X86_SSE2
-    // Ratio (predicted / actual): std=0.114, min=0.712, max=1.237 (n=160)
+    // Ratio (predicted / actual): std=0.125, min=0.725, max=1.262 (n=160)
     .x86_sse2_fp32 = {
-        /*block_overhead=*/1.03e-09f,
-        /*load_a_cost=*/2.34e-10f,
-        /*load_b_cost=*/7.54e-11f,
-        /*output_c=*/6.78e-11f,
+        /*block_overhead=*/1.67e-09f,
+        /*load_a_cost=*/3.00e-10f,
+        /*load_b_cost=*/6.12e-11f,
+        /*output_c=*/5.35e-11f,
     },
 #endif  // YNN_ARCH_X86_SSE2
 };

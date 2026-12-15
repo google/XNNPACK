@@ -170,6 +170,9 @@ TEST_P(ConsistentBinary, Consistent) {
   } else if (a_type == ynn_type_int32 && b_type == ynn_type_fp32 &&
              x_type == ynn_type_fp32) {
     TestBinary(int32_t(), float(), float(), op, n);
+  } else if (a_type == ynn_type_int32 && b_type == ynn_type_fp16 &&
+             x_type == ynn_type_fp32) {
+    TestBinary(int32_t(), half(), float(), op, n);
   } else {
     FAIL() << "Unsupported type combination: " << a_type << ", " << b_type
            << ", " << x_type;

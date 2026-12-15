@@ -52,6 +52,8 @@ enum class OpAction {
                      // type if they were rewritten.
   kTransparent,  // If the inputs have been rewritten, the outputs must be also.
   kElide,        // This op should be removed (eg. convert(fp32, fp32)).
+  kFp32Outputs,  // Keep the source 16-bit inputs, force the outputs to fp32
+                 // (eg. bf16 x bf16 -> fp32 convolutions).
 };
 
 template <class T, class = void>
@@ -183,6 +185,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
       }
       break;
 
+      XNN_OP_ACTION_CASE(node_type, silu);
       XNN_OP_ACTION_CASE(node_type, softmax, rmax, raddstoreexpminusmax, vmul);
       XNN_OP_ACTION_CASE(node_type, static_resize_bilinear_2d, ibilinear,
                          ibilinear_chw);
@@ -193,6 +196,14 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
       XNN_OP_ACTION_CASE(node_type, max_pooling_2d, maxpool);
       XNN_OP_ACTION_CASE(node_type, static_mean, f32acc_rsum);
       XNN_OP_ACTION_CASE(node_type, static_sum, f32acc_rsum);
+    case xnn_node_type_static_mean_squared:
+    case xnn_node_type_static_sum_squared:
+      if (IsValid(xnn_init_f16_f32acc_rsum2_config()) &&
+          (subgraph->values[node.outputs[0]].datatype == xnn_datatype_fp32 ||
+           IsValid(xnn_init_f32_to_f16_cvt_config()))) {
+        return OpAction::kTransparent;
+      }
+      break;
       XNN_OP_ACTION_CASE(node_type, global_sum_pooling_1d, f32acc_rsum);
       XNN_OP_ACTION_CASE(node_type, global_sum_pooling_2d, f32acc_rsum);
       XNN_OP_ACTION_CASE(node_type, static_reduce_max, rmax);
@@ -206,12 +217,12 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
         }
       } else {
         if (IsValid(xnn_init_f16_gemm_config())) {
-          // Convert rewritten FP32 inputs back to FP16 on targets like Hexagon
-          // HMX that support f16_gemm without full native FP16 op coverage.
+          // Convert rewritten FP32 inputs back to FP16 so GEMMs stay in FP16
+          // when an upstream op fell back to FP32.
           if ((node.type == xnn_node_type_fully_connected ||
                node.type == xnn_node_type_batch_matrix_multiply) &&
               subgraph->values[node.inputs[1]].datatype == xnn_datatype_fp16 &&
-              !xnn_is_f16_supported_natively(xnn_init_hardware_config())) {
+              subgraph->values[node.outputs[0]].datatype == xnn_datatype_fp16) {
             return OpAction::kNeedsXF16Inputs;
           }
           return OpAction::kTransparent;
@@ -301,6 +312,57 @@ bool PreferNativeBf16Gemm() {
          xnn_is_bf16_compatible_config(xnn_init_hardware_config());
 }
 
+// Whether a bf16 convolution (or depthwise convolution) node can run natively
+// as a bf16 x bf16 -> fp32 convolution operator.
+bool IsNativeBf16Convolution(const xnn_subgraph_t subgraph,
+                             const xnn_node& node) {
+  if (!PreferNativeBf16Gemm()) {
+    return false;
+  }
+  const xnn_value& input = subgraph->values[node.inputs[0]];
+  const xnn_value& filter = subgraph->values[node.inputs[1]];
+  // Inputs that were already rewritten to fp32 are cheaper to convolve in fp32
+  // than to convert back to bf16.
+  if (input.datatype != xnn_datatype_bf16 ||
+      filter.datatype != xnn_datatype_bf16 ||
+      !xnn_value_is_static(filter.allocation_type)) {
+    return false;
+  }
+  if (node.num_inputs > 2 && node.inputs[2] != XNN_INVALID_VALUE_ID &&
+      subgraph->values[node.inputs[2]].datatype != xnn_datatype_fp32) {
+    return false;
+  }
+  if (node.flags & XNN_FLAG_INLINE_LHS_PACKING) {
+    return false;
+  }
+
+  size_t kernel_size;
+  bool is_depthwise;
+  if (node.type == xnn_node_type_convolution_2d) {
+    kernel_size = node.params.convolution_2d.kernel_height *
+                  node.params.convolution_2d.kernel_width;
+    is_depthwise = node.params.convolution_2d.group_input_channels == 1 &&
+                   node.params.convolution_2d.group_output_channels == 1;
+  } else {
+    assert(node.type == xnn_node_type_depthwise_convolution_2d);
+    kernel_size = node.params.depthwise_convolution_2d.kernel_height *
+                  node.params.depthwise_convolution_2d.kernel_width;
+    is_depthwise = node.params.depthwise_convolution_2d.depth_multiplier == 1;
+  }
+  if (is_depthwise) {
+    const xnn_dwconv_config* dwconv_config = xnn_init_bf16_f32_dwconv_config();
+    for (size_t i = 0; dwconv_config && i < XNN_MAX_BF16_F32_DWCONV_UKERNELS;
+         i++) {
+      if (dwconv_config[i].minmax != nullptr &&
+          dwconv_config[i].primary_tile >= kernel_size) {
+        return true;
+      }
+    }
+  }
+  const xnn_gemm_config* igemm_config = xnn_init_bf16_f32_igemm_config();
+  return igemm_config != nullptr && igemm_config->mr != 0;
+}
+
 bool IsNativeBf16FullyConnected(const xnn_subgraph_t subgraph,
                                 const xnn_node& node) {
   if (!PreferNativeBf16Gemm()) {
@@ -331,6 +393,12 @@ bool IsNativeBf16FullyConnected(const xnn_subgraph_t subgraph,
 // native when their configs are available.
 OpAction GetOpActionBf16(const xnn_subgraph_t subgraph, const xnn_node& node) {
   switch (node.type) {
+    case xnn_node_type_convolution_2d:
+    case xnn_node_type_depthwise_convolution_2d:
+      if (IsNativeBf16Convolution(subgraph, node)) {
+        return OpAction::kFp32Outputs;
+      }
+      break;
     case xnn_node_type_fully_connected: {
       const xnn_value& filter = subgraph->values[node.inputs[1]];
       if (filter.datatype == xnn_datatype_qbint4) {
@@ -869,6 +937,10 @@ xnn_status FallbackToFp32(xnn_subgraph_t subgraph, int optimization_flags,
       ++changes;
     }
 
+    if (op_action == OpAction::kFp32Outputs) {
+      continue;
+    }
+
     // Insert conversions to fp32 for `from_dt` inputs.
     for (uint32_t i = 0; i < CurrentNode().num_inputs; i++) {
       const uint32_t input_id = CurrentNode().inputs[i];
@@ -1005,7 +1077,7 @@ xnn_status FallbackToFp32(xnn_subgraph_t subgraph, int optimization_flags,
   }
 
   if (changes) {
-    xnn_subgraph_clean_up(subgraph);
+    XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));
   }
   return xnn_status_success;
 }

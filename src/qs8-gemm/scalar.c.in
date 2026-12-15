@@ -132,7 +132,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}_
 
   $if DATATYPE == "QU8":
     const int32_t vb_zero_point = params->${PARAMS_STRUCT}.kernel_zero_point;
-  $elif DATATYPE in ["QC4", "QB4_F16", "QB4_F32", "QB4_BF16", "QS8_QC4"]:
+  $elif DATATYPE in ["QB4_F16", "QB4_F32", "QB4_BF16"]:
     kc = round_up_po2(kc, 2);
   $elif DATATYPE in ["QC2", "QC2_F16", "QS8_QC2"]:
     kc = round_up_po2(kc, 4);
@@ -213,6 +213,22 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}_
           $for N in range(NR):
             ${_}vacc${M}x${N} += va${M}c1 * vb${N}c1;
       }
+      $if DATATYPE in ["QC4", "QS8_QC4"]:
+        if XNN_UNLIKELY(k != 0) {
+          $for M in range(MR):
+            const int32_t va${M}c0 = (int32_t) a${M}[0];
+            a${M} += 1;
+
+          $for N in range(NR):
+            const uint8_t vbi${N} = ((const uint8_t*) w)[${N}];
+          w = (const uint8_t*) w + ${NR};
+          $for N in range(NR):
+            const int32_t vb${N}c0 = (int32_t) (int8_t) (vbi${N} << 4);
+
+          $for M in range(MR):
+            $for N in range(NR):
+              vacc${M}x${N} += va${M}c0 * vb${N}c0;
+        }
     $elif DATATYPE in ["QC2", "QC2_F16", "QS8_QC2"]:
       ${_}for (; k >= 4 * sizeof(int8_t); k -= 4 * sizeof(int8_t)) {
         $for M in range(MR):

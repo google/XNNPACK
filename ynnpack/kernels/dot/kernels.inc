@@ -64,6 +64,10 @@ YNN_DOT_KERNEL(arch_flag::ace, dot_int8_int8_int32_16x32x4_1x16x4_ace,
 #endif  // YNN_ARCH_X86_ACE
 #endif  // YNN_COMPILER_HAS_FEATURE(memory_sanitizer)
 
+#ifdef YNN_ARCH_X86_AVX512VNNIGFNI
+#include "ynnpack/kernels/dot/x86_avx512vnnigfni_uint8_int2_int32.inc"
+#include "ynnpack/kernels/dot/x86_avx512vnnigfni_uint8_int4_int32.inc"
+#endif  // YNN_ARCH_X86_AVX512VNNIGFNI
 #ifdef YNN_ARCH_X86_AVX512VNNI
 #include "ynnpack/kernels/dot/x86_avx512vnni_uint8_int2_int32.inc"
 #include "ynnpack/kernels/dot/x86_avx512vnni_uint8_int4_int32.inc"

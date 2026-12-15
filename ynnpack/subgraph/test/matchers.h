@@ -151,6 +151,10 @@ MATCHER_P(IsReduce, op_type, "") {
   return reduce && reduce->op == op_type;
 }
 
+MATCHER(IsMultiplyReduce, "") {
+  return std::holds_alternative<ynn_node::multiply_reduce>(arg.op);
+}
+
 // Checks that the given node is a unary elementwise with the given operator.
 //
 // Example:
