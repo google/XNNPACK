@@ -2810,6 +2810,48 @@ TEST(FULLY_CONNECTED_NC_QP8_F32_QC2W,
   EXPECT_EQ(nullptr, fully_connected_op);
 }
 
+TEST(FULLY_CONNECTED_NC_QP8_F16_QC4W, transpose_weights_unsupported) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+
+  constexpr size_t input_channels = 4;
+  constexpr size_t output_channels = 16;
+  uint8_t kernel[input_channels * (output_channels / 2)] = {};
+  float kernel_scale[output_channels];
+  std::fill_n(kernel_scale, output_channels, 1.0f);
+
+  xnn_operator_t fully_connected_op = nullptr;
+  EXPECT_EQ(xnn_status_unsupported_parameter,
+            xnn_create_fully_connected_nc_qp8_f16_qc4w(
+                input_channels, output_channels, input_channels,
+                output_channels, /*kernel_zero_point=*/8, kernel_scale, kernel,
+                /*bias=*/nullptr, /*output_min=*/-1.0f, /*output_max=*/1.0f,
+                XNN_FLAG_TRANSPOSE_WEIGHTS, /*weights_cache=*/nullptr,
+                &fully_connected_op));
+  EXPECT_EQ(nullptr, fully_connected_op);
+}
+
+TEST(FULLY_CONNECTED_NC_QP8_F16_QC4W, input_channels_must_be_even) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+
+  constexpr size_t output_channels = 16;
+  constexpr size_t max_input_channels = 5;
+  uint8_t kernel[output_channels * ((max_input_channels + 1) / 2)] = {};
+  float kernel_scale[output_channels];
+  std::fill_n(kernel_scale, output_channels, 1.0f);
+
+  for (const size_t input_channels : {1, 3, 5}) {
+    xnn_operator_t fully_connected_op = nullptr;
+    EXPECT_EQ(xnn_status_unsupported_parameter,
+              xnn_create_fully_connected_nc_qp8_f16_qc4w(
+                  input_channels, output_channels, input_channels,
+                  output_channels, /*kernel_zero_point=*/8, kernel_scale,
+                  kernel, /*bias=*/nullptr, /*output_min=*/-1.0f,
+                  /*output_max=*/1.0f, /*flags=*/0, /*weights_cache=*/nullptr,
+                  &fully_connected_op));
+    EXPECT_EQ(nullptr, fully_connected_op);
+  }
+}
+
 TEST(FULLY_CONNECTED_NC_QP8_F32_QC4W, unit_batch) {
   FullyConnectedOperatorTester()
       .batch_size(1)
