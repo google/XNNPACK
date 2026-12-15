@@ -1435,7 +1435,8 @@ axes_set output_reduced_batch_dims(const ynn_subgraph& subgraph,
 std::tuple<index_t, index_t, index_t> choose_split_factors(
     index_t m, index_t n, index_t k, index_t block_n, size_t a_elem_size,
     size_t b_elem_bits, size_t c_elem_size, float seconds_per_mac,
-    bool a_is_produced, std::optional<index_t> num_groups = std::nullopt,
+    bool a_is_produced, int row_split_threads,
+    std::optional<index_t> num_groups = std::nullopt,
     std::optional<index_t> reduced_batch = std::nullopt) {
   assert(block_n > 0);
   const bool is_ragged = num_groups.has_value();
@@ -1645,6 +1646,20 @@ std::tuple<index_t, index_t, index_t> choose_split_factors(
     split_n = next_n;
   }
 
+  // Row tiles can share packed B without changing the reduction over K.
+  if (row_split_threads > 1 && !a_is_produced && split_m >= m &&
+      split_n >= n && split_k >= k) {
+    constexpr index_t max_row_tasks = 4;
+    index_t row_tasks = std::min<index_t>(
+        {row_split_threads, max_row_tasks, m / step_m});
+    while (row_tasks > 1 && dot_seconds < row_tasks * min_task_seconds) {
+      --row_tasks;
+    }
+    if (row_tasks > 1) {
+      split_m = align_up(ceil_div(m, row_tasks), step_m);
+    }
+  }
+
   // Each M-tile boundary can split a contiguous group run and reload its B
   // weights; coarsen `split_m` until boundary splits are <= 1/8 of
   // `active_groups` (at least 256 rows), while keeping >= 8 total tasks.
@@ -1684,6 +1699,7 @@ std::tuple<slinky::expr, slinky::expr, slinky::expr> choose_split_factors(
     ynn_runtime& runtime, slinky::expr m, slinky::expr n, slinky::expr k,
     slinky::expr block_n, size_t a_elem_size, size_t b_elem_bits,
     size_t c_elem_size, float seconds_per_mac, bool a_is_produced,
+    int row_split_threads,
     std::optional<slinky::expr> num_groups = std::nullopt,
     std::optional<slinky::expr> reduced_batch = std::nullopt) {
   const bool is_ragged = num_groups.has_value();
@@ -1704,7 +1720,7 @@ std::tuple<slinky::expr, slinky::expr, slinky::expr> choose_split_factors(
             : std::nullopt;
     auto [split_n, split_m, split_k] = choose_split_factors(
         m, n, k, block_n, a_elem_size, b_elem_bits, c_elem_size,
-        seconds_per_mac, a_is_produced, g, rb);
+        seconds_per_mac, a_is_produced, row_split_threads, g, rb);
     index_t mult_n = std::max<index_t>(1, split_n / block_n);
     index_t mult_m = std::max<index_t>(1, split_m / step_m);
     index_t mult_k = std::max<index_t>(1, split_k / step_k);
@@ -2450,10 +2466,15 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
         reduced_batch = slinky::simplify(batch);
       }
     }
+    const bool standalone_fp32 = output.rank() == 2 && output.is_external() &&
+                                 !is_ragged && input_a.type == ynn_type_fp32 &&
+                                 input_b.type == ynn_type_fp32 &&
+                                 output.type == ynn_type_fp32;
     auto [split_n, split_m, split_k] = choose_split_factors(
         runtime, m, n, k, block_n, type_size_bytes(input_a.type),
         type_size_bits(input_b.type), type_size_bytes(output.type),
-        seconds_per_mac, input_a.is_internal(), num_groups, reduced_batch);
+        seconds_per_mac, input_a.is_internal(),
+        standalone_fp32 ? thread_count : 1, num_groups, reduced_batch);
 
     const int rank = output.rank();
     const bool is_split_k = slinky::prove_true(split_k < k);
