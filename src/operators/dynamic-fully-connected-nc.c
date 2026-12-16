@@ -199,7 +199,7 @@ XNN_NO_SANITIZE_FUNCTION enum xnn_status create_dynamic_fully_connected_nc_f16(
 enum xnn_status xnn_create_dynamic_fully_connected_nc_f16(
     float output_min, float output_max, uint32_t flags,
     xnn_operator_t* dynamic_fully_connected_op_out) {
-  const struct xnn_gemm_config* gemm_config = xnn_init_f16_gemm_config();
+  const struct xnn_gemm_config* gemm_config = xnn_init_f16_gemm_config(flags);
   if (gemm_config == NULL) {
     xnn_log_error(
         "failed to create %s operator: unsupported hardware configuration",

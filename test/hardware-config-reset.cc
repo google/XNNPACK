@@ -3,14 +3,23 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <ios>
+#include <memory>
+#include <new>
+#include <vector>
 
 #include <gtest/gtest.h>
+#include "include/xnnpack.h"
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/config-types.h"
 #include "src/xnnpack/config.h"
 #include "src/xnnpack/hardware-config.h"
+#include "src/xnnpack/math.h"
 #include "src/xnnpack/microfnptr.h"
+#include "src/xnnpack/microparams.h"
 #include "src/xnnpack/raddstoreexpminusmax.h"
 
 namespace {
@@ -710,6 +719,328 @@ TEST(HardwareConfigResetTest, RiscvWithoutVectorFallsBackToScalar) {
     EXPECT_NE(vmulcaddc->ukernel, nullptr);
     EXPECT_GT(vmulcaddc->channel_tile, 0u);
   }
+#endif
+#else
+  GTEST_SKIP();
+#endif
+}
+
+struct HardwareConfigResetGuard {
+  ~HardwareConfigResetGuard() { xnn_reset_hardware_config(); }
+};
+
+#if (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_AVX && XNN_ENABLE_F16C
+struct AlignedF16Deleter {
+  void operator()(xnn_float16* p) const {
+    ::operator delete(p, std::align_val_t{64});
+  }
+};
+
+std::unique_ptr<xnn_float16, AlignedF16Deleter> AllocateAlignedF16(
+    size_t count) {
+  return std::unique_ptr<xnn_float16, AlignedF16Deleter>(
+      static_cast<xnn_float16*>(
+          ::operator new(count * sizeof(xnn_float16), std::align_val_t{64})));
+}
+
+xnn_float16 MakeTestF16(uint32_t seed) {
+  switch (seed % 19) {
+    case 0:
+      return xnn_float16_from_bits(0x0000);  // +0.0
+    case 1:
+      return xnn_float16_from_bits(0x8000);  // -0.0
+    case 2:
+      return xnn_float16_from_bits(0x0001);  // min positive subnormal
+    case 3:
+      return xnn_float16_from_bits(0x8001);  // min negative subnormal
+    case 4:
+      return xnn_float16_from_bits(0x0200);  // mid subnormal
+    default: {
+      // Deterministic pseudo-random normal values in [-1.5, 1.5].
+      const uint32_t h = (seed * 2654435761u) >> 16;
+      const float v = (static_cast<float>(h % 3001) - 1500.0f) * 0.001f;
+      return xnn_float16_from_float(v);
+    }
+  }
+}
+
+std::vector<uint16_t> RunF16Gemm(const xnn_gemm_config& config, size_t m,
+                                 size_t n, size_t k,
+                                 const std::vector<xnn_float16>& a,
+                                 const std::vector<xnn_float16>& w,
+                                 const std::vector<xnn_float16>& b,
+                                 xnn_float16 min_val, xnn_float16 max_val) {
+  const size_t nr = config.nr;
+  const size_t kr = size_t{1} << config.log2_kr;
+  const size_t sr = size_t{1} << config.log2_sr;
+  const size_t nc_padded = ((n + nr - 1) / nr) * nr;
+  auto packed_w = AllocateAlignedF16(nc_padded * (1 + k));
+  config.pack_gemm_goi(/*g=*/1, n, k, nr, kr, sr, /*n_stride=*/k, w.data(),
+                       b.data(), /*scale=*/nullptr, packed_w.get(),
+                       /*extra_bytes=*/0, /*params=*/nullptr);
+
+  xnn_f16_minmax_params params;
+  config.init.f16(&params, min_val, max_val);
+
+  std::vector<xnn_float16> c(m * n);
+  for (size_t m_idx = 0; m_idx < m;) {
+    const size_t remaining = m - m_idx;
+    const size_t mr_tile = (remaining == 1) ? 1 : config.mr;
+    const size_t mr_step = std::min(mr_tile, remaining);
+    auto gemm_fn = reinterpret_cast<xnn_f16_gemm_minmax_ukernel_fn>(
+        config.minmax.gemm[mr_tile - 1].function[XNN_UARCH_DEFAULT]);
+    gemm_fn(mr_step, n, k * sizeof(xnn_float16), a.data() + m_idx * k,
+            k * sizeof(xnn_float16), packed_w.get(), c.data() + m_idx * n,
+            n * sizeof(xnn_float16), nr * sizeof(xnn_float16), &params);
+    m_idx += mr_step;
+  }
+
+  std::vector<uint16_t> bits(m * n);
+  for (size_t i = 0; i < bits.size(); ++i) {
+    bits[i] = xnn_float16_to_bits(c[i]);
+  }
+  return bits;
+}
+
+std::vector<uint16_t> RunF16Igemm(const xnn_gemm_config& config, size_t m,
+                                  size_t n, size_t ks_taps, size_t k_per_tap,
+                                  const std::vector<xnn_float16>& a,
+                                  const std::vector<xnn_float16>& w,
+                                  const std::vector<xnn_float16>& b,
+                                  xnn_float16 min_val, xnn_float16 max_val) {
+  const size_t nr = config.nr;
+  const size_t kr = size_t{1} << config.log2_kr;
+  const size_t sr = size_t{1} << config.log2_sr;
+  const size_t k_total = ks_taps * k_per_tap;
+  const size_t nc_padded = ((n + nr - 1) / nr) * nr;
+  auto packed_w = AllocateAlignedF16(nc_padded * (1 + k_total));
+  config.pack_gemm_goi(/*g=*/1, n, k_total, nr, kr, sr, /*n_stride=*/k_total,
+                       w.data(), b.data(), /*scale=*/nullptr, packed_w.get(),
+                       /*extra_bytes=*/0, /*params=*/nullptr);
+
+  xnn_f16_minmax_params params;
+  config.init.f16(&params, min_val, max_val);
+
+  std::vector<xnn_float16> zero(k_per_tap, xnn_float16_from_bits(0x0000));
+  std::vector<xnn_float16> c(m * n);
+  for (size_t m_idx = 0; m_idx < m;) {
+    const size_t remaining = m - m_idx;
+    const size_t mr_tile = (remaining == 1) ? 1 : config.mr;
+    const size_t mr_step = std::min(mr_tile, remaining);
+    std::vector<const xnn_float16*> a_ptrs(ks_taps * mr_tile);
+    for (size_t p = 0; p < ks_taps; ++p) {
+      for (size_t r = 0; r < mr_tile; ++r) {
+        const size_t row = m_idx + std::min(r, mr_step - 1);
+        a_ptrs[p * mr_tile + r] =
+            ((p + row) % 4 == 0)
+                ? zero.data()
+                : a.data() + (row * ks_taps + p) * k_per_tap;
+      }
+    }
+    auto igemm_fn = reinterpret_cast<xnn_f16_igemm_minmax_ukernel_fn>(
+        config.minmax.igemm[mr_tile - 1].function[XNN_UARCH_DEFAULT]);
+    igemm_fn(mr_step, n, k_per_tap * sizeof(xnn_float16),
+             ks_taps * mr_tile * sizeof(void*), a_ptrs.data(), packed_w.get(),
+             c.data() + m_idx * n, n * sizeof(xnn_float16),
+             nr * sizeof(xnn_float16), /*a_offset=*/0, zero.data(), &params);
+    m_idx += mr_step;
+  }
+
+  std::vector<uint16_t> bits(m * n);
+  for (size_t i = 0; i < bits.size(); ++i) {
+    bits[i] = xnn_float16_to_bits(c[i]);
+  }
+  return bits;
+}
+#endif
+
+TEST(HardwareConfigResetTest, F16GemmConsistentArithmeticBitExactAcrossX86Isas) {
+#if (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_AVX && XNN_ENABLE_F16C
+  HardwareConfigResetGuard reset_guard;
+  const xnn_hardware_config* host_hw = xnn_init_hardware_config();
+  ASSERT_NE(host_hw, nullptr);
+  const uint64_t host_arch = host_hw->arch_flags;
+  constexpr uint64_t kBaseline = xnn_arch_x86_avx | xnn_arch_x86_f16c;
+  if ((host_arch & kBaseline) != kBaseline) {
+    GTEST_SKIP();
+  }
+
+  constexpr uint32_t kConsistent = XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC;
+  constexpr size_t kN = 73;
+  constexpr size_t kGemmK = 37;
+  constexpr size_t kKsTaps = 3;
+  constexpr size_t kIgemmK = 13;
+  constexpr size_t kMaxM = 7;
+
+  std::vector<xnn_float16> gemm_a(kMaxM * kGemmK);
+  for (size_t i = 0; i < gemm_a.size(); ++i) {
+    gemm_a[i] = MakeTestF16(static_cast<uint32_t>(i + 1));
+  }
+  std::vector<xnn_float16> gemm_w(kN * kGemmK);
+  for (size_t i = 0; i < gemm_w.size(); ++i) {
+    gemm_w[i] = MakeTestF16(static_cast<uint32_t>(i + 1009));
+  }
+  std::vector<xnn_float16> bias(kN);
+  for (size_t i = 0; i < bias.size(); ++i) {
+    bias[i] = MakeTestF16(static_cast<uint32_t>(i + 5003));
+  }
+  std::vector<xnn_float16> igemm_a(kMaxM * kKsTaps * kIgemmK);
+  for (size_t i = 0; i < igemm_a.size(); ++i) {
+    igemm_a[i] = MakeTestF16(static_cast<uint32_t>(i + 7919));
+  }
+  std::vector<xnn_float16> igemm_w(kN * kKsTaps * kIgemmK);
+  for (size_t i = 0; i < igemm_w.size(); ++i) {
+    igemm_w[i] = MakeTestF16(static_cast<uint32_t>(i + 104729));
+  }
+  const xnn_float16 min_val = xnn_float16_from_float(-1.25f);
+  const xnn_float16 max_val = xnn_float16_from_float(1.25f);
+
+  const uint64_t tiers[] = {
+      kBaseline,
+      kBaseline | xnn_arch_x86_fma3,
+      kBaseline | xnn_arch_x86_fma3 | xnn_arch_x86_avx2,
+      kBaseline | xnn_arch_x86_fma3 | xnn_arch_x86_avx2 |
+          xnn_arch_x86_avx512f | xnn_arch_x86_avx512skx,
+      host_arch,
+  };
+
+  std::vector<uint16_t> expected_gemm_m1;
+  std::vector<uint16_t> expected_gemm_m7;
+  std::vector<uint16_t> expected_igemm_m1;
+  std::vector<uint16_t> expected_igemm_m7;
+  std::vector<xnn_gemm_ukernel_fn> tested_gemm_fns;
+
+  for (uint64_t tier_flags : tiers) {
+    if ((host_arch & tier_flags) != tier_flags) {
+      continue;
+    }
+    xnn_hardware_config mock_hw{};
+    mock_hw.arch_flags = tier_flags;
+    xnn_set_hardware_config(&mock_hw);
+
+    const xnn_gemm_config* config = xnn_init_f16_gemm_config(kConsistent);
+    ASSERT_NE(config, nullptr);
+    ASSERT_EQ(config->log2_kr, 0u);
+    ASSERT_EQ(config->log2_sr, 0u);
+
+    const xnn_gemm_ukernel_fn gemm_fn =
+        config->minmax.gemm[config->mr - 1].function[XNN_UARCH_DEFAULT];
+    if (std::find(tested_gemm_fns.begin(), tested_gemm_fns.end(), gemm_fn) ==
+        tested_gemm_fns.end()) {
+      tested_gemm_fns.push_back(gemm_fn);
+    }
+
+    const std::vector<uint16_t> gemm_m1 = RunF16Gemm(
+        *config, /*m=*/1, kN, kGemmK, gemm_a, gemm_w, bias, min_val, max_val);
+    const std::vector<uint16_t> gemm_m7 = RunF16Gemm(
+        *config, kMaxM, kN, kGemmK, gemm_a, gemm_w, bias, min_val, max_val);
+    const std::vector<uint16_t> igemm_m1 =
+        RunF16Igemm(*config, /*m=*/1, kN, kKsTaps, kIgemmK, igemm_a, igemm_w,
+                    bias, min_val, max_val);
+    const std::vector<uint16_t> igemm_m7 =
+        RunF16Igemm(*config, kMaxM, kN, kKsTaps, kIgemmK, igemm_a, igemm_w,
+                    bias, min_val, max_val);
+
+    if (expected_gemm_m1.empty()) {
+      expected_gemm_m1 = gemm_m1;
+      expected_gemm_m7 = gemm_m7;
+      expected_igemm_m1 = igemm_m1;
+      expected_igemm_m7 = igemm_m7;
+    } else {
+      EXPECT_EQ(gemm_m1, expected_gemm_m1) << "tier_flags=0x" << std::hex
+                                           << tier_flags;
+      EXPECT_EQ(gemm_m7, expected_gemm_m7) << "tier_flags=0x" << std::hex
+                                           << tier_flags;
+      EXPECT_EQ(igemm_m1, expected_igemm_m1) << "tier_flags=0x" << std::hex
+                                             << tier_flags;
+      EXPECT_EQ(igemm_m7, expected_igemm_m7) << "tier_flags=0x" << std::hex
+                                             << tier_flags;
+    }
+  }
+  uint64_t extra_f32acc_isas = 0;
+#if XNN_ENABLE_FMA3
+  extra_f32acc_isas |= xnn_arch_x86_fma3;
+#endif
+#if XNN_ENABLE_AVX2
+  extra_f32acc_isas |= xnn_arch_x86_avx2;
+#endif
+#if XNN_ENABLE_AVX512SKX
+  extra_f32acc_isas |= xnn_arch_x86_avx512skx;
+#endif
+  if (host_arch & extra_f32acc_isas) {
+    EXPECT_GT(tested_gemm_fns.size(), 1u);
+  }
+#else
+  GTEST_SKIP();
+#endif
+}
+
+TEST(HardwareConfigResetTest, F16GemmConsistentArithmeticAcrossX86Isas) {
+#if (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_AVX && XNN_ENABLE_F16C
+  HardwareConfigResetGuard reset_guard;
+  constexpr uint32_t kConsistent = XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC;
+
+  constexpr uint64_t kF32AccIsas =
+      xnn_arch_x86_avx | xnn_arch_x86_f16c | xnn_arch_x86_fma3 |
+      xnn_arch_x86_avx2 | xnn_arch_x86_avx512f | xnn_arch_x86_avx512skx;
+
+  xnn_hardware_config mock_f32acc{};
+  mock_f32acc.arch_flags = kF32AccIsas;
+  xnn_set_hardware_config(&mock_f32acc);
+
+  const xnn_gemm_config* f32acc_gemm = xnn_init_f16_gemm_config(kConsistent);
+  const xnn_gemm_config* f32acc_default =
+      xnn_init_f16_gemm_config(/*flags=*/0);
+  ASSERT_NE(f32acc_gemm, nullptr);
+  ASSERT_NE(f32acc_default, nullptr);
+  ASSERT_GT(f32acc_gemm->mr, 0u);
+  const xnn_gemm_config f32acc_gemm_copy = *f32acc_gemm;
+  EXPECT_EQ(f32acc_gemm->mr, f32acc_default->mr);
+  EXPECT_EQ(f32acc_gemm->nr, f32acc_default->nr);
+  EXPECT_EQ(
+      f32acc_gemm->minmax.gemm[f32acc_gemm->mr - 1].function[XNN_UARCH_DEFAULT],
+      f32acc_default->minmax.gemm[f32acc_default->mr - 1]
+          .function[XNN_UARCH_DEFAULT]);
+  EXPECT_EQ(f32acc_gemm->minmax.gemm[0].function[XNN_UARCH_DEFAULT],
+            f32acc_default->minmax.gemm[0].function[XNN_UARCH_DEFAULT]);
+  EXPECT_EQ(f32acc_gemm->minmax.igemm[f32acc_gemm->mr - 1]
+                .function[XNN_UARCH_DEFAULT],
+            f32acc_default->minmax.igemm[f32acc_default->mr - 1]
+                .function[XNN_UARCH_DEFAULT]);
+  EXPECT_EQ(f32acc_gemm->minmax.igemm[0].function[XNN_UARCH_DEFAULT],
+            f32acc_default->minmax.igemm[0].function[XNN_UARCH_DEFAULT]);
+
+  xnn_hardware_config mock_full{};
+  mock_full.arch_flags =
+      kF32AccIsas | xnn_arch_x86_avx512fp16 | xnn_arch_x86_avx512amxfp16;
+  xnn_set_hardware_config(&mock_full);
+
+  const xnn_gemm_config* full_gemm = xnn_init_f16_gemm_config(kConsistent);
+  ASSERT_NE(full_gemm, nullptr);
+  EXPECT_EQ(full_gemm->mr, f32acc_gemm_copy.mr);
+  EXPECT_EQ(full_gemm->nr, f32acc_gemm_copy.nr);
+  EXPECT_EQ(full_gemm->log2_kr, f32acc_gemm_copy.log2_kr);
+  EXPECT_EQ(
+      full_gemm->minmax.gemm[full_gemm->mr - 1].function[XNN_UARCH_DEFAULT],
+      f32acc_gemm_copy.minmax.gemm[f32acc_gemm_copy.mr - 1]
+          .function[XNN_UARCH_DEFAULT]);
+  EXPECT_EQ(full_gemm->minmax.gemm[0].function[XNN_UARCH_DEFAULT],
+            f32acc_gemm_copy.minmax.gemm[0].function[XNN_UARCH_DEFAULT]);
+  EXPECT_EQ(
+      full_gemm->minmax.igemm[full_gemm->mr - 1].function[XNN_UARCH_DEFAULT],
+      f32acc_gemm_copy.minmax.igemm[f32acc_gemm_copy.mr - 1]
+          .function[XNN_UARCH_DEFAULT]);
+  EXPECT_EQ(full_gemm->minmax.igemm[0].function[XNN_UARCH_DEFAULT],
+            f32acc_gemm_copy.minmax.igemm[0].function[XNN_UARCH_DEFAULT]);
+
+#if XNN_ENABLE_AVX512FP16 || (XNN_ARCH_X86_64 && XNN_ENABLE_AVX512AMXFP16)
+  const xnn_gemm_config* full_gemm_default =
+      xnn_init_f16_gemm_config(/*flags=*/0);
+  ASSERT_NE(full_gemm_default, nullptr);
+  EXPECT_NE(
+      full_gemm_default->minmax.gemm[full_gemm_default->mr - 1]
+          .function[XNN_UARCH_DEFAULT],
+      full_gemm->minmax.gemm[full_gemm->mr - 1].function[XNN_UARCH_DEFAULT]);
 #endif
 #else
   GTEST_SKIP();

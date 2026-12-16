@@ -646,7 +646,7 @@ enum xnn_status xnn_create_batch_matrix_multiply_nc_f16_const_weights(
     xnn_operator_t* batch_matrix_multiply_op_out) {
   struct bmm_context context = {
       .flags = flags,
-      .gemm_config = xnn_init_f16_gemm_config(),
+      .gemm_config = xnn_init_f16_gemm_config(flags),
       .operator_type = xnn_operator_type_batch_matrix_multiply_nc_f16,
       .batch_size_b = batch_size_b,
       .k = k,
