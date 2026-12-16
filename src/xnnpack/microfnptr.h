@@ -582,13 +582,13 @@ typedef void (*xnn_x32_unpool_ukernel_fn)(size_t p, size_t c, uint32_t f,
 
 // TRANSPOSEC: TRANSPOSE Constant-size elements
 
-typedef void (*xnn_x8_transposec_ukernel_fn)(const uint8_t* a, uint8_t* b,
+typedef void (*xnn_x8_transposec_ukernel_fn)(const void* a, void* b,
                                              size_t input_stride,
                                              size_t output_stride,
                                              size_t block_width,
                                              size_t block_height);
 
-typedef void (*xnn_x16_transposec_ukernel_fn)(const uint16_t* a, uint16_t* b,
+typedef void (*xnn_x16_transposec_ukernel_fn)(const void* a, void* b,
                                               size_t input_stride,
                                               size_t output_stride,
                                               size_t block_width,
@@ -600,13 +600,13 @@ typedef void (*xnn_x24_transposec_ukernel_fn)(const void* a, void* b,
                                               size_t block_width,
                                               size_t block_height);
 
-typedef void (*xnn_x32_transposec_ukernel_fn)(const uint32_t* a, uint32_t* b,
+typedef void (*xnn_x32_transposec_ukernel_fn)(const void* a, void* b,
                                               size_t input_stride,
                                               size_t output_stride,
                                               size_t block_width,
                                               size_t block_height);
 
-typedef void (*xnn_x64_transposec_ukernel_fn)(const uint64_t* a, uint64_t* b,
+typedef void (*xnn_x64_transposec_ukernel_fn)(const void* a, void* b,
                                               size_t input_stride,
                                               size_t output_stride,
                                               size_t block_width,

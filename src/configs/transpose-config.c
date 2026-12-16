@@ -26,11 +26,11 @@ XNN_INIT_ONCE_GUARD(transpose);
   xnn_log_info("Using copy microkernel '%s'.", #ukernel);
 
 #define XNN_INIT_TRANSPOSEC_UKERNEL(ukernel) \
-  (xnn_transposec_ukernel_fn) ukernel;       \
+  ukernel;       \
   xnn_log_info("Using transposec microkernel '%s'.", #ukernel);
 
 #define XNN_INIT_TRANSPOSEV_UKERNEL(ukernel) \
-  (xnn_transposev_ukernel_fn) ukernel;       \
+  ukernel;       \
   xnn_log_info("Using transposev microkernel '%s'.", #ukernel);
 
 static void init_transpose_config(void) {

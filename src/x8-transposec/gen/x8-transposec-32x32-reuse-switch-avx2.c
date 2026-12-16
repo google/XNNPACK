@@ -22,13 +22,15 @@
 #include "src/xnnpack/unaligned.h"
 
 void xnn_x8_transposec_ukernel__32x32_reuse_switch_avx2(
-    const uint8_t* input,
-    uint8_t* output,
+    const void* input_ptr,
+    void* output_ptr,
     size_t input_stride,
     size_t output_stride,
     size_t block_width,
     size_t block_height) XNN_OOB_READS
 {
+  const uint8_t* input = (const uint8_t*) input_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
   assert(block_width == 1 || output_stride >= block_height * sizeof(uint8_t));
   assert(block_height == 1 || input_stride >= block_width * sizeof(uint8_t));
 

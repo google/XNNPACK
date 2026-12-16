@@ -21,13 +21,15 @@
 
 
 void xnn_x16_transposec_ukernel__8x8_multi_mov_sse2(
-    const uint16_t* input,
-    uint16_t* output,
+    const void* input_ptr,
+    void* output_ptr,
     size_t input_stride,
     size_t output_stride,
     size_t block_width,
     size_t block_height) XNN_OOB_READS
 {
+  const uint16_t* input = (const uint16_t*) input_ptr;
+  uint16_t* output = (uint16_t*) output_ptr;
   assert(block_width == 1 || output_stride >= block_height * sizeof(uint16_t));
   assert(block_height == 1 || input_stride >= block_width * sizeof(uint16_t));
 
