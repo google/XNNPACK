@@ -32,19 +32,25 @@ void xnn_${DATATYPE_SPEC}_gemm${"inc" if INC else ""}${ACTIVATION_SUFFIX}_ukerne
     size_t mr,
     size_t nc,
     size_t kc,
-    const float* restrict a,
+    const void* restrict a_ptr,
     size_t a_stride,
     $if DATATYPE == "F32":
-      const float* restrict w,
+      const void* restrict w_ptr,
     $else:
       const void* restrict w,
-    float* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     $if INC:
       const float* restrict acc,
-    const ${PARAMS}* restrict params)
+    const void* restrict params_ptr)
 {
+  const float* a = (const float*) a_ptr;
+  $if DATATYPE == "F32":
+    const float* w = (const float*) w_ptr;
+  float* c = (float*) c_ptr;
+  const ${PARAMS}* params = (const ${PARAMS}*) params_ptr;
+  (void) params;
   assert(mr != 0);
   assert(mr <= ${MR});
   assert(nc != 0);

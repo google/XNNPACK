@@ -61,146 +61,146 @@ typedef void (*xnn_dqgemm_bl_ukernel_fn)(
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_f32_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const float* a, size_t a_stride,
-    const float* w, float* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f32_default_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_f32_qc8w_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const float* a, size_t a_stride,
-    const void* w, float* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f32_default_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 // GEMM: GEneral Matrix Multiplication with Min+Max activation
 
 typedef void (*xnn_bf16_f32_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const uint16_t* a, size_t a_stride,
-    const void* w, float* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f32_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_bf16_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const xnn_bfloat16* a, size_t a_stride,
-    const xnn_bfloat16* w, xnn_bfloat16* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_bf16_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_f16_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const xnn_float16* a, size_t a_stride,
-    const xnn_float16* w, xnn_float16* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f16_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_f32_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const float* a, size_t a_stride,
-    const float* w, float* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f32_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_f32_qc4w_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const float* a, size_t a_stride,
-    const void* w, float* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f32_qc4w_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_f32_qc8w_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const float* a, size_t a_stride,
-    const void* w, float* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f32_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_qs8_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, int8_t* c, size_t cm_stride, size_t cn_stride,
-    const union xnn_qs8_conv_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_qd8_f16_qc8w_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, xnn_float16* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f16_minmax_params* params,
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qd8_f32_qc8w_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, float* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f32_minmax_params* params,
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qd8_f16_qc4w_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, xnn_float16* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f16_qc4w_minmax_params* params,
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qd8_f16_qb4w_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, xnn_float16* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f16_qb4w_minmax_params* params,
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qd8_bf16_qb4w_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, xnn_bfloat16* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_bf16_qb4w_minmax_params* params,
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qd8_f32_qc2w_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, float* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f32_minmax_params* params, const float* row_sum,
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params, const float* row_sum,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qd8_f16_qc2w_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, xnn_float16* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f16_minmax_params* params, const float* row_sum,
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params, const float* row_sum,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qd8_f32_qc4w_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, float* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f32_qc4w_minmax_params* params,
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qd8_f32_qb4w_gemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, float* c, size_t cm_stride, size_t cn_stride,
-    const struct xnn_f32_qb4w_minmax_params* params,
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qs8_qc2w_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, int8_t* c, size_t cm_stride, size_t cn_stride,
-    const union xnn_qs8_qc8w_conv_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_qs8_qc4w_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, int8_t* c, size_t cm_stride, size_t cn_stride,
-    const union xnn_qs8_qc8w_conv_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_qs8_qc8w_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const int8_t* a, size_t a_stride,
-    const void* w, int8_t* c, size_t cm_stride, size_t cn_stride,
-    const union xnn_qs8_qc8w_conv_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 typedef void (*xnn_qu8_gemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t k, const uint8_t* a, size_t a_stride,
-    const void* w, uint8_t* c, size_t cm_stride, size_t cn_stride,
-    const union xnn_qu8_conv_minmax_params* params);
+    size_t mr, size_t nr, size_t k, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params);
 
 // GEMM: GEneral Matrix Multiplication with packed and quantized LHS operand.
 
 typedef void (*xnn_qp8_f32_qc2w_gemm_minmax_ukernel_fn)(
     size_t m, size_t n, size_t k, const void* lhs_packed,
-    const void* rhs_packed, float* dst, size_t dst_stride_row,
-    size_t dst_stride_col, struct xnn_f32_minmax_params* minmax_params);
+    const void* rhs_packed, void* dst, size_t dst_stride_row,
+    size_t dst_stride_col, const void* minmax_params);
 
 typedef void (*xnn_qp8_f32_qc4w_gemm_minmax_ukernel_fn)(
     size_t m, size_t n, size_t k, const void* lhs_packed,
-    const void* rhs_packed, float* dst, size_t dst_stride_row,
+    const void* rhs_packed, void* dst, size_t dst_stride_row,
     size_t dst_stride_col, const void* minmax_params);
 
 typedef void (*xnn_qp8_f32_qc8w_gemm_minmax_ukernel_fn)(
     size_t m, size_t n, size_t k, const void* lhs_packed,
-    const void* rhs_packed, float* dst, size_t dst_stride_row,
+    const void* rhs_packed, void* dst, size_t dst_stride_row,
     size_t dst_stride_col, const void* minmax_params);
 
 typedef void (*xnn_qp8_f32_qb4w_gemm_minmax_ukernel_fn)(
     size_t m, size_t n, size_t k, const void* lhs_packed,
-    const void* rhs_packed, float* dst, size_t dst_stride_row,
+    const void* rhs_packed, void* dst, size_t dst_stride_row,
     size_t dst_stride_col, const void* minmax_params);
 
 // GEMM: GEneral Matrix Multiplication with packed LHS operand.
@@ -210,11 +210,11 @@ typedef void (*xnn_pf32_gemm_minmax_ukernel_fn)(
     size_t nc,         //
     size_t kc,         //
     const void* a,     //
-    const float* w,    //
-    float* c,          //
+    const void* w,    //
+    void* c,          //
     size_t cm_stride,  //
     size_t cn_stride,  //
-    const struct xnn_f32_minmax_params* params);
+    const void* params);
 
 typedef void (*xnn_pf32_qc8w_gemm_minmax_ukernel_fn)(
     size_t mr,         //
@@ -222,10 +222,10 @@ typedef void (*xnn_pf32_qc8w_gemm_minmax_ukernel_fn)(
     size_t kc,         //
     const void* a,     //
     const void* w,     //
-    float* c,          //
+    void* c,          //
     size_t cm_stride,  //
     size_t cn_stride,  //
-    const struct xnn_f32_minmax_params* params);
+    const void* params);
 
 typedef void (*xnn_pf32_qc4w_gemm_minmax_ukernel_fn)(
     size_t mr,         //
@@ -233,10 +233,10 @@ typedef void (*xnn_pf32_qc4w_gemm_minmax_ukernel_fn)(
     size_t kc,         //
     const void* a,     //
     const void* w,     //
-    float* c,          //
+    void* c,          //
     size_t cm_stride,  //
     size_t cn_stride,  //
-    const struct xnn_f32_qc4w_minmax_params* params);
+    const void* params);
 
 typedef void (*xnn_pf16_gemm_minmax_ukernel_fn)(
     size_t mr,         //
@@ -247,7 +247,7 @@ typedef void (*xnn_pf16_gemm_minmax_ukernel_fn)(
     void* c,           //
     size_t cm_stride,  //
     size_t cn_stride,  //
-    const struct xnn_f16_minmax_params* params);
+    const void* params);
 
 typedef void (*xnn_pqs8_qc8w_gemm_minmax_ukernel_fn)(
     size_t m,                //
@@ -258,7 +258,7 @@ typedef void (*xnn_pqs8_qc8w_gemm_minmax_ukernel_fn)(
     void* dst,               //
     size_t dst_stride_row,   //
     size_t dst_strice_col,   //
-    const union xnn_qs8_qc8w_conv_minmax_params* params);
+    const void* params);
 
 // IGEMM: Indirect GEMM without activation
 

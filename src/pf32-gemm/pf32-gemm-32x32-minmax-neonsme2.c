@@ -6,6 +6,7 @@
 
 #include <stddef.h>
 
+#include "src/xnnpack/gemm.h"
 #include "src/xnnpack/microparams.h"
 
 #if XNN_ENABLE_KLEIDIAI
@@ -42,10 +43,12 @@ size_t xnn_pf32_gemm_minmax_ukernel_32x32__neonsme2_get_nr() {
 // GEMM microkernel with a name that is compatible with our tooling.
 void xnn_pf32_gemm_minmax_ukernel_32x32__neonsme2(
     size_t m, size_t n, size_t k, const void* lhs_packed,
-    const void* rhs_packed, float* dst, size_t dst_stride_row,
+    const void* rhs_packed, void* dst_ptr, size_t dst_stride_row,
     size_t dst_stride_col,
-    const struct xnn_f32_minmax_params* minmax_params) {
+    const void* minmax_params_ptr) {
 #if XNN_ENABLE_KLEIDIAI
+  float* dst = (float*) dst_ptr;
+  const struct xnn_f32_minmax_params* minmax_params = (const struct xnn_f32_minmax_params*) minmax_params_ptr;
     assert(k % sizeof(float) == 0);
     assert(dst_stride_col == sizeof(float));
     (void) dst_stride_col;

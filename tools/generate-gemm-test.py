@@ -1085,6 +1085,14 @@ def generate_test_cases(
     test_fun_name = "Test_PF32_QC8W"
   elif input_datatype == "pf32" and weights_datatype == "qc4w":
     test_fun_name = "Test_PF32_QC4W"
+  elif input_datatype == "bf16" and output_datatype == "f32":
+    test_fun_name = "Test_BF16F32"
+  elif input_datatype == "qs8" and weights_datatype == "qc2w":
+    test_fun_name = "Test_QS8QC2W"
+  elif input_datatype == "qs8" and weights_datatype == "qc4w":
+    test_fun_name = "Test_QS8QC4W"
+  elif input_datatype == "f32" and weights_datatype == "qc8w":
+    test_fun_name = "Test_F32QC8W"
   elif test_fun_name in {"QP8F32QC8W"}:
     test_fun_name = "_".join(["Test", test_fun_name])
   elif input_datatype in {"pf32", "pf16", "pqs8"}:
@@ -1122,11 +1130,21 @@ def generate_test_cases(
 
   test_case = xngen.preprocess(GEMM_TEST_CODE, test_args)
 
+  if ukernel_type == "igemm":
+    benchmark_fun = "IGEMMBenchmark"
+  elif input_datatype == "qp8" and weights_datatype == "qc2w":
+    benchmark_fun = "GEMMBenchmark_QP8F32QC2W"
+  elif input_datatype == "qs8" and weights_datatype == "qc2w":
+    benchmark_fun = "GEMMBenchmark_QS8QC2W"
+  elif input_datatype == "qs8" and weights_datatype == "qc4w":
+    benchmark_fun = "GEMMBenchmark_QS8QC4W"
+  else:
+    benchmark_fun = "GEMMBenchmark"
   benchmark = xngen.preprocess(
       GEMM_BENCH_CODE,
       {
           "UKERNEL_NAME": ukernel_name,
-          "BENCHMARK_FUN": "IGEMMBenchmark" if ukernel_type == "igemm" else "GEMMBenchmark",
+          "BENCHMARK_FUN": benchmark_fun,
           "BENCHMARK_MACRO": "BENCHMARK_CONV" if ukernel_type == "igemm" else "BENCHMARK_GEMM",
           "GEMM": ukernel,
           "WEIGHTS_DATATYPE": weights_datatype,

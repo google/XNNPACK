@@ -1022,10 +1022,13 @@ static void xnn_qs8_qc4w_gemm_minmax_32x64c4__hmx_impl(
 #endif  // __HEXAGON_ARCH__ >= 73
 
 void xnn_qs8_qc4w_gemm_minmax_fp32_ukernel_32x64c4__hmx(
-    size_t mr, size_t nc, size_t kc, const int8_t* restrict a, size_t a_stride,
-    const void* restrict w, int8_t* restrict c, size_t cm_stride,
+    size_t mr, size_t nc, size_t kc, const void* restrict a_ptr, size_t a_stride,
+    const void* restrict w, void* restrict c_ptr, size_t cm_stride,
     size_t cn_stride,
-    const union xnn_qs8_qc8w_conv_minmax_params* restrict params) {
+    const void* restrict params_ptr) {
+  const int8_t* a = (const int8_t*) a_ptr;
+  int8_t* c = (int8_t*) c_ptr;
+  const union xnn_qs8_qc8w_conv_minmax_params* params = (const union xnn_qs8_qc8w_conv_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 32);
   assert(nc != 0);
