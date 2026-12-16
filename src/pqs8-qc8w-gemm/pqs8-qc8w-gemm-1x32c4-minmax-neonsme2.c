@@ -6,6 +6,7 @@
 #include <stddef.h>
 
 #include "src/xnnpack/common.h"
+#include "src/xnnpack/gemm.h"
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/microparams.h"
 
@@ -44,8 +45,9 @@ void xnn_pqs8_qc8w_gemm_minmax_ukernel_1x32c4__neonsme2(
     size_t m, size_t n, size_t k, const void* lhs_packed,
     const void* rhs_packed, void* dst, size_t dst_stride_row,
     size_t dst_stride_col,
-    const union xnn_qs8_qc8w_conv_minmax_params* minmax_params) {
+    const void* minmax_params_ptr) {
 #if XNN_ENABLE_KLEIDIAI
+  const union xnn_qs8_qc8w_conv_minmax_params* minmax_params = (const union xnn_qs8_qc8w_conv_minmax_params*) minmax_params_ptr;
   struct kai_matmul_requantize32_params kai_params;
   kai_params.output_zero_point = minmax_params->fp32_scalar.output_zero_point;
   kai_params.min_value = minmax_params->fp32_scalar.output_min;

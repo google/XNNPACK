@@ -38,8 +38,9 @@ void xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__sme2(
     void* dst,
     size_t dst_stride_row,
     size_t dst_stride_col,
-    const union xnn_qs8_qc8w_conv_minmax_params* minmax_params)
+    const void* minmax_params_ptr)
 {
+  const union xnn_qs8_qc8w_conv_minmax_params* minmax_params = (const union xnn_qs8_qc8w_conv_minmax_params*) minmax_params_ptr;
 #ifdef PREFETCH_W_MATRIX
   const size_t prfm_line_size = 128;
   const size_t prfm_min_w_size = (16 * 1024 * 1024);

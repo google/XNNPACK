@@ -41,18 +41,21 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${LMUL
     size_t mr,
     size_t nc,
     size_t kc,
-    const ${XINT8_T}* restrict a,
+    const void* restrict a_ptr,
     size_t a_stride,
     const void* restrict w,
-    ${OUT_T}* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     $if DATATYPE in ["QD8_F32", "QC4_F32", "QD8_F16", "QC4_F16", "QB4_F16"]:
-      const ${PARAMS_TYPE}* restrict params,
+      const void* restrict params_ptr,
       const struct xnn_qd8_quantization_params* restrict quantization_params)
     $else:
-      const ${PARAMS_TYPE}* restrict params)
+      const void* restrict params_ptr)
 {
+  const ${XINT8_T}* a = (const ${XINT8_T}*) a_ptr;
+  ${OUT_T}* c = (${OUT_T}*) c_ptr;
+  const ${PARAMS_TYPE}* params = (const ${PARAMS_TYPE}*) params_ptr;
   assert(mr != 0);
   assert(mr <= ${MR});
   assert(nc != 0);

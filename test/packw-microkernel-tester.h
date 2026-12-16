@@ -127,7 +127,7 @@ class PackWMicrokernelTester {
 
   bool nullbias() const { return this->nullbias_; }
 
-  void Test(xnn_qs8_packw_gemm_goi_ukernel_fn packw) const {
+  void Test_QS8(xnn_qs8_packw_gemm_goi_ukernel_fn packw) const {
     xnnpack::Buffer<int8_t> weights(n() * n_stride());
     xnnpack::Buffer<int32_t> bias(n());
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
@@ -214,7 +214,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void Test(xnn_qu8_packw_gemm_goi_ukernel_fn packw) const {
+  void Test_QU8(xnn_qu8_packw_gemm_goi_ukernel_fn packw) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_int_distribution<int32_t> u8dist(0, 255);
     std::uniform_int_distribution<int32_t> bdist(-10000, 10000);
@@ -286,7 +286,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void TestGIO(xnn_qs8_packw_gemm_gio_ukernel_fn packw) const {
+  void TestGIO_QS8(xnn_qs8_packw_gemm_gio_ukernel_fn packw) const {
     xnnpack::Buffer<int8_t> weights(n() * k());
     xnnpack::Buffer<int32_t> bias(n());
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
@@ -343,7 +343,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void Test(xnn_x8_packw_gemm_goi_ukernel_fn packw) const {
+  void Test_X8(xnn_x8_packw_gemm_goi_ukernel_fn packw) const {
     xnnpack::Buffer<int8_t> weights(n() * k());
     xnnpack::Buffer<uint32_t> bias(n());
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
@@ -412,7 +412,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void TestGIO(xnn_x8_packw_gemm_gio_ukernel_fn packw) const {
+  void TestGIO_X8(xnn_x8_packw_gemm_gio_ukernel_fn packw) const {
     xnnpack::Buffer<int8_t> weights(n() * k());
     xnnpack::Buffer<uint32_t> bias(n());
     xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_w(
@@ -451,7 +451,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void Test(xnn_qs8_qc4w_packw_gemm_goi_ukernel_fn packw) const {
+  void Test_QS8QC4W(xnn_qs8_qc4w_packw_gemm_goi_ukernel_fn packw) const {
     xnnpack::ReplicableRandomDevice rng;
     auto i32rng = std::bind(
         std::uniform_int_distribution<int32_t>(-10000, 10000), std::ref(rng));
@@ -558,7 +558,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void Test(xnn_x16_packw_gemm_goi_ukernel_fn packw) const {
+  void Test_X16(xnn_x16_packw_gemm_goi_ukernel_fn packw) const {
     xnnpack::Buffer<xnn_float16> weights(g() * n() * n_stride());
     xnnpack::Buffer<xnn_float16> padded_weights(g() * n() * packed_k());
     xnnpack::Buffer<xnn_float16> bias(g() * n());
@@ -613,7 +613,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void TestGIO(xnn_x16_x32_packw_gemm_gio_ukernel_fn packw) const {
+  void TestGIO_X16X32(xnn_x16_x32_packw_gemm_gio_ukernel_fn packw) const {
     xnnpack::Buffer<xnn_bfloat16> weights(g() * n() * k());
     xnnpack::Buffer<float> bias(g() * n());
     xnnpack::Buffer<xnn_bfloat16, XNN_ALLOCATION_ALIGNMENT> packed_w(
@@ -654,7 +654,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void Test(xnn_x16_x32_packw_gemm_goi_ukernel_fn packw) const {
+  void Test_X16X32(xnn_x16_x32_packw_gemm_goi_ukernel_fn packw) const {
     xnnpack::Buffer<xnn_bfloat16> weights(g() * n() * n_stride());
     xnnpack::Buffer<float> bias(g() * n());
     xnnpack::Buffer<xnn_bfloat16, XNN_ALLOCATION_ALIGNMENT> packed_w(
@@ -695,7 +695,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void Test(xnn_x32_packw_gemm_goi_ukernel_fn packw) const {
+  void Test_X32(xnn_x32_packw_gemm_goi_ukernel_fn packw) const {
     xnnpack::Buffer<uint32_t> weights(g() * n() * n_stride());
     xnnpack::Buffer<uint32_t> padded_weights(g() * n() * packed_k());
     xnnpack::Buffer<uint32_t> bias(g() * n());
@@ -748,7 +748,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void TestGIO(xnn_x32_packw_gemm_gio_ukernel_fn packw) const {
+  void TestGIO_X32(xnn_x32_packw_gemm_gio_ukernel_fn packw) const {
     xnnpack::Buffer<uint32_t> weights(g() * n() * k());
     xnnpack::Buffer<uint32_t> padded_weights(g() * n() * packed_k());
     xnnpack::Buffer<uint32_t> bias(g() * n());
@@ -810,7 +810,7 @@ class PackWMicrokernelTester {
     }
   }
 
-  void TestGIO(xnn_x16_packw_gemm_gio_ukernel_fn packw) const {
+  void TestGIO_X16(xnn_x16_packw_gemm_gio_ukernel_fn packw) const {
     xnnpack::Buffer<uint16_t> weights(g() * k() * k_stride());
     xnnpack::Buffer<uint16_t> padded_weights(g() * packed_k() * k_stride());
     xnnpack::Buffer<uint16_t> bias(g() * n());

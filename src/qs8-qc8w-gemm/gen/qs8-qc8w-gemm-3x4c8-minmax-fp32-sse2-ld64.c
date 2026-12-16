@@ -25,14 +25,17 @@ void xnn_qs8_qc8w_gemm_minmax_fp32_ukernel_3x4c8__sse2_ld64(
     size_t mr,
     size_t nc,
     size_t kc,
-    const int8_t* restrict a,
+    const void* restrict a_ptr,
     size_t a_stride,
     const void* restrict w,
-    int8_t* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
-    const union xnn_qs8_qc8w_conv_minmax_params* restrict params) XNN_OOB_READS
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const int8_t* a = (const int8_t*) a_ptr;
+  int8_t* c = (int8_t*) c_ptr;
+  const union xnn_qs8_qc8w_conv_minmax_params* params = (const union xnn_qs8_qc8w_conv_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 3);
   assert(nc != 0);

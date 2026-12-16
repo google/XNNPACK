@@ -24,14 +24,18 @@ void xnn_bf16_gemm_minmax_ukernel_3x4c8__neonbf16_bfdot(
     size_t mr,
     size_t nc,
     size_t kc,
-    const xnn_bfloat16* restrict a,
+    const void* restrict a_ptr,
     size_t a_stride,
-    const xnn_bfloat16* restrict w_ptr,
-    xnn_bfloat16* restrict c,
+    const void* restrict w_ptr_ptr,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
-    const struct xnn_bf16_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const xnn_bfloat16* a = (const xnn_bfloat16*) a_ptr;
+  const xnn_bfloat16* w_ptr = (const xnn_bfloat16*) w_ptr_ptr;
+  xnn_bfloat16* c = (xnn_bfloat16*) c_ptr;
+  const struct xnn_bf16_minmax_params* params = (const struct xnn_bf16_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 3);
   assert(nc != 0);
