@@ -231,6 +231,8 @@ class NnpackRunner {
     OnExternalBuffersMutated();
     return external_buffers_;
   }
+  // Number of `ReshapeRuntime()` calls since the runtime was prepared.
+  int64_t num_reshapes() const { return num_reshapes_; }
 
  protected:
   virtual uint32_t FlagExternalInput() const = 0;
@@ -260,6 +262,7 @@ class NnpackRunner {
   size_t num_threads_ = 1;
   bool runtime_prepared_ = false;
   bool shapes_dirty_ = true;
+  int64_t num_reshapes_ = 0;
 };
 
 }  // namespace litert::tensor
