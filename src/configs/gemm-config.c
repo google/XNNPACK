@@ -640,6 +640,9 @@ static void init_pf32_gemm_config(void) {
       pf32_gemm_config.mr = mr;
       pf32_gemm_config.mr_packed = mr;
       pf32_gemm_config.nr = nr;
+      // For up to `mr / 2` rows, the rounding of a column depends on whether it
+      // is in a full `2 * nr` block.
+      pf32_gemm_config.nr_tile = 2 * nr;
       pf32_gemm_config.log2_kr = 0;
     #endif  // XNN_ENABLE_ARM_SME2
   } else if (XNN_ENABLE_ARM_SME &&

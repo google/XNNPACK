@@ -553,7 +553,8 @@ reshape_dynamic_fully_connected_nc(
           << (packed_lh_config ? packed_lh_config->log2_packed_element_size
                                : log2_input_element_size),
       /*n_stride=*/weights_stride,
-      /*cn_stride=*/1 << log2_output_element_size, mr, nr,
+      /*cn_stride=*/1 << log2_output_element_size, mr,
+      xnn_gemm_nr_tile(gemm_config, mr, nr),
       /*num_threads=*/num_threads);
 
   const size_t workspace_offset =

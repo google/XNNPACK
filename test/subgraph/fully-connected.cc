@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <pthreadpool.h>
 #include "include/xnnpack.h"
 #include "src/xnnpack/buffer.h"
 #include "src/xnnpack/common.h"
@@ -2562,6 +2563,59 @@ TEST(FullyConnected, ReshapeOverflowOutputSize) {
   const enum xnn_status reshape_status = xnn_reshape_runtime(runtime);
   EXPECT_TRUE(reshape_status == xnn_status_out_of_memory ||
               reshape_status == xnn_status_invalid_parameter);
+}
+
+TEST(FullyConnectedF32, pf32_output_does_not_depend_on_num_threads) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  if (xnn_init_pf32_gemm_config() == nullptr) {
+    GTEST_SKIP() << "Requires a pf32 GEMM config.";
+  }
+
+  ReplicableRandomDevice rng;
+  auto random_value = [&]() { return rng.NextFloat() - 0.5f; };
+  const size_t k = 256;
+  const size_t n = 1536;
+  Tensor<float> filter({n, k}, XnnExtraBytes);
+  filter.generate(random_value);
+  Tensor<float> bias({n}, XnnExtraBytes);
+  bias.generate(random_value);
+
+  for (bool static_filter : {true, false}) {
+    for (size_t batch_size : {2, 12, 16, 17, 40}) {
+      Tensor<float> input({batch_size, k}, XnnExtraBytes);
+      input.generate(random_value);
+      Tensor<float> expected({batch_size, n}, XnnExtraBytes);
+      for (size_t num_threads : {1, 2, 4, 8}) {
+        std::unique_ptr<pthreadpool, decltype(&pthreadpool_destroy)> threadpool(
+            pthreadpool_create(num_threads), pthreadpool_destroy);
+        Tensor<float> output({batch_size, n}, XnnExtraBytes);
+        SubgraphTester subgraph(4);
+        subgraph.AddInputTensor(input.shape(), input.base(), 0);
+        if (static_filter) {
+          subgraph.AddStaticTensor(filter.shape(), 1, filter.base())
+              .AddStaticTensor(bias.shape(), 2, bias.base());
+        } else {
+          subgraph.AddInputTensor(filter.shape(), filter.base(), 1)
+              .AddInputTensor(bias.shape(), bias.base(), 2);
+        }
+        subgraph.AddOutputTensor(output.shape(), output.base(), 3)
+            .AddFullyConnected(0, 1, 2, 3);
+        ASSERT_EQ(xnn_status_success, subgraph.CreateRuntime(threadpool.get()));
+        subgraph.ReshapeRuntime().SetupRuntime();
+        ASSERT_EQ(xnn_status_success, subgraph.InvokeRuntime());
+
+        if (num_threads == 1) {
+          std::copy(output.begin(), output.end(), expected.begin());
+        } else {
+          ASSERT_TRUE(
+              std::equal(output.begin(), output.end(), expected.begin()))
+              << "static_filter=" << static_filter
+              << ", batch_size=" << batch_size
+              << ", num_threads=" << num_threads;
+        }
+      }
+    }
+  }
 }
 #endif  // XNNPACK_USE_YNNPACK
 
