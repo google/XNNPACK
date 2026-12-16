@@ -21,10 +21,12 @@
 
 void xnn_f32_vrndz_ukernel__avx_u16(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   static const int32_t mask_table[14] = {-1, -1, -1, -1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0};
 
   assert(batch != 0);

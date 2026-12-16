@@ -22,10 +22,12 @@
 #if XNN_ENABLE_RISCV_FP16_VECTOR && (XNN_ARCH_RISCV)
 void xnn_f16_vsin_ukernel__rvvfp16arith_poly_3_u2v(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
   assert(input != NULL);

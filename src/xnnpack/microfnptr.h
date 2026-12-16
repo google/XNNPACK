@@ -978,7 +978,7 @@ typedef void (*xnn_f32_raddstoreexpminusmax_ukernel_fn)(
 
 typedef void (*xnn_vunary_ukernel_fn)(size_t batch, const void* input,
                                       void* output,
-                                      const union xnn_unary_uparams* params);
+                                      const void* params);
 
 // LUT: vector LookUp Table elementwise
 

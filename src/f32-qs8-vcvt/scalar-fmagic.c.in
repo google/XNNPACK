@@ -25,10 +25,13 @@ $OUTPUT_MIN = {"QS8": -128, "QU8": 0}[ODATATYPE]
 $OUTPUT_MAX = {"QS8": 127, "QU8": 255}[ODATATYPE]
 void xnn_${IDATATYPE.lower()}_${ODATATYPE.lower()}_vcvt_ukernel__${"wasm" if WASM else "scalar"}_fmagic_u${BATCH_TILE}(
     size_t batch,
-    const ${INPUT_T}* input,
-    ${XINT8_T}* output,
-    const struct xnn_${IDATATYPE.lower()}_${ODATATYPE.lower()}_cvt_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const ${INPUT_T}* input = (const ${INPUT_T}*) input_ptr;
+  ${XINT8_T}* output = (${XINT8_T}*) output_ptr;
+  const struct xnn_${IDATATYPE.lower()}_${ODATATYPE.lower()}_cvt_params* params = (const struct xnn_${IDATATYPE.lower()}_${ODATATYPE.lower()}_cvt_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(${INPUT_T}) == 0);
   assert(input != NULL);

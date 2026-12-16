@@ -54,10 +54,12 @@ static XNN_INLINE xnn_simd_f32_t hswish_f32(xnn_simd_f32_t vx) {
 
 void xnn_f16_f32acc_vhswish_ukernel__wasmrelaxedsimd_u8(
     size_t batch,
-    const xnn_float16* restrict input,
-    xnn_float16* restrict output,
-    const struct xnn_f16_default_params* restrict params)
+    const void* restrict input_ptr,
+    void* restrict output_ptr,
+    const void* restrict params)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
   assert(input != NULL);

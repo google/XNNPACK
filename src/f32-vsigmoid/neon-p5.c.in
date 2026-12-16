@@ -25,10 +25,12 @@ $VMULADDQ_F32 = "vfmaq_f32" if FMA else "vmlaq_f32"
 $ISA = ("aarch64_" if DIV_ALGO == "div" else "") + ("neonfma" if FMA else "neon")
 void xnn_f32_v${OP.lower()}_ukernel__${ISA}_rr${1 if FMA else 2}_p5_${DIV_ALGO}_u${BATCH_TILE}(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
