@@ -582,36 +582,6 @@ typedef void (*xnn_x32_unpool_ukernel_fn)(size_t p, size_t c, uint32_t f,
 
 // TRANSPOSEC: TRANSPOSE Constant-size elements
 
-typedef void (*xnn_x8_transposec_ukernel_fn)(const void* a, void* b,
-                                             size_t input_stride,
-                                             size_t output_stride,
-                                             size_t block_width,
-                                             size_t block_height);
-
-typedef void (*xnn_x16_transposec_ukernel_fn)(const void* a, void* b,
-                                              size_t input_stride,
-                                              size_t output_stride,
-                                              size_t block_width,
-                                              size_t block_height);
-
-typedef void (*xnn_x24_transposec_ukernel_fn)(const void* a, void* b,
-                                              size_t input_stride,
-                                              size_t output_stride,
-                                              size_t block_width,
-                                              size_t block_height);
-
-typedef void (*xnn_x32_transposec_ukernel_fn)(const void* a, void* b,
-                                              size_t input_stride,
-                                              size_t output_stride,
-                                              size_t block_width,
-                                              size_t block_height);
-
-typedef void (*xnn_x64_transposec_ukernel_fn)(const void* a, void* b,
-                                              size_t input_stride,
-                                              size_t output_stride,
-                                              size_t block_width,
-                                              size_t block_height);
-
 typedef void (*xnn_transposec_ukernel_fn)(const void* input, void* output,
                                           size_t input_stride,
                                           size_t output_size,
