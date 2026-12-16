@@ -20,15 +20,17 @@ void xnn_f32_argmaxpool_ukernel_9p8x__sse2_c4(
     size_t output_pixels,
     size_t pooling_elements,
     size_t channels,
-    const float** input,
+    const void** input_ptr,
     size_t input_offset,
     size_t input_pixel_stride,
-    float* output,
+    void* output_ptr,
     uint32_t* index,
     size_t input_increment,
     size_t output_increment,
     size_t index_increment) XNN_OOB_READS
 {
+  const float** input = (const float**) input_ptr;
+  float* output = (float*) output_ptr;
   assert(output_pixels != 0);
   assert(pooling_elements != 0);
   assert(channels != 0);

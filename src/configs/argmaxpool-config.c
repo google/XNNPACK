@@ -21,7 +21,7 @@ XNN_INIT_ONCE_GUARD(f32_argmaxpool);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_ARGMAXPOOL_UKERNEL(ukernel)   \
-  (xnn_argmaxpool_unipass_ukernel_fn) ukernel; \
+  ukernel; \
   xnn_log_info("Using argmaxpool microkernel '%s'.", #ukernel);
 
 static void init_f32_argmaxpool_config(void) {
