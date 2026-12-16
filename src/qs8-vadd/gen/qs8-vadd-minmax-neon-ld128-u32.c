@@ -20,11 +20,15 @@
 
 void xnn_qs8_vadd_minmax_ukernel__neon_ld128_u32(
     size_t batch,
-    const int8_t* input_a,
-    const int8_t* input_b,
-    int8_t* output,
-    const struct xnn_qs8_add_minmax_params* restrict params) XNN_OOB_READS
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const int8_t* input_a = (const int8_t*) input_a_ptr;
+  const int8_t* input_b = (const int8_t*) input_b_ptr;
+  int8_t* output = (int8_t*) output_ptr;
+  const struct xnn_qs8_add_minmax_params* params = (const struct xnn_qs8_add_minmax_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(int8_t) == 0);
   assert(input_a != NULL);

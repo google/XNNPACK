@@ -22,11 +22,15 @@
 
 void xnn_qu8_vaddc_minmax_ukernel__avx512skx_mul32_ld128_u32(
     size_t batch,
-    const uint8_t* input_a,
-    const uint8_t* input_b,
-    uint8_t* output,
-    const struct xnn_qu8_add_minmax_params* restrict params)
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const uint8_t* input_a = (const uint8_t*) input_a_ptr;
+  const uint8_t* input_b = (const uint8_t*) input_b_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
+  const struct xnn_qu8_add_minmax_params* params = (const struct xnn_qu8_add_minmax_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint8_t) == 0);
   assert(input_a != NULL);

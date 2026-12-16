@@ -26,11 +26,15 @@ $_MM_MIN_EPX8 = {"QS8": "_mm_min_epi8", "QU8": "_mm_min_epu8"}[DATATYPE]
 $_MM_MAX_EPX8 = {"QS8": "_mm_max_epi8", "QU8": "_mm_max_epu8"}[DATATYPE]
 void xnn_${DATATYPE.lower()}_vaddc_minmax_ukernel__avx2_mul32_ld64_u${BATCH_TILE}(
     size_t batch,
-    const ${XINT8_T}* input_a,
-    const ${XINT8_T}* input_b,
-    ${XINT8_T}* output,
-    const struct xnn_${DATATYPE.lower()}_add_minmax_params* restrict params) XNN_OOB_READS
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const ${XINT8_T}* input_a = (const ${XINT8_T}*) input_a_ptr;
+  const ${XINT8_T}* input_b = (const ${XINT8_T}*) input_b_ptr;
+  ${XINT8_T}* output = (${XINT8_T}*) output_ptr;
+  const struct xnn_${DATATYPE.lower()}_add_minmax_params* params = (const struct xnn_${DATATYPE.lower()}_add_minmax_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(${XINT8_T}) == 0);
   assert(input_a != NULL);

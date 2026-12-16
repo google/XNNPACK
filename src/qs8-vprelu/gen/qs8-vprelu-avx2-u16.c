@@ -47,11 +47,15 @@
 
 void xnn_qs8_vprelu_ukernel__avx2_u16(
     size_t batch,
-    const int8_t* input_a,
-    const int8_t* input_b,
-    int8_t* output,
-    const union xnn_qs8_vprelu_scalar_params* restrict params) XNN_OOB_READS
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const int8_t* input_a = (const int8_t*) input_a_ptr;
+  const int8_t* input_b = (const int8_t*) input_b_ptr;
+  int8_t* output = (int8_t*) output_ptr;
+  const union xnn_qs8_vprelu_scalar_params* params = (const union xnn_qs8_vprelu_scalar_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(int8_t) == 0);
   assert(input_a != NULL);

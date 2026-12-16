@@ -32,8 +32,12 @@ namespace {
 // all possible operators and datatypes with reasonable performance. We just
 // intend to give the compiler a reasonable chance at optimizing them.
 template <typename T, typename Operator>
-void binary_ukernel_unquantized(size_t batch_size_bytes, const T* a, const T* b,
-                                T* output, const xnn_binary_uparams*) {
+void binary_ukernel_unquantized(size_t batch_size_bytes, const void* a_ptr,
+                                const void* b_ptr, void* output_ptr,
+                                const void*) {
+  const T* a = static_cast<const T*>(a_ptr);
+  const T* b = static_cast<const T*>(b_ptr);
+  T* output = static_cast<T*>(output_ptr);
   const size_t batch_size = batch_size_bytes / sizeof(T);
   Operator op;
   for (size_t i = 0; i < batch_size; ++i) {
@@ -42,9 +46,12 @@ void binary_ukernel_unquantized(size_t batch_size_bytes, const T* a, const T* b,
 }
 
 template <typename T, typename Operator>
-void binaryc_ukernel_unquantized(size_t batch_size_bytes, const T* a,
-                                 const T* b, T* output,
-                                 const xnn_binary_uparams*) {
+void binaryc_ukernel_unquantized(size_t batch_size_bytes, const void* a_ptr,
+                                 const void* b_ptr, void* output_ptr,
+                                 const void*) {
+  const T* a = static_cast<const T*>(a_ptr);
+  const T* b = static_cast<const T*>(b_ptr);
+  T* output = static_cast<T*>(output_ptr);
   const size_t batch_size = batch_size_bytes / sizeof(T);
   const T b_0 = *b;
   Operator op;
@@ -54,9 +61,12 @@ void binaryc_ukernel_unquantized(size_t batch_size_bytes, const T* a,
 }
 
 template <typename T, typename Operator>
-void rbinaryc_ukernel_unquantized(size_t batch_size_bytes, const T* a,
-                                  const T* b, T* output,
-                                  const xnn_binary_uparams*) {
+void rbinaryc_ukernel_unquantized(size_t batch_size_bytes, const void* a_ptr,
+                                  const void* b_ptr, void* output_ptr,
+                                  const void*) {
+  const T* a = static_cast<const T*>(a_ptr);
+  const T* b = static_cast<const T*>(b_ptr);
+  T* output = static_cast<T*>(output_ptr);
   const size_t batch_size = batch_size_bytes / sizeof(T);
   const T b_0 = *b;
   Operator op;
@@ -69,9 +79,9 @@ template <typename Operator, typename T>
 const xnn_binary_elementwise_config* get_config(T) {
   static_assert(!xnnpack::is_quantized<T>::value, "");
   static xnn_binary_elementwise_config config = {
-      (xnn_vbinary_ukernel_fn)binary_ukernel_unquantized<T, Operator>,
-      (xnn_vbinary_ukernel_fn)binaryc_ukernel_unquantized<T, Operator>,
-      (xnn_vbinary_ukernel_fn)rbinaryc_ukernel_unquantized<T, Operator>,
+      binary_ukernel_unquantized<T, Operator>,
+      binaryc_ukernel_unquantized<T, Operator>,
+      rbinaryc_ukernel_unquantized<T, Operator>,
       nullptr,
       /*element_tile=*/1,
   };
@@ -79,8 +89,14 @@ const xnn_binary_elementwise_config* get_config(T) {
 }
 
 template <typename T, typename Operator>
-void binary_ukernel_quantized(size_t batch_size_bytes, const T* a, const T* b,
-                              T* output, const xnn_binary_uparams* params) {
+void binary_ukernel_quantized(size_t batch_size_bytes, const void* a_ptr,
+                              const void* b_ptr, void* output_ptr,
+                              const void* params_ptr) {
+  const T* a = static_cast<const T*>(a_ptr);
+  const T* b = static_cast<const T*>(b_ptr);
+  T* output = static_cast<T*>(output_ptr);
+  const xnn_binary_uparams* params =
+      static_cast<const xnn_binary_uparams*>(params_ptr);
   const size_t batch_size = batch_size_bytes / sizeof(T);
   Operator op;
   for (size_t i = 0; i < batch_size; ++i) {
@@ -95,8 +111,14 @@ void binary_ukernel_quantized(size_t batch_size_bytes, const T* a, const T* b,
 }
 
 template <typename T, typename Operator>
-void binaryc_ukernel_quantized(size_t batch_size_bytes, const T* a, const T* b,
-                               T* output, const xnn_binary_uparams* params) {
+void binaryc_ukernel_quantized(size_t batch_size_bytes, const void* a_ptr,
+                               const void* b_ptr, void* output_ptr,
+                               const void* params_ptr) {
+  const T* a = static_cast<const T*>(a_ptr);
+  const T* b = static_cast<const T*>(b_ptr);
+  T* output = static_cast<T*>(output_ptr);
+  const xnn_binary_uparams* params =
+      static_cast<const xnn_binary_uparams*>(params_ptr);
   const size_t batch_size = batch_size_bytes / sizeof(T);
   Operator op;
   const float b_0 =
@@ -111,8 +133,14 @@ void binaryc_ukernel_quantized(size_t batch_size_bytes, const T* a, const T* b,
 }
 
 template <typename T, typename Operator>
-void rbinaryc_ukernel_quantized(size_t batch_size_bytes, const T* a, const T* b,
-                                T* output, const xnn_binary_uparams* params) {
+void rbinaryc_ukernel_quantized(size_t batch_size_bytes, const void* a_ptr,
+                                const void* b_ptr, void* output_ptr,
+                                const void* params_ptr) {
+  const T* a = static_cast<const T*>(a_ptr);
+  const T* b = static_cast<const T*>(b_ptr);
+  T* output = static_cast<T*>(output_ptr);
+  const xnn_binary_uparams* params =
+      static_cast<const xnn_binary_uparams*>(params_ptr);
   const size_t batch_size = batch_size_bytes / sizeof(T);
   Operator op;
   const float b_0 =
@@ -143,12 +171,9 @@ size_t init_quantized_binary_op(
 template <typename Operator, typename T>
 const xnn_binary_elementwise_config* get_config(xnnpack::quantized<T>) {
   static xnn_binary_elementwise_config config = {
-      (xnn_vbinary_ukernel_fn)
-          binary_ukernel_quantized<xnnpack::quantized<T>, Operator>,
-      (xnn_vbinary_ukernel_fn)
-          binaryc_ukernel_quantized<xnnpack::quantized<T>, Operator>,
-      (xnn_vbinary_ukernel_fn)
-          rbinaryc_ukernel_quantized<xnnpack::quantized<T>, Operator>,
+      binary_ukernel_quantized<xnnpack::quantized<T>, Operator>,
+      binaryc_ukernel_quantized<xnnpack::quantized<T>, Operator>,
+      rbinaryc_ukernel_quantized<xnnpack::quantized<T>, Operator>,
       init_quantized_binary_op,
       /*element_tile=*/1,
   };
