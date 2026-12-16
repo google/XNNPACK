@@ -138,6 +138,76 @@ TEST(HardwareConfigResetTest, ArmArchFlagsRespectCompileTimeEnableMacros) {
 #endif
 }
 
+TEST(HardwareConfigResetTest, RiscvArchFlagsRespectCompileTimeEnableMacros) {
+#if XNN_ARCH_RISCV
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  ASSERT_NE(hardware_config, nullptr);
+#if !XNN_ENABLE_RISCV_VECTOR
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_riscv_vector, 0u);
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_riscv_vector_fp16_arith, 0u);
+  EXPECT_EQ(hardware_config->vlenb, 0u);
+#endif
+#if !XNN_ENABLE_RISCV_FP16_VECTOR
+  EXPECT_EQ(hardware_config->arch_flags & xnn_arch_riscv_vector_fp16_arith, 0u);
+#endif
+  if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
+    EXPECT_GT(hardware_config->vlenb, 0u);
+    EXPECT_EQ(hardware_config->vlenb & (hardware_config->vlenb - 1), 0u);
+  } else {
+    EXPECT_EQ(hardware_config->arch_flags & xnn_arch_riscv_vector_fp16_arith,
+              0u);
+    EXPECT_EQ(hardware_config->vlenb, 0u);
+  }
+#else
+  GTEST_SKIP();
+#endif
+}
+
+TEST(HardwareConfigResetTest, RiscvDecodeVendorUarch) {
+#if XNN_ARCH_RISCV
+  constexpr uint32_t kSifiveVendor = 0x489;
+  // Standard and custom SiFive X280 / X390 64-bit commercial marchid values.
+  EXPECT_EQ(xnn_riscv_decode_vendor_uarch(
+                kSifiveVendor, UINT64_C(0x8000000000000907), 0),
+            xnn_uarch_sifive_x280);
+  EXPECT_EQ(xnn_riscv_decode_vendor_uarch(
+                kSifiveVendor, UINT64_C(0x8000000000FFFB07), 0),
+            xnn_uarch_sifive_x280);
+  EXPECT_EQ(xnn_riscv_decode_vendor_uarch(
+                kSifiveVendor, UINT64_C(0x8000000000001007), 0),
+            xnn_uarch_sifive_x390);
+  EXPECT_EQ(xnn_riscv_decode_vendor_uarch(
+                kSifiveVendor, UINT64_C(0x8000000000FFFC07), 0),
+            xnn_uarch_sifive_x390);
+
+  // Release-stamp mimpid must not misclassify other SiFive cores as X280.
+  EXPECT_EQ(xnn_riscv_decode_vendor_uarch(kSifiveVendor,
+                                          UINT64_C(0x8000000000000007),
+                                          UINT64_C(0x07230908)),
+            xnn_uarch_unknown);
+
+  // Full 64-bit marchid must be matched (bit 63 commercial flag and upper bits
+  // must not be truncated or masked away).
+  EXPECT_EQ(xnn_riscv_decode_vendor_uarch(
+                kSifiveVendor, UINT64_C(0x0000000000000907), 0),
+            xnn_uarch_unknown);
+  EXPECT_EQ(xnn_riscv_decode_vendor_uarch(
+                kSifiveVendor, UINT64_C(0x8000000100000907), 0),
+            xnn_uarch_unknown);
+  EXPECT_EQ(xnn_riscv_decode_vendor_uarch(
+                kSifiveVendor, UINT64_C(0x8000000080000907), 0),
+            xnn_uarch_unknown);
+
+  // Non-SiFive vendor must not match SiFive marchids.
+  EXPECT_EQ(
+      xnn_riscv_decode_vendor_uarch(0x710, UINT64_C(0x8000000000000907), 0),
+      xnn_uarch_unknown);
+#else
+  GTEST_SKIP();
+#endif
+}
+
 TEST(HardwareConfigResetTest, RiscvWithoutVectorFallsBackToScalar) {
 #if XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
   struct HardwareConfigResetGuard {

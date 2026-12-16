@@ -41,10 +41,16 @@
 
 #if XNN_ARCH_RISCV
 #include <inttypes.h>
+#if defined(__linux__)
 #include <sys/auxv.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 
+#ifndef COMPAT_HWCAP_ISA_V
 #define COMPAT_HWCAP_ISA_V (1 << ('V' - 'A'))
 #endif
+#endif  // defined(__linux__)
+#endif  // XNN_ARCH_RISCV
 
 #if XNN_ARCH_PPC64
   #include <sys/auxv.h>
@@ -201,8 +207,36 @@ static bool cpuinfo_uarch_to_dot(enum cpuinfo_uarch uarch) {
 
 #if XNN_ARCH_RISCV
 
-#include <unistd.h>
-#include <sys/syscall.h>
+enum riscv_chipset_vendor {
+  riscv_chipset_vendor_unknown = 0,
+  riscv_chipset_vendor_sifive = 0x489,
+};
+
+enum xnn_uarch xnn_riscv_decode_vendor_uarch(
+    uint32_t vendor_id,
+    uint64_t arch_id,
+    uint64_t imp_id) {
+  (void) imp_id;
+  switch (vendor_id) {
+    case riscv_chipset_vendor_sifive:
+      switch (arch_id) {
+        case UINT64_C(0x8000000000000907):
+        case UINT64_C(0x8000000000FFFB07):
+          return xnn_uarch_sifive_x280;
+        case UINT64_C(0x8000000000001007):
+        case UINT64_C(0x8000000000FFFC07):
+          return xnn_uarch_sifive_x390;
+        default:
+          break;
+      }
+      break;
+    default:
+      break;
+  }
+  return xnn_uarch_unknown;
+}
+
+#if defined(__linux__)
 
 extern long syscall(long number, ...);
 
@@ -227,50 +261,15 @@ extern long syscall(long number, ...);
   #define RISCV_HWPROBE_KEY_IMA_EXT_0 4
 #endif
 
-#ifndef RISCV_HWPROBE_EXT_ZFH
-  #define RISCV_HWPROBE_EXT_ZFH (1ULL << 27)
-#endif
-
 #ifndef RISCV_HWPROBE_EXT_ZVFH
   /* Bit 30 represents the Zvfh (Vector Float16) extension */
   #define RISCV_HWPROBE_EXT_ZVFH (1ULL << 30)
 #endif
 
-struct riscv_hwprobe {
+struct xnn_riscv_hwprobe {
   int64_t key;
   uint64_t value;
 };
-
-enum riscv_chipset_vendor {
-  riscv_chipset_vendor_unknown = 0,
-  riscv_chipset_vendor_sifive = 0x489,
-};
-
-static enum xnn_uarch riscv_decode_vendor_uarch(
-    uint32_t vendor_id,
-    uint32_t arch_id,
-    uint32_t imp_id) {
-  switch (vendor_id) {
-    case riscv_chipset_vendor_sifive:
-      switch (arch_id & 0x7FFFFFFFU) {
-        case 0x00000907:
-        case 0x00FFFB07:
-          return xnn_uarch_sifive_x280;
-        case 0x00001007:
-        case 0x00FFFC07:
-          return xnn_uarch_sifive_x390;
-        default:
-          if (imp_id == 0x07230908) {
-            return xnn_uarch_sifive_x280;
-          }
-          break;
-      }
-      break;
-    default:
-      break;
-  }
-  return xnn_uarch_unknown;
-}
 
 static bool riscv_uarch_to_fp16(enum xnn_uarch uarch) {
   switch (uarch) {
@@ -285,13 +284,13 @@ static bool riscv_uarch_to_fp16(enum xnn_uarch uarch) {
 static void riscv_decode_hwprobe(
     enum xnn_uarch* uarch,
     bool* supports_fp16) {
-  struct riscv_hwprobe pairs[] = {
+  struct xnn_riscv_hwprobe pairs[] = {
     {.key = RISCV_HWPROBE_KEY_MVENDORID},
     {.key = RISCV_HWPROBE_KEY_MARCHID},
     {.key = RISCV_HWPROBE_KEY_MIMPID},
     {.key = RISCV_HWPROBE_KEY_IMA_EXT_0},
   };
-  const size_t pairs_count = sizeof(pairs) / sizeof(struct riscv_hwprobe);
+  const size_t pairs_count = sizeof(pairs) / sizeof(struct xnn_riscv_hwprobe);
 
   *uarch = xnn_uarch_unknown;
   *supports_fp16 = false;
@@ -301,8 +300,8 @@ static void riscv_decode_hwprobe(
   }
 
   uint32_t vendor_id = 0;
-  uint32_t arch_id = 0;
-  uint32_t imp_id = 0;
+  uint64_t arch_id = 0;
+  uint64_t imp_id = 0;
   uint64_t ima_ext_0 = 0;
   for (size_t pair = 0; pair < pairs_count; pair++) {
     switch (pairs[pair].key) {
@@ -310,10 +309,10 @@ static void riscv_decode_hwprobe(
         vendor_id = (uint32_t) pairs[pair].value;
         break;
       case RISCV_HWPROBE_KEY_MARCHID:
-        arch_id = (uint32_t) pairs[pair].value;
+        arch_id = pairs[pair].value;
         break;
       case RISCV_HWPROBE_KEY_MIMPID:
-        imp_id = (uint32_t) pairs[pair].value;
+        imp_id = pairs[pair].value;
         break;
       case RISCV_HWPROBE_KEY_IMA_EXT_0:
         ima_ext_0 = pairs[pair].value;
@@ -323,14 +322,16 @@ static void riscv_decode_hwprobe(
     }
   }
   xnn_log_debug(
-      "riscv_hwprobe: vendor_id=0x%" PRIx32 ", arch_id=0x%" PRIx32
-      ", imp_id=0x%" PRIx32 ", ima_ext_0=0x%" PRIx64,
+      "riscv_hwprobe: vendor_id=0x%" PRIx32 ", arch_id=0x%" PRIx64
+      ", imp_id=0x%" PRIx64 ", ima_ext_0=0x%" PRIx64,
       vendor_id, arch_id, imp_id, ima_ext_0);
 
-  *uarch = riscv_decode_vendor_uarch(vendor_id, arch_id, imp_id);
+  *uarch = xnn_riscv_decode_vendor_uarch(vendor_id, arch_id, imp_id);
   *supports_fp16 =
       ((ima_ext_0 & RISCV_HWPROBE_EXT_ZVFH) != 0) || riscv_uarch_to_fp16(*uarch);
 }
+
+#endif  // defined(__linux__)
 #endif  // XNN_ARCH_RISCV
 
 static struct xnn_hardware_config hardware_config = {0};
@@ -556,25 +557,65 @@ static void init_hardware_config(void) {
 #endif  // XNN_ARCH_HEXAGON
 
   #if XNN_ARCH_RISCV
-    // TODO: Use cpuinfo when fp16 detect works
-    const long hwcap = getauxval(AT_HWCAP);
-    xnn_log_debug("getauxval(AT_HWCAP) = %08lX", hwcap);
-    const bool use_riscv_vector = (hwcap & COMPAT_HWCAP_ISA_V) != 0;
-    set_arch_flag(xnn_arch_riscv_vector, use_riscv_vector);
+    hardware_config.vlenb = 0;
+    bool has_riscv_vector = false;
+    bool has_riscv_vector_fp16 = false;
+    #if XNN_ENABLE_RISCV_VECTOR && XNN_ENABLE_CPUINFO
+      const bool cpuinfo_initialized = cpuinfo_initialize();
+      if (cpuinfo_initialized) {
+        has_riscv_vector = cpuinfo_has_riscv_v();
+        has_riscv_vector_fp16 = cpuinfo_has_riscv_zvfh();
+      }
+    #endif  // XNN_ENABLE_RISCV_VECTOR && XNN_ENABLE_CPUINFO
+    #if defined(__linux__)
+      #if XNN_ENABLE_RISCV_VECTOR
+        #if XNN_ENABLE_CPUINFO
+          if (!cpuinfo_initialized)
+        #endif  // XNN_ENABLE_CPUINFO
+          {
+            const unsigned long hwcap = getauxval(AT_HWCAP);
+            xnn_log_debug("getauxval(AT_HWCAP) = %08lX", hwcap);
+            has_riscv_vector = (hwcap & COMPAT_HWCAP_ISA_V) != 0;
+          }
+      #endif  // XNN_ENABLE_RISCV_VECTOR
 
-    enum xnn_uarch uarch = xnn_uarch_unknown;
-    bool supports_fp16 = false;
-    riscv_decode_hwprobe(&uarch, &supports_fp16);
-    hardware_config.uarch[0] = uarch;
-    set_arch_flag(xnn_arch_riscv_vector_fp16_arith, XNN_ENABLE_RISCV_FP16_VECTOR && use_riscv_vector && supports_fp16);
+      enum xnn_uarch uarch = xnn_uarch_unknown;
+      bool hwprobe_fp16 = false;
+      riscv_decode_hwprobe(&uarch, &hwprobe_fp16);
+      hardware_config.uarch[0] = uarch;
+      has_riscv_vector_fp16 = has_riscv_vector_fp16 || hwprobe_fp16;
+    #elif defined(__riscv_vector)
+      #if XNN_ENABLE_RISCV_VECTOR && XNN_ENABLE_CPUINFO
+        if (!cpuinfo_initialized)
+      #endif  // XNN_ENABLE_RISCV_VECTOR && XNN_ENABLE_CPUINFO
+        {
+          has_riscv_vector = true;
+          #if defined(__riscv_zvfh)
+            has_riscv_vector_fp16 = true;
+          #endif
+        }
+    #endif  // defined(__linux__)
 
-    if (use_riscv_vector) {
-      register uint32_t vlenb __asm__ ("t0");
-      __asm__(".word 0xC22022F3"  /* CSRR t0, vlenb */ : "=r" (vlenb));
-      hardware_config.vlenb = vlenb;
-      xnn_log_info("RISC-V VLENB: %" PRIu32, vlenb);
-    }
-  #endif
+    #if XNN_ENABLE_RISCV_VECTOR
+      set_arch_flag(xnn_arch_riscv_vector, has_riscv_vector);
+      set_arch_flag(
+          xnn_arch_riscv_vector_fp16_arith,
+          XNN_ENABLE_RISCV_FP16_VECTOR && has_riscv_vector &&
+              has_riscv_vector_fp16);
+
+      if (has_riscv_vector) {
+        size_t vlenb = 0;
+        __asm__ __volatile__("csrr %0, 0xc22" /* vlenb */ : "=r"(vlenb));
+        hardware_config.vlenb = (uint32_t) vlenb;
+        xnn_log_info("RISC-V VLENB: %" PRIu32, hardware_config.vlenb);
+      }
+    #else
+      (void) has_riscv_vector;
+      (void) has_riscv_vector_fp16;
+      set_arch_flag(xnn_arch_riscv_vector, false);
+      set_arch_flag(xnn_arch_riscv_vector_fp16_arith, false);
+    #endif  // XNN_ENABLE_RISCV_VECTOR
+  #endif  // XNN_ARCH_RISCV
 
   #if XNN_ARCH_PPC64
     #if defined(__FreeBSD__)

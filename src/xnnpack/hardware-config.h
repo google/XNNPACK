@@ -217,6 +217,11 @@ XNN_INTERNAL void xnn_set_hardware_config(const struct xnn_hardware_config* conf
 // all existing runtimes have already been destroyed.
 XNN_INTERNAL void xnn_reset_hardware_config(void);
 
+#if XNN_ARCH_RISCV
+XNN_INTERNAL enum xnn_uarch xnn_riscv_decode_vendor_uarch(
+    uint32_t vendor_id, uint64_t arch_id, uint64_t imp_id);
+#endif
+
 static inline bool xnn_is_bf16_compatible_config(
     const struct xnn_hardware_config* hardware_config) {
 #if (XNN_ARCH_ARM || XNN_ARCH_ARM64) && XNN_ENABLE_ARM_BF16
