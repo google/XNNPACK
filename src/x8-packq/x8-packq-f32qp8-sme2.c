@@ -558,9 +558,10 @@ bool xnn_x8_packq_f32qp8_sme2_is_supported(size_t k, size_t mr, size_t kr,
 
 void xnn_x8_packq_f32qp8_ukernel__sme2(size_t m, size_t k, size_t mr, size_t kr,
                                        size_t sr, size_t m_idx_start,
-                                       const float* XNN_RESTRICT lhs,
+                                       const void* XNN_RESTRICT lhs_ptr,
                                        size_t lhs_stride,
                                        void* XNN_RESTRICT lhs_packed) {
+  const float* lhs = (const float*) lhs_ptr;
   if (m == 0 || k == 0) {
     return;
   }

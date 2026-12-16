@@ -24,10 +24,11 @@
 void xnn_x8_packq_f32qp8_ukernel__aarch64_neon_u2(size_t m, size_t k, size_t mr,
                                           size_t kr, size_t sr,
                                           size_t m_idx_start,
-                                          const float* XNN_RESTRICT lhs,
+                                          const void* XNN_RESTRICT lhs_ptr,
                                           size_t lhs_stride,
                                           void* XNN_RESTRICT lhs_packed) {
 #if XNN_ENABLE_KLEIDIAI
+  const float* lhs = (const float*) lhs_ptr;
   kai_run_lhs_quant_pack_qai8dxp_f32(m, k, mr, kr, sr, m_idx_start, lhs,
                                      lhs_stride, lhs_packed);
 #else

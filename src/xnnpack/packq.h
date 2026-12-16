@@ -139,10 +139,10 @@ XNN_INLINE static float xnn_x8_packq_f32qp8_get_dequantized(
   return (val + neg_nudged_zero_point) * recip_scale;
 }
 
-#define XNN_UKERNEL(arch_flags, ukernel, unroll)                              \
-  XNN_INTERNAL void ukernel(size_t m, size_t k, size_t mr_packed, size_t kr,  \
-                            size_t sr, size_t m_idx_start,                    \
-                            const float* XNN_RESTRICT lhs, size_t lhs_stride, \
+#define XNN_UKERNEL(arch_flags, ukernel, unroll)                               \
+  XNN_INTERNAL void ukernel(size_t m, size_t k, size_t mr_packed, size_t kr,   \
+                            size_t sr, size_t m_idx_start,                     \
+                            const void* XNN_RESTRICT lhs, size_t lhs_stride,   \
                             void* XNN_RESTRICT lhs_packed);
 
 #include "src/x8-packq/x8-packq.inc"
@@ -163,7 +163,7 @@ XNN_INTERNAL bool xnn_x8_packq_f32qp8_sme2_is_supported(size_t k, size_t mr,
 
 XNN_INTERNAL void xnn_x8_packq_f32qp8_ukernel__sme2(
     size_t m, size_t k, size_t mr_packed, size_t kr, size_t sr,
-    size_t m_idx_start, const float* XNN_RESTRICT lhs, size_t lhs_stride,
+    size_t m_idx_start, const void* XNN_RESTRICT lhs, size_t lhs_stride,
     void* XNN_RESTRICT lhs_packed);
 #endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE
 

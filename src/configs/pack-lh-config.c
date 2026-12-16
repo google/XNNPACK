@@ -37,24 +37,24 @@ XNN_INIT_ONCE_GUARD(x16_igemm_pack_lh);
 static void init_qp8_pack_lh_config(void) {
 #if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
   qp8_pack_lh_config.pack_lh_fn =
-      (xnn_pack_lh_ukernel_fn)xnn_x8_packq_f32qp8_ukernel__aarch64_neon_u2;
+      xnn_x8_packq_f32qp8_ukernel__aarch64_neon_u2;
 #else
   qp8_pack_lh_config.pack_lh_fn =
-      (xnn_pack_lh_ukernel_fn)xnn_x8_packq_f32qp8_ukernel__scalar_u1;
+      xnn_x8_packq_f32qp8_ukernel__scalar_u1;
 #if XNN_ARCH_X86_64 && XNN_ENABLE_ACE
   const struct xnn_hardware_config* hardware_config =
       xnn_init_hardware_config();
   assert(hardware_config != NULL);
   if (hardware_config->arch_flags & xnn_arch_x86_ace) {
     qp8_pack_lh_config.pack_lh_fn =
-        (xnn_pack_lh_ukernel_fn)xnn_x8_packq_f32qp8_ukernel__ace_u16;
+        xnn_x8_packq_f32qp8_ukernel__ace_u16;
   }
 #endif  // XNN_ARCH_X86_64 && XNN_ENABLE_ACE
 #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
   qp8_pack_lh_config.size_fn =
-      (xnn_pack_lh_size_fn)xnn_x8_packq_f32qp8_packed_size;
+      xnn_x8_packq_f32qp8_packed_size;
   qp8_pack_lh_config.offset_fn =
-      (xnn_pack_lh_offset_fn)xnn_x8_packq_f32qp8_packed_offset;
+      xnn_x8_packq_f32qp8_packed_offset;
   qp8_pack_lh_config.log2_input_element_size = XNN_LOG2_SIZEOF_FLOAT;
   qp8_pack_lh_config.log2_packed_element_size = 0;
 }
@@ -72,11 +72,11 @@ const struct xnn_pack_lh_config* xnn_init_qp8_pack_lh_config() {
 static void init_qp8_f16_pack_lh_config(void) {
 #if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
   qp8_f16_pack_lh_config.pack_lh_fn =
-      (xnn_pack_lh_ukernel_fn)xnn_x8_packq_f16qp8_ukernel__aarch64_neon_u2;
+      xnn_x8_packq_f16qp8_ukernel__aarch64_neon_u2;
   qp8_f16_pack_lh_config.size_fn =
-      (xnn_pack_lh_size_fn)xnn_x8_packq_f32qp8_packed_size;
+      xnn_x8_packq_f32qp8_packed_size;
   qp8_f16_pack_lh_config.offset_fn =
-      (xnn_pack_lh_offset_fn)xnn_x8_packq_f32qp8_packed_offset;
+      xnn_x8_packq_f32qp8_packed_offset;
   qp8_f16_pack_lh_config.log2_input_element_size = XNN_LOG2_SIZEOF_FLOAT16;
   qp8_f16_pack_lh_config.log2_packed_element_size = 0;
 #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI

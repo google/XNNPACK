@@ -17,9 +17,10 @@
 void xnn_x8_packq_f32qp8_ukernel__scalar_u1(size_t m, size_t k, size_t mr,
                                             size_t kr, size_t sr,
                                             size_t m_idx_start,
-                                            const float* XNN_RESTRICT lhs,
+                                            const void* XNN_RESTRICT lhs_ptr,
                                             size_t lhs_stride,
                                             void* XNN_RESTRICT lhs_packed) {
+  const float* lhs = (const float*) lhs_ptr;
   assert((kr % sr) == 0);
 
   // Assuming the same sizeof() for kai_num_bytes_per_offset and

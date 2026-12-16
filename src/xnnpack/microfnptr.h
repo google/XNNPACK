@@ -634,7 +634,7 @@ typedef void (*xnn_x8_packq_f32qp8_ukernel_fn)(
                 // microkernel.
     size_t sr,  // Number of `kr` splits.
     size_t m_idx_start,             // Starting index in `lhs_packed`.
-    const float* XNN_RESTRICT lhs,  // Left-hand operator to pack.
+    const void* XNN_RESTRICT lhs,  // Left-hand operator to pack.
     size_t lhs_stride,             // Stride in bytes between the rows of `lhs`.
     void* XNN_RESTRICT lhs_packed  // The quantized and packed output.
 );
