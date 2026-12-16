@@ -25,6 +25,9 @@
 #include "src/xnnpack/allocator.h"
 #include "src/xnnpack/cache.h"
 #include "src/xnnpack/common.h"
+#if XNN_ARCH_ARM64
+#include <arm_neon.h>
+#endif  // XNN_ARCH_ARM64
 #include "src/xnnpack/compute.h"
 #include "src/xnnpack/config-types.h"
 #include "src/xnnpack/config.h"
@@ -101,11 +104,62 @@ static enum xnn_operator_type get_operator_type(
 
 #undef XNNPACK_OP_TYPE_TO_FINGERPRINT
 
-static void xor_int4_bytes_0x88(uint8_t* dst, const uint8_t* src,
+static void xor_int4_bytes_0x88(uint8_t* XNN_RESTRICT dst,
+                                const uint8_t* XNN_RESTRICT src,
                                 size_t num_bytes) {
-  for (size_t i = 0; i < num_bytes; ++i) {
+  size_t i = 0;
+#if XNN_ARCH_ARM64
+  const uint8x16_t vmask = vdupq_n_u8(0x88);
+  for (; i + 64 <= num_bytes; i += 64) {
+    const uint8x16_t v0 = veorq_u8(vld1q_u8(src + i), vmask);
+    const uint8x16_t v1 = veorq_u8(vld1q_u8(src + i + 16), vmask);
+    const uint8x16_t v2 = veorq_u8(vld1q_u8(src + i + 32), vmask);
+    const uint8x16_t v3 = veorq_u8(vld1q_u8(src + i + 48), vmask);
+    vst1q_u8(dst + i, v0);
+    vst1q_u8(dst + i + 16, v1);
+    vst1q_u8(dst + i + 32, v2);
+    vst1q_u8(dst + i + 48, v3);
+  }
+  for (; i + 16 <= num_bytes; i += 16) {
+    vst1q_u8(dst + i, veorq_u8(vld1q_u8(src + i), vmask));
+  }
+#endif  // XNN_ARCH_ARM64
+  for (; i + sizeof(uint64_t) <= num_bytes; i += sizeof(uint64_t)) {
+    uint64_t v;
+    memcpy(&v, src + i, sizeof(v));
+    v ^= UINT64_C(0x8888888888888888);
+    memcpy(dst + i, &v, sizeof(v));
+  }
+  for (; i < num_bytes; ++i) {
     dst[i] = src[i] ^ 0x88;
   }
+}
+
+static bool supports_native_signed_qb4_nxk(
+    const struct xnn_gemm_config* gemm_config, size_t input_channels,
+    size_t block_size, const struct xnn_qs8_qc4w_packing_params* qb4_params) {
+#if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
+  if (gemm_config->pack_weights_and_biases ==
+      xnn_pack_kai_qb4_weights_and_biases) {
+    if (gemm_config->log2_kr >= 32 || gemm_config->log2_sr >= 32) {
+      return false;
+    }
+    const uint32_t nr = gemm_config->nr;
+    const uint32_t kr = UINT32_C(1) << gemm_config->log2_kr;
+    const uint32_t sr = UINT32_C(1) << gemm_config->log2_sr;
+    const uint32_t block_depth = kr / sr;
+    return nr != 0 && (nr % 4) == 0 && block_size != 0 &&
+           (block_size % 32) == 0 && (input_channels % block_size) == 0 &&
+           (block_size % kr) == 0 && (kr % sr) == 0 &&
+           (block_depth == 8 || block_depth == 4) &&
+           qb4_params->input_zero_point == 1;
+  }
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
+  (void)gemm_config;
+  (void)input_channels;
+  (void)block_size;
+  (void)qb4_params;
+  return false;
 }
 
 static XNN_NO_SANITIZE_FUNCTION void pack_qp8_f32_qb4w_weights_and_biases(
@@ -132,7 +186,7 @@ static XNN_NO_SANITIZE_FUNCTION void pack_qp8_f32_qb4w_weights_and_biases(
         /*k_stride=*/transpose_weights ? output_channels : input_channels, bias,
         kernel, init_extra_data0_fn, extra_data0, extra_data0_element_size,
         init_extra_data1_fn, blockwise_scales, extra_data1_element_size,
-        packed_weights_ptr, &unsigned_params);
+        packed_weights_ptr, qb4_params);
     return;
   }
 
@@ -467,7 +521,9 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
           status = xnn_status_out_of_memory;
           goto error;
         }
-      } else if (signed_weights) {
+      } else if (signed_weights &&
+                 !supports_native_signed_qb4_nxk(gemm_config, input_channels,
+                                                 block_size, qb4_params)) {
         const size_t tile_cap = min(output_channels, (size_t)nr);
         const size_t rhs_stride = divide_round_up(input_channels, 2);
         if (!xnn_safe_mul(tile_cap, rhs_stride, &qb4_scratch_size)) {

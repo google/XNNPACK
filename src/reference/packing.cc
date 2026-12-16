@@ -54,11 +54,11 @@
 #define KLEIDI_PACKBUG 1
 #endif
 
-#if XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) && \
-    ((XNN_ENABLE_KLEIDIAI && KLEIDI_PACKBUG) || XNN_ENABLE_ARM_SME_ACLE)
+#if XNN_ARCH_ARM64 &&       \
+    (XNN_ENABLE_KLEIDIAI || \
+     ((XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) && XNN_ENABLE_ARM_SME_ACLE))
 #include <arm_neon.h>
-#endif  // XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) &&
-        // ((XNN_ENABLE_KLEIDIAI && KLEIDI_PACKBUG) || XNN_ENABLE_ARM_SME_ACLE)
+#endif  // XNN_ARCH_ARM64 && (XNN_ENABLE_KLEIDIAI || ...)
 
 class unaligned_int32_t {
  public:
@@ -3622,6 +3622,212 @@ size_t xnn_packed_stride_kai_qb4_weights_and_biases(
   return nr_scaled_packed_stride / nr;
 }
 
+#if XNN_ARCH_ARM64
+extern "C++" {
+// Packs NxK blockwise 4-bit weights, BF16 scales, reduction sums, and optional
+// FP32 biases into the KleidiAI qsi4c32p_qsu4c32s1s0 layout (nrx8 for
+// block_depth == 8, nrx4 for block_depth == 4). Supports both signed
+// (kernel_zero_point == 0) and unsigned (kernel_zero_point == 8) int4 weights
+// natively in a single NEON pass without a scratch conversion buffer.
+template <bool kSigned, uint32_t kBlockDepth>
+static void pack_kai_qb4_nxk_neon(size_t output_channels, size_t input_channels,
+                                  uint32_t nr, size_t block_size,
+                                  const uint8_t* rhs, size_t rhs_stride,
+                                  const float* bias, const uint16_t* scales,
+                                  void* rhs_packed) {
+  static_assert(kBlockDepth == 4 || kBlockDepth == 8,
+                "kBlockDepth must be 4 or 8");
+  if (output_channels == 0 || input_channels == 0) {
+    return;
+  }
+  const size_t num_blocks = input_channels / block_size;
+  const size_t block_k_bytes = block_size / 2;
+  const size_t num_panels = divide_round_up(output_channels, nr);
+
+  size_t block_weight_bytes = 0;
+  size_t block_scale_bytes = 0;
+  size_t packed_block_stride = 0;
+  size_t packed_blocks_bytes = 0;
+  size_t trailer_bytes = 0;
+  size_t packed_panel_stride = 0;
+  size_t total_packed_bytes = 0;
+  size_t total_rhs_bytes = 0;
+  size_t total_scales = 0;
+  size_t total_scales_bytes = 0;
+  size_t total_bias_bytes = 0;
+  size_t strip_stride = 0;
+  size_t chunk_stride = 0;
+  if (!xnn_safe_mul(nr, block_k_bytes, &block_weight_bytes) ||
+      !xnn_safe_mul(nr, sizeof(uint16_t), &block_scale_bytes) ||
+      !xnn_safe_add(block_weight_bytes, block_scale_bytes,
+                    &packed_block_stride) ||
+      !xnn_safe_mul(num_blocks, packed_block_stride, &packed_blocks_bytes) ||
+      !xnn_safe_mul(nr, 2 * sizeof(float), &trailer_bytes) ||
+      !xnn_safe_add(packed_blocks_bytes, trailer_bytes, &packed_panel_stride) ||
+      !xnn_safe_mul(num_panels, packed_panel_stride, &total_packed_bytes) ||
+      !xnn_safe_mul(output_channels, rhs_stride, &total_rhs_bytes) ||
+      !xnn_safe_mul(output_channels, num_blocks, &total_scales) ||
+      !xnn_safe_mul(total_scales, sizeof(uint16_t), &total_scales_bytes) ||
+      (bias != nullptr &&
+       !xnn_safe_mul(output_channels, sizeof(float), &total_bias_bytes)) ||
+      !xnn_safe_mul(nr, kBlockDepth, &strip_stride) ||
+      !xnn_safe_mul(nr, 16, &chunk_stride)) {
+    assert(false);
+    xnn_log_error("KleidiAI QB4W NEON RHS packing buffer size overflow");
+    return;
+  }
+
+  const uint8x16_t vlow_mask = vdupq_n_u8(0x0F);
+  const uint8x16_t vsign_nibble = vdupq_n_u8(0x08);
+  const uint8x16_t vsign_byte = vdupq_n_u8(0x88);
+
+  uint8_t* out_panel = reinterpret_cast<uint8_t*>(rhs_packed);
+  for (size_t panel = 0; panel < num_panels; ++panel) {
+    const size_t n_base = panel * nr;
+    uint8_t* row_sums_out = out_panel + packed_blocks_bytes;
+    uint8_t* bias_out = row_sums_out + nr * sizeof(float);
+
+    for (size_t nr_idx = 0; nr_idx < nr; nr_idx += 4) {
+      const size_t n0 = min(n_base + nr_idx + 0, output_channels - 1);
+      const size_t n1 = min(n_base + nr_idx + 1, output_channels - 1);
+      const size_t n2 = min(n_base + nr_idx + 2, output_channels - 1);
+      const size_t n3 = min(n_base + nr_idx + 3, output_channels - 1);
+
+      const uint8_t* src0 = rhs + n0 * rhs_stride;
+      const uint8_t* src1 = rhs + n1 * rhs_stride;
+      const uint8_t* src2 = rhs + n2 * rhs_stride;
+      const uint8_t* src3 = rhs + n3 * rhs_stride;
+
+      const size_t scale_base0 = n0 * num_blocks;
+      const size_t scale_base1 = n1 * num_blocks;
+      const size_t scale_base2 = n2 * num_blocks;
+      const size_t scale_base3 = n3 * num_blocks;
+
+      float sum0 = 0.0f;
+      float sum1 = 0.0f;
+      float sum2 = 0.0f;
+      float sum3 = 0.0f;
+
+      uint8_t* out_block = out_panel;
+      for (size_t b = 0; b < num_blocks; ++b) {
+        int64_t ksum0 = 0;
+        int64_t ksum1 = 0;
+        int64_t ksum2 = 0;
+        int64_t ksum3 = 0;
+
+        uint8_t* dst_chunk = out_block + nr_idx * kBlockDepth;
+        for (size_t k_byte = 0; k_byte < block_k_bytes; k_byte += 16) {
+          const uint8x16_t raw0 = vld1q_u8(src0 + k_byte);
+          const uint8x16_t raw1 = vld1q_u8(src1 + k_byte);
+          const uint8x16_t raw2 = vld1q_u8(src2 + k_byte);
+          const uint8x16_t raw3 = vld1q_u8(src3 + k_byte);
+
+          auto pack_row = [&](uint8x16_t raw, int64_t& ksum) -> uint8x16_t {
+            const uint8x16_t lo = vandq_u8(raw, vlow_mask);
+            const uint8x16_t hi = vshrq_n_u8(raw, 4);
+            const uint8x16_t z0 = vzip1q_u8(lo, hi);
+            const uint8x16_t z1 = vzip2q_u8(lo, hi);
+            uint8x16_t packed = vsliq_n_u8(z0, z1, 4);
+            if (kSigned) {
+              const uint8x16_t u_sum = vaddq_u8(veorq_u8(lo, vsign_nibble),
+                                                veorq_u8(hi, vsign_nibble));
+              ksum += static_cast<int32_t>(vaddlvq_u8(u_sum)) - 32 * 8;
+            } else {
+              const uint8x16_t u_sum = vaddq_u8(lo, hi);
+              ksum += static_cast<int32_t>(vaddlvq_u8(u_sum)) - 32 * 8;
+              packed = veorq_u8(packed, vsign_byte);
+            }
+            return packed;
+          };
+
+          const uint8x16_t p0 = pack_row(raw0, ksum0);
+          const uint8x16_t p1 = pack_row(raw1, ksum1);
+          const uint8x16_t p2 = pack_row(raw2, ksum2);
+          const uint8x16_t p3 = pack_row(raw3, ksum3);
+
+          if (kBlockDepth == 8) {
+            vst1q_u8(dst_chunk + 0,
+                     vcombine_u8(vget_low_u8(p0), vget_low_u8(p1)));
+            vst1q_u8(dst_chunk + 16,
+                     vcombine_u8(vget_low_u8(p2), vget_low_u8(p3)));
+            vst1q_u8(dst_chunk + strip_stride + 0,
+                     vcombine_u8(vget_high_u8(p0), vget_high_u8(p1)));
+            vst1q_u8(dst_chunk + strip_stride + 16,
+                     vcombine_u8(vget_high_u8(p2), vget_high_u8(p3)));
+          } else {
+            const uint32x4_t u0 = vreinterpretq_u32_u8(p0);
+            const uint32x4_t u1 = vreinterpretq_u32_u8(p1);
+            const uint32x4_t u2 = vreinterpretq_u32_u8(p2);
+            const uint32x4_t u3 = vreinterpretq_u32_u8(p3);
+            const uint32x4_t t01_lo = vzip1q_u32(u0, u1);
+            const uint32x4_t t23_lo = vzip1q_u32(u2, u3);
+            const uint32x4_t t01_hi = vzip2q_u32(u0, u1);
+            const uint32x4_t t23_hi = vzip2q_u32(u2, u3);
+            vst1q_u8(dst_chunk + 0 * strip_stride,
+                     vreinterpretq_u8_u32(vcombine_u32(vget_low_u32(t01_lo),
+                                                       vget_low_u32(t23_lo))));
+            vst1q_u8(dst_chunk + 1 * strip_stride,
+                     vreinterpretq_u8_u32(vcombine_u32(vget_high_u32(t01_lo),
+                                                       vget_high_u32(t23_lo))));
+            vst1q_u8(dst_chunk + 2 * strip_stride,
+                     vreinterpretq_u8_u32(vcombine_u32(vget_low_u32(t01_hi),
+                                                       vget_low_u32(t23_hi))));
+            vst1q_u8(dst_chunk + 3 * strip_stride,
+                     vreinterpretq_u8_u32(vcombine_u32(vget_high_u32(t01_hi),
+                                                       vget_high_u32(t23_hi))));
+          }
+          dst_chunk += chunk_stride;
+        }
+
+        uint8_t* scale_out = out_block + block_weight_bytes;
+        const uint16_t s0 = unaligned_indexed_load_u16(scales, scale_base0 + b);
+        const uint16_t s1 = unaligned_indexed_load_u16(scales, scale_base1 + b);
+        const uint16_t s2 = unaligned_indexed_load_u16(scales, scale_base2 + b);
+        const uint16_t s3 = unaligned_indexed_load_u16(scales, scale_base3 + b);
+        unaligned_indexed_store_u16(scale_out, nr_idx + 0, s0);
+        unaligned_indexed_store_u16(scale_out, nr_idx + 1, s1);
+        unaligned_indexed_store_u16(scale_out, nr_idx + 2, s2);
+        unaligned_indexed_store_u16(scale_out, nr_idx + 3, s3);
+
+        sum0 += static_cast<float>(ksum0) * math_cvt_fp32_bf16(s0);
+        sum1 += static_cast<float>(ksum1) * math_cvt_fp32_bf16(s1);
+        sum2 += static_cast<float>(ksum2) * math_cvt_fp32_bf16(s2);
+        sum3 += static_cast<float>(ksum3) * math_cvt_fp32_bf16(s3);
+
+        src0 += block_k_bytes;
+        src1 += block_k_bytes;
+        src2 += block_k_bytes;
+        src3 += block_k_bytes;
+        out_block += packed_block_stride;
+      }
+
+      unaligned_indexed_store_f32(row_sums_out, nr_idx + 0, sum0);
+      unaligned_indexed_store_f32(row_sums_out, nr_idx + 1, sum1);
+      unaligned_indexed_store_f32(row_sums_out, nr_idx + 2, sum2);
+      unaligned_indexed_store_f32(row_sums_out, nr_idx + 3, sum3);
+
+      if (bias == nullptr) {
+        unaligned_indexed_store_f32(bias_out, nr_idx + 0, 0.0f);
+        unaligned_indexed_store_f32(bias_out, nr_idx + 1, 0.0f);
+        unaligned_indexed_store_f32(bias_out, nr_idx + 2, 0.0f);
+        unaligned_indexed_store_f32(bias_out, nr_idx + 3, 0.0f);
+      } else {
+        unaligned_indexed_store_f32(bias_out, nr_idx + 0,
+                                    unaligned_indexed_load_f32(bias, n0));
+        unaligned_indexed_store_f32(bias_out, nr_idx + 1,
+                                    unaligned_indexed_load_f32(bias, n1));
+        unaligned_indexed_store_f32(bias_out, nr_idx + 2,
+                                    unaligned_indexed_load_f32(bias, n2));
+        unaligned_indexed_store_f32(bias_out, nr_idx + 3,
+                                    unaligned_indexed_load_f32(bias, n3));
+      }
+    }
+    out_panel += packed_panel_stride;
+  }
+}
+}  // extern "C++"
+#endif  // XNN_ARCH_ARM64
+
 void xnn_pack_kai_qb4_weights_and_biases(
     uint32_t flags, const struct xnn_gemm_config* gemm_config,
     size_t input_channels, size_t output_channels, size_t groups,
@@ -3638,8 +3844,10 @@ void xnn_pack_kai_qb4_weights_and_biases(
   const struct xnn_qs8_qc4w_packing_params* xnn_params =
       reinterpret_cast<const struct xnn_qs8_qc4w_packing_params*>(params);
 
-  size_t rhs_stride = (k_stride + 1) / 2;
-  size_t blocks_per_row = (input_channels + block_size - 1) / block_size;
+  size_t rhs_stride = divide_round_up(k_stride, 2);
+  size_t blocks_per_row = divide_round_up(input_channels, block_size);
+  const float* kai_bias = reinterpret_cast<const float*>(
+      extra_data0 != nullptr ? extra_data0 : accumulator_init);
 
   if (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) {
     struct kai_rhs_pack_kxn_qsi4c32p_qsu4c32s1s0_params kai_params;
@@ -3650,39 +3858,80 @@ void xnn_pack_kai_qb4_weights_and_biases(
         groups, output_channels, input_channels, nr, kr, sr,
         /*bl=*/block_size,
         /*rhs=*/reinterpret_cast<const uint8_t*>(weights), rhs_stride,
-        /*bias=*/reinterpret_cast<const float*>(extra_data0),
+        /*bias=*/kai_bias,
         /*scale=*/reinterpret_cast<const uint16_t*>(extra_data1),
         /*scale_stride=*/blocks_per_row * sizeof(uint16_t),
-        /*rhs_packed*/ packed_weights_ptr,
+        /*rhs_packed=*/packed_weights_ptr,
         /*extra_bytes=*/0, &kai_params);
   } else {
-    // Repack the packing params.
-    struct kai_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0_params kai_params;
-    kai_params.lhs_zero_point = xnn_params->input_zero_point;
-    kai_params.rhs_zero_point = xnn_params->kernel_zero_point;
-    kai_params.scale_dt = kai_datatype::kai_dt_bf16;
-
-    kai_run_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0(
-        groups, output_channels, input_channels, nr, kr, sr,
-        /*bl=*/block_size,
-        /*rhs=*/reinterpret_cast<const uint8_t*>(weights), rhs_stride,
-        /*bias=*/reinterpret_cast<const float*>(extra_data0),
-        /*scale=*/reinterpret_cast<const uint16_t*>(extra_data1),
-        /*scale_stride=*/blocks_per_row * sizeof(uint16_t),
-        /*rhs_packed*/ packed_weights_ptr,
-        /*extra_bytes=*/0, &kai_params);
+    const uint8_t* rhs_u8 = reinterpret_cast<const uint8_t*>(weights);
+    const uint16_t* scales_u16 = reinterpret_cast<const uint16_t*>(extra_data1);
+    const size_t scale_stride = blocks_per_row * sizeof(uint16_t);
+    bool packed_with_neon = false;
+#if XNN_ARCH_ARM64
+    const uint32_t block_depth = kr / sr;
+    const bool signed_weights = xnn_params->kernel_zero_point == 0;
+    const bool can_use_neon =
+        groups == 1 && nr != 0 && (nr % 4) == 0 && block_size != 0 &&
+        (block_size % 32) == 0 && (input_channels % block_size) == 0 &&
+        k_stride >= input_channels && (block_size % kr) == 0 &&
+        (kr % sr) == 0 &&
+        (signed_weights || xnn_params->kernel_zero_point == 8) &&
+        xnn_params->input_zero_point == 1 &&
+        (output_channels == 0 || input_channels == 0 ||
+         (rhs_u8 != nullptr && scales_u16 != nullptr &&
+          packed_weights_ptr != nullptr));
+    if (can_use_neon && block_depth == 8) {
+      if (signed_weights) {
+        pack_kai_qb4_nxk_neon</*kSigned=*/true, /*kBlockDepth=*/8>(
+            output_channels, input_channels, nr, block_size, rhs_u8, rhs_stride,
+            kai_bias, scales_u16, packed_weights_ptr);
+      } else {
+        pack_kai_qb4_nxk_neon</*kSigned=*/false, /*kBlockDepth=*/8>(
+            output_channels, input_channels, nr, block_size, rhs_u8, rhs_stride,
+            kai_bias, scales_u16, packed_weights_ptr);
+      }
+      packed_with_neon = true;
+    } else if (can_use_neon && block_depth == 4) {
+      if (signed_weights) {
+        pack_kai_qb4_nxk_neon</*kSigned=*/true, /*kBlockDepth=*/4>(
+            output_channels, input_channels, nr, block_size, rhs_u8, rhs_stride,
+            kai_bias, scales_u16, packed_weights_ptr);
+      } else {
+        pack_kai_qb4_nxk_neon</*kSigned=*/false, /*kBlockDepth=*/4>(
+            output_channels, input_channels, nr, block_size, rhs_u8, rhs_stride,
+            kai_bias, scales_u16, packed_weights_ptr);
+      }
+      packed_with_neon = true;
+    }
+#endif  // XNN_ARCH_ARM64
+    if (!packed_with_neon) {
+      // Repack the packing params.
+      struct kai_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0_params kai_params;
+      kai_params.lhs_zero_point = xnn_params->input_zero_point;
+      kai_params.rhs_zero_point = xnn_params->kernel_zero_point;
+      kai_params.scale_dt = kai_datatype::kai_dt_bf16;
+      kai_run_rhs_pack_nxk_qsi4c32p_qsu4c32s1s0(
+          groups, output_channels, input_channels, nr, kr, sr,
+          /*bl=*/block_size,
+          /*rhs=*/rhs_u8, rhs_stride,
+          /*bias=*/kai_bias,
+          /*scale=*/scales_u16,
+          /*scale_stride=*/scale_stride,
+          /*rhs_packed=*/packed_weights_ptr,
+          /*extra_bytes=*/0, &kai_params);
+    }
   }
 
-  // init bias
-  size_t packed_k_stride = round_up_po2(input_channels, kr * sr);
-  if (1 < planes) {
-    input_channels = round_up_po2(input_channels, planes);
-    packed_k_stride = round_up_po2(input_channels, kr * sr * planes);
-    packed_k_stride = round_up_po2(packed_k_stride, 2) >> 1;
-  }
-  const size_t weights_stride = xnn_packed_stride_kai_qb4_weights_and_biases(
-      gemm_config, input_channels, block_size, packed_k_stride, 0);
-  if (accumulator_init != NULL) {
+  if (extra_data0 != nullptr && accumulator_init != nullptr) {
+    size_t packed_k_stride = round_up_po2(input_channels, kr * sr);
+    if (1 < planes) {
+      input_channels = round_up_po2(input_channels, planes);
+      packed_k_stride = round_up_po2(input_channels, kr * sr * planes);
+      packed_k_stride = round_up_po2(packed_k_stride, 2) >> 1;
+    }
+    const size_t weights_stride = xnn_packed_stride_kai_qb4_weights_and_biases(
+        gemm_config, input_channels, block_size, packed_k_stride, 0);
     void* weights_start = (void*)((uintptr_t)packed_weights_ptr +
                                   nr * (weights_stride - sizeof(float)));
     xnn_init_qs8_qc8w_scale_fp32_params(

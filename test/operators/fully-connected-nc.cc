@@ -3643,8 +3643,11 @@ TEST(FULLY_CONNECTED_NC_QP8_F32_QB4W, packing_scratch_oom) {
       EXPECT_EQ(live_allocs, 0u);
       EXPECT_EQ(live_aligned, 0u);
     }
-    // compute, convolution_op, and qb4_scratch each perform an allocation.
-    EXPECT_GE(fail_idx, 3u);
+    // compute and convolution_op always allocate; transposed weights (and
+    // packers without native signed NxK support) also allocate qb4_scratch.
+    const size_t min_allocs =
+        (test_case.flags & XNN_FLAG_TRANSPOSE_WEIGHTS) != 0 ? 3u : 2u;
+    EXPECT_GE(fail_idx, min_allocs);
     EXPECT_LT(fail_idx, 16u);
   }
 }
