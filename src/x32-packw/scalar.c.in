@@ -28,16 +28,22 @@ void xnn_x${BITS}_packw_gemm_goi_ukernel_x${NR}__scalar_${TYPE_SUFFIX}_u${KBLOCK
   size_t kr,
   size_t sr,
   size_t n_stride,
-  const ${WTYPE}* weights,
+  const void* weights_ptr,
   $if BITS == 8:
-    const int32_t* bias,
+    const void* bias_ptr,
   $else:
-    const ${WTYPE}* bias,
+    const void* bias_ptr,
   const void* scale,
-  ${WTYPE}* packed_weights,
+  void* packed_weights_ptr,
   size_t extra_bytes,
   const void* params)
 {
+  const ${WTYPE}* weights = (const ${WTYPE}*) weights_ptr;
+  $if BITS == 8:
+    const int32_t* bias = (const int32_t*) bias_ptr;
+  $else:
+    const ${WTYPE}* bias = (const ${WTYPE}*) bias_ptr;
+  ${WTYPE}* packed_weights = (${WTYPE}*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);

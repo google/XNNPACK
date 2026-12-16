@@ -25,13 +25,16 @@ void xnn_x8_packw_gemm_gio_ukernel_x8__scalar(
   size_t kr,
   size_t sr,
   size_t k_stride,
-  const int8_t* weights,
-  const uint32_t* bias,
+  const void* weights_ptr,
+  const void* bias_ptr,
   const void* scale,
-  int8_t* packed_weights,
+  void* packed_weights_ptr,
   size_t extra_bytes,
   const void* params)
 {
+  const int8_t* weights = (const int8_t*) weights_ptr;
+  const uint32_t* bias = (const uint32_t*) bias_ptr;
+  int8_t* packed_weights = (int8_t*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);

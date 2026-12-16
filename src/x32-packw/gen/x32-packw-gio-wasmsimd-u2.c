@@ -27,13 +27,16 @@ void xnn_x32_packw_gemm_gio_ukernel_x4__wasmsimd_u2(
   size_t kr,                 // unused - must be 1
   size_t sr,                 // unused - must be 1
   size_t k_stride,           // Elements per row (typically same as nc)
-  const uint32_t* weights,   // Weights to pack. unaligned, unpadded
-  const uint32_t* bias,      // Bias to pack. unaligned, unpadded, can be NULL
+  const void* weights_ptr,   // Weights to pack. unaligned, unpadded
+  const void* bias_ptr,      // Bias to pack. unaligned, unpadded, can be NULL
   const void* scale,         // unused
-  uint32_t* packed_weights,  // packed weights output buffer - aligned, padded
+  void* packed_weights_ptr,  // packed weights output buffer - aligned, padded
   size_t extra_bytes,        // number of extra bytes between weights. aligned
   const void* params)        // unused
 {
+  const uint32_t* weights = (const uint32_t*) weights_ptr;
+  const uint32_t* bias = (const uint32_t*) bias_ptr;
+  uint32_t* packed_weights = (uint32_t*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);
@@ -120,13 +123,16 @@ void xnn_x32_packw_gemm_gio_ukernel_x8__wasmsimd_u2(
   size_t kr,                 // unused - must be 1
   size_t sr,                 // unused - must be 1
   size_t k_stride,           // Elements per row (typically same as nc)
-  const uint32_t* weights,   // Weights to pack. unaligned, unpadded
-  const uint32_t* bias,      // Bias to pack. unaligned, unpadded, can be NULL
+  const void* weights_ptr,   // Weights to pack. unaligned, unpadded
+  const void* bias_ptr,      // Bias to pack. unaligned, unpadded, can be NULL
   const void* scale,         // unused
-  uint32_t* packed_weights,  // packed weights output buffer - aligned, padded
+  void* packed_weights_ptr,  // packed weights output buffer - aligned, padded
   size_t extra_bytes,        // number of extra bytes between weights. aligned
   const void* params)        // unused
 {
+  const uint32_t* weights = (const uint32_t*) weights_ptr;
+  const uint32_t* bias = (const uint32_t*) bias_ptr;
+  uint32_t* packed_weights = (uint32_t*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);
@@ -228,13 +234,16 @@ void xnn_x32_packw_gemm_gio_ukernel_x12__wasmsimd_u2(
   size_t kr,                 // unused - must be 1
   size_t sr,                 // unused - must be 1
   size_t k_stride,           // Elements per row (typically same as nc)
-  const uint32_t* weights,   // Weights to pack. unaligned, unpadded
-  const uint32_t* bias,      // Bias to pack. unaligned, unpadded, can be NULL
+  const void* weights_ptr,   // Weights to pack. unaligned, unpadded
+  const void* bias_ptr,      // Bias to pack. unaligned, unpadded, can be NULL
   const void* scale,         // unused
-  uint32_t* packed_weights,  // packed weights output buffer - aligned, padded
+  void* packed_weights_ptr,  // packed weights output buffer - aligned, padded
   size_t extra_bytes,        // number of extra bytes between weights. aligned
   const void* params)        // unused
 {
+  const uint32_t* weights = (const uint32_t*) weights_ptr;
+  const uint32_t* bias = (const uint32_t*) bias_ptr;
+  uint32_t* packed_weights = (uint32_t*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);
@@ -351,13 +360,16 @@ void xnn_x32_packw_gemm_gio_ukernel_x16__wasmsimd_u2(
   size_t kr,                 // unused - must be 1
   size_t sr,                 // unused - must be 1
   size_t k_stride,           // Elements per row (typically same as nc)
-  const uint32_t* weights,   // Weights to pack. unaligned, unpadded
-  const uint32_t* bias,      // Bias to pack. unaligned, unpadded, can be NULL
+  const void* weights_ptr,   // Weights to pack. unaligned, unpadded
+  const void* bias_ptr,      // Bias to pack. unaligned, unpadded, can be NULL
   const void* scale,         // unused
-  uint32_t* packed_weights,  // packed weights output buffer - aligned, padded
+  void* packed_weights_ptr,  // packed weights output buffer - aligned, padded
   size_t extra_bytes,        // number of extra bytes between weights. aligned
   const void* params)        // unused
 {
+  const uint32_t* weights = (const uint32_t*) weights_ptr;
+  const uint32_t* bias = (const uint32_t*) bias_ptr;
+  uint32_t* packed_weights = (uint32_t*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);

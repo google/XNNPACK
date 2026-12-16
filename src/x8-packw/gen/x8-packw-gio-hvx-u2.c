@@ -28,13 +28,16 @@ void xnn_x8_packw_gemm_gio_ukernel_x128__hvx_u2(
   size_t kr,                 // unused - must be 1
   size_t sr,                 // unused - must be 1
   size_t k_stride,           // Elements per row (typically same as nc)
-  const int8_t* weights,     // Weights to pack. unaligned, unpadded
-  const uint32_t* bias,      // Bias to pack. unaligned, unpadded, can be NULL
+  const void* weights_ptr,     // Weights to pack. unaligned, unpadded
+  const void* bias_ptr,      // Bias to pack. unaligned, unpadded, can be NULL
   const void* scale,         // unused
-  int8_t* packed_weights,    // packed weights output buffer - aligned, padded
+  void* packed_weights_ptr,    // packed weights output buffer - aligned, padded
   size_t extra_bytes,        // number of extra bytes between weights. aligned
   const void* params)        // unused
 {
+  const int8_t* weights = (const int8_t*) weights_ptr;
+  const uint32_t* bias = (const uint32_t*) bias_ptr;
+  int8_t* packed_weights = (int8_t*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);
@@ -122,13 +125,16 @@ void xnn_x8_packw_gemm_gio_ukernel_x256__hvx_u2(
   size_t kr,                 // unused - must be 1
   size_t sr,                 // unused - must be 1
   size_t k_stride,           // Elements per row (typically same as nc)
-  const int8_t* weights,     // Weights to pack. unaligned, unpadded
-  const uint32_t* bias,      // Bias to pack. unaligned, unpadded, can be NULL
+  const void* weights_ptr,     // Weights to pack. unaligned, unpadded
+  const void* bias_ptr,      // Bias to pack. unaligned, unpadded, can be NULL
   const void* scale,         // unused
-  int8_t* packed_weights,    // packed weights output buffer - aligned, padded
+  void* packed_weights_ptr,    // packed weights output buffer - aligned, padded
   size_t extra_bytes,        // number of extra bytes between weights. aligned
   const void* params)        // unused
 {
+  const int8_t* weights = (const int8_t*) weights_ptr;
+  const uint32_t* bias = (const uint32_t*) bias_ptr;
+  int8_t* packed_weights = (int8_t*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);

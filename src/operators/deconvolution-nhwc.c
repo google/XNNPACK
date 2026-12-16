@@ -896,31 +896,31 @@ static enum xnn_status setup_packing_params_qu8(
       .kernel_zero_point = context->kernel_zero_point,
   };
   context->packing_params = &context->packing_params_;
-  context->pack_conv_goki_w = (xnn_pack_conv_goki_w_fn)xnn_pack_qu8_conv_goki_w;
+  context->pack_conv_goki_w = xnn_pack_qu8_conv_goki_w;
   context->pack_deconv_goki_w =
-      (xnn_pack_deconv_goki_w_fn)xnn_pack_qu8_deconv_goki_w;
+      xnn_pack_qu8_deconv_goki_w;
   return xnn_status_success;
 }
 
 static enum xnn_status setup_packing_params_f16(
     const struct deconv2d_variant* variant, struct deconv2d_context* context) {
-  context->pack_conv_goki_w = (xnn_pack_conv_goki_w_fn)xnn_pack_f16_conv_goki_w;
+  context->pack_conv_goki_w = xnn_pack_f16_conv_goki_w;
   context->pack_deconv_goki_w =
-      (xnn_pack_deconv_goki_w_fn)xnn_pack_f16_deconv_goki_w;
+      xnn_pack_f16_deconv_goki_w;
   if (context->flags & XNN_FLAG_FP32_STATIC_WEIGHTS) {
     context->pack_conv_goki_w =
-        (xnn_pack_conv_goki_w_fn)xnn_pack_f32_to_f16_conv_goki_w;
+        xnn_pack_f32_to_f16_conv_goki_w;
     context->pack_deconv_goki_w =
-        (xnn_pack_deconv_goki_w_fn)xnn_pack_f32_to_f16_deconv_goki_w;
+        xnn_pack_f32_to_f16_deconv_goki_w;
   }
   return xnn_status_success;
 }
 
 static enum xnn_status setup_packing_params_f32(
     const struct deconv2d_variant* variant, struct deconv2d_context* context) {
-  context->pack_conv_goki_w = (xnn_pack_conv_goki_w_fn)xnn_pack_f32_conv_goki_w;
+  context->pack_conv_goki_w = xnn_pack_f32_conv_goki_w;
   context->pack_deconv_goki_w =
-      (xnn_pack_deconv_goki_w_fn)xnn_pack_f32_deconv_goki_w;
+      xnn_pack_f32_deconv_goki_w;
   return xnn_status_success;
 }
 
@@ -930,9 +930,9 @@ static enum xnn_status setup_packing_params_qx8_f32_qc8w(
       .input_zero_point = 1,
   };
   context->packing_params = &context->packing_params_;
-  context->pack_conv_goki_w = (xnn_pack_conv_goki_w_fn)xnn_pack_qs8_conv_goki_w;
+  context->pack_conv_goki_w = xnn_pack_qs8_conv_goki_w;
   context->pack_deconv_goki_w =
-      (xnn_pack_deconv_goki_w_fn)xnn_pack_qs8_deconv_goki_w;
+      xnn_pack_qs8_deconv_goki_w;
   context->extra_weights_bytes = sizeof(float) * 2;
   return xnn_status_success;
 }
