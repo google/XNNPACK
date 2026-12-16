@@ -23,7 +23,7 @@ namespace {
     XNN_ENABLE_ARM_SME_ACLE
 
 using PackLhFn = void (*)(size_t, size_t, size_t, size_t, size_t, size_t,
-                          const int8_t*, size_t, void*);
+                          const void*, size_t, void*);
 using PackLhSizeFn = size_t (*)(size_t, size_t, size_t, size_t, size_t);
 using PackLhOffsetFn = size_t (*)(size_t, size_t, size_t, size_t, size_t);
 

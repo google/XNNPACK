@@ -3546,8 +3546,7 @@ void GemmMicrokernelTester::Test_PF16(
   const struct xnn_pack_lh_config* pack_lh_config =
       xnn_init_x16_pack_lh_config();
   ASSERT_NE(pack_lh_config, nullptr);
-  Test_PF16(gemm, init_minmax_params,
-            (xnn_x16_pack_lh_ukernel_fn)pack_lh_config->pack_lh_fn,
+  Test_PF16(gemm, init_minmax_params, pack_lh_config->pack_lh_fn,
             pack_lh_config->size_fn, pack, packed_stride);
 }
 
@@ -3681,8 +3680,7 @@ void GemmMicrokernelTester::Test_PQS8(
   const struct xnn_pack_lh_config* pack_lh_config =
       xnn_init_x8_pack_lh_config();
   ASSERT_NE(pack_lh_config, nullptr);
-  Test_PQS8(gemm, init_minmax_params,
-            (xnn_x8_pack_lh_ukernel_fn)pack_lh_config->pack_lh_fn,
+  Test_PQS8(gemm, init_minmax_params, pack_lh_config->pack_lh_fn,
             pack_lh_config->size_fn, pack, packed_stride);
 }
 
@@ -3842,8 +3840,7 @@ void GemmMicrokernelTester::Test_PQS8QC4W(
   const struct xnn_pack_lh_config* pack_lh_config =
       xnn_init_x8_pack_lh_config();
   ASSERT_NE(pack_lh_config, nullptr);
-  Test_PQS8QC4W(gemm, init_minmax_params,
-                (xnn_x8_pack_lh_ukernel_fn)pack_lh_config->pack_lh_fn,
+  Test_PQS8QC4W(gemm, init_minmax_params, pack_lh_config->pack_lh_fn,
                 pack_lh_config->size_fn, pack, packed_stride, requantize);
 }
 

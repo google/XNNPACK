@@ -23,10 +23,11 @@
 // with a name that is recognized by our tooling.
 void xnn_x16_pack_lh_ukernel__neonsme(size_t m, size_t k, size_t mr_packed,
                                        size_t kr, size_t sr, size_t m_idx_start,
-                                       const xnn_float16* XNN_RESTRICT lhs,
+                                       const void* XNN_RESTRICT lhs_ptr,
                                        size_t lhs_stride,
                                        void* XNN_RESTRICT lhs_packed) {
 #if XNN_ENABLE_KLEIDIAI
+  const xnn_float16* lhs = (const xnn_float16*) lhs_ptr;
   if (mr_packed == 1) {
     memcpy(lhs_packed, lhs, sizeof(xnn_float16) * k);
   } else {

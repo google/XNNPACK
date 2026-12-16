@@ -663,9 +663,10 @@ static void x8_packlh_m_large_sme2_impl(
 
 void xnn_x8_pack_lh_ukernel__sme2(
     size_t m, size_t k, size_t mr, size_t kr, size_t sr, size_t m_idx_start,
-    const int8_t* XNN_RESTRICT lhs, size_t lhs_stride,
+    const void* XNN_RESTRICT lhs_ptr, size_t lhs_stride,
     void* XNN_RESTRICT lhs_packed)
 {
+  const int8_t* lhs = (const int8_t*) lhs_ptr;
   assert(kr == 4);
   assert(sr == 1);
   assert(mr == 1 || mr == 2 * svcntsw());

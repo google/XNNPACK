@@ -331,9 +331,9 @@ const xnn_pack_lh_config* xnn_init_f16_qdint8_pack_lh_config() {
   }
   static const xnn_pack_lh_config config = []() {
     xnn_pack_lh_config config = {};
-    config.pack_lh_fn = (xnn_pack_lh_ukernel_fn)xnn_pack_lh_f16_qdint8;
-    config.size_fn = (xnn_pack_lh_size_fn)xnn_pack_lh_fx_qd8_packed_size;
-    config.offset_fn = (xnn_pack_lh_offset_fn)xnn_pack_lh_fx_qd8_packed_offset;
+    config.pack_lh_fn = xnn_pack_lh_f16_qdint8;
+    config.size_fn = xnn_pack_lh_fx_qd8_packed_size;
+    config.offset_fn = xnn_pack_lh_fx_qd8_packed_offset;
     config.log2_input_element_size = XNN_LOG2_SIZEOF_FLOAT16;
     config.log2_packed_element_size = 0;
     return config;
@@ -349,9 +349,9 @@ const xnn_pack_lh_config* xnn_init_bf16_qdint8_pack_lh_config() {
   }
   static const xnn_pack_lh_config config = []() {
     xnn_pack_lh_config config = {};
-    config.pack_lh_fn = (xnn_pack_lh_ukernel_fn)xnn_pack_lh_bf16_qdint8;
-    config.size_fn = (xnn_pack_lh_size_fn)xnn_pack_lh_fx_qd8_packed_size;
-    config.offset_fn = (xnn_pack_lh_offset_fn)xnn_pack_lh_fx_qd8_packed_offset;
+    config.pack_lh_fn = xnn_pack_lh_bf16_qdint8;
+    config.size_fn = xnn_pack_lh_fx_qd8_packed_size;
+    config.offset_fn = xnn_pack_lh_fx_qd8_packed_offset;
     config.log2_input_element_size = XNN_LOG2_SIZEOF_BFLOAT16;
     config.log2_packed_element_size = 0;
     return config;
@@ -367,9 +367,9 @@ const xnn_pack_lh_config* xnn_init_bf16_qduint8_pack_lh_config() {
   }
   static const xnn_pack_lh_config config = []() {
     xnn_pack_lh_config config = {};
-    config.pack_lh_fn = (xnn_pack_lh_ukernel_fn)xnn_pack_lh_bf16_qduint8;
-    config.size_fn = (xnn_pack_lh_size_fn)xnn_pack_lh_fx_qd8_packed_size;
-    config.offset_fn = (xnn_pack_lh_offset_fn)xnn_pack_lh_fx_qd8_packed_offset;
+    config.pack_lh_fn = xnn_pack_lh_bf16_qduint8;
+    config.size_fn = xnn_pack_lh_fx_qd8_packed_size;
+    config.offset_fn = xnn_pack_lh_fx_qd8_packed_offset;
     config.log2_input_element_size = XNN_LOG2_SIZEOF_BFLOAT16;
     config.log2_packed_element_size = 0;
     return config;
@@ -385,11 +385,11 @@ const xnn_pack_lh_config* xnn_init_f16_qdint8_row_sums_pack_lh_config() {
   }
   static const xnn_pack_lh_config config = []() {
     xnn_pack_lh_config config = {};
-    config.pack_lh_fn = (xnn_pack_lh_ukernel_fn)xnn_pack_lh_f16_qdint8_qc2w;
+    config.pack_lh_fn = xnn_pack_lh_f16_qdint8_qc2w;
     config.size_fn =
-        (xnn_pack_lh_size_fn)xnn_pack_lh_fx_qd8_row_sums_packed_size;
+        xnn_pack_lh_fx_qd8_row_sums_packed_size;
     config.offset_fn =
-        (xnn_pack_lh_offset_fn)xnn_pack_lh_fx_qd8_qc2w_packed_offset;
+        xnn_pack_lh_fx_qd8_qc2w_packed_offset;
     config.log2_input_element_size = XNN_LOG2_SIZEOF_FLOAT16;
     config.log2_packed_element_size = 0;
     return config;
@@ -405,11 +405,11 @@ const xnn_pack_lh_config* xnn_init_f16_qduint8_row_sums_pack_lh_config() {
   }
   static const xnn_pack_lh_config config = []() {
     xnn_pack_lh_config config = {};
-    config.pack_lh_fn = (xnn_pack_lh_ukernel_fn)xnn_pack_lh_f16_qduint8_qc2w;
+    config.pack_lh_fn = xnn_pack_lh_f16_qduint8_qc2w;
     config.size_fn =
-        (xnn_pack_lh_size_fn)xnn_pack_lh_fx_qd8_row_sums_packed_size;
+        xnn_pack_lh_fx_qd8_row_sums_packed_size;
     config.offset_fn =
-        (xnn_pack_lh_offset_fn)xnn_pack_lh_fx_qd8_qc2w_packed_offset;
+        xnn_pack_lh_fx_qd8_qc2w_packed_offset;
     config.log2_input_element_size = XNN_LOG2_SIZEOF_FLOAT16;
     config.log2_packed_element_size = 0;
     return config;
@@ -425,9 +425,9 @@ const xnn_pack_lh_config* xnn_init_f16_qduint8_pack_lh_config() {
   }
   static const xnn_pack_lh_config config = []() {
     xnn_pack_lh_config config = {};
-    config.pack_lh_fn = (xnn_pack_lh_ukernel_fn)xnn_pack_lh_f16_qduint8;
-    config.size_fn = (xnn_pack_lh_size_fn)xnn_pack_lh_fx_qd8_packed_size;
-    config.offset_fn = (xnn_pack_lh_offset_fn)xnn_pack_lh_fx_qd8_packed_offset;
+    config.pack_lh_fn = xnn_pack_lh_f16_qduint8;
+    config.size_fn = xnn_pack_lh_fx_qd8_packed_size;
+    config.offset_fn = xnn_pack_lh_fx_qd8_packed_offset;
     config.log2_input_element_size = XNN_LOG2_SIZEOF_FLOAT16;
     config.log2_packed_element_size = 0;
     return config;
@@ -443,9 +443,9 @@ const xnn_pack_lh_config* xnn_init_f32_qdint8_pack_lh_config() {
   }
   static const xnn_pack_lh_config config = []() {
     xnn_pack_lh_config config = {};
-    config.pack_lh_fn = (xnn_pack_lh_ukernel_fn)xnn_pack_lh_f32_qdint8;
-    config.size_fn = (xnn_pack_lh_size_fn)xnn_pack_lh_fx_qd8_packed_size;
-    config.offset_fn = (xnn_pack_lh_offset_fn)xnn_pack_lh_fx_qd8_packed_offset;
+    config.pack_lh_fn = xnn_pack_lh_f32_qdint8;
+    config.size_fn = xnn_pack_lh_fx_qd8_packed_size;
+    config.offset_fn = xnn_pack_lh_fx_qd8_packed_offset;
     config.log2_input_element_size = XNN_LOG2_SIZEOF_FLOAT;
     config.log2_packed_element_size = 0;
     return config;
@@ -461,11 +461,11 @@ const xnn_pack_lh_config* xnn_init_f32_qdint8_row_sums_pack_lh_config() {
   }
   static const xnn_pack_lh_config config = []() {
     xnn_pack_lh_config config = {};
-    config.pack_lh_fn = (xnn_pack_lh_ukernel_fn)xnn_pack_lh_f32_qdint8_qc2w;
+    config.pack_lh_fn = xnn_pack_lh_f32_qdint8_qc2w;
     config.size_fn =
-        (xnn_pack_lh_size_fn)xnn_pack_lh_fx_qd8_row_sums_packed_size;
+        xnn_pack_lh_fx_qd8_row_sums_packed_size;
     config.offset_fn =
-        (xnn_pack_lh_offset_fn)xnn_pack_lh_fx_qd8_qc2w_packed_offset;
+        xnn_pack_lh_fx_qd8_qc2w_packed_offset;
     config.log2_input_element_size = XNN_LOG2_SIZEOF_FLOAT;
     config.log2_packed_element_size = 0;
     return config;
@@ -481,11 +481,11 @@ const xnn_pack_lh_config* xnn_init_f32_qduint8_row_sums_pack_lh_config() {
   }
   static const xnn_pack_lh_config config = []() {
     xnn_pack_lh_config config = {};
-    config.pack_lh_fn = (xnn_pack_lh_ukernel_fn)xnn_pack_lh_f32_qduint8_qc2w;
+    config.pack_lh_fn = xnn_pack_lh_f32_qduint8_qc2w;
     config.size_fn =
-        (xnn_pack_lh_size_fn)xnn_pack_lh_fx_qd8_row_sums_packed_size;
+        xnn_pack_lh_fx_qd8_row_sums_packed_size;
     config.offset_fn =
-        (xnn_pack_lh_offset_fn)xnn_pack_lh_fx_qd8_qc2w_packed_offset;
+        xnn_pack_lh_fx_qd8_qc2w_packed_offset;
     config.log2_input_element_size = XNN_LOG2_SIZEOF_FLOAT;
     config.log2_packed_element_size = 0;
     return config;
@@ -501,9 +501,9 @@ const xnn_pack_lh_config* xnn_init_f32_qduint8_pack_lh_config() {
   }
   static const xnn_pack_lh_config config = []() {
     xnn_pack_lh_config config = {};
-    config.pack_lh_fn = (xnn_pack_lh_ukernel_fn)xnn_pack_lh_f32_qduint8;
-    config.size_fn = (xnn_pack_lh_size_fn)xnn_pack_lh_fx_qd8_packed_size;
-    config.offset_fn = (xnn_pack_lh_offset_fn)xnn_pack_lh_fx_qd8_packed_offset;
+    config.pack_lh_fn = xnn_pack_lh_f32_qduint8;
+    config.size_fn = xnn_pack_lh_fx_qd8_packed_size;
+    config.offset_fn = xnn_pack_lh_fx_qd8_packed_offset;
     config.log2_input_element_size = XNN_LOG2_SIZEOF_FLOAT;
     config.log2_packed_element_size = 0;
     return config;

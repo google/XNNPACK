@@ -423,9 +423,10 @@ static void xnn_x16_packlh_mr2_kr2__sme2(
 
 void xnn_x16_pack_lh_ukernel__sme2(
     size_t m, size_t k_f16, size_t mr, size_t kr, size_t sr, size_t m_idx_start,
-    const xnn_float16* XNN_RESTRICT lhs_fp16, size_t lhs_stride,
+    const void* XNN_RESTRICT lhs_fp16_ptr, size_t lhs_stride,
     void* XNN_RESTRICT lhs_packed_fp16)
 {
+  const xnn_float16* lhs_fp16 = (const xnn_float16*) lhs_fp16_ptr;
   const size_t k = k_f16;
   const uint16_t* lhs = (const uint16_t*) lhs_fp16;
   uint16_t* lhs_packed = (uint16_t*) lhs_packed_fp16;
