@@ -1053,14 +1053,7 @@ bool ynn_traceme_enabled() {
 
 // Slinky will automatically place allocates on the stack if the allocation is
 // smaller than this threshold.
-#if defined(__linux__) && !defined(__GLIBC__) && !defined(__ANDROID__)
-// Non-glibc/non-Bionic Linux libcs (e.g. musl) default to a 128 KiB thread
-// stack, which overflows when multiple 64 KiB allocations are nested on the
-// stack. Use Slinky's default 4 KiB threshold there.
-constexpr size_t auto_stack_threshold = 4 * 1024;
-#else
 constexpr size_t auto_stack_threshold = 64 * 1024;
-#endif
 
 void init_context(slinky::eval_context& ctx) {
   // `get_dot_cost_models` is expensive due to a syscall to learn the current
