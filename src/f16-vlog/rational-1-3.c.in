@@ -56,10 +56,12 @@ $for BATCH_TILE in BATCH_TILES:
 
   void xnn_f16_vlog_ukernel__${ARCH}_rational_1_3_${DIV.lower()}_u${BATCH_TILE}(
       size_t batch,
-      const xnn_float16* input,
-      xnn_float16* output,
-      const struct xnn_f16_default_params* unused_params)
+      const void* input_ptr,
+      void* output_ptr,
+      const void* unused_params)
   {
+    const xnn_float16* input = (const xnn_float16*) input_ptr;
+    xnn_float16* output = (xnn_float16*) output_ptr;
     assert(batch != 0);
     assert(batch % sizeof(uint16_t) == 0);
     assert(input != NULL);

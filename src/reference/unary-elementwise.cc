@@ -30,8 +30,12 @@ namespace {
 // all possible operators and datatypes with reasonable performance. We just
 // intend to give the compiler a reasonable chance at optimizing them.
 template <typename TIn, typename TOut, typename Operator>
-void unary_ukernel_unquantized(size_t input_batch_size_bytes, const TIn* x,
-                               TOut* y, const xnn_unary_uparams* params) {
+void unary_ukernel_unquantized(size_t input_batch_size_bytes, const void* x_ptr,
+                               void* y_ptr, const void* params_ptr) {
+  const TIn* x = static_cast<const TIn*>(x_ptr);
+  TOut* y = static_cast<TOut*>(y_ptr);
+  const xnn_unary_uparams* params =
+      static_cast<const xnn_unary_uparams*>(params_ptr);
   const size_t batch_size = input_batch_size_bytes / sizeof(TIn);
   Operator op(params);
   for (size_t i = 0; i < batch_size; ++i) {
@@ -40,8 +44,13 @@ void unary_ukernel_unquantized(size_t input_batch_size_bytes, const TIn* x,
 }
 
 template <typename TIn, typename TOut, typename Operator>
-void unary_ukernel_quantized_input(size_t input_batch_size_bytes, const TIn* x,
-                                   TOut* y, const xnn_unary_uparams* params) {
+void unary_ukernel_quantized_input(size_t input_batch_size_bytes,
+                                   const void* x_ptr, void* y_ptr,
+                                   const void* params_ptr) {
+  const TIn* x = static_cast<const TIn*>(x_ptr);
+  TOut* y = static_cast<TOut*>(y_ptr);
+  const xnn_unary_uparams* params =
+      static_cast<const xnn_unary_uparams*>(params_ptr);
   const size_t batch_size = input_batch_size_bytes / sizeof(TIn);
   Operator op(params);
   for (size_t i = 0; i < batch_size; ++i) {
@@ -52,8 +61,13 @@ void unary_ukernel_quantized_input(size_t input_batch_size_bytes, const TIn* x,
 }
 
 template <typename TIn, typename TOut, typename Operator>
-void unary_ukernel_quantized_output(size_t input_batch_size_bytes, const TIn* x,
-                                    TOut* y, const xnn_unary_uparams* params) {
+void unary_ukernel_quantized_output(size_t input_batch_size_bytes,
+                                    const void* x_ptr, void* y_ptr,
+                                    const void* params_ptr) {
+  const TIn* x = static_cast<const TIn*>(x_ptr);
+  TOut* y = static_cast<TOut*>(y_ptr);
+  const xnn_unary_uparams* params =
+      static_cast<const xnn_unary_uparams*>(params_ptr);
   const size_t batch_size = input_batch_size_bytes / sizeof(TIn);
   Operator op(params);
   for (size_t i = 0; i < batch_size; ++i) {
@@ -64,8 +78,12 @@ void unary_ukernel_quantized_output(size_t input_batch_size_bytes, const TIn* x,
 }
 
 template <typename TIn, typename TOut, typename Operator>
-void unary_ukernel_quantized(size_t input_batch_size_bytes, const TIn* x,
-                             TOut* y, const xnn_unary_uparams* params) {
+void unary_ukernel_quantized(size_t input_batch_size_bytes, const void* x_ptr,
+                             void* y_ptr, const void* params_ptr) {
+  const TIn* x = static_cast<const TIn*>(x_ptr);
+  TOut* y = static_cast<TOut*>(y_ptr);
+  const xnn_unary_uparams* params =
+      static_cast<const xnn_unary_uparams*>(params_ptr);
   const size_t batch_size = input_batch_size_bytes / sizeof(TIn);
   Operator op(params);
   for (size_t i = 0; i < batch_size; ++i) {
@@ -99,7 +117,7 @@ template <typename Operator, typename T>
 const xnn_unary_elementwise_config* get_config(T) {
   static_assert(!xnnpack::is_quantized<T>::value, "");
   static xnn_unary_elementwise_config config = {
-      (xnn_vunary_ukernel_fn)unary_ukernel_unquantized<T, T, Operator>,
+      unary_ukernel_unquantized<T, T, Operator>,
       init_reference_unary_params,
   };
   return &config;
@@ -108,7 +126,7 @@ const xnn_unary_elementwise_config* get_config(T) {
 template <typename Operator, typename T>
 const xnn_unary_elementwise_config* get_config(xnnpack::quantized<T>) {
   static xnn_unary_elementwise_config config = {
-      (xnn_vunary_ukernel_fn)unary_ukernel_quantized<
+      unary_ukernel_quantized<
           xnnpack::quantized<T>, xnnpack::quantized<T>, Operator>,
       init_reference_unary_params,
   };
@@ -141,7 +159,7 @@ template <typename TIn, typename TOut>
 const xnn_unary_elementwise_config* get_convert_config(
     xnnpack::quantized<TIn>, xnnpack::quantized<TOut>) {
   static xnn_unary_elementwise_config config = {
-      (xnn_vunary_ukernel_fn)unary_ukernel_quantized<xnnpack::quantized<TIn>,
+      unary_ukernel_quantized<xnnpack::quantized<TIn>,
                                                      xnnpack::quantized<TOut>,
                                                      ConvertOp<float, float>>,
       init_reference_unary_params,
@@ -154,7 +172,7 @@ const xnn_unary_elementwise_config* get_convert_config(xnnpack::quantized<TIn>,
                                                        TOut) {
   static_assert(!xnnpack::is_quantized<TOut>::value, "");
   static xnn_unary_elementwise_config config = {
-      (xnn_vunary_ukernel_fn)unary_ukernel_quantized_input<
+      unary_ukernel_quantized_input<
           xnnpack::quantized<TIn>, TOut, ConvertOp<float, TOut>>,
       init_reference_unary_params,
   };
@@ -166,7 +184,7 @@ const xnn_unary_elementwise_config* get_convert_config(
     TIn, xnnpack::quantized<TOut>) {
   static_assert(!xnnpack::is_quantized<TIn>::value, "");
   static xnn_unary_elementwise_config config = {
-      (xnn_vunary_ukernel_fn)unary_ukernel_quantized_output<
+      unary_ukernel_quantized_output<
           TIn, xnnpack::quantized<TOut>, ConvertOp<TIn, float>>,
       init_reference_unary_params,
   };
@@ -178,8 +196,7 @@ const xnn_unary_elementwise_config* get_convert_config(TIn, TOut) {
   static_assert(!xnnpack::is_quantized<TIn>::value, "");
   static_assert(!xnnpack::is_quantized<TOut>::value, "");
   static xnn_unary_elementwise_config config = {
-      (xnn_vunary_ukernel_fn)
-          unary_ukernel_unquantized<TIn, TOut, ConvertOp<TIn, TOut>>,
+      unary_ukernel_unquantized<TIn, TOut, ConvertOp<TIn, TOut>>,
       init_reference_unary_params,
   };
   return &config;

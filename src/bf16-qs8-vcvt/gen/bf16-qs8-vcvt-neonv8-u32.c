@@ -23,10 +23,13 @@
 
 void xnn_bf16_qs8_vcvt_ukernel__neonv8_u32(
     size_t batch,
-    const xnn_bfloat16* input,
-    int8_t* output,
-    const struct xnn_bf16_qs8_cvt_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const xnn_bfloat16* input = (const xnn_bfloat16*) input_ptr;
+  int8_t* output = (int8_t*) output_ptr;
+  const struct xnn_bf16_qs8_cvt_params* params = (const struct xnn_bf16_qs8_cvt_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_bfloat16) == 0);
   assert(input != NULL);

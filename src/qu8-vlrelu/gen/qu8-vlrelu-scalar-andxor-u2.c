@@ -20,10 +20,13 @@
 
 void xnn_qu8_vlrelu_ukernel__scalar_andxor_u2(
     size_t batch,
-    const uint8_t* input,
-    uint8_t* output,
-    const struct xnn_qu8_lrelu_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const uint8_t* input = (const uint8_t*) input_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
+  const struct xnn_qu8_lrelu_params* params = (const struct xnn_qu8_lrelu_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint8_t) == 0);
   assert(input != NULL);

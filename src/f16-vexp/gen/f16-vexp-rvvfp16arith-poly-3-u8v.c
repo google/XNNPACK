@@ -41,10 +41,12 @@ static XNN_INLINE vfloat16m8_t xnn_qd_round_f16(vfloat16m8_t vx, size_t vl) {
 
 void xnn_f16_vexp_ukernel__rvvfp16arith_poly_3_u8v(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
   assert(input != NULL);

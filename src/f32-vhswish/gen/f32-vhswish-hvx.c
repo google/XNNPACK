@@ -20,10 +20,12 @@
 
 void xnn_f32_vhswish_ukernel__hvx_u32(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -56,10 +58,12 @@ void xnn_f32_vhswish_ukernel__hvx_u32(
 
 void xnn_f32_vhswish_ukernel__hvx_u64(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -113,10 +117,12 @@ void xnn_f32_vhswish_ukernel__hvx_u64(
 
 void xnn_f32_vhswish_ukernel__hvx_u128(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

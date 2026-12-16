@@ -20,10 +20,12 @@
 
 void xnn_f32_vlog_ukernel__scalar_log_u1(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -37,10 +39,12 @@ void xnn_f32_vlog_ukernel__scalar_log_u1(
 }
 void xnn_f32_vlog_ukernel__scalar_log_u2(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -66,10 +70,12 @@ void xnn_f32_vlog_ukernel__scalar_log_u2(
 }
 void xnn_f32_vlog_ukernel__scalar_log_u4(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

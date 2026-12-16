@@ -20,10 +20,12 @@
 
 void xnn_f32_f16_vcvt_ukernel__neonfp16_u16(
     size_t batch,
-    const float* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const void* params) XNN_OOB_READS
 {
+  const float* input = (const float*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

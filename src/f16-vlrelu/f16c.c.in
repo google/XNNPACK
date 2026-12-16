@@ -21,10 +21,13 @@ $ABC = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
 void xnn_f16_vlrelu_ukernel__f16c_u${BATCH_TILE}(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_lrelu_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
+  const struct xnn_f16_lrelu_params* params = (const struct xnn_f16_lrelu_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);

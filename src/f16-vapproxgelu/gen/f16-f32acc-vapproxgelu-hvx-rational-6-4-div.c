@@ -38,10 +38,12 @@ static XNN_INLINE void xnn_simd_store_tail_f32_f16(xnn_float16* ptr, xnn_simd_f3
 
 void xnn_f16_f32acc_vapproxgelu_ukernel__hvx_rational_6_4_div_u32(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
   assert(input != NULL);
@@ -125,10 +127,12 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__hvx_rational_6_4_div_u32(
 
 void xnn_f16_f32acc_vapproxgelu_ukernel__hvx_rational_6_4_div_u64(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
   assert(input != NULL);
@@ -256,10 +260,12 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__hvx_rational_6_4_div_u64(
 
 void xnn_f16_f32acc_vapproxgelu_ukernel__hvx_rational_6_4_div_u128(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
   assert(input != NULL);

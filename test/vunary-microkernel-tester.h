@@ -17,6 +17,7 @@
 #include <ios>
 #include <limits>
 #include <random>
+#include <type_traits>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -77,16 +78,20 @@ class VUnaryMicrokernelTester {
   //    `float`.
   //  * `init_params`: A function that populates a given parameters data
   //    structure or returns `nullptr` if there is no default initialization.
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void Test(void (*ukernel)(size_t,
-                            const typename xnnpack::unwrap_quantized<In>::type*,
-                            typename xnnpack::unwrap_quantized<Out>::type*,
+  template <typename TestInfo, typename In, typename Out, typename InPtr,
+            typename OutPtr, typename UKernelParamsType>
+  void Test(void (*ukernel)(size_t, const InPtr*, OutPtr*,
                             const UKernelParamsType*),
             xnn_init_unary_uparams_fn init_params,
             const xnn_unary_params& params) const {
     using InKernel = typename xnnpack::unwrap_quantized<In>::type;
     using OutKernel = typename xnnpack::unwrap_quantized<Out>::type;
+    static_assert(std::is_same<InPtr, void>::value ||
+                      std::is_same<InPtr, InKernel>::value,
+                  "");
+    static_assert(std::is_same<OutPtr, void>::value ||
+                      std::is_same<OutPtr, OutKernel>::value,
+                  "");
 
     TestInfo test_info;
     auto domain = test_info.Domain(xnn_datatype_of<In>());
@@ -113,8 +118,11 @@ class VUnaryMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      ukernel(batch_size() * sizeof(In), (const InKernel*)x.data(),
-              (OutKernel*)y.data(), (UKernelParamsType*)&uparams);
+      ukernel(batch_size() * sizeof(In),
+              static_cast<const InPtr*>(static_cast<const void*>(x.data())),
+              static_cast<OutPtr*>(static_cast<void*>(y.data())),
+              static_cast<const UKernelParamsType*>(
+                  static_cast<const void*>(&uparams)));
 
       // Verify results.
       for (size_t i = 0; i < batch_size(); i++) {
@@ -132,18 +140,21 @@ class VUnaryMicrokernelTester {
     }
   }
 
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void TestInPlace(
-      void (*ukernel)(size_t,
-                      const typename xnnpack::unwrap_quantized<In>::type*,
-                      typename xnnpack::unwrap_quantized<Out>::type*,
-                      const UKernelParamsType*),
-      xnn_init_unary_uparams_fn init_params,
-      const xnn_unary_params& params) const {
+  template <typename TestInfo, typename In, typename Out, typename InPtr,
+            typename OutPtr, typename UKernelParamsType>
+  void TestInPlace(void (*ukernel)(size_t, const InPtr*, OutPtr*,
+                                   const UKernelParamsType*),
+                   xnn_init_unary_uparams_fn init_params,
+                   const xnn_unary_params& params) const {
     using InKernel = typename xnnpack::unwrap_quantized<In>::type;
     using OutKernel = typename xnnpack::unwrap_quantized<Out>::type;
     static_assert(sizeof(InKernel) == sizeof(OutKernel), "");
+    static_assert(std::is_same<InPtr, void>::value ||
+                      std::is_same<InPtr, InKernel>::value,
+                  "");
+    static_assert(std::is_same<OutPtr, void>::value ||
+                      std::is_same<OutPtr, OutKernel>::value,
+                  "");
 
     TestInfo test_info;
     auto domain = test_info.Domain(xnn_datatype_of<In>());
@@ -174,8 +185,11 @@ class VUnaryMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      ukernel(batch_size() * sizeof(In), (const InKernel*)x.data(),
-              (OutKernel*)y, (UKernelParamsType*)&uparams);
+      ukernel(batch_size() * sizeof(In),
+              static_cast<const InPtr*>(static_cast<const void*>(x.data())),
+              static_cast<OutPtr*>(static_cast<void*>(y)),
+              static_cast<const UKernelParamsType*>(
+                  static_cast<const void*>(&uparams)));
 
       // Verify results.
       for (size_t i = 0; i < batch_size(); i++) {
@@ -193,42 +207,46 @@ class VUnaryMicrokernelTester {
     }
   }
 
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void Test(void (*ukernel)(size_t,
-                            const typename xnnpack::unwrap_quantized<In>::type*,
-                            typename xnnpack::unwrap_quantized<Out>::type*,
+  template <typename TestInfo, typename In, typename Out, typename InPtr,
+            typename OutPtr, typename UKernelParamsType>
+  void Test(void (*ukernel)(size_t, const InPtr*, OutPtr*,
                             const UKernelParamsType*),
             xnn_init_unary_uparams_fn init_params) const {
     Test<TestInfo, In, Out>(ukernel, init_params, TestInfo().DefaultParams());
   }
 
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void TestInPlace(
-      void (*ukernel)(size_t,
-                      const typename xnnpack::unwrap_quantized<In>::type*,
-                      typename xnnpack::unwrap_quantized<Out>::type*,
-                      const UKernelParamsType*),
-      xnn_init_unary_uparams_fn init_params) const {
+  template <typename TestInfo, typename In, typename Out, typename InPtr,
+            typename OutPtr, typename UKernelParamsType>
+  void TestInPlace(void (*ukernel)(size_t, const InPtr*, OutPtr*,
+                                   const UKernelParamsType*),
+                   xnn_init_unary_uparams_fn init_params) const {
     TestInPlace<TestInfo, In, Out>(ukernel, init_params,
                                    TestInfo().DefaultParams());
   }
 
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void Test(void (*ukernel)(size_t, const In*, Out*, const UKernelParamsType*),
+  template <typename TestInfo, typename In, typename Out, typename InPtr,
+            typename OutPtr, typename UKernelParamsType>
+  void Test(void (*ukernel)(size_t, const InPtr*, OutPtr*,
+                            const UKernelParamsType*),
             xnn_init_unary_uparams_fn init_params,
             const xnn_unary_params& params, std::vector<In> inputs,
             const std::vector<Out>& expected, int tolerance_ulp) const {
+    static_assert(
+        std::is_same<InPtr, void>::value || std::is_same<InPtr, In>::value, "");
+    static_assert(
+        std::is_same<OutPtr, void>::value || std::is_same<OutPtr, Out>::value,
+        "");
     std::vector<Out> outputs(inputs.size());
     inputs.resize(inputs.size() + XNN_EXTRA_BYTES / sizeof(In));
     xnn_unary_uparams uparams;
     if (init_params) {
       init_params(&uparams, &params, nullptr, nullptr);
     }
-    ukernel(outputs.size() * sizeof(In), inputs.data(), outputs.data(),
-            (UKernelParamsType*)&uparams);
+    ukernel(outputs.size() * sizeof(In),
+            static_cast<const InPtr*>(static_cast<const void*>(inputs.data())),
+            static_cast<OutPtr*>(static_cast<void*>(outputs.data())),
+            static_cast<const UKernelParamsType*>(
+                static_cast<const void*>(&uparams)));
     for (size_t i = 0; i < outputs.size(); i++) {
       if (std::isfinite(static_cast<float>(expected[i]))) {
         ASSERT_NEAR(static_cast<float>(expected[i]),
@@ -253,9 +271,10 @@ class VUnaryMicrokernelTester {
     }
   }
 
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void Test(void (*ukernel)(size_t, const In*, Out*, const UKernelParamsType*),
+  template <typename TestInfo, typename In, typename Out, typename InPtr,
+            typename OutPtr, typename UKernelParamsType>
+  void Test(void (*ukernel)(size_t, const InPtr*, OutPtr*,
+                            const UKernelParamsType*),
             xnn_init_unary_uparams_fn init_params, std::vector<In> inputs,
             const std::vector<Out>& expected, int tolerance_ulp) const {
     Test<TestInfo, In, Out>(ukernel, init_params, TestInfo().DefaultParams(),
