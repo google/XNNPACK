@@ -276,81 +276,81 @@ typedef void (*xnn_igemm_ukernel_fn)(size_t mr, size_t nr, size_t kc, size_t ks,
 
 typedef void (*xnn_packed_lhs_igemm_ukernel_fn)(
     size_t mr, size_t nc, size_t kc, size_t ks, const void* packed_lhs,
-    const void* w, int8_t* c, size_t cm_stride, const void* params);
+    const void* w, void* c, size_t cm_stride, const void* params);
 
 typedef void (*xnn_pf32_packed_lhs_igemm_ukernel_fn)(
     size_t mr, size_t nc, size_t kc, size_t ks, const void* packed_lhs,
-    const void* w, float* c, size_t cm_stride,
-    const struct xnn_f32_minmax_params* params);
+    const void* w, void* c, size_t cm_stride,
+    const void* params);
 
 typedef void (*xnn_packed_f16_lhs_igemm_ukernel_fn)(
     size_t mr, size_t nc, size_t kc, size_t ks, const void* packed_lhs,
     const void* w, void* c, size_t cm_stride,
-    const struct xnn_f16_minmax_params* params);
+    const void* params);
 
 typedef void (*xnn_pf16_f16_packed_igemm_minmax_ukernel_fn)(
     size_t mr, size_t nc, size_t kc, size_t ks, const void* packed_lhs,
-    const void* w, xnn_float16* c, size_t cm_stride,
-    const struct xnn_f16_minmax_params* params);
+    const void* w, void* c, size_t cm_stride,
+    const void* params);
 
 typedef void (*xnn_f32_igemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t kc, size_t ks, const float** a, const float* w,
-    float* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
-    const float* zero, const struct xnn_f32_default_params* params);
+    size_t mr, size_t nr, size_t kc, size_t ks, const void** a, const void* w,
+    void* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
+    const void* zero, const void* params);
 
 typedef void (*xnn_pf32_igemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t kc, size_t ks, const float** a, const float* w,
-    float* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
-    const float* zero, const struct xnn_f32_default_params* params);
+    size_t mr, size_t nr, size_t kc, size_t ks, const void** a, const void* w,
+    void* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
+    const void* zero, const void* params);
 
 // IGEMM: Indirect GEMM with Min+Max activation
 
 typedef void (*xnn_bf16_f32_igemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t kc, size_t ks, const xnn_bfloat16** a,
-    const void* w, float* c, size_t cm_stride, size_t cn_stride,
-    size_t a_offset, const xnn_bfloat16* zero,
-    const struct xnn_f32_minmax_params* params);
+    size_t mr, size_t nr, size_t kc, size_t ks, const void** a,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    size_t a_offset, const void* zero,
+    const void* params);
 
 typedef void (*xnn_f16_igemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t kc, size_t ks, const xnn_float16** a,
-    const xnn_float16* w, xnn_float16* c, size_t cm_stride, size_t cn_stride,
-    size_t a_offset, const xnn_float16* zero,
-    const struct xnn_f16_minmax_params* params);
+    size_t mr, size_t nr, size_t kc, size_t ks, const void** a,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    size_t a_offset, const void* zero,
+    const void* params);
 
 typedef void (*xnn_f32_igemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t kc, size_t ks, const float** a, const float* w,
-    float* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
-    const float* zero, const struct xnn_f32_minmax_params* params);
+    size_t mr, size_t nr, size_t kc, size_t ks, const void** a, const void* w,
+    void* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
+    const void* zero, const void* params);
 
 typedef void (*xnn_qd8_f16_qc8w_igemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t kc, size_t ks, const int8_t** a, const void* w,
-    xnn_float16* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
-    const int8_t* zero, const int8_t* zero_data,
-    const struct xnn_f16_minmax_params* params,
+    size_t mr, size_t nr, size_t kc, size_t ks, const void** a, const void* w,
+    void* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
+    const void* zero, const void* zero_data,
+    const void* params,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qd8_f32_qc8w_igemm_ukernel_fn)(
-    size_t mr, size_t nr, size_t kc, size_t ks, const int8_t** a, const void* w,
-    float* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
-    const int8_t* zero, const int8_t* zero_data,
-    const struct xnn_f32_minmax_params* params,
+    size_t mr, size_t nr, size_t kc, size_t ks, const void** a, const void* w,
+    void* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
+    const void* zero, const void* zero_data,
+    const void* params,
     const struct xnn_qd8_quantization_params* quantization_params);
 
 typedef void (*xnn_qs8_igemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t kc, size_t ks, const int8_t** a, const void* w,
-    int8_t* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
-    const int8_t* zero, const union xnn_qs8_conv_minmax_params* params);
+    size_t mr, size_t nr, size_t kc, size_t ks, const void** a, const void* w,
+    void* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
+    const void* zero, const void* params);
 
 typedef void (*xnn_qs8_qc8w_igemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t kc, size_t ks, const int8_t** a, const void* w,
-    int8_t* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
-    const int8_t* zero, const union xnn_qs8_qc8w_conv_minmax_params* params);
+    size_t mr, size_t nr, size_t kc, size_t ks, const void** a, const void* w,
+    void* c, size_t cm_stride, size_t cn_stride, size_t a_offset,
+    const void* zero, const void* params);
 
 typedef void (*xnn_qu8_igemm_minmax_ukernel_fn)(
-    size_t mr, size_t nr, size_t kc, size_t ks, const uint8_t** a,
-    const void* w, uint8_t* c, size_t cm_stride, size_t cn_stride,
-    size_t a_offset, const uint8_t* zero,
-    const union xnn_qu8_conv_minmax_params* params);
+    size_t mr, size_t nr, size_t kc, size_t ks, const void** a,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    size_t a_offset, const void* zero,
+    const void* params);
 
 // PPMM: Pre-Packed Matrix Multiplication)
 

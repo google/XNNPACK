@@ -47,7 +47,7 @@ TEST_P(XnnTest, k_eq_kblock) {
       .nr(GetParam().nr * GetParam().nr_scale)
       .kr(GetParam().kr)
       .sr(GetParam().sr)
-      .Test(GetParam().ukernel);
+      .Test_X16X32(GetParam().ukernel);
 }
 
 TEST_P(XnnTest, k_div_kblock) {
@@ -61,7 +61,7 @@ TEST_P(XnnTest, k_div_kblock) {
       .nr(GetParam().nr * GetParam().nr_scale)
       .kr(GetParam().kr)
       .sr(GetParam().sr)
-      .Test(GetParam().ukernel);
+      .Test_X16X32(GetParam().ukernel);
 }
 
 TEST_P(XnnTest, k_lt_kblock) {
@@ -76,7 +76,7 @@ TEST_P(XnnTest, k_lt_kblock) {
         .nr(GetParam().nr * GetParam().nr_scale)
         .kr(GetParam().kr)
         .sr(GetParam().sr)
-        .Test(GetParam().ukernel);
+        .Test_X16X32(GetParam().ukernel);
   }
 }
 
@@ -90,7 +90,7 @@ TEST_P(XnnTest, k_gt_kblock) {
         .nr(GetParam().nr * GetParam().nr_scale)
         .kr(GetParam().kr)
         .sr(GetParam().sr)
-        .Test(GetParam().ukernel);
+        .Test_X16X32(GetParam().ukernel);
   }
 }
 
@@ -104,7 +104,7 @@ TEST_P(XnnTest, n_eq_nr) {
         .nr(GetParam().nr * GetParam().nr_scale)
         .kr(GetParam().kr)
         .sr(GetParam().sr)
-        .Test(GetParam().ukernel);
+        .Test_X16X32(GetParam().ukernel);
   }
 }
 
@@ -121,7 +121,7 @@ TEST_P(XnnTest, n_div_nr) {
         .nr(GetParam().nr * GetParam().nr_scale)
         .kr(GetParam().kr)
         .sr(GetParam().sr)
-        .Test(GetParam().ukernel);
+        .Test_X16X32(GetParam().ukernel);
   }
 }
 
@@ -139,7 +139,7 @@ TEST_P(XnnTest, n_lt_nr) {
           .nr(GetParam().nr * GetParam().nr_scale)
           .kr(GetParam().kr)
           .sr(GetParam().sr)
-          .Test(GetParam().ukernel);
+          .Test_X16X32(GetParam().ukernel);
     }
   }
 }
@@ -157,7 +157,7 @@ TEST_P(XnnTest, n_gt_nr) {
             .nr(GetParam().nr)
             .kr(GetParam().kr)
             .sr(GetParam().sr)
-            .Test(GetParam().ukernel);
+            .Test_X16X32(GetParam().ukernel);
       }
     } else {
       for (size_t n = (GetParam().nr + 1) * GetParam().nr_scale;
@@ -170,7 +170,7 @@ TEST_P(XnnTest, n_gt_nr) {
             .nr(GetParam().nr * GetParam().nr_scale)
             .kr(GetParam().kr)
             .sr(GetParam().sr)
-            .Test(GetParam().ukernel);
+            .Test_X16X32(GetParam().ukernel);
       }
     }
   }
@@ -191,7 +191,7 @@ TEST_P(XnnTest, g_gt_1) {
               .nr(GetParam().nr)
               .kr(GetParam().kr)
               .sr(GetParam().sr)
-              .Test(GetParam().ukernel);
+              .Test_X16X32(GetParam().ukernel);
         }
       } else {
         for (size_t n = (GetParam().nr + 1) * GetParam().nr_scale;
@@ -205,7 +205,7 @@ TEST_P(XnnTest, g_gt_1) {
               .nr(GetParam().nr * GetParam().nr_scale)
               .kr(GetParam().kr)
               .sr(GetParam().sr)
-              .Test(GetParam().ukernel);
+              .Test_X16X32(GetParam().ukernel);
         }
       }
     }
@@ -228,7 +228,7 @@ TEST_P(XnnTest, null_bias) {
               .nr(GetParam().nr)
               .kr(GetParam().kr)
               .sr(GetParam().sr)
-              .Test(GetParam().ukernel);
+              .Test_X16X32(GetParam().ukernel);
         }
       } else {
         for (size_t n = (GetParam().nr + 1) * GetParam().nr_scale;
@@ -243,7 +243,7 @@ TEST_P(XnnTest, null_bias) {
               .nr(GetParam().nr * GetParam().nr_scale)
               .kr(GetParam().kr)
               .sr(GetParam().sr)
-              .Test(GetParam().ukernel);
+              .Test_X16X32(GetParam().ukernel);
         }
       }
     }
@@ -287,7 +287,7 @@ TEST_P(XnnTestGIO, k_eq_kblock) {
       .nr(GetParam().nr * GetParam().nr_scale)
       .kr(GetParam().kr)
       .sr(GetParam().sr)
-      .TestGIO(GetParam().ukernel);
+      .TestGIO_X16X32(GetParam().ukernel);
 }
 
 TEST_P(XnnTestGIO, k_div_kblock) {
@@ -301,7 +301,7 @@ TEST_P(XnnTestGIO, k_div_kblock) {
       .nr(GetParam().nr * GetParam().nr_scale)
       .kr(GetParam().kr)
       .sr(GetParam().sr)
-      .TestGIO(GetParam().ukernel);
+      .TestGIO_X16X32(GetParam().ukernel);
 }
 
 TEST_P(XnnTestGIO, k_lt_kblock) {
@@ -316,7 +316,7 @@ TEST_P(XnnTestGIO, k_lt_kblock) {
         .nr(GetParam().nr * GetParam().nr_scale)
         .kr(GetParam().kr)
         .sr(GetParam().sr)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_X16X32(GetParam().ukernel);
   }
 }
 
@@ -330,7 +330,7 @@ TEST_P(XnnTestGIO, k_gt_kblock) {
         .nr(GetParam().nr * GetParam().nr_scale)
         .kr(GetParam().kr)
         .sr(GetParam().sr)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_X16X32(GetParam().ukernel);
   }
 }
 
@@ -344,7 +344,7 @@ TEST_P(XnnTestGIO, n_eq_nr) {
         .nr(GetParam().nr * GetParam().nr_scale)
         .kr(GetParam().kr)
         .sr(GetParam().sr)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_X16X32(GetParam().ukernel);
   }
 }
 
@@ -361,7 +361,7 @@ TEST_P(XnnTestGIO, n_div_nr) {
         .nr(GetParam().nr * GetParam().nr_scale)
         .kr(GetParam().kr)
         .sr(GetParam().sr)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_X16X32(GetParam().ukernel);
   }
 }
 
@@ -379,7 +379,7 @@ TEST_P(XnnTestGIO, n_lt_nr) {
           .nr(GetParam().nr * GetParam().nr_scale)
           .kr(GetParam().kr)
           .sr(GetParam().sr)
-          .TestGIO(GetParam().ukernel);
+          .TestGIO_X16X32(GetParam().ukernel);
     }
   }
 }
@@ -397,7 +397,7 @@ TEST_P(XnnTestGIO, n_gt_nr) {
             .nr(GetParam().nr)
             .kr(GetParam().kr)
             .sr(GetParam().sr)
-            .TestGIO(GetParam().ukernel);
+            .TestGIO_X16X32(GetParam().ukernel);
       }
     } else {
       for (size_t n = (GetParam().nr + 1) * GetParam().nr_scale;
@@ -410,7 +410,7 @@ TEST_P(XnnTestGIO, n_gt_nr) {
             .nr(GetParam().nr * GetParam().nr_scale)
             .kr(GetParam().kr)
             .sr(GetParam().sr)
-            .TestGIO(GetParam().ukernel);
+            .TestGIO_X16X32(GetParam().ukernel);
       }
     }
   }
@@ -431,7 +431,7 @@ TEST_P(XnnTestGIO, g_gt_1) {
               .nr(GetParam().nr)
               .kr(GetParam().kr)
               .sr(GetParam().sr)
-              .TestGIO(GetParam().ukernel);
+              .TestGIO_X16X32(GetParam().ukernel);
         }
       } else {
         for (size_t n = (GetParam().nr + 1) * GetParam().nr_scale;
@@ -445,7 +445,7 @@ TEST_P(XnnTestGIO, g_gt_1) {
               .nr(GetParam().nr * GetParam().nr_scale)
               .kr(GetParam().kr)
               .sr(GetParam().sr)
-              .TestGIO(GetParam().ukernel);
+              .TestGIO_X16X32(GetParam().ukernel);
         }
       }
     }
@@ -468,7 +468,7 @@ TEST_P(XnnTestGIO, null_bias) {
               .nr(GetParam().nr)
               .kr(GetParam().kr)
               .sr(GetParam().sr)
-              .TestGIO(GetParam().ukernel);
+              .TestGIO_X16X32(GetParam().ukernel);
         }
       } else {
         for (size_t n = (GetParam().nr + 1) * GetParam().nr_scale;
@@ -483,7 +483,7 @@ TEST_P(XnnTestGIO, null_bias) {
               .nr(GetParam().nr * GetParam().nr_scale)
               .kr(GetParam().kr)
               .sr(GetParam().sr)
-              .TestGIO(GetParam().ukernel);
+              .TestGIO_X16X32(GetParam().ukernel);
         }
       }
     }

@@ -135,7 +135,7 @@ static void f16_igemm(benchmark::State& state,
         const uint32_t nb = min(group_output_channels - n, nr);
         igemm(mb, nb, group_input_channels * sizeof(xnn_float16),
               kernel_size * mr * sizeof(void*),
-              reinterpret_cast<const xnn_float16**>(i.data()) +
+              reinterpret_cast<const void**>(i.data()) +
                   buffer_index * i_elements + m,
               w.data() + buffer_index * w_elements +
                   n * (kc_stride * kernel_size + 1),

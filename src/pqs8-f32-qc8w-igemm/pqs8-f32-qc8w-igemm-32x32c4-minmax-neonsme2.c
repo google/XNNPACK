@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 
+#include "src/xnnpack/igemm.h"
 #include "src/xnnpack/microparams.h"
 
 #if XNN_ENABLE_KLEIDIAI
@@ -38,9 +39,11 @@ size_t xnn_pqs8_qc8w_igemm_minmax_fp32_ukernel_32x32c4__neonsme2_get_nr(void) {
 
 void xnn_pqs8_qc8w_igemm_minmax_fp32_ukernel_32x32c4__neonsme2(
     size_t mr, size_t nc, size_t kc, size_t ks, const void* packed_lhs,
-    const void* restrict w, int8_t* restrict c, size_t cm_stride,
-    const union xnn_qs8_qc8w_conv_minmax_params* params) {
+    const void* restrict w, void* restrict c_ptr, size_t cm_stride,
+    const void* params_ptr) {
 #if XNN_ENABLE_KLEIDIAI
+  int8_t* c = (int8_t*) c_ptr;
+  const union xnn_qs8_qc8w_conv_minmax_params* params = (const union xnn_qs8_qc8w_conv_minmax_params*) params_ptr;
   const size_t kai_kr = 4;
   const size_t k = ks * round_up(kc, kai_kr);
 

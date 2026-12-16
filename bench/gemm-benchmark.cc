@@ -206,8 +206,8 @@ void GEMMBenchmark(benchmark::State& state,
                          benchmark::Counter::kIsRate);
 }
 
-void GEMMBenchmark(benchmark::State& state,
-                   xnn_qs8_qc2w_gemm_minmax_ukernel_fn gemm,
+void GEMMBenchmark_QS8QC2W(benchmark::State& state,
+                           xnn_qs8_qc2w_gemm_minmax_ukernel_fn gemm,
                    xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
                    xnn_pack_qs8_qc2w_gemm_fn pack, size_t mr, size_t nr,
                    size_t kr, size_t sr, uint64_t arch_flags) {
@@ -297,8 +297,8 @@ void GEMMBenchmark(benchmark::State& state,
                          benchmark::Counter::kIsRate);
 }
 
-void GEMMBenchmark(benchmark::State& state,
-                   xnn_qs8_qc4w_gemm_minmax_ukernel_fn gemm,
+void GEMMBenchmark_QS8QC4W(benchmark::State& state,
+                           xnn_qs8_qc4w_gemm_minmax_ukernel_fn gemm,
                    xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
                    xnn_pack_qs8_qc4w_gemm_fn pack, size_t mr, size_t nr,
                    size_t kr, size_t sr, uint64_t arch_flags) {
@@ -1141,8 +1141,8 @@ void GEMMBenchmark(benchmark::State& state,
                          benchmark::Counter::kIsRate);
 }
 
-void GEMMBenchmark(benchmark::State& state,
-                   xnn_qp8_f32_qc2w_gemm_minmax_ukernel_fn gemm,
+void GEMMBenchmark_QP8F32QC2W(benchmark::State& state,
+                              xnn_qp8_f32_qc2w_gemm_minmax_ukernel_fn gemm,
                    xnn_init_f32_minmax_params_fn init_minmax_params,
                    xnn_pack_weights_and_biases_fn pack_weights,
                    xnn_packed_stride_weights_and_biases_fn packed_stride,
@@ -2618,7 +2618,7 @@ void IGEMMBenchmark(benchmark::State& state,
         const uint32_t nb = min(group_output_channels - n, nr);
         igemm(mb, nb, group_input_channels * sizeof(xnn_float16),
               kernel_size * mr * sizeof(void*),
-              reinterpret_cast<const xnn_float16**>(i.data()) +
+              reinterpret_cast<const void**>(i.data()) +
                   buffer_index * i_elements + m,
               w.data() + buffer_index * w_elements +
                   n * (kc_stride * kernel_size + 1),

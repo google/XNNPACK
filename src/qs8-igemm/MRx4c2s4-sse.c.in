@@ -33,15 +33,19 @@ void xnn_${DATATYPE_SPEC}_igemm_minmax_fp32_ukernel_${MR}x4c2s4__${ISA}_${VARIAN
     size_t nc,
     size_t kc,
     size_t ks,
-    const ${XINT8_T}** restrict a,
+    const void** restrict a_ptr,
     const void* restrict w,
-    ${XINT8_T}* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     size_t a_offset,
-    const ${XINT8_T}* zero,
-    const ${PARAMS_TYPE}* restrict params) XNN_OOB_READS
+    const void* zero_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const ${XINT8_T}** a = (const ${XINT8_T}**) a_ptr;
+  ${XINT8_T}* c = (${XINT8_T}*) c_ptr;
+  const ${XINT8_T}* zero = (const ${XINT8_T}*) zero_ptr;
+  const ${PARAMS_TYPE}* params = (const ${PARAMS_TYPE}*) params_ptr;
   assert(mr != 0);
   assert(mr <= ${MR});
   assert(nc != 0);

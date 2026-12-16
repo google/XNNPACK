@@ -54,7 +54,7 @@ TEST_P(XnnTestQU8, null_bias) {
       .nullbias(true)
       .n(GetParam().nr * GetParam().nr_scale)
       .k(GetParam().kblock)
-      .Test(GetParam().ukernel);
+      .Test_QU8(GetParam().ukernel);
 }
 
 TEST_P(XnnTestQU8, k_eq_kblock) {
@@ -62,7 +62,7 @@ TEST_P(XnnTestQU8, k_eq_kblock) {
   Tester(GetParam())
       .n(GetParam().nr * GetParam().nr_scale)
       .k(GetParam().kblock)
-      .Test(GetParam().ukernel);
+      .Test_QU8(GetParam().ukernel);
 }
 
 TEST_P(XnnTestQU8, n_stride) {
@@ -71,7 +71,7 @@ TEST_P(XnnTestQU8, n_stride) {
       .n(GetParam().nr * GetParam().nr_scale * 2 + 2)
       .k(GetParam().kblock + 1)
       .n_stride(GetParam().kblock + 17)
-      .Test(GetParam().ukernel);
+      .Test_QU8(GetParam().ukernel);
 }
 
 TEST_P(XnnTestQU8, k_div_kblock) {
@@ -81,7 +81,7 @@ TEST_P(XnnTestQU8, k_div_kblock) {
     Tester(GetParam())
         .n(GetParam().nr * GetParam().nr_scale)
         .k(k)
-        .Test(GetParam().ukernel);
+        .Test_QU8(GetParam().ukernel);
   }
 }
 
@@ -91,7 +91,7 @@ TEST_P(XnnTestQU8, k_lt_kblock) {
     Tester(GetParam())
         .n(GetParam().nr * GetParam().nr_scale)
         .k(k)
-        .Test(GetParam().ukernel);
+        .Test_QU8(GetParam().ukernel);
   }
 }
 
@@ -102,7 +102,7 @@ TEST_P(XnnTestQU8, k_gt_kblock) {
     Tester(GetParam())
         .n(GetParam().nr * GetParam().nr_scale)
         .k(k)
-        .Test(GetParam().ukernel);
+        .Test_QU8(GetParam().ukernel);
   }
 }
 
@@ -113,7 +113,7 @@ TEST_P(XnnTestQU8, k_large) {
     Tester(GetParam())
         .n(GetParam().nr * GetParam().nr_scale + 1)
         .k(k)
-        .Test(GetParam().ukernel);
+        .Test_QU8(GetParam().ukernel);
   }
 }
 
@@ -123,7 +123,7 @@ TEST_P(XnnTestQU8, n_div_nr) {
     Tester(GetParam())
         .n(n * GetParam().nr_scale)
         .k(GetParam().kblock)
-        .Test(GetParam().ukernel);
+        .Test_QU8(GetParam().ukernel);
   }
 }
 
@@ -134,7 +134,7 @@ TEST_P(XnnTestQU8, n_div_nr_null_bias) {
         .nullbias(true)
         .n(n * GetParam().nr_scale)
         .k(GetParam().kblock)
-        .Test(GetParam().ukernel);
+        .Test_QU8(GetParam().ukernel);
   }
 }
 
@@ -144,7 +144,7 @@ TEST_P(XnnTestQU8, n_lt_nr) {
     Tester(GetParam())
         .n(n)
         .k(xnnpack::NextPrime(GetParam().kblock + 1))
-        .Test(GetParam().ukernel);
+        .Test_QU8(GetParam().ukernel);
   }
 }
 
@@ -156,7 +156,7 @@ TEST_P(XnnTestQU8, n_gt_nr) {
     Tester(GetParam())
         .n(n)
         .k(xnnpack::NextPrime(GetParam().kblock + 1))
-        .Test(GetParam().ukernel);
+        .Test_QU8(GetParam().ukernel);
   }
 }
 
