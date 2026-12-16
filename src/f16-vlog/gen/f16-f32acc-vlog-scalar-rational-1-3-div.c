@@ -69,8 +69,8 @@ static XNN_INLINE xnn_simd_f32_t xnn_signed_getexp_f32(xnn_simd_f32_t a) {
 
 void xnn_f16_f32acc_vlog_ukernel__scalar_rational_1_3_div_u1(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input,
+    void* output,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
@@ -79,8 +79,8 @@ void xnn_f16_f32acc_vlog_ukernel__scalar_rational_1_3_div_u1(
   assert(output != NULL);
   assert(xnn_simd_size_f32 == 1);
 
-  const xnn_float16* i = input;
-  xnn_float16* o = output;
+  const xnn_float16* i = (const xnn_float16*) input;
+  xnn_float16* o = (xnn_float16*) output;
 
   // Some useful constants.
   XNN_SIMD_CONST_F32(vone, 1.0f);
@@ -117,8 +117,8 @@ void xnn_f16_f32acc_vlog_ukernel__scalar_rational_1_3_div_u1(
 
 void xnn_f16_f32acc_vlog_ukernel__scalar_rational_1_3_div_u2(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input,
+    void* output,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
@@ -127,8 +127,8 @@ void xnn_f16_f32acc_vlog_ukernel__scalar_rational_1_3_div_u2(
   assert(output != NULL);
   assert(xnn_simd_size_f32 == 1);
 
-  const xnn_float16* i = input;
-  xnn_float16* o = output;
+  const xnn_float16* i = (const xnn_float16*) input;
+  xnn_float16* o = (xnn_float16*) output;
 
   // Some useful constants.
   XNN_SIMD_CONST_F32(vone, 1.0f);
@@ -208,8 +208,8 @@ void xnn_f16_f32acc_vlog_ukernel__scalar_rational_1_3_div_u2(
 
 void xnn_f16_f32acc_vlog_ukernel__scalar_rational_1_3_div_u4(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input,
+    void* output,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
@@ -218,8 +218,8 @@ void xnn_f16_f32acc_vlog_ukernel__scalar_rational_1_3_div_u4(
   assert(output != NULL);
   assert(xnn_simd_size_f32 == 1);
 
-  const xnn_float16* i = input;
-  xnn_float16* o = output;
+  const xnn_float16* i = (const xnn_float16*) input;
+  xnn_float16* o = (xnn_float16*) output;
 
   // Some useful constants.
   XNN_SIMD_CONST_F32(vone, 1.0f);

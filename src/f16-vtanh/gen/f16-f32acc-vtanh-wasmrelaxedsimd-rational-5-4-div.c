@@ -44,14 +44,17 @@ static XNN_INLINE void xnn_store_f32_f16_tail(xnn_float16* ptr, xnn_simd_f32_t v
 
 void xnn_f16_f32acc_vtanh_ukernel__wasmrelaxedsimd_rational_5_4_div_u4(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
 
   // Cap the inputs to this value as `tanh(x)` will always be `+/-1.0f` beyond
   // this point. This value is chosen as the first floating point number as of
@@ -126,14 +129,17 @@ void xnn_f16_f32acc_vtanh_ukernel__wasmrelaxedsimd_rational_5_4_div_u4(
 
 void xnn_f16_f32acc_vtanh_ukernel__wasmrelaxedsimd_rational_5_4_div_u8(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
 
   // Cap the inputs to this value as `tanh(x)` will always be `+/-1.0f` beyond
   // this point. This value is chosen as the first floating point number as of
@@ -245,14 +251,17 @@ void xnn_f16_f32acc_vtanh_ukernel__wasmrelaxedsimd_rational_5_4_div_u8(
 
 void xnn_f16_f32acc_vtanh_ukernel__wasmrelaxedsimd_rational_5_4_div_u16(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
 
   // Cap the inputs to this value as `tanh(x)` will always be `+/-1.0f` beyond
   // this point. This value is chosen as the first floating point number as of

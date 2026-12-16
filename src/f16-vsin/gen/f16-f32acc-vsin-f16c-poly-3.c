@@ -41,14 +41,17 @@ static XNN_INLINE void xnn_store_f32_f16_tail(xnn_float16* ptr, xnn_simd_f32_t v
 
 void xnn_f16_f32acc_vsin_ukernel__f16c_poly_3_u8(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f32 == 8);
 
   XNN_SIMD_CONST_F32(vmagic, 12582912.0f);  // 1.5 * 2^23
@@ -139,14 +142,17 @@ void xnn_f16_f32acc_vsin_ukernel__f16c_poly_3_u8(
 
 void xnn_f16_f32acc_vsin_ukernel__f16c_poly_3_u16(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f32 == 8);
 
   XNN_SIMD_CONST_F32(vmagic, 12582912.0f);  // 1.5 * 2^23
@@ -293,14 +299,17 @@ void xnn_f16_f32acc_vsin_ukernel__f16c_poly_3_u16(
 
 void xnn_f16_f32acc_vsin_ukernel__f16c_poly_3_u32(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f32 == 8);
 
   XNN_SIMD_CONST_F32(vmagic, 12582912.0f);  // 1.5 * 2^23

@@ -18,8 +18,8 @@
 
 void xnn_f16_vclamp_ukernel__rvvfp16arith_u4v(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input,
+    void* output,
     const struct xnn_f16_minmax_params* restrict params)
 {
   assert(batch != 0);

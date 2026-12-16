@@ -23,8 +23,8 @@
 
 void xnn_f16_vhswish_ukernel__f16c_u16(
     size_t batch,
-    const xnn_float16* restrict input,
-    xnn_float16* restrict output,
+    const void* input,
+    void* output,
     const struct xnn_f16_default_params* restrict params) XNN_OOB_READS
 {
   assert(batch != 0);

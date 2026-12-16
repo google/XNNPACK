@@ -18,8 +18,8 @@
 
 void xnn_f16_vneg_ukernel__rvvfp16arith_u8v(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input,
+    void* output,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
