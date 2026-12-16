@@ -13,13 +13,12 @@
 #include "test/replicable_random_device.h"
 #include <benchmark/benchmark.h>
 
-// Microkernel function, templated on the `params` type.
-template <typename T, typename UKernelParams>
-using UKernelFn = void (*)(size_t, const T*, T*, const UKernelParams*);
+template <typename T>
+struct TypeTag {};
 
-template <typename T, typename UKernelParams>
-static void reduce(benchmark::State& state, uint64_t arch_flags,
-                   UKernelFn<T, UKernelParams> ukernel) {
+template <typename T, typename UKernelFn>
+static void reduce(benchmark::State& state, TypeTag<T>, uint64_t arch_flags,
+                   UKernelFn ukernel) {
   if (!benchmark::utils::CheckArchFlags(state, arch_flags)) {
     return;
   }
@@ -59,7 +58,8 @@ static void reduce(benchmark::State& state, uint64_t arch_flags,
 
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype_in, \
                     datatype_out, params_type, init_params)                    \
-  BENCHMARK_CAPTURE(reduce, ukernel, arch_flags, ukernel)                      \
+  BENCHMARK_CAPTURE(reduce, ukernel, TypeTag<datatype_in>{}, arch_flags,       \
+                    ukernel)                                                   \
       ->Apply(benchmark::utils::ReduceParameters<datatype_in>)                 \
       ->UseRealTime();
 #include "src/bf16-rminmax/bf16-rmax.inc"

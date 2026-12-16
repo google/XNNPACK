@@ -42,14 +42,9 @@ class Tester {
   }
   InputFill input_fill() const { return input_fill_; }
 
-  // Type deduction helper.
-  template <typename Input, typename Output, typename Params>
-  using UKernelFn = void (*)(size_t, const Input*, Output*, const Params*);
-
   template <typename Input, typename Output, typename Params,
-            typename InitParams>
-  void Test(UKernelFn<Input, Output, Params> ukernel,
-            InitParams init_params) const {
+            typename UKernelFn, typename InitParams>
+  void Test(UKernelFn ukernel, InitParams init_params) const {
     xnnpack::ReplicableRandomDevice rng;
     xnnpack::Buffer<Input> input(batch_size(), xnnpack::XnnExtraBytes);
 
@@ -104,26 +99,49 @@ class Tester {
   InputFill input_fill_ = InputFill::kRandom;
 };
 
+template <typename T>
+struct TypeTag {};
+
 struct Kernel {
-  explicit Kernel(xnn_f32_rsum_ukernel_fn fn,
+  template <typename Params>
+  explicit Kernel(TypeTag<float>, TypeTag<float>, TypeTag<Params>,
+                  xnn_f32_rsum_ukernel_fn fn,
                   xnn_init_f32_scale_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
+    dispatch = [=](const Tester& tester) {
+      tester.Test<float, float, Params>(fn, init_params);
+    };
   }
-  explicit Kernel(xnn_f16_rsum_ukernel_fn fn,
+  template <typename Params>
+  explicit Kernel(TypeTag<xnn_float16>, TypeTag<xnn_float16>, TypeTag<Params>,
+                  xnn_f16_rsum_ukernel_fn fn,
                   xnn_init_f16_scale_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
+    dispatch = [=](const Tester& tester) {
+      tester.Test<xnn_float16, xnn_float16, Params>(fn, init_params);
+    };
   }
-  explicit Kernel(xnn_f16_f32acc_rsum_ukernel_fn fn,
+  template <typename Params>
+  explicit Kernel(TypeTag<xnn_float16>, TypeTag<float>, TypeTag<Params>,
+                  xnn_f16_f32acc_rsum_ukernel_fn fn,
                   xnn_init_f16_f32acc_scale_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
+    dispatch = [=](const Tester& tester) {
+      tester.Test<xnn_float16, float, Params>(fn, init_params);
+    };
   }
-  explicit Kernel(xnn_qs8_rsum_ukernel_fn fn,
+  template <typename Output, typename Params>
+  explicit Kernel(TypeTag<int8_t>, TypeTag<Output>, TypeTag<Params>,
+                  xnn_qs8_rsum_ukernel_fn fn,
                   xnn_init_qs8_rsum_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
+    dispatch = [=](const Tester& tester) {
+      tester.Test<int8_t, Output, Params>(fn, init_params);
+    };
   }
-  explicit Kernel(xnn_qu8_rsum_ukernel_fn fn,
+  template <typename Output, typename Params>
+  explicit Kernel(TypeTag<uint8_t>, TypeTag<Output>, TypeTag<Params>,
+                  xnn_qu8_rsum_ukernel_fn fn,
                   xnn_init_qs8_rsum_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
+    dispatch = [=](const Tester& tester) {
+      tester.Test<uint8_t, Output, Params>(fn, init_params);
+    };
   }
   std::function<void(const Tester&)> dispatch;
 };
@@ -142,8 +160,13 @@ struct KernelInfo {
 KernelInfo kernels[] = {
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype_in, \
                     datatype_out, params_type, init_params)                    \
-  {#ukernel,   arch_flags,  Kernel{ukernel, init_params},                      \
-   batch_tile, vector_tile, sizeof(datatype_in)},
+  {#ukernel,                                                                   \
+   arch_flags,                                                                 \
+   Kernel{TypeTag<datatype_in>{}, TypeTag<datatype_out>{},                     \
+          TypeTag<params_type>{}, ukernel, init_params},                       \
+   batch_tile,                                                                 \
+   vector_tile,                                                                \
+   sizeof(datatype_in)},
 #include "src/f16-f32acc-rsum/f16-f32acc-rsum.inc"
 #include "src/f16-rsum/f16-rsum.inc"
 #include "src/f32-rsum/f32-rsum.inc"
