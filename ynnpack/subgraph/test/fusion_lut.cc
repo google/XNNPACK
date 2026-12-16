@@ -558,4 +558,111 @@ TEST(fusion_lut, uint4_and_int2_chains) {
   }
 }
 
+TEST(fusion_lut, diamond_after_elementwise_producer) {
+  // (x0 + x1) -> quant(int8) -> q -> dequant -> a -> sigmoid -> s
+  //                                              \-> mul(a, s) -> m -> quant -> y
+  const quantization_params quantization = {
+      .zero_point = 0,
+      .scale = 1.0f / 32.0f,
+  };
+
+  uint32_t x0_id = 0;
+  uint32_t x1_id = 1;
+  uint32_t y_id = 2;
+  uint32_t sum_id = YNN_INVALID_VALUE_ID;
+  uint32_t q_id = YNN_INVALID_VALUE_ID;
+  uint32_t a_id = YNN_INVALID_VALUE_ID;
+  uint32_t s_id = YNN_INVALID_VALUE_ID;
+  uint32_t m_id = YNN_INVALID_VALUE_ID;
+
+  SubgraphBuilder builder(/*external_value_count=*/3);
+  builder.AddInput(ynn_type_fp32, 1, x0_id)
+      .AddInput(ynn_type_fp32, 1, x1_id)
+      .AddOutput(ynn_type_int8, 1, y_id)
+      .AddTensor(ynn_type_fp32, 1, sum_id)
+      .AddTensor(ynn_type_int8, 1, q_id)
+      .AddTensor(ynn_type_fp32, 1, a_id)
+      .AddTensor(ynn_type_fp32, 1, s_id)
+      .AddTensor(ynn_type_fp32, 1, m_id);
+
+  builder.AddBinary(ynn_binary_add, x0_id, x1_id, sum_id)
+      .AddQuantize(sum_id, ynn_type_int8, quantization, q_id)
+      .AddDequantize(q_id, quantization, ynn_type_fp32, a_id)
+      .AddUnary(ynn_unary_sigmoid, a_id, s_id)
+      .AddBinary(ynn_binary_multiply, a_id, s_id, m_id)
+      .AddQuantize(m_id, ynn_type_int8, quantization, y_id);
+
+  std::vector<float> x0_data(256);
+  std::vector<float> x1_data(256);
+  for (size_t i = 0; i < 256; ++i) {
+    x0_data[i] = (static_cast<float>(i) - 128.0f) / 64.0f;
+    x1_data[i] = (static_cast<float>(i % 17) - 8.0f) / 16.0f;
+  }
+
+  RunFuseCompare<float, int8_t>(
+      builder, {x0_id, x1_id}, {x0_data, x1_data},
+      {TensorShape({256}), TensorShape({256})}, y_id, 256,
+      [&](const ynn_subgraph& subgraph) {
+        ASSERT_THAT(subgraph, AllOf(HasValidNodeCount(4),
+                                    HasValidValueIds(x0_id, x1_id, q_id, y_id),
+                                    Not(HasValidValueId(a_id)),
+                                    Not(HasValidValueId(s_id)),
+                                    Not(HasValidValueId(m_id))));
+        const ynn_node& lut_node = ProducerOf(y_id, subgraph);
+        EXPECT_THAT(lut_node, IsLut(subgraph));
+        uint32_t gather_index_id = lut_node.inputs[1];
+        EXPECT_THAT(ProducerOf(gather_index_id, subgraph),
+                    AllOf(IsCopy(), InputsAre(q_id)));
+      });
+}
+
+TEST(fusion_lut, diamond_extends_past_intermediate_quantized_root) {
+  // x(uint8) -> dequant -> f0 -> sigmoid -> f1 -> quant(int8) -> q
+  //          -> dequant -> a -> sigmoid -> s -> mul(a, s) -> m -> quant -> y
+  const quantization_params quantization = {
+      .zero_point = 0,
+      .scale = 1.0f / 64.0f,
+  };
+
+  uint32_t x_id = 0;
+  uint32_t y_id = 1;
+  uint32_t f0_id = YNN_INVALID_VALUE_ID;
+  uint32_t f1_id = YNN_INVALID_VALUE_ID;
+  uint32_t q_id = YNN_INVALID_VALUE_ID;
+  uint32_t a_id = YNN_INVALID_VALUE_ID;
+  uint32_t s_id = YNN_INVALID_VALUE_ID;
+  uint32_t m_id = YNN_INVALID_VALUE_ID;
+
+  SubgraphBuilder builder(/*external_value_count=*/2);
+  builder.AddInput(ynn_type_uint8, 1, x_id)
+      .AddOutput(ynn_type_uint8, 1, y_id)
+      .AddTensor(ynn_type_fp32, 1, f0_id)
+      .AddTensor(ynn_type_fp32, 1, f1_id)
+      .AddTensor(ynn_type_int8, 1, q_id)
+      .AddTensor(ynn_type_fp32, 1, a_id)
+      .AddTensor(ynn_type_fp32, 1, s_id)
+      .AddTensor(ynn_type_fp32, 1, m_id);
+
+  builder.AddDequantize(x_id, quantization, ynn_type_fp32, f0_id)
+      .AddUnary(ynn_unary_sigmoid, f0_id, f1_id)
+      .AddQuantize(f1_id, ynn_type_int8, quantization, q_id)
+      .AddDequantize(q_id, quantization, ynn_type_fp32, a_id)
+      .AddUnary(ynn_unary_sigmoid, a_id, s_id)
+      .AddBinary(ynn_binary_multiply, a_id, s_id, m_id)
+      .AddQuantize(m_id, ynn_type_uint8, quantization, y_id);
+
+  std::vector<uint8_t> input_data(256);
+  std::iota(input_data.begin(), input_data.end(), 0);
+
+  RunFuseCompare<uint8_t, uint8_t>(
+      builder, {x_id}, {input_data}, {TensorShape({256})}, y_id, 256,
+      [&](const ynn_subgraph& subgraph) {
+        ASSERT_THAT(subgraph,
+                    AllOf(HasValidNodeCount(1), HasValidValueIds(x_id, y_id)));
+        EXPECT_THAT(
+            ProducerOf(y_id, subgraph),
+            AllOf(IsLut(subgraph), InputsAre(IsValidValueIn(subgraph), x_id)));
+      });
+}
+
 }  // namespace ynn

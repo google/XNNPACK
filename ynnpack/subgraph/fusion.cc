@@ -2874,6 +2874,8 @@ ynn_status ynn_subgraph::fusion() {
     if (changed) invalidate_dead_values();
   } while (changed);
 
+  topological_sort();
+
   do {
     subgraph_analysis analysis(*this);
     changed = ynn::rewrite_subgraph_for_unary_lut(*this, analysis);
