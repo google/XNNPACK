@@ -58,13 +58,11 @@ class Tester {
   }
   size_t input_stride() const { return input_stride_; }
 
-  // Type deduction helper.
-  template <typename T, typename Params>
-  using UKernelFn = void (*)(size_t, size_t, const T*, size_t, const T*, T*,
-                             const Params*);
+  template <typename T>
+  struct TypeTag {};
 
-  template <typename T, typename Params>
-  void Test(UKernelFn<T, Params> ukernel) const {
+  template <typename T, typename UKernelFn>
+  void Test(UKernelFn ukernel, TypeTag<T>) const {
     xnnpack::ReplicableRandomDevice rng;
     for (size_t channels = this->channels().begin;
          channels < this->channels().end; channels += this->channels().step) {
@@ -127,17 +125,9 @@ class Tester {
 };
 
 struct Kernel {
-  explicit Kernel(xnn_f32_rdminmax_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  explicit Kernel(xnn_f16_rdminmax_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  explicit Kernel(xnn_s8_rdminmax_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  explicit Kernel(xnn_u8_rdminmax_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
+  template <typename T, typename UKernelFn>
+  Kernel(UKernelFn fn, Tester::TypeTag<T> tag) {
+    dispatch = [=](const Tester& tester) { tester.Test(fn, tag); };
   }
   std::function<void(const Tester&)> dispatch;
 };
@@ -158,8 +148,14 @@ struct KernelInfo {
 KernelInfo kernels[] = {
 #define XNN_UKERNEL(arch_flags, ukernel, row_tile, channel_tile, vector_tile, \
                     datatype_in, datatype_out, params_type, init_params)      \
-  {#ukernel, arch_flags,   Kernel{ukernel}, OpType::Max,                      \
-   row_tile, channel_tile, vector_tile,     sizeof(datatype_in)},
+  {#ukernel,                                                                  \
+   arch_flags,                                                                \
+   Kernel{ukernel, Tester::TypeTag<datatype_in>{}},                           \
+   OpType::Max,                                                               \
+   row_tile,                                                                  \
+   channel_tile,                                                              \
+   vector_tile,                                                               \
+   sizeof(datatype_in)},
 #include "src/f16-rdminmax/f16-rdmax.inc"
 #include "src/f32-rdminmax/f32-rdmax.inc"
 #include "src/s8-rdminmax/s8-rdmax.inc"
@@ -168,8 +164,14 @@ KernelInfo kernels[] = {
 
 #define XNN_UKERNEL(arch_flags, ukernel, row_tile, channel_tile, vector_tile, \
                     datatype_in, datatype_out, params_type, init_params)      \
-  {#ukernel, arch_flags,   Kernel{ukernel}, OpType::Min,                      \
-   row_tile, channel_tile, vector_tile,     sizeof(datatype_in)},
+  {#ukernel,                                                                  \
+   arch_flags,                                                                \
+   Kernel{ukernel, Tester::TypeTag<datatype_in>{}},                           \
+   OpType::Min,                                                               \
+   row_tile,                                                                  \
+   channel_tile,                                                              \
+   vector_tile,                                                               \
+   sizeof(datatype_in)},
 #include "src/f16-rdminmax/f16-rdmin.inc"
 #include "src/f32-rdminmax/f32-rdmin.inc"
 #include "src/s8-rdminmax/s8-rdmin.inc"
