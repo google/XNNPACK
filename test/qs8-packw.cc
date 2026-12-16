@@ -3,6 +3,10 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -53,6 +57,32 @@ TEST_P(XnnTestQS8, null_bias) {
       .sr(GetParam().sr)
       .izp(GetParam().izp)
       .Test(GetParam().ukernel);
+}
+
+TEST_P(XnnTestQS8, min_bias) {
+  TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
+  const size_t nr = GetParam().nr * GetParam().nr_scale;
+  const size_t k = std::max<size_t>(GetParam().kblock, 17);
+  PackWMicrokernelTester()
+      .bias_offset(std::numeric_limits<int32_t>::min())
+      .n(nr)
+      .k(k)
+      .nr(nr)
+      .kr(GetParam().kr)
+      .sr(GetParam().sr)
+      .izp(GetParam().izp)
+      .Test(GetParam().ukernel);
+  if (GetParam().nr > 1 && GetParam().nr_scale == 1) {
+    PackWMicrokernelTester()
+        .bias_offset(std::numeric_limits<int32_t>::min())
+        .n(1)
+        .k(k)
+        .nr(nr)
+        .kr(GetParam().kr)
+        .sr(GetParam().sr)
+        .izp(GetParam().izp)
+        .Test(GetParam().ukernel);
+  }
 }
 
 TEST_P(XnnTestQS8, k_eq_kblock) {

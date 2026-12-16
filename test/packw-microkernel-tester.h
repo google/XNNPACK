@@ -127,6 +127,13 @@ class PackWMicrokernelTester {
 
   bool nullbias() const { return this->nullbias_; }
 
+  PackWMicrokernelTester& bias_offset(int32_t bias_offset) {
+    this->bias_offset_ = bias_offset;
+    return *this;
+  }
+
+  int32_t bias_offset() const { return this->bias_offset_; }
+
   void Test(xnn_qs8_packw_gemm_goi_ukernel_fn packw) const {
     xnnpack::Buffer<int8_t> weights(n() * n_stride());
     xnnpack::Buffer<int32_t> bias(n());
@@ -136,7 +143,7 @@ class PackWMicrokernelTester {
         packed_n() * packed_k() + packed_n() * sizeof(uint32_t));
 
     std::iota(weights.begin(), weights.end(), 0);
-    std::iota(bias.begin(), bias.end(), UINT32_C(0));
+    std::iota(bias.begin(), bias.end(), static_cast<uint32_t>(bias_offset()));
     std::fill(packed_w.begin(), packed_w.end(), INT8_C(0));
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), INT8_C(0x7B));
 
@@ -295,7 +302,7 @@ class PackWMicrokernelTester {
         packed_n() * packed_k() + packed_n() * sizeof(uint32_t));
 
     std::iota(weights.begin(), weights.end(), 0);
-    std::iota(bias.begin(), bias.end(), UINT32_C(0));
+    std::iota(bias.begin(), bias.end(), static_cast<uint32_t>(bias_offset()));
     std::fill(packed_w.begin(), packed_w.end(), INT8_C(0));
     std::fill(packed_w_ref.begin(), packed_w_ref.end(), INT8_C(0x7B));
 
@@ -1000,6 +1007,7 @@ class PackWMicrokernelTester {
   size_t k_stride_{0};
   size_t bl_{1};
   bool nullbias_{false};
+  int32_t bias_offset_{0};
   size_t izp_{0};
   bool unsigned_weight_{false};
   size_t kzp_{8};
