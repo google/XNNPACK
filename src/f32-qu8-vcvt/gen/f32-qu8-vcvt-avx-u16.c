@@ -22,10 +22,13 @@
 
 void xnn_f32_qu8_vcvt_ukernel__avx_u16(
     size_t batch,
-    const float* input,
-    uint8_t* output,
-    const struct xnn_f32_qu8_cvt_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const float* input = (const float*) input_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
+  const struct xnn_f32_qu8_cvt_params* params = (const struct xnn_f32_qu8_cvt_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

@@ -21,10 +21,13 @@
 
 void xnn_bf16_qu8_vcvt_ukernel__scalar_imagic_u2(
     size_t batch,
-    const xnn_bfloat16* input,
-    uint8_t* output,
-    const struct xnn_bf16_qu8_cvt_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const xnn_bfloat16* input = (const xnn_bfloat16*) input_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
+  const struct xnn_bf16_qu8_cvt_params* params = (const struct xnn_bf16_qu8_cvt_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_bfloat16) == 0);
   assert(input != NULL);

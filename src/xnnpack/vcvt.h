@@ -16,11 +16,11 @@
 extern "C" {
 #endif
 
-#define XNN_UKERNEL(arch_flags, ukernel, batch_tile,          \
-                                    vector_tile, type_in, type_out,           \
-                                    params_type, init_params)                 \
-  XNN_INTERNAL void ukernel(size_t n, const type_in* input, type_out* output, \
-                            const params_type* params);
+#define XNN_UKERNEL(arch_flags, ukernel, batch_tile,                           \
+                                    vector_tile, type_in, type_out,            \
+                                    params_type, init_params)                  \
+  XNN_INTERNAL void ukernel(size_t n, const void* input, void* output,         \
+                            const void* params);
 #include "src/bf16-f32-vcvt/bf16-f32-vcvt.inc"
 #include "src/bf16-qs8-vcvt/bf16-qs8-vcvt.inc"
 #include "src/bf16-qu8-vcvt/bf16-qu8-vcvt.inc"

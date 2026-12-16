@@ -32,10 +32,13 @@ $_MM256_PACKXS_EPI16 = {"QS8": "_mm256_packs_epi16", "QU8": "_mm256_packus_epi16
 $_MM_PACKXS_EPI16 = {"QS8": "_mm_packs_epi16", "QU8": "_mm_packus_epi16"}[ODATATYPE]
 void xnn_${IDATATYPE.lower()}_${ODATATYPE.lower()}_vcvt_ukernel__avx512skx_u${BATCH_TILE}(
     size_t batch,
-    const ${INPUT_T}* input,
-    ${XINT8_T}* output,
-    const struct xnn_${IDATATYPE.lower()}_${ODATATYPE.lower()}_cvt_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const ${INPUT_T}* input = (const ${INPUT_T}*) input_ptr;
+  ${XINT8_T}* output = (${XINT8_T}*) output_ptr;
+  const struct xnn_${IDATATYPE.lower()}_${ODATATYPE.lower()}_cvt_params* params = (const struct xnn_${IDATATYPE.lower()}_${ODATATYPE.lower()}_cvt_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(${INPUT_T}) == 0);
   assert(input != NULL);

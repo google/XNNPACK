@@ -21,10 +21,12 @@
 
 void xnn_f16_f32_vcvt_ukernel__avx512skx_u16(
     size_t batch,
-    const xnn_float16* input,
-    float* output,
+    const void* input_ptr,
+    void* output_ptr,
     const void* params)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);

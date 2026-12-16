@@ -22,7 +22,7 @@ XNN_INIT_ONCE_GUARD(transpose);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_COPY_UKERNEL(ukernel) \
-  (xnn_vunary_ukernel_fn) ukernel;     \
+  ukernel;     \
   xnn_log_info("Using copy microkernel '%s'.", #ukernel);
 
 #define XNN_INIT_TRANSPOSEC_UKERNEL(ukernel) \
