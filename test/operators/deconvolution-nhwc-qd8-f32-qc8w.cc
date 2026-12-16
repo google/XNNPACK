@@ -4314,3 +4314,32 @@ TEST(DECONVOLUTION_NHWC_QD8_F32_QC8W, weights_cache_batched_grouped_2x2s2) {
       .use_weights_cache(true)
       .TestQD8F32QC8W();
 }
+
+TEST(DECONVOLUTION_NHWC_QD8_F32_QC8W, kernel_4x1s2x1_unit_width) {
+  const struct xnn_gemm_config* gemm_config =
+      xnn_init_qd8_f32_qc8w_gemm_config();
+  ASSERT_NE(gemm_config, nullptr);
+  DeconvolutionOperatorTester()
+      .batch_size(2)
+      .input_size(6, 1)
+      .padding_top(1)
+      .padding_bottom(1)
+      .kernel_size(4, 1)
+      .stride_height(2)
+      .groups(2)
+      .group_input_channels(17)
+      .group_output_channels(gemm_config->nr + 3)
+      .TestQD8F32QC8W();
+  DeconvolutionOperatorTester()
+      .batch_size(2)
+      .input_size(6, 1)
+      .padding_top(1)
+      .padding_bottom(1)
+      .kernel_size(4, 1)
+      .stride_height(2)
+      .groups(2)
+      .group_input_channels(17)
+      .group_output_channels(gemm_config->nr + 3)
+      .transient_indirection_buffer(true)
+      .TestQD8F32QC8W();
+}
