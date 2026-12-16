@@ -20,10 +20,12 @@
 
 void xnn_f32_rmin_ukernel__rvv_u1v(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

@@ -23,12 +23,15 @@
 void xnn_qu8_rdsum_ukernel_7p7x__neon_u32(
     size_t rows,
     size_t channels,
-    const uint8_t* input,
+    const void* input_ptr,
     size_t input_stride,
-    const uint8_t* zero,
-    uint32_t* output,
-    const struct xnn_qs8_rsum_params* restrict params)
+    const void* zero_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const uint8_t* input = (const uint8_t*) input_ptr;
+  const uint8_t* zero = (const uint8_t*) zero_ptr;
+  uint32_t* output = (uint32_t*) output_ptr;
   assert(rows != 0);
   assert(channels != 0);
   assert(input != NULL);

@@ -20,10 +20,14 @@
 
 
 void xnn_f32_rdsum2_ukernel_7p7x__sse2_u16(
-  size_t channels, size_t k1, size_t k2, size_t k3, const float* input,
+  size_t channels, size_t k1, size_t k2, size_t k3, const void* input_ptr,
   size_t input_stride1, size_t input_stride2, size_t input_stride3,
-  const float* zero, float* output,
-  const struct xnn_f32_scale_params* restrict params) {
+  const void* zero_ptr, void* output_ptr,
+  const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  const float* zero = (const float*) zero_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(k1 != 0);
   assert(channels != 0);
   assert(input != NULL);
@@ -284,10 +288,14 @@ void xnn_f32_rdsum2_ukernel_7p7x__sse2_u16(
 }
 
 void xnn_f32_rdsum2_ukernel_7p7x__sse2_u32(
-  size_t channels, size_t k1, size_t k2, size_t k3, const float* input,
+  size_t channels, size_t k1, size_t k2, size_t k3, const void* input_ptr,
   size_t input_stride1, size_t input_stride2, size_t input_stride3,
-  const float* zero, float* output,
-  const struct xnn_f32_scale_params* restrict params) {
+  const void* zero_ptr, void* output_ptr,
+  const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  const float* zero = (const float*) zero_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(k1 != 0);
   assert(channels != 0);
   assert(input != NULL);
@@ -632,10 +640,14 @@ void xnn_f32_rdsum2_ukernel_7p7x__sse2_u32(
 }
 
 void xnn_f32_rdsum2_ukernel_7p7x__sse2_u64(
-  size_t channels, size_t k1, size_t k2, size_t k3, const float* input,
+  size_t channels, size_t k1, size_t k2, size_t k3, const void* input_ptr,
   size_t input_stride1, size_t input_stride2, size_t input_stride3,
-  const float* zero, float* output,
-  const struct xnn_f32_scale_params* restrict params) {
+  const void* zero_ptr, void* output_ptr,
+  const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  const float* zero = (const float*) zero_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(k1 != 0);
   assert(channels != 0);
   assert(input != NULL);

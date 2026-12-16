@@ -21,12 +21,14 @@
 void xnn_f16_rdmax_ukernel_2p2x__rvvfp16arith_u8v(
     size_t rows,
     size_t channels,
-    const xnn_float16* input,
+    const void* input_ptr,
     size_t input_stride,
-    const xnn_float16* zero,
-    xnn_float16* output,
+    const void* zero,
+    void* output_ptr,
     const void* params)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(rows != 0);
   assert(channels != 0);
   assert(input != NULL);

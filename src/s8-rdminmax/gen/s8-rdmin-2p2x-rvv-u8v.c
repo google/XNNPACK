@@ -21,12 +21,14 @@
 void xnn_s8_rdmin_ukernel_2p2x__rvv_u8v(
     size_t rows,
     size_t channels,
-    const int8_t* input,
+    const void* input_ptr,
     size_t input_stride,
-    const int8_t* zero,
-    int8_t* output,
+    const void* zero,
+    void* output_ptr,
     const void* params)
 {
+  const int8_t* input = (const int8_t*) input_ptr;
+  int8_t* output = (int8_t*) output_ptr;
   assert(rows != 0);
   assert(channels != 0);
   assert(input != NULL);

@@ -21,10 +21,12 @@
 
 void xnn_s8_rminmax_ukernel__scalar_u1(
     size_t batch,
-    const int8_t* input,
-    int8_t* output,
+    const void* input_ptr,
+    void* output_ptr,
     const void* params)
 {
+  const int8_t* input = (const int8_t*) input_ptr;
+  int8_t* output = (int8_t*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(int8_t) == 0);
   assert(input != NULL);
