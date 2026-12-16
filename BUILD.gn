@@ -110,6 +110,14 @@ declare_args() {
   # syntax. TODO: crbug.com/523327327 - Re-enable this.
   xnnpack_enable_avx512 = target_cpu == "x64" && !is_win
 
+  # Enables AVX-512 AMX support for x64 processors. Disabled on Linux-based
+  # Chromium builds because Chrome's Linux seccomp-bpf sandbox blocks the
+  # arch_prctl syscall required for XFEATURE_XTILEDATA (crbug.com/596977512).
+  # TODO: crbug.com/597426680 - Re-enable once Chrome's sandbox allows it.
+  xnnpack_enable_avx512amx =
+      target_cpu == "x64" && !is_win &&
+      !(build_with_chromium && (is_linux || is_chromeos || is_android))
+
   # Enables VNNI extensions, which are separate from AVX512-VNNI
   xnnpack_enable_avx_vnni = target_cpu == "x64" || target_cpu == "x86"
   xnnpack_enable_avx_vnni_int8 = target_cpu == "x64" || target_cpu == "x86"
@@ -163,6 +171,8 @@ assert(!xnnpack_enable_arm_i8mm || xnnpack_enable_arm_dotprod,
        "xnnpack_enable_arm_i8mm requires xnnpack_enable_arm_dotprod")
 assert(!xnnpack_enable_ace || (target_cpu == "x64" && !is_win),
        "xnnpack_enable_ace requires target_cpu='x64' and !is_win")
+assert(!xnnpack_enable_avx512amx || (target_cpu == "x64" && !is_win),
+       "xnnpack_enable_avx512amx requires target_cpu='x64' and !is_win")
 
 # Kernel source lists, picked by xnnpack_build_all_microkernels.
 if (xnnpack_build_all_microkernels) {
@@ -406,8 +416,6 @@ config("xnnpack_private_config") {
         "XNN_ENABLE_AVX512VBMI=1",
         "XNN_ENABLE_AVX512VNNI=1",
         "XNN_ENABLE_AVX512VNNIGFNI=1",
-        "XNN_ENABLE_AVX512AMX=1",
-        "XNN_ENABLE_AVX512AMXFP16=1",
         "XNN_ENABLE_AVX512FP16=1",
         "XNN_ENABLE_AVX512BF16=1",
       ]
@@ -421,10 +429,21 @@ config("xnnpack_private_config") {
         "XNN_ENABLE_AVX512VBMI=0",
         "XNN_ENABLE_AVX512VNNI=0",
         "XNN_ENABLE_AVX512VNNIGFNI=0",
-        "XNN_ENABLE_AVX512AMX=0",
-        "XNN_ENABLE_AVX512AMXFP16=0",
         "XNN_ENABLE_AVX512FP16=0",
         "XNN_ENABLE_AVX512BF16=0",
+      ]
+    }
+
+    if (current_cpu == "x64" && xnnpack_enable_avx512 &&
+        xnnpack_enable_avx512amx) {
+      defines += [
+        "XNN_ENABLE_AVX512AMX=1",
+        "XNN_ENABLE_AVX512AMXFP16=1",
+      ]
+    } else {
+      defines += [
+        "XNN_ENABLE_AVX512AMX=0",
+        "XNN_ENABLE_AVX512AMXFP16=0",
       ]
     }
 
@@ -1187,30 +1206,32 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     cflags = _avx512vnnigfni_cflags + [ "-mavx512bf16" ]
   }
 
-  xnnpack_source_set("avx512amx_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX512AMX_MICROKERNEL_SRCS
-    cflags = _avx512vnnigfni_cflags + [
-               "-mamx-tile",
-               "-mamx-int8",
-             ]
-  }
+  if (current_cpu == "x64" && xnnpack_enable_avx512amx) {
+    xnnpack_source_set("avx512amx_microkernels") {
+      deps = [
+        ":microkernel_defs",
+        ":microkernel_headers",
+      ]
+      sources = BUILT_AVX512AMX_MICROKERNEL_SRCS
+      cflags = _avx512vnnigfni_cflags + [
+                 "-mamx-tile",
+                 "-mamx-int8",
+               ]
+    }
 
-  xnnpack_source_set("avx512amxfp16_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX512AMXFP16_MICROKERNEL_SRCS
-    cflags = _avx512vnnigfni_cflags + [
-               "-mavx512fp16",
-               "-mamx-tile",
-               "-mamx-int8",
-               "-mamx-fp16",
-             ]
+    xnnpack_source_set("avx512amxfp16_microkernels") {
+      deps = [
+        ":microkernel_defs",
+        ":microkernel_headers",
+      ]
+      sources = BUILT_AVX512AMXFP16_MICROKERNEL_SRCS
+      cflags = _avx512vnnigfni_cflags + [
+                 "-mavx512fp16",
+                 "-mamx-tile",
+                 "-mamx-int8",
+                 "-mamx-fp16",
+               ]
+    }
   }
 
   if (xnnpack_enable_ace) {
@@ -1429,8 +1450,6 @@ template("xnnpack_library") {
           ":avx256skx_microkernels",
           ":avx256vnni_microkernels",
           ":avx256vnnigfni_microkernels",
-          ":avx512amx_microkernels",
-          ":avx512amxfp16_microkernels",
           ":avx512bf16_microkernels",
           ":avx512f_microkernels",
           ":avx512fp16_microkernels",
@@ -1439,6 +1458,12 @@ template("xnnpack_library") {
           ":avx512vnni_microkernels",
           ":avx512vnnigfni_microkernels",
         ]
+        if (current_cpu == "x64" && xnnpack_enable_avx512amx) {
+          deps += [
+            ":avx512amx_microkernels",
+            ":avx512amxfp16_microkernels",
+          ]
+        }
       }
       if (xnnpack_enable_ace) {
         deps += [ ":ace_microkernels" ]

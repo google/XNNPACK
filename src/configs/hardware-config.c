@@ -22,6 +22,12 @@
   #endif
 #endif
 #if XNN_ARCH_X86_64 && defined(__linux__) && !defined(CHROMIUM)
+#define XNN_CAN_CALL_ARCH_PRCTL 1
+#else
+#define XNN_CAN_CALL_ARCH_PRCTL 0
+#endif
+
+#if XNN_CAN_CALL_ARCH_PRCTL
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -71,7 +77,7 @@
 #include "src/xnnpack/init-once.h"
 #include "src/xnnpack/log.h"
 
-#if XNN_ARCH_X86_64 && defined(__linux__) && !defined(CHROMIUM)
+#if XNN_CAN_CALL_ARCH_PRCTL
 ssize_t xnn_syscall(size_t rax, size_t rdi, size_t rsi, size_t rdx) {
   __asm (
     "syscall"
@@ -472,7 +478,8 @@ static void init_hardware_config(void) {
   set_arch_flag(xnn_arch_x86_avx256skx, use_x86_avx256skx);
   set_arch_flag(xnn_arch_x86_avx256vnni, use_x86_avx256vnni);
   set_arch_flag(xnn_arch_x86_avx256vnnigfni, XNN_ENABLE_AVX256VNNIGFNI && use_x86_avx256vnni && cpuinfo_has_x86_gfni());
-#if XNN_ARCH_X86_64 && defined(__linux__) && !defined(CHROMIUM)
+#if XNN_ARCH_X86_64 && defined(__linux__)
+#if XNN_CAN_CALL_ARCH_PRCTL
   if (use_x86_avx512amx || use_x86_avx512amxfp16 || use_x86_ace) {
     size_t status = xnn_syscall(SYS_arch_prctl, ARCH_REQ_XCOMP_PERM, XFEATURE_XTILEDATA, 0);
     if (status) {
@@ -482,6 +489,11 @@ static void init_hardware_config(void) {
       set_arch_flag(xnn_arch_x86_ace, 0);
     }
   }
+#else
+  set_arch_flag(xnn_arch_x86_avx512amx, 0);
+  set_arch_flag(xnn_arch_x86_avx512amxfp16, 0);
+  set_arch_flag(xnn_arch_x86_ace, 0);
+#endif
 #endif
 #endif  // !XNN_ARCH_X86 && !XNN_ARCH_X86_64
 
