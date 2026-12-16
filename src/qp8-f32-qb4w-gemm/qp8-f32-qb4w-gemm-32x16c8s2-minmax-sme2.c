@@ -759,11 +759,12 @@ void xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2(
     size_t kc,
     const void* a,
     const void* w,
-    float* c,
+    void* c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     const void* params)
 {
+  float* c = (float*) c_ptr;
   if XNN_UNLIKELY(mr == 0 || nc == 0) {
     return;
   }

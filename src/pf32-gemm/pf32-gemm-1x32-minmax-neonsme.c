@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 
+#include "src/xnnpack/gemm.h"
 #include "src/xnnpack/microparams.h"
 
 #if XNN_ENABLE_KLEIDIAI
@@ -25,8 +26,9 @@ void xnn_pf32_gemm_minmax_ukernel_1x32__neonsme(
     size_t m, size_t n, size_t k, const void* lhs_packed,
     const void* rhs_packed, void* dst, size_t dst_stride_row,
     size_t dst_stride_col,
-    const struct xnn_f32_minmax_params* minmax_params) {
+    const void* minmax_params_ptr) {
 #if XNN_ENABLE_KLEIDIAI
+  const struct xnn_f32_minmax_params* minmax_params = (const struct xnn_f32_minmax_params*) minmax_params_ptr;
   kai_run_matmul_clamp_f32_f32_f32p2vlx1b_1x8vl_sme_mla(
       m, n, k / sizeof(float), lhs_packed, /*unused_lhs_stride=*/0, rhs_packed,
       dst, dst_stride_row, /*dst_stride_col=*/sizeof(float),

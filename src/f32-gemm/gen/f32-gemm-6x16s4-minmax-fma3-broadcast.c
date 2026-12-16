@@ -23,14 +23,18 @@ void xnn_f32_gemm_minmax_ukernel_6x16s4__fma3_broadcast(
     size_t mr,
     size_t nc,
     size_t kc,
-    const float* restrict a,
+    const void* restrict a_ptr,
     size_t a_stride,
-    const float* restrict w,
-    float* restrict c,
+    const void* restrict w_ptr,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
-    const struct xnn_f32_minmax_params* restrict params) XNN_OOB_READS
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const float* a = (const float*) a_ptr;
+  const float* w = (const float*) w_ptr;
+  float* c = (float*) c_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 6);
   assert(nc != 0);

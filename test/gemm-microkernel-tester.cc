@@ -829,7 +829,7 @@ void GemmMicrokernelTester::Test_QP8F32QC2W(
   }
 }
 
-void GemmMicrokernelTester::Test(
+void GemmMicrokernelTester::Test_QS8QC2W(
     xnn_qs8_qc2w_gemm_minmax_ukernel_fn gemm,
     xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
     xnn_pack_qs8_qc2w_gemm_fn pack, xnn_qs8_requantize_fn requantize) {
@@ -948,7 +948,7 @@ void GemmMicrokernelTester::Test(
   }
 }
 
-void GemmMicrokernelTester::Test(
+void GemmMicrokernelTester::Test_QS8QC4W(
     xnn_qs8_qc4w_gemm_minmax_ukernel_fn gemm,
     xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
     xnn_pack_qs8_qc4w_gemm_fn pack, xnn_qs8_requantize_fn requantize) {
@@ -4710,7 +4710,7 @@ void GemmMicrokernelTester::Test(xnn_qs8_igemm_minmax_ukernel_fn igemm,
   }
 }
 
-void GemmMicrokernelTester::Test(
+void GemmMicrokernelTester::Test_BF16F32(
     xnn_bf16_f32_gemm_minmax_ukernel_fn gemm_minmax,
     xnn_init_f32_minmax_params_fn init_params,
     xnn_pack_bf16_f32_gemm_fn pack) const {
@@ -4785,7 +4785,7 @@ void GemmMicrokernelTester::Test(
   }
 }
 
-void GemmMicrokernelTester::Test(
+void GemmMicrokernelTester::Test_BF16F32(
     xnn_bf16_f32_igemm_minmax_ukernel_fn igemm_minmax,
     xnn_init_f32_minmax_params_fn init_params,
     xnn_pack_bf16_f32_igemm_fn pack) const {
@@ -5477,8 +5477,8 @@ void GemmMicrokernelTester::Test(
   }
 }
 
-void GemmMicrokernelTester::Test(xnn_f32_qc8w_gemm_ukernel_fn gemm,
-                                 xnn_pack_f32_qs8w_gemm_fn pack) const {
+void GemmMicrokernelTester::Test_F32QC8W(xnn_f32_qc8w_gemm_ukernel_fn gemm,
+                                         xnn_pack_f32_qs8w_gemm_fn pack) const {
   ASSERT_LE(m(), mr());
   ASSERT_GE(a_stride(), k());
   ASSERT_GE(cm_stride(), n());
@@ -5554,7 +5554,7 @@ void GemmMicrokernelTester::Test(xnn_f32_qc8w_gemm_ukernel_fn gemm,
   }
 }
 
-void GemmMicrokernelTester::Test(
+void GemmMicrokernelTester::Test_F32QC8W(
     xnn_f32_qc8w_gemm_minmax_ukernel_fn gemm_minmax,
     xnn_init_f32_minmax_params_fn init_params,
     xnn_pack_f32_qs8w_gemm_fn pack) const {

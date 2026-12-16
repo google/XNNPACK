@@ -762,8 +762,9 @@ void xnn_pf16_gemm_minmax_ukernel_32x32c2__sme2(
     void* restrict c,
     size_t cm_stride,
     size_t cn_stride,
-    const struct xnn_f16_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   if XNN_UNLIKELY(mr == 0 || nc == 0) {
     return;
   }

@@ -24,24 +24,28 @@ void xnn_f16_gemm_minmax_ukernel_1x32__avx512fp16_broadcast(
     size_t mr,
     size_t nc,
     size_t kc,
-    const xnn_float16* restrict a,
+    const void* restrict a_ptr,
     size_t a_stride,
-    const xnn_float16* restrict w,
-    xnn_float16* restrict c,
+    const void* restrict w_ptr,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
-    const struct xnn_f16_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
   assert(mr != 0);
   assert(mr <= 1);
   assert(nc != 0);
   assert(kc != 0);
   assert(kc % sizeof(uint16_t) == 0);
-  assert(a != NULL);
-  assert(w != NULL);
-  assert(c != NULL);
+  assert(a_ptr != NULL);
+  assert(w_ptr != NULL);
+  assert(c_ptr != NULL);
 
 #if defined(__AVX512FP16__)
+  const xnn_float16* a = (const xnn_float16*) a_ptr;
+  const xnn_float16* w = (const xnn_float16*) w_ptr;
+  xnn_float16* c = (xnn_float16*) c_ptr;
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   const uint16_t* a0 = (const uint16_t*) a;
   uint16_t* c0 = (uint16_t*) c;
 

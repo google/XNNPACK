@@ -54,20 +54,23 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}_
     size_t mr,
     size_t nc,
     size_t kc,
-    const ${XINT8_T}* restrict a,
+    const void* restrict a_ptr,
     size_t a_stride,
     const void* restrict w,
-    ${OUT_T}* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     $if DATATYPE in ["QD8", "QC4", "QC2", "QC2_F16", "QB4_F16", "QB4_F32", "QB4_BF16"]:
-      const ${PARAMS_TYPE}* restrict params,
+      const void* restrict params_ptr,
       $if DATATYPE in ["QC2", "QC2_F16"]:
         const float* row_sum,
       const struct ${SCALING_PARAMS}* restrict quantization_params) ${"XNN_DISABLE_UBSAN" if NR > 1 else ""}
     $else:
-      const ${PARAMS_TYPE}* restrict params) ${"XNN_DISABLE_UBSAN" if NR > 1 else ""}
+      const void* restrict params_ptr) ${"XNN_DISABLE_UBSAN" if NR > 1 else ""}
 {
+  const ${XINT8_T}* a = (const ${XINT8_T}*) a_ptr;
+  ${OUT_T}* c = (${OUT_T}*) c_ptr;
+  const ${PARAMS_TYPE}* params = (const ${PARAMS_TYPE}*) params_ptr;
   assert(mr != 0);
   assert(mr <= ${MR});
   assert(nc != 0);
