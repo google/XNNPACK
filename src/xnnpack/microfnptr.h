@@ -1081,17 +1081,17 @@ typedef void (*xnn_conv_hwc2chw_ukernel_fn)(
 
 typedef void (*xnn_f16_conv_hwc2chw_ukernel_fn)(
     size_t input_height, size_t input_width, size_t output_y_start,
-    size_t output_y_end, const xnn_float16* input, const xnn_float16* zero,
-    const xnn_float16* weights, xnn_float16* output, size_t input_padding_top,
+    size_t output_y_end, const void* input, const void* zero,
+    const void* weights, void* output, size_t input_padding_top,
     size_t output_channels, size_t output_height_stride,
-    size_t output_channel_stride, const struct xnn_f16_minmax_params* params);
+    size_t output_channel_stride, const void* params);
 
 typedef void (*xnn_f32_conv_hwc2chw_ukernel_fn)(
     size_t input_height, size_t input_width, size_t output_y_start,
-    size_t output_y_end, const float* input, const float* zero,
-    const float* weights, float* output, size_t input_padding_top,
+    size_t output_y_end, const void* input, const void* zero,
+    const void* weights, void* output, size_t input_padding_top,
     size_t output_channels, size_t output_height_stride,
-    size_t output_channel_stride, const struct xnn_f32_minmax_params* params);
+    size_t output_channel_stride, const void* params);
 
 // DWCONV2D-CHW: direct 2D DepthWise CONVolution in CHW layout
 

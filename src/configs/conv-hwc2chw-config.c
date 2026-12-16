@@ -24,7 +24,7 @@ XNN_INIT_ONCE_GUARD(f32_conv_hwc2chw_3x3c3s2);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_CONV_UKERNEL(ukernel) \
-  (xnn_conv_hwc2chw_ukernel_fn) ukernel;    \
+  ukernel;    \
   xnn_log_info("Using conv_hwc2chw microkernel '%s'.", #ukernel);
 
 static void init_f16_conv_hwc2chw_3x3c3s2_config(void) {
