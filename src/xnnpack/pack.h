@@ -30,178 +30,178 @@ struct xnn_qs8_packing_params {
 
 void xnn_pack_kai_pf32_conv_goki_w_sme(size_t g, size_t nc, size_t ks,
                                        size_t kc, size_t nr, size_t kr,
-                                       size_t sr, const float* k,
-                                       const float* b, const void* scale,
-                                       float* packed_weights,
+                                       size_t sr, const void* k,
+                                       const void* b, const void* scale,
+                                       void* packed_weights,
                                        size_t extra_bytes, const void* params);
 
 typedef void (*xnn_pack_f32_gemm_fn)(size_t g, size_t nc, size_t kc, size_t nr,
                                      size_t kr, size_t sr, size_t n_stride,
-                                     const float* kernel, const float* bias,
-                                     const void* scale, float* packed_weights,
+                                     const void* kernel, const void* bias,
+                                     const void* scale, void* packed_weights,
                                      size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const float* kernel, const float* bias, const void* scale,
-    float* packed_weights, size_t extra_bytes, const void* params);
+    size_t n_stride, const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t extra_bytes, const void* params);
 
 typedef void (*xnn_pack_bf16_f32_gemm_fn)(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const xnn_bfloat16* kernel, const float* bias,
+    size_t n_stride, const void* kernel, const void* bias,
     const void* scale, void* packed_weights, size_t extra_bytes,
     const void* params);
 
 typedef void (*xnn_pack_f16_gemm_fn)(size_t g, size_t nc, size_t kc, size_t nr,
                                      size_t kr, size_t sr, size_t n_stride,
-                                     const uint16_t* kernel,
-                                     const uint16_t* bias, const void* scale,
-                                     uint16_t* packed_weights,
+                                     const void* kernel,
+                                     const void* bias, const void* scale,
+                                     void* packed_weights,
                                      size_t extra_bytes, const void* params);
 
 typedef void (*xnn_pack_bf16_f32_gio_gemm_fn)(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const xnn_bfloat16* kernel, const float* bias,
+    size_t k_stride, const void* kernel, const void* bias,
     const void* scale, void* packed_weights, size_t extra_bytes,
     const void* params);
 
 // Pack bf16 weights and float32 biases.
 XNN_INTERNAL void xnn_pack_bf16_f32_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const xnn_bfloat16* kernel, const float* bias,
+    size_t n_stride, const void* kernel, const void* bias,
     const void* scale, void* packed_weights, size_t extra_bytes,
     const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint16_t* kernel, const uint16_t* bias,
-    const void* scale, uint16_t* packed_weights, size_t extra_bytes,
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
     const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const float* kernel, const float* bias, const void* scale,
-    xnn_float16* packed_weights, size_t extra_bytes, const void* params);
+    size_t n_stride, const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t extra_bytes, const void* params);
 
 typedef void (*xnn_pack_qu8_gemm_fn)(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* k, const int32_t* b, const void* scale,
+    size_t n_stride, const void* k, const void* b, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qu8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qu8_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
+    size_t n_stride, const void* kernel, const void* bias,
     const void* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qu8_packing_params* params);
+    const void* params);
 
 typedef void (*xnn_pack_qs8_gemm_fn)(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const int8_t* k, const int32_t* b, const float* scale,
+    size_t n_stride, const void* k, const void* b, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const int8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const int8_t* k, const int32_t* b, const float* scale,
+    size_t n_stride, const void* k, const void* b, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    const void* params);
 
 typedef void (*xnn_pack_qs8_qc2w_gemm_fn)(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc2w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 typedef void (*xnn_pack_qd8_qc2w_gemm_fn)(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qd8_qc2w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 typedef void (*xnn_pack_qs8_qc4w_gemm_fn)(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 // 2 bit signed for qs8
 XNN_INTERNAL void xnn_pack_qs8_qc2w_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* k, const int32_t* b, const float* scale,
+    size_t n_stride, const void* k, const void* b, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc2w_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_qc2w_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* k, const int32_t* b, const float* scale,
+    size_t n_stride, const void* k, const void* b, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc2w_packing_params* params);
+    const void* params);
 
 // 2 bit signed for qd8
 XNN_INTERNAL void xnn_pack_qd8_qc2w_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* k, const int32_t* b, const float* scale,
+    size_t n_stride, const void* k, const void* b, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qd8_qc2w_packing_params* params);
+    const void* params);
 
 // 4 bit signed for qd8
 XNN_INTERNAL void xnn_pack_qs8_qc4w_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 // 4 bit signed for qs8 vnni
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_qc4w_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 // 4 bit unsigned weights for qd8 _madd
 XNN_INTERNAL void xnn_pack_qs8_qc4uw_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 // 4 bit unsigned weights for qs8 _madd
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_qc4uw_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_qc4w_gemm_goi_w_non_planar_scalar(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_qc4w_gemm_goi_w_non_planar_aarch64(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_qc4w_gemm_goi_w_non_planar_avx512(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_qc4w_gemm_goi_w_non_planar_avx512(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 /*
  * Packing function for weights with int4 elements, per channel blockwise
@@ -210,69 +210,69 @@ XNN_INTERNAL void xnn_pack_qs8_to_qu8_qc4w_gemm_goi_w_non_planar_avx512(
 typedef void (*xnn_pack_qs8_qb4w_gemm_fn)(
     size_t groups, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
     size_t block_size, size_t n_stride,  // number of K elements in a block
-    const uint8_t* kernel, const float* bias, const xnn_bfloat16* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes_per_block,
-    size_t extra_bytes_per_n, const struct xnn_qs8_qc4w_packing_params* params);
+    size_t extra_bytes_per_n, const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_qb4w_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr, size_t bl,
-    size_t n_stride, const uint8_t* kernel, const float* bias,
-    const xnn_bfloat16* scale, void* packed_weights, size_t extra_bytes_bl,
-    size_t extra_bytes_n, const struct xnn_qs8_qc4w_packing_params* params);
+    size_t n_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes_bl,
+    size_t extra_bytes_n, const void* params);
 
 typedef void (*xnn_pack_f32_qc4w_gemm_fn)(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const void* kernel, const float* bias, const float* scale,
+    size_t n_stride, const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_qc4w_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const void* kernel, const float* bias, const float* scale,
+    size_t n_stride, const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes, const void* params);
 
 typedef void (*xnn_pack_f32_qs8w_gemm_fn)(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const int8_t* kernel, const float* bias, const float* scale,
+    size_t n_stride, const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_qs8w_gemm_goi_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const int8_t* kernel, const float* bias, const float* scale,
+    size_t n_stride, const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const float* kernel, const float* bias, const void* scale,
-    float* packed_weights, size_t extra_bytes, const void* params);
+    size_t k_stride, const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_bf16_f32_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const xnn_bfloat16* kernel, const float* bias,
+    size_t k_stride, const void* kernel, const void* bias,
     const void* scale, void* packed_weights, size_t extra_bytes,
     const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const uint16_t* kernel, const uint16_t* bias,
-    const void* scale, uint16_t* packed_weights, size_t extra_bytes,
+    size_t k_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
     const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const float* kernel, const float* bias, const void* scale,
-    xnn_float16* packed_weights, size_t extra_bytes, const void* params);
+    size_t k_stride, const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_qu8_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const uint8_t* kernel, const int32_t* bias,
+    size_t k_stride, const void* kernel, const void* bias,
     const void* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qu8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const int8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    size_t k_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 // Packs weights, kernel scales and biases for qs8-qc8w gemm microkernels.
 XNN_INTERNAL void xnn_pack_qs8_weights_and_biases(
@@ -669,8 +669,8 @@ XNN_INTERNAL void xnn_pack_kai_f16_conv_goki_w_sme(size_t g,              //
                                                    size_t nr,             //
                                                    size_t kr,             //
                                                    size_t sr,             //
-                                                   const uint16_t* k,     //
-                                                   const uint16_t* b,     //
+                                                   const void* k,     //
+                                                   const void* b,     //
                                                    const void* scale,     //
                                                    void* packed_weights,  //
                                                    size_t extra_bytes,    //
@@ -684,12 +684,12 @@ XNN_INTERNAL void xnn_pack_kai_qs8_conv_goki_w_sme(
     size_t nr,             //
     size_t kr,             //
     size_t sr,             //
-    const int8_t* k,       //
-    const int32_t* b,      //
-    const float* scale,    //
+    const void* k,       //
+    const void* b,      //
+    const void* scale,    //
     void* packed_weights,  //
     size_t extra_bytes,    //
-    const struct xnn_qs8_packing_params* params);
+    const void* params);
 
 // Returns the packed RHS size (in bytes) per group for KAI f16 conv_goki
 // packer.
@@ -832,67 +832,67 @@ XNN_INTERNAL void xnn_pack_qd8_qc2w_weights_and_biases(
 
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const int8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    size_t k_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_qc2w_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const uint8_t* k, const int32_t* b, const float* scale,
+    size_t k_stride, const void* k, const void* b, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc2w_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qd8_qc2w_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const uint8_t* k, const int32_t* b, const float* scale,
+    size_t k_stride, const void* k, const void* b, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qd8_qc2w_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_qc4w_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t k_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_qc4uw_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t k_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_qc4uw_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const uint8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_qc4w_packing_params* params);
+    size_t k_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    const void* params);
 XNN_INTERNAL void xnn_pack_qs8_qb4w_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, size_t bl, const uint8_t* kernel, const float* bias,
-    const xnn_bfloat16* scale, void* packed_weights, size_t extra_bytes_bl,
-    size_t extra_bytes_n, const struct xnn_qs8_qc4w_packing_params* params);
+    size_t k_stride, size_t bl, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes_bl,
+    size_t extra_bytes_n, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_qs8w_gemm_gio_w(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
-    size_t k_stride, const int8_t* kernel, const float* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
+    size_t k_stride, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
     const void* params);
 
 typedef void (*xnn_pack_f32_igemm_fn)(size_t g, size_t nc, size_t ks, size_t kc,
                                       size_t nr, size_t kr, size_t sr,
-                                      const float* kernel, const float* bias,
-                                      const void* scale, float* packed_weights,
+                                      const void* kernel, const void* bias,
+                                      const void* scale, void* packed_weights,
                                       size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_conv_goki_w(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const float* kernel, const float* bias, const void* scale,
-    float* packed_weights, size_t extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t extra_bytes, const void* params);
 
 typedef void (*xnn_pack_f16_igemm_fn)(size_t g, size_t nc, size_t ks, size_t kc,
                                       size_t nr, size_t kr, size_t sr,
-                                      const uint16_t* kernel,
-                                      const uint16_t* bias, const void* scale,
-                                      uint16_t* packed_weights,
+                                      const void* kernel,
+                                      const void* bias, const void* scale,
+                                      void* packed_weights,
                                       size_t extra_bytes, const void* params);
 
 /*
@@ -903,142 +903,142 @@ typedef void (*xnn_pack_f16_igemm_fn)(size_t g, size_t nc, size_t ks, size_t kc,
  */
 typedef void (*xnn_pack_f16_igemm_void_dst_fn)(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const uint16_t* kernel, const uint16_t* bias, const void* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_conv_goki_w(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const uint16_t* kernel, const uint16_t* bias, const void* scale,
-    uint16_t* packed_weights, size_t extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_bf16_f32_conv_goki_w(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const uint16_t* kernel, const float* bias, const void* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_conv_goki_w(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const float* kernel, const float* bias, const void* scale,
-    xnn_float16* packed_weights, size_t extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t extra_bytes, const void* params);
 
 typedef void (*xnn_pack_bf16_f32_igemm_fn)(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const uint16_t* kernel, const float* bias, const void* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes, const void* params);
 
 typedef void (*xnn_pack_qu8_igemm_fn)(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const uint8_t* k, const int32_t* b, const void* scale, void* packed_weights,
-    size_t extra_bytes, const struct xnn_qu8_packing_params* params);
+    const void* k, const void* b, const void* scale, void* packed_weights,
+    size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_qu8_conv_goki_w(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const uint8_t* kernel, const int32_t* bias, const void* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qu8_packing_params* params);
+    const void* params);
 
 typedef void (*xnn_pack_qs8_igemm_fn)(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const int8_t* kernel, const int32_t* bias, const float* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_conv_goki_w(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const int8_t* kernel, const int32_t* bias, const float* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_conv_goki_w(
     size_t g, size_t nc, size_t ks, size_t kc, size_t nr, size_t kr, size_t sr,
-    const int8_t* kernel, const int32_t* bias, const float* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_conv_kgo_w(
     size_t g, size_t nc, size_t ks, size_t nr, size_t kr, size_t sr,
-    const float* kernel, const float* bias, const void* scale,
-    float* packed_weights, size_t extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_conv_kgo_w(
     size_t g, size_t nc, size_t ks, size_t nr, size_t kr, size_t sr,
-    const uint16_t* kernel, const uint16_t* bias, const void* scale,
-    uint16_t* packed_weights, size_t extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_bf16_f32_conv_kgo_w(
     size_t g, size_t nc, size_t ks, size_t nr, size_t kr, size_t sr,
-    const uint16_t* kernel, const float* bias, const void* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_conv_kgo_w(
     size_t g, size_t nc, size_t ks, size_t nr, size_t kr, size_t sr,
-    const float* kernel, const float* bias, const void* scale,
-    xnn_float16* packed_weights, size_t extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_qu8_conv_kgo_w(
     size_t g, size_t nc, size_t ks, size_t nr, size_t kr, size_t sr,
-    const uint8_t* kernel, const int32_t* bias, const void* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qu8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_conv_kgo_w(
     size_t g, size_t nc, size_t ks, size_t nr, size_t kr, size_t sr,
-    const int8_t* kernel, const int32_t* bias, const float* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_conv_kgo_w(
     size_t g, size_t nc, size_t ks, size_t nr, size_t kr, size_t sr,
-    const int8_t* kernel, const int32_t* bias, const float* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_deconv_goki_w(
     size_t g, size_t nc, size_t kh, size_t kw, size_t kc, size_t sh, size_t sw,
-    size_t nr, size_t kr, size_t sr, const float* kernel, const float* bias,
-    const void* scale, float* packed_weights, size_t extra_bytes,
-    struct subconvolution_params* subconv_params, const void* params);
+    size_t nr, size_t kr, size_t sr, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    void* subconv_params, const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_deconv_goki_w(
     size_t g, size_t nc, size_t kh, size_t kw, size_t kc, size_t sh, size_t sw,
-    size_t nr, size_t kr, size_t sr, const uint16_t* kernel,
-    const uint16_t* bias, const void* scale, uint16_t* packed_weights,
-    size_t extra_bytes, struct subconvolution_params* subconv_params,
+    size_t nr, size_t kr, size_t sr, const void* kernel,
+    const void* bias, const void* scale, void* packed_weights,
+    size_t extra_bytes, void* subconv_params,
     const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_deconv_goki_w(
     size_t g, size_t nc, size_t kh, size_t kw, size_t kc, size_t sh, size_t sw,
-    size_t nr, size_t kr, size_t sr, const float* kernel, const float* bias,
-    const void* scale, xnn_float16* packed_weights, size_t extra_bytes,
-    struct subconvolution_params* subconv_params, const void* params);
+    size_t nr, size_t kr, size_t sr, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    void* subconv_params, const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_deconv_goki_w(
     size_t g, size_t nc, size_t kh, size_t kw, size_t kc, size_t sh, size_t sw,
-    size_t nr, size_t kr, size_t sr, const int8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    struct subconvolution_params* subconv_params,
-    const struct xnn_qs8_packing_params* params);
+    size_t nr, size_t kr, size_t sr, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    void* subconv_params,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_deconv_goki_w(
     size_t g, size_t nc, size_t kh, size_t kw, size_t kc, size_t sh, size_t sw,
-    size_t nr, size_t kr, size_t sr, const int8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    struct subconvolution_params* subconv_params,
-    const struct xnn_qs8_packing_params* params);
+    size_t nr, size_t kr, size_t sr, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    void* subconv_params,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_to_qu8_deconv_goki_w(
     size_t g, size_t nc, size_t kh, size_t kw, size_t kc, size_t sh, size_t sw,
-    size_t nr, size_t kr, size_t sr, const int8_t* kernel, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    struct subconvolution_params* subconv_params,
-    const struct xnn_qs8_packing_params* params);
+    size_t nr, size_t kr, size_t sr, const void* kernel, const void* bias,
+    const void* scale, void* packed_weights, size_t extra_bytes,
+    void* subconv_params,
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qu8_deconv_goki_w(
     size_t g, size_t nc, size_t kh, size_t kw, size_t kc, size_t sh, size_t sw,
-    size_t nr, size_t kr, size_t sr, const uint8_t* kernel, const int32_t* bias,
+    size_t nr, size_t kr, size_t sr, const void* kernel, const void* bias,
     const void* scale, void* packed_weights, size_t extra_bytes,
-    struct subconvolution_params* subconv_params,
-    const struct xnn_qu8_packing_params* params);
+    void* subconv_params,
+    const void* params);
 
 // DWCONV packing functions.
 
@@ -1050,41 +1050,41 @@ typedef void (*xnn_pack_dwconv_ghw_w_fn)(
 // Weights layout is channels/(g)roups, (h)eight, (w)idth.
 XNN_INTERNAL void xnn_pack_f32_dwconv_ghw_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const float* kernel, const float* bias, const void* scale,
-    float* packed_weights, size_t per_tile_extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t per_tile_extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_kai_f32_dwconv_ghw_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const float* kernel, const float* bias, const void* scale,
-    float* packed_weights, size_t per_tile_extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t per_tile_extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_dwconv_ghw_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const uint16_t* kernel, const uint16_t* bias, const void* scale,
-    uint16_t* packed_weights, size_t per_tile_extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t per_tile_extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_bf16_f32_dwconv_ghw_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const uint16_t* kernel, const float* bias, const void* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t per_tile_extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_dwconv_ghw_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const float* kernel, const float* bias, const void* scale,
-    xnn_float16* packed_weights, size_t per_tile_extra_bytes,
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t per_tile_extra_bytes,
     const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_dwconv_ghw_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const int8_t* kernel, const int32_t* bias, const float* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t per_tile_extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qu8_dwconv_ghw_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const uint8_t* kernel, const int32_t* bias, const void* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t per_tile_extra_bytes,
-    const struct xnn_qu8_packing_params* params);
+    const void* params);
 
 typedef void (*xnn_pack_dwconv_hwg_w_fn)(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
@@ -1094,41 +1094,41 @@ typedef void (*xnn_pack_dwconv_hwg_w_fn)(
 // Weights layout is (h)eight, (w)idth, channels/(g)roups.
 XNN_INTERNAL void xnn_pack_f32_dwconv_hwg_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const float* kernel, const float* bias, const void* scale,
-    float* packed_weights, size_t per_tile_extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t per_tile_extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_kai_f32_dwconv_hwg_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const float* kernel, const float* bias, const void* scale,
-    float* packed_weights, size_t per_tile_extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t per_tile_extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_dwconv_hwg_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const uint16_t* kernel, const uint16_t* bias, const void* scale,
-    uint16_t* packed_weights, size_t per_tile_extra_bytes, const void* params);
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t per_tile_extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_bf16_f32_dwconv_hwg_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const uint16_t* kernel, const float* bias, const void* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t per_tile_extra_bytes, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_dwconv_hwg_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const float* kernel, const float* bias, const void* scale,
-    xnn_float16* packed_weights, size_t per_tile_extra_bytes,
+    const void* kernel, const void* bias, const void* scale,
+    void* packed_weights, size_t per_tile_extra_bytes,
     const void* params);
 
 XNN_INTERNAL void xnn_pack_qs8_dwconv_hwg_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const int8_t* kernel, const int32_t* bias, const float* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t per_tile_extra_bytes,
-    const struct xnn_qs8_packing_params* params);
+    const void* params);
 
 XNN_INTERNAL void xnn_pack_qu8_dwconv_hwg_w(
     size_t primary_tile, size_t h, size_t w, size_t c, size_t channel_tile,
-    const uint8_t* kernel, const int32_t* bias, const void* scale,
+    const void* kernel, const void* bias, const void* scale,
     void* packed_weights, size_t per_tile_extra_bytes,
-    const struct xnn_qu8_packing_params* params);
+    const void* params);
 
 typedef void (*xnn_pack_dconv_oki_w_fn)(size_t nc, size_t kc, size_t nr,
                                         size_t kh, size_t kw,
@@ -1137,18 +1137,18 @@ typedef void (*xnn_pack_dconv_oki_w_fn)(size_t nc, size_t kc, size_t nr,
                                         const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_dconv_oki_w(
-    size_t nc, size_t kc, size_t nr, size_t kh, size_t kw, const float* kernel,
-    const float* bias, float* packed_weights, const void* params);
+    size_t nc, size_t kc, size_t nr, size_t kh, size_t kw, const void* kernel,
+    const void* bias, void* packed_weights, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_dconv_oki_w(
-    size_t nc, size_t kc, size_t nr, size_t kh, size_t kw, const float* kernel,
-    const float* bias, xnn_float16* packed_weights, const void* params);
+    size_t nc, size_t kc, size_t nr, size_t kh, size_t kw, const void* kernel,
+    const void* bias, void* packed_weights, const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_dconv_oki_w(size_t nc, size_t kc, size_t nr,
                                            size_t kh, size_t kw,
-                                           const uint16_t* kernel,
-                                           const uint16_t* bias,
-                                           uint16_t* packed_weights,
+                                           const void* kernel,
+                                           const void* bias,
+                                           void* packed_weights,
                                            const void* params);
 
 typedef void (*xnn_pack_chw_dwconv_ghw_w_fn)(size_t kernel_size, size_t groups,
@@ -1158,16 +1158,16 @@ typedef void (*xnn_pack_chw_dwconv_ghw_w_fn)(size_t kernel_size, size_t groups,
                                              const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_chw_dwconv_ghw_w(
-    size_t kernel_size, size_t groups, const float* kernel, const float* bias,
-    float* packed_weights, const void* params);
+    size_t kernel_size, size_t groups, const void* kernel, const void* bias,
+    void* packed_weights, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_chw_dwconv_ghw_w(
-    size_t kernel_size, size_t groups, const float* kernel, const float* bias,
-    xnn_float16* packed_weights, const void* params);
+    size_t kernel_size, size_t groups, const void* kernel, const void* bias,
+    void* packed_weights, const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_chw_dwconv_ghw_w(
-    size_t kernel_size, size_t groups, const uint16_t* kernel,
-    const uint16_t* bias, uint16_t* packed_weights, const void* params);
+    size_t kernel_size, size_t groups, const void* kernel,
+    const void* bias, void* packed_weights, const void* params);
 
 typedef void (*xnn_pack_chw_dwconv_hwg_w_fn)(size_t kernel_size, size_t groups,
                                              const void* kernel,
@@ -1176,36 +1176,36 @@ typedef void (*xnn_pack_chw_dwconv_hwg_w_fn)(size_t kernel_size, size_t groups,
                                              const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_chw_dwconv_hwg_w(
-    size_t kernel_size, size_t groups, const float* kernel, const float* bias,
-    float* packed_weights, const void* params);
+    size_t kernel_size, size_t groups, const void* kernel, const void* bias,
+    void* packed_weights, const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_chw_dwconv_hwg_w(
-    size_t kernel_size, size_t groups, const uint16_t* kernel,
-    const uint16_t* bias, uint16_t* packed_weights, const void* params);
+    size_t kernel_size, size_t groups, const void* kernel,
+    const void* bias, void* packed_weights, const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_chw_dwconv_hwg_w(
-    size_t kernel_size, size_t groups, const float* kernel, const float* bias,
-    xnn_float16* packed_weights, const void* params);
+    size_t kernel_size, size_t groups, const void* kernel, const void* bias,
+    void* packed_weights, const void* params);
 
 typedef void (*xnn_pack_vmulcaddc_w_fn)(size_t c, size_t cr, const void* s,
                                         const void* bias, void* packed_weights,
                                         const void* params);
 
-XNN_INTERNAL void xnn_pack_f32_vmulcaddc_w(size_t c, size_t cr, const float* s,
-                                           const float* bias,
-                                           float* packed_weights,
+XNN_INTERNAL void xnn_pack_f32_vmulcaddc_w(size_t c, size_t cr, const void* s,
+                                           const void* bias,
+                                           void* packed_weights,
                                            const void* params);
 
 XNN_INTERNAL void xnn_pack_f16_vmulcaddc_w(size_t c, size_t cr,
-                                           const uint16_t* s,
-                                           const uint16_t* bias,
-                                           uint16_t* packed_weights,
+                                           const void* s,
+                                           const void* bias,
+                                           void* packed_weights,
                                            const void* params);
 
 XNN_INTERNAL void xnn_pack_f32_to_f16_vmulcaddc_w(size_t c, size_t cr,
-                                                  const float* s,
-                                                  const float* bias,
-                                                  xnn_float16* packed_weights,
+                                                  const void* s,
+                                                  const void* bias,
+                                                  void* packed_weights,
                                                   const void* params);
 
 // Sparse packing functions.
@@ -1225,11 +1225,11 @@ typedef void (*xnn_analyze_spmm_w_fn)(size_t group_output_channels,
 
 XNN_INTERNAL void xnn_analyze_f32_spmm_w(
     size_t group_output_channels, size_t group_input_channels,
-    const float* kernel, struct xnn_spmm_packing_params* params);
+    const void* kernel, struct xnn_spmm_packing_params* params);
 
 XNN_INTERNAL void xnn_analyze_f16_spmm_w(
     size_t group_output_channels, size_t group_input_channels,
-    const xnn_float16* kernel, struct xnn_spmm_packing_params* params);
+    const void* kernel, struct xnn_spmm_packing_params* params);
 
 typedef enum xnn_status (*xnn_pack_spmm_w_fn)(
     size_t group_output_channels, size_t output_channels_block_size,
@@ -1239,21 +1239,21 @@ typedef enum xnn_status (*xnn_pack_spmm_w_fn)(
 
 XNN_INTERNAL enum xnn_status xnn_pack_f32_spmm_w(
     size_t group_output_channels, size_t output_channels_block_size,
-    size_t group_input_channels, const float* kernel, const float* bias,
+    size_t group_input_channels, const void* kernel, const void* bias,
     int32_t* input_channel_diffs, uint32_t* output_channel_nonzeros,
-    float* nonzero_values, size_t* first_input_channel);
+    void* nonzero_values, size_t* first_input_channel);
 
 XNN_INTERNAL enum xnn_status xnn_pack_f32_to_f16_spmm_w(
     size_t group_output_channels, size_t output_channels_block_size,
-    size_t group_input_channels, const float* kernel, const float* bias,
+    size_t group_input_channels, const void* kernel, const void* bias,
     int32_t* input_channel_diffs, uint32_t* output_channel_nonzeros,
-    xnn_float16* nonzero_values, size_t* first_input_channel);
+    void* nonzero_values, size_t* first_input_channel);
 
 XNN_INTERNAL enum xnn_status xnn_pack_f16_spmm_w(
     size_t group_output_channels, size_t output_channels_block_size,
-    size_t group_input_channels, const xnn_float16* kernel,
-    const xnn_float16* bias, int32_t* input_channel_diffs,
-    uint32_t* output_channel_nonzeros, xnn_float16* nonzero_values,
+    size_t group_input_channels, const void* kernel,
+    const void* bias, int32_t* input_channel_diffs,
+    uint32_t* output_channel_nonzeros, void* nonzero_values,
     size_t* first_input_channel);
 
 #ifdef __cplusplus

@@ -26,13 +26,16 @@ void xnn_x${BITS}_x${BIAS_BITS}_packw_gemm_goi_ukernel_x${NR}c${KR}__scalar(
   size_t kr,
   size_t sr,
   size_t n_stride,
-  const ${WTYPE}* weights,
-  const ${BTYPE}* bias,
+  const void* weights_ptr,
+  const void* bias_ptr,
   const void* scale,
-  ${WTYPE}* packed_weights,
+  void* packed_weights_ptr,
   size_t extra_bytes,
   const void* params)
 {
+  const ${WTYPE}* weights = (const ${WTYPE}*) weights_ptr;
+  const ${BTYPE}* bias = (const ${BTYPE}*) bias_ptr;
+  ${WTYPE}* packed_weights = (${WTYPE}*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);

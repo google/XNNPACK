@@ -16,18 +16,18 @@
 extern "C" {
 #endif
 
-#define XNN_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale) \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,    \
-                            size_t kr, size_t sr, size_t n_stride,        \
-                            const int8_t* weights, const uint32_t* bias,  \
-                            const void* scale, int8_t* packed_weights,    \
+#define XNN_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)      \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t n_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
-#define XNN_GIO_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale) \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,        \
-                            size_t kr, size_t sr, size_t k_stride,            \
-                            const int8_t* weights, const uint32_t* bias,      \
-                            const void* scale, int8_t* packed_weights,        \
+#define XNN_GIO_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)  \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t k_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
 #include "src/x8-packw/x8-packw.inc"
@@ -35,20 +35,20 @@ extern "C" {
 #undef XNN_UKERNEL
 #undef XNN_GIO_UKERNEL
 
-#define XNN_QS8_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale, \
-                        izp)                                                  \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,        \
-                            size_t kr, size_t sr, size_t n_stride,            \
-                            const int8_t* weights, const int32_t* bias,       \
-                            const void* scale, int8_t* packed_weights,        \
+#define XNN_QS8_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale,  \
+                        izp)                                                   \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t n_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
-#define XNN_QS8_GIO_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, \
-                            nr_scale, izp)                              \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,  \
-                            size_t kr, size_t sr, size_t k_stride,      \
-                            const int8_t* weights, const int32_t* bias, \
-                            const void* scale, int8_t* packed_weights,  \
+#define XNN_QS8_GIO_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock,        \
+                            nr_scale, izp)                                     \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t k_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
 #include "src/qs8-packw/qs8-packw.inc"
@@ -56,11 +56,11 @@ extern "C" {
 #undef XNN_QS8_UKERNEL
 #undef XNN_QS8_GIO_UKERNEL
 
-#define XNN_QU8_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale) \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,        \
-                            size_t kr, size_t sr, size_t n_stride,            \
-                            const uint8_t* weights, const int32_t* bias,      \
-                            const void* scale, void* packed_weights,          \
+#define XNN_QU8_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)  \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t n_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
 #include "src/qu8-packw/qu8-packw.inc"
@@ -71,26 +71,26 @@ extern "C" {
                         nr_scale, izp)                                         \
   XNN_INTERNAL void ukernel(                                                   \
       size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,         \
-      size_t bl, size_t n_stride, const uint8_t* weights, const int32_t* bias, \
-      const void* scale, int8_t* packed_weights, size_t extra_bytes_bl,        \
+      size_t bl, size_t n_stride, const void* weights, const void* bias,       \
+      const void* scale, void* packed_weights, size_t extra_bytes_bl,          \
       size_t extra_bytes_n, const void* params);
 
 #include "src/qb4-packw/qb4-packw.inc"
 
 #undef XNN_QB4_UKERNEL
 
-#define XNN_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)  \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,     \
-                            size_t kr, size_t sr, size_t n_stride,         \
-                            const uint16_t* weights, const uint16_t* bias, \
-                            const void* scale, uint16_t* packed_weights,   \
+#define XNN_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)      \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t n_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
-#define XNN_GIO_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale) \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,        \
-                            size_t kr, size_t sr, size_t k_stride,            \
-                            const uint16_t* weights, const uint16_t* bias,    \
-                            const void* scale, uint16_t* packed_weights,      \
+#define XNN_GIO_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)  \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t k_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
 #include "src/x16-packw/x16-packw.inc"
@@ -98,18 +98,18 @@ extern "C" {
 #undef XNN_UKERNEL
 #undef XNN_GIO_UKERNEL
 
-#define XNN_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)  \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,     \
-                            size_t kr, size_t sr, size_t n_stride,         \
-                            const uint16_t* weights, const uint32_t* bias, \
-                            const void* scale, uint16_t* packed_weights,   \
+#define XNN_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)      \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t n_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
-#define XNN_GIO_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale) \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,        \
-                            size_t kr, size_t sr, size_t k_stride,            \
-                            const uint16_t* weights, const uint32_t* bias,    \
-                            const void* scale, uint16_t* packed_weights,      \
+#define XNN_GIO_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)  \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t k_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
 #include "src/x16-x32-packw/x16-x32-packw.inc"
@@ -117,18 +117,18 @@ extern "C" {
 #undef XNN_UKERNEL
 #undef XNN_GIO_UKERNEL
 
-#define XNN_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)  \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,     \
-                            size_t kr, size_t sr, size_t n_stride,         \
-                            const uint32_t* weights, const uint32_t* bias, \
-                            const void* scale, uint32_t* packed_weights,   \
+#define XNN_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)      \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t n_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
-#define XNN_GIO_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale) \
-  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,        \
-                            size_t kr, size_t sr, size_t k_stride,            \
-                            const uint32_t* weights, const uint32_t* bias,    \
-                            const void* scale, uint32_t* packed_weights,      \
+#define XNN_GIO_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale)  \
+  XNN_INTERNAL void ukernel(size_t g, size_t nc, size_t kc, size_t nr,         \
+                            size_t kr, size_t sr, size_t k_stride,             \
+                            const void* weights, const void* bias,             \
+                            const void* scale, void* packed_weights,           \
                             size_t extra_bytes, const void* params);
 
 #include "src/x32-packw/x32-packw.inc"
@@ -139,9 +139,9 @@ extern "C" {
 #define XNN_UKERNEL(arch_flags, ukernel, nr_, kr_, sr_, kblock, nr_scale, izp) \
   XNN_INTERNAL void ukernel(                                                   \
       size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,         \
-      size_t n_stride, const uint8_t* k, const int32_t* b, const float* scale, \
+      size_t n_stride, const void* k, const void* b, const void* scale,        \
       void* packed_weights, size_t extra_bytes,                                \
-      const struct xnn_qs8_qc4w_packing_params* params);
+      const void* params);
 
 #define XNN_QC4UW_UKERNEL XNN_UKERNEL
 #include "src/qs8-qc4w-packw/qs8-qc4w-packw.inc"
