@@ -18,11 +18,14 @@
 
 void xnn_f16_vmaxc_ukernel__rvvfp16arith_u8v(
     size_t batch,
-    const xnn_float16* input_a,
-    const xnn_float16* input_b,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* restrict params)
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const xnn_float16* input_a = (const xnn_float16*) input_a_ptr;
+  const xnn_float16* input_b = (const xnn_float16*) input_b_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input_a != NULL);

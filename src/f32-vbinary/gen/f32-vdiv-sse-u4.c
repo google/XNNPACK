@@ -21,11 +21,14 @@
 
 void xnn_f32_vdiv_ukernel__sse_u4(
     size_t batch,
-    const float* input_a,
-    const float* input_b,
-    float* output,
-    const struct xnn_f32_default_params* restrict params) XNN_OOB_READS
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const float* input_a = (const float*) input_a_ptr;
+  const float* input_b = (const float*) input_b_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input_a != NULL);

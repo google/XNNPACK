@@ -22,18 +22,21 @@
 
 void xnn_f16_vrdivc_ukernel__avx512fp16_u64(
     size_t batch,
-    const xnn_float16* restrict input_a,
-    const xnn_float16* restrict input_b,
-    xnn_float16* restrict output,
-    const struct xnn_f16_default_params* restrict params)
+    const void* restrict input_a_ptr,
+    const void* restrict input_b_ptr,
+    void* restrict output_ptr,
+    const void* restrict params)
 {
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
-  assert(input_a != NULL);
-  assert(input_b != NULL);
-  assert(output != NULL);
+  assert(input_a_ptr != NULL);
+  assert(input_b_ptr != NULL);
+  assert(output_ptr != NULL);
 
 #if defined(__AVX512FP16__)
+  const xnn_float16* input_a = (const xnn_float16*) input_a_ptr;
+  const xnn_float16* input_b = (const xnn_float16*) input_b_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   const uint16_t* a = (const uint16_t*) input_a;
   const uint16_t* b = (const uint16_t*) input_b;
   uint16_t* o = (uint16_t*) output;

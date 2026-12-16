@@ -29,7 +29,8 @@
 #include "src/xnnpack/requantization.h"
 #include "test/replicable_random_device.h"
 
-void VBinaryMicrokernelTester::Test(xnn_bf16_vbinary_ukernel_fn vbinary,
+void VBinaryMicrokernelTester::Test(TypeTag<xnn_bfloat16>,
+                                    xnn_bf16_vbinary_ukernel_fn vbinary,
                                     OpType op_type,
                                     xnn_init_bf16_default_params_fn) const {
   xnnpack::ReplicableRandomDevice rng;
@@ -122,7 +123,8 @@ void VBinaryMicrokernelTester::Test(xnn_bf16_vbinary_ukernel_fn vbinary,
   }
 }
 
-void VBinaryMicrokernelTester::Test(xnn_f16_vbinary_ukernel_fn vbinary,
+void VBinaryMicrokernelTester::Test(TypeTag<xnn_float16>,
+                                    xnn_f16_vbinary_ukernel_fn vbinary,
                                     OpType op_type,
                                     xnn_init_f16_default_params_fn) const {
   xnnpack::ReplicableRandomDevice rng;
@@ -170,7 +172,8 @@ void VBinaryMicrokernelTester::Test(xnn_f16_vbinary_ukernel_fn vbinary,
   }
 }
 
-void VBinaryMicrokernelTester::Test(xnn_f32_vbinary_ukernel_fn vbinary,
+void VBinaryMicrokernelTester::Test(TypeTag<float>,
+                                    xnn_f32_vbinary_ukernel_fn vbinary,
                                     OpType op_type,
                                     xnn_init_f32_default_params_fn) const {
   xnnpack::ReplicableRandomDevice rng;
@@ -215,7 +218,7 @@ void VBinaryMicrokernelTester::Test(xnn_f32_vbinary_ukernel_fn vbinary,
 }
 
 void VBinaryMicrokernelTester::Test(
-    xnn_qu8_vadd_minmax_ukernel_fn vadd_minmax,
+    TypeTag<uint8_t>, xnn_qu8_vadd_minmax_ukernel_fn vadd_minmax,
     xnn_init_qu8_add_minmax_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto u8rng = [&rng]() {
@@ -280,7 +283,7 @@ void VBinaryMicrokernelTester::Test(
 }
 
 void VBinaryMicrokernelTester::Test(
-    xnn_qu8_vmul_minmax_ukernel_fn vmul_minmax,
+    TypeTag<uint8_t>, xnn_qu8_vmul_minmax_ukernel_fn vmul_minmax,
     xnn_init_qu8_mul_minmax_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto u8rng = [&rng]() {
@@ -348,7 +351,7 @@ void VBinaryMicrokernelTester::Test(
 }
 
 void VBinaryMicrokernelTester::Test(
-    xnn_qs8_vadd_minmax_ukernel_fn vadd_minmax,
+    TypeTag<int8_t>, xnn_qs8_vadd_minmax_ukernel_fn vadd_minmax,
     xnn_init_qs8_add_minmax_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto i8rng = [&rng]() {
@@ -417,7 +420,7 @@ void VBinaryMicrokernelTester::Test(
 }
 
 void VBinaryMicrokernelTester::Test(
-    xnn_qs8_vmul_minmax_ukernel_fn vmul_minmax,
+    TypeTag<int8_t>, xnn_qs8_vmul_minmax_ukernel_fn vmul_minmax,
     xnn_init_qs8_mul_minmax_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto i8rng = [&rng]() {
@@ -489,7 +492,7 @@ void VBinaryMicrokernelTester::Test(
 }
 
 void VBinaryMicrokernelTester::Test(
-    xnn_qs8_vprelu_ukernel_fn vprelu, OpType op_type,
+    TypeTag<int8_t>, xnn_qs8_vprelu_ukernel_fn vprelu, OpType op_type,
     xnn_init_qs8_vprelu_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto i8rng = [&rng]() {
@@ -575,7 +578,7 @@ void VBinaryMicrokernelTester::Test(
 
 
 void VBinaryMicrokernelTester::Test(
-    xnn_qu8_vprelu_ukernel_fn vprelu, OpType op_type,
+    TypeTag<uint8_t>, xnn_qu8_vprelu_ukernel_fn vprelu, OpType op_type,
     xnn_init_qu8_vprelu_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto u8rng = [&rng]() {
