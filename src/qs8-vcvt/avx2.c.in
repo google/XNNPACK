@@ -25,10 +25,13 @@ $_MM256_PACKXS_EPI16 = {"QS8": "_mm256_packs_epi16", "QU8": "_mm256_packus_epi16
 $_MM_PACKXS_EPI16 = {"QS8": "_mm_packs_epi16", "QU8": "_mm_packus_epi16"}[DATATYPE]
 void xnn_${DATATYPE.lower()}_vcvt_ukernel__avx2_u${BATCH_TILE}(
     size_t batch,
-    const ${XINT8_T}* input,
-    ${XINT8_T}* output,
-    const struct xnn_${DATATYPE.lower()}_cvt_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const ${XINT8_T}* input = (const ${XINT8_T}*) input_ptr;
+  ${XINT8_T}* output = (${XINT8_T}*) output_ptr;
+  const struct xnn_${DATATYPE.lower()}_cvt_params* params = (const struct xnn_${DATATYPE.lower()}_cvt_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(${XINT8_T}) == 0);
   assert(input != NULL);

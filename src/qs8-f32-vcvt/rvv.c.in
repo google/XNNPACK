@@ -18,10 +18,13 @@ $XLOAD = {"QS8": "__riscv_vle8_v_i8",  "QU8": "__riscv_vle8_v_u8"}[DATATYPE]
 
 void xnn_${DATATYPE.lower()}_f32_vcvt_ukernel__rvv_u${LMUL}v(
     size_t batch,
-    const ${XINT8_T}* input,
-    float* output,
-    const struct xnn_${DATATYPE.lower()}_f32_cvt_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const ${XINT8_T}* input = (const ${XINT8_T}*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_${DATATYPE.lower()}_f32_cvt_params* params = (const struct xnn_${DATATYPE.lower()}_f32_cvt_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(int8_t) == 0);
   assert(input != NULL);

@@ -19,10 +19,13 @@
 
 void xnn_qu8_f32_vcvt_ukernel__wasmsimd_u16(
     size_t batch,
-    const uint8_t* input,
-    float* output,
-    const struct xnn_qu8_f32_cvt_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const uint8_t* input = (const uint8_t*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_qu8_f32_cvt_params* params = (const struct xnn_qu8_f32_cvt_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint8_t) == 0);
   assert(input != NULL);
