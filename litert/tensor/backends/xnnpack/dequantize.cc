@@ -230,6 +230,9 @@ absl::StatusOr<std::vector<float>> DequantizeConstantTensor(
     case Type::kI4:
       dequantize = &DequantizeAs<Type::kI4>;
       break;
+    case Type::kU4:
+      dequantize = &DequantizeAs<Type::kU4>;
+      break;
     case Type::kI8:
       dequantize = &DequantizeAs<Type::kI8>;
       break;
