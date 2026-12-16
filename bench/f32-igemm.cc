@@ -127,7 +127,8 @@ static void f32_igemm(benchmark::State& state,
       const uint32_t mb = min(output_size - m, mr);
       igemm(mb, group_output_channels, group_input_channels * sizeof(float),
             kernel_size * mr * sizeof(void*),
-            i.data() + buffer_index * i_elements + m,
+            reinterpret_cast<const void**>(
+                i.data() + buffer_index * i_elements + m),
             w.data() + buffer_index * w_elements,
             c.data() + buffer_index * c_elements + m * group_output_channels,
             group_output_channels * sizeof(float), nr * sizeof(float), 0,

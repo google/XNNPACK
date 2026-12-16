@@ -292,7 +292,8 @@ void GemmMicrokernelTester::Test(xnn_qd8_f16_qc8w_igemm_ukernel_fn igemm,
       a[i] ^= 0x80;
     }
   }
-  igemm(m(), n(), k(), ks() * mr() * sizeof(void*), im2col.data(),
+  igemm(m(), n(), k(), ks() * mr() * sizeof(void*),
+        reinterpret_cast<const void**>(im2col.data()),
         static_cast<const void*>(packed_w.data()), c.data(),
         cm_stride() * sizeof(xnn_float16), nr() * sizeof(xnn_float16),
         a_offset() * sizeof(uint8_t), zero_sentinel, zero_data, &params,
@@ -462,7 +463,8 @@ void GemmMicrokernelTester::Test(xnn_qd8_f32_qc8w_igemm_ukernel_fn igemm,
       a[i] ^= 0x80;
     }
   }
-  igemm(m(), n(), k(), ks() * mr() * sizeof(void*), im2col.data(),
+  igemm(m(), n(), k(), ks() * mr() * sizeof(void*),
+        reinterpret_cast<const void**>(im2col.data()),
         static_cast<const void*>(packed_w.data()), c.data(),
         cm_stride() * sizeof(float), nr() * sizeof(float),
         a_offset() * sizeof(uint8_t), zero_sentinel, zero_data, &params,
@@ -685,7 +687,8 @@ void GemmMicrokernelTester::Test(xnn_qu8_igemm_minmax_ukernel_fn igemm,
 
   const uint8_t* zero_pointer = (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
-  igemm(m(), n(), k(), ks() * mr() * sizeof(void*), im2col.data(),
+  igemm(m(), n(), k(), ks() * mr() * sizeof(void*),
+        reinterpret_cast<const void**>(im2col.data()),
         packed_w.data(), c.data(), cm_stride() * sizeof(uint8_t),
         nr() * sizeof(uint8_t), a_offset() * sizeof(uint8_t), zero_pointer,
         &quantization_params);
@@ -829,7 +832,7 @@ void GemmMicrokernelTester::Test_QP8F32QC2W(
   }
 }
 
-void GemmMicrokernelTester::Test(
+void GemmMicrokernelTester::Test_QS8QC2W(
     xnn_qs8_qc2w_gemm_minmax_ukernel_fn gemm,
     xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
     xnn_pack_qs8_qc2w_gemm_fn pack, xnn_qs8_requantize_fn requantize) {
@@ -948,7 +951,7 @@ void GemmMicrokernelTester::Test(
   }
 }
 
-void GemmMicrokernelTester::Test(
+void GemmMicrokernelTester::Test_QS8QC4W(
     xnn_qs8_qc4w_gemm_minmax_ukernel_fn gemm,
     xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
     xnn_pack_qs8_qc4w_gemm_fn pack, xnn_qs8_requantize_fn requantize) {
@@ -1311,7 +1314,8 @@ void GemmMicrokernelTester::Test(
 
   const int8_t* zero_pointer = (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
-  igemm(m(), n(), k(), ks() * mr() * sizeof(void*), im2col.data(),
+  igemm(m(), n(), k(), ks() * mr() * sizeof(void*),
+        reinterpret_cast<const void**>(im2col.data()),
         packed_w.data(), c.data(), cm_stride() * sizeof(int8_t),
         nr() * sizeof(int8_t), a_offset() * sizeof(uint8_t), zero_pointer,
         &minmax_params);
@@ -4676,7 +4680,8 @@ void GemmMicrokernelTester::Test(xnn_qs8_igemm_minmax_ukernel_fn igemm,
 
   const int8_t* zero_pointer = (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
-  igemm(m(), n(), k(), ks() * mr() * sizeof(void*), im2col.data(),
+  igemm(m(), n(), k(), ks() * mr() * sizeof(void*),
+        reinterpret_cast<const void**>(im2col.data()),
         packed_w.data(), c.data(), cm_stride() * sizeof(int8_t),
         nr() * sizeof(int8_t), a_offset() * sizeof(uint8_t), zero_pointer,
         &quantization_params);
@@ -4710,7 +4715,7 @@ void GemmMicrokernelTester::Test(xnn_qs8_igemm_minmax_ukernel_fn igemm,
   }
 }
 
-void GemmMicrokernelTester::Test(
+void GemmMicrokernelTester::Test_BF16F32(
     xnn_bf16_f32_gemm_minmax_ukernel_fn gemm_minmax,
     xnn_init_f32_minmax_params_fn init_params,
     xnn_pack_bf16_f32_gemm_fn pack) const {
@@ -4785,7 +4790,7 @@ void GemmMicrokernelTester::Test(
   }
 }
 
-void GemmMicrokernelTester::Test(
+void GemmMicrokernelTester::Test_BF16F32(
     xnn_bf16_f32_igemm_minmax_ukernel_fn igemm_minmax,
     xnn_init_f32_minmax_params_fn init_params,
     xnn_pack_bf16_f32_igemm_fn pack) const {
@@ -4869,7 +4874,7 @@ void GemmMicrokernelTester::Test(
 
   igemm_minmax(
       m(), n(), k() * sizeof(xnn_bfloat16), ks() * mr() * sizeof(void*),
-      reinterpret_cast<const xnn_bfloat16**>(im2col.data()), packed_w.data(),
+      reinterpret_cast<const void**>(im2col.data()), packed_w.data(),
       c.data(), cm_stride() * sizeof(float), nr() * sizeof(float),
       a_offset() * sizeof(xnn_bfloat16), zero_pointer, &params);
 
@@ -5118,7 +5123,7 @@ void GemmMicrokernelTester::Test(xnn_f16_igemm_minmax_ukernel_fn igemm_minmax,
       (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
   igemm_minmax(m(), n(), k() * sizeof(xnn_float16), ks() * mr() * sizeof(void*),
-               reinterpret_cast<const xnn_float16**>(im2col.data()),
+               reinterpret_cast<const void**>(im2col.data()),
                packed_w.data(), c.data(), cm_stride() * sizeof(xnn_float16),
                nr() * sizeof(xnn_float16), a_offset() * sizeof(xnn_float16),
                zero_pointer, &params);
@@ -5477,8 +5482,8 @@ void GemmMicrokernelTester::Test(
   }
 }
 
-void GemmMicrokernelTester::Test(xnn_f32_qc8w_gemm_ukernel_fn gemm,
-                                 xnn_pack_f32_qs8w_gemm_fn pack) const {
+void GemmMicrokernelTester::Test_F32QC8W(xnn_f32_qc8w_gemm_ukernel_fn gemm,
+                                         xnn_pack_f32_qs8w_gemm_fn pack) const {
   ASSERT_LE(m(), mr());
   ASSERT_GE(a_stride(), k());
   ASSERT_GE(cm_stride(), n());
@@ -5554,7 +5559,7 @@ void GemmMicrokernelTester::Test(xnn_f32_qc8w_gemm_ukernel_fn gemm,
   }
 }
 
-void GemmMicrokernelTester::Test(
+void GemmMicrokernelTester::Test_F32QC8W(
     xnn_f32_qc8w_gemm_minmax_ukernel_fn gemm_minmax,
     xnn_init_f32_minmax_params_fn init_params,
     xnn_pack_f32_qs8w_gemm_fn pack) const {
@@ -5725,7 +5730,8 @@ void GemmMicrokernelTester::Test(xnn_f32_igemm_ukernel_fn igemm,
   const float* zero_pointer = (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
   igemm(m(), n(), k() * sizeof(float), ks() * mr() * sizeof(void*),
-        im2col.data(), packed_w.data(), c.data(), cm_stride() * sizeof(float),
+        reinterpret_cast<const void**>(im2col.data()), packed_w.data(),
+        c.data(), cm_stride() * sizeof(float),
         nr() * sizeof(float), a_offset() * sizeof(float), zero_pointer,
         nullptr);
 
@@ -5827,7 +5833,8 @@ void GemmMicrokernelTester::Test(xnn_f32_igemm_minmax_ukernel_fn igemm_minmax,
   const float* zero_pointer = (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
   igemm_minmax(m(), n(), k() * sizeof(float), ks() * mr() * sizeof(void*),
-               im2col.data(), packed_w.data(), c.data(),
+               reinterpret_cast<const void**>(im2col.data()), packed_w.data(),
+               c.data(),
                cm_stride() * sizeof(float), nr() * sizeof(float),
                a_offset() * sizeof(float), zero_pointer, &params);
 

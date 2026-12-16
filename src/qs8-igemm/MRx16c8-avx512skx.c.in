@@ -33,20 +33,28 @@ void xnn_${DATATYPE_SPEC}_igemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8_
     size_t nc,
     size_t kc,
     size_t ks,
-    const ${XINT8_T}** restrict a,
+    const void** restrict a_ptr,
     const void* restrict w,
-    ${OUT_T}* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     size_t a_offset,
-    const ${XINT8_T}* zero,
+    const void* zero_ptr,
     $if DATATYPE in ["QD8"]:
-      const int8_t* zero_data,
-      const ${PARAMS_TYPE}* restrict params,
+      const void* zero_data_ptr,
+      const void* restrict params_ptr,
       const struct xnn_qd8_quantization_params* restrict quantization_params) XNN_OOB_READS
     $else:
-      const ${PARAMS_TYPE}* restrict params) XNN_OOB_READS
+      const void* restrict params_ptr) XNN_OOB_READS
 {
+  const ${XINT8_T}** a = (const ${XINT8_T}**) a_ptr;
+  ${OUT_T}* c = (${OUT_T}*) c_ptr;
+  const ${XINT8_T}* zero = (const ${XINT8_T}*) zero_ptr;
+  $if DATATYPE in ["QD8"]:
+    const int8_t* zero_data = (const int8_t*) zero_data_ptr;
+    const ${PARAMS_TYPE}* params = (const ${PARAMS_TYPE}*) params_ptr;
+  $else:
+    const ${PARAMS_TYPE}* params = (const ${PARAMS_TYPE}*) params_ptr;
   assert(mr != 0);
   assert(mr <= ${MR});
   assert(nc != 0);
