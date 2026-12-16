@@ -246,6 +246,57 @@ TEST(XnnpackConversionTest, BlockwiseUniformAndNonUniformZeroPoints) {
               StatusIs(absl::StatusCode::kUnimplemented));
 }
 
+TEST(XnnpackConversionTest, BlockwiseUnsignedInt4RequiresZeroPointEight) {
+  auto build_fc = [&](ZeroPoints zero_points) {
+    XnnTensor input({.name = "input", .type = Type::kFP32, .shape = {1, 32}});
+    XnnTensor weights(TensorInit{
+        .name = "weights",
+        .type = Type::kU4,
+        .shape = {2, 32},
+        .buffer = std::vector<int8_t>(64, 8),
+        .quantization = std::make_shared<BlockwiseQuantization>(
+            std::vector<float>{0.5f, 0.25f}, std::move(zero_points),
+            /*block_size=*/32, /*quantized_dimension=*/0)});
+    XnnTensor output = FullyConnected(input, weights);
+    return BuildXnnpackGraph({output});
+  };
+
+  EXPECT_THAT(build_fc(ZeroPoints::Int({8})), IsOk());
+  EXPECT_THAT(build_fc(ZeroPoints::Int({8, 8})), IsOk());
+  EXPECT_THAT(build_fc(ZeroPoints::Int({0})),
+              StatusIs(absl::StatusCode::kUnimplemented));
+  EXPECT_THAT(build_fc({}), StatusIs(absl::StatusCode::kUnimplemented));
+  EXPECT_THAT(build_fc(ZeroPoints::Int({7})),
+              StatusIs(absl::StatusCode::kUnimplemented));
+}
+
+TEST(XnnpackConversionTest, PerChannelUnsignedInt4ZeroPoints) {
+  auto build_fc = [&](ZeroPoints zero_points) {
+    XnnTensor input({.name = "input", .type = Type::kFP32, .shape = {1, 4}});
+    XnnTensor weights(TensorInit{
+        .name = "weights",
+        .type = Type::kU4,
+        .shape = {2, 4},
+        .buffer = std::vector<int8_t>(8, 8),
+        .quantization = std::make_shared<PerChannelAffineQuantization>(
+            std::vector<float>{0.5f, 0.25f}, std::move(zero_points),
+            /*quantized_dimension=*/0)});
+    XnnTensor output = FullyConnected(input, weights);
+    return BuildXnnpackGraph({output});
+  };
+
+  EXPECT_THAT(build_fc(ZeroPoints::Int({8})), IsOk());
+  EXPECT_THAT(build_fc(ZeroPoints::Int({8, 8})), IsOk());
+  // XNNPACK reads `kU4` nibbles as signed unless the zero point is 8.
+  EXPECT_THAT(build_fc(ZeroPoints::Int({0})),
+              StatusIs(absl::StatusCode::kUnimplemented));
+  EXPECT_THAT(build_fc(ZeroPoints::Int({7, 9})),
+              StatusIs(absl::StatusCode::kUnimplemented));
+  // Wrong zero-point count for 2 channels is rejected.
+  EXPECT_THAT(build_fc(ZeroPoints::Int({8, 8, 8})),
+              StatusIs(absl::StatusCode::kInvalidArgument));
+}
+
 TEST(XnnpackConversionTest,
      DefinePerTensorQuantizedWeightsAsChannelwiseValidation) {
   auto define_weights = [](ZeroPoints zero_points, bool with_buffer) {

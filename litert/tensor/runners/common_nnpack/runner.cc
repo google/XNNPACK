@@ -219,6 +219,7 @@ absl::Status NnpackRunner::PrepareRuntime() {
     runtime_prepared_ = true;
     shapes_dirty_ = true;
     OnShapesChanged();
+    num_reshapes_ = 0;
   }
   return absl::OkStatus();
 }
@@ -256,6 +257,7 @@ absl::Status NnpackRunner::Run() {
     // Reshape runtime and query updated output shapes.
     LRT_TENSOR_RETURN_IF_ERROR(ReshapeRuntime());
     OnShapesChanged();
+    ++num_reshapes_;
 
     for (auto& value : graph_->mutable_values()) {
       if ((value.flags & FlagExternalOutput()) == 0) {
