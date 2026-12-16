@@ -30,16 +30,20 @@ $ISA = "neonv8" if ARMV8 else "neon"
 void xnn_${DATATYPE_SPEC}_dwconv_minmax_${REQUANTIZATION.lower()}_ukernel_${KERNEL_TILE}p${CHANNEL_TILE}c__${ISA}_${"mla8" if MLA else "mul8"}_${LOAD_VARIANT.lower()}(
     size_t channels,
     size_t output_width,
-    const int8_t** input,
+    const void** input_ptr,
     const void* weights,
-    int8_t* output,
+    void* output_ptr,
     intptr_t input_stride,
     size_t output_increment,
     size_t input_offset,
     size_t input_pixel_stride,
-    const int8_t* zero,
-    const ${PARAMS_TYPE}* restrict params) XNN_OOB_READS
+    const void* zero_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const int8_t** input = (const int8_t**) input_ptr;
+  int8_t* output = (int8_t*) output_ptr;
+  const int8_t* zero = (const int8_t*) zero_ptr;
+  const ${PARAMS_TYPE}* params = (const ${PARAMS_TYPE}*) params_ptr;
   assert(channels != 0);
   assert(output_width != 0);
 

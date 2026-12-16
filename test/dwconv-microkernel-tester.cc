@@ -180,7 +180,9 @@ void DWConvMicrokernelTester::Test(
   }
 
   // Call optimized micro-kernel.
-  dwconv_minmax(channels(), width(), indirection.data(), packed_weights.data(),
+  dwconv_minmax(channels(), width(),
+                reinterpret_cast<const void**>(indirection.data()),
+                packed_weights.data(),
                 output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(uint8_t),
                 input_offset() * sizeof(uint8_t), /*input_pixel_stride=*/0,
@@ -323,7 +325,9 @@ void DWConvMicrokernelTester::Test(
   }
 
   // Call optimized micro-kernel.
-  dwconv_minmax(channels(), width(), indirection.data(), packed_weights.data(),
+  dwconv_minmax(channels(), width(),
+                reinterpret_cast<const void**>(indirection.data()),
+                packed_weights.data(),
                 output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(int8_t),
                 input_offset() * sizeof(int8_t), /*input_pixel_stride=*/0,
@@ -454,7 +458,9 @@ void DWConvMicrokernelTester::Test(
   }
 
   // Call optimized micro-kernel.
-  dwconv_minmax(channels(), width(), indirection.data(), packed_weights.data(),
+  dwconv_minmax(channels(), width(),
+                reinterpret_cast<const void**>(indirection.data()),
+                packed_weights.data(),
                 output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(int8_t),
                 input_offset() * sizeof(int8_t), /*input_pixel_stride=*/0,
@@ -558,7 +564,7 @@ void DWConvMicrokernelTester::Test(
 
   // Call optimized micro-kernel.
   dwconv_minmax(channels(), width(),
-                reinterpret_cast<const xnn_float16**>(indirection.data()),
+                reinterpret_cast<const void**>(indirection.data()),
                 packed_weights.data(), output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(xnn_float16),
                 input_offset() * sizeof(xnn_float16), /*input_pixel_stride=*/0,
@@ -656,7 +662,9 @@ void DWConvMicrokernelTester::Test_BF16F32(
   }
 
   // Call optimized micro-kernel.
-  dwconv_minmax(channels(), width(), indirection.data(), packed_weights.data(),
+  dwconv_minmax(channels(), width(),
+                reinterpret_cast<const void**>(indirection.data()),
+                packed_weights.data(),
                 output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(float),
                 input_offset() * sizeof(xnn_bfloat16),
@@ -731,7 +739,9 @@ void DWConvMicrokernelTester::Test_F32Linear(
   }
 
   // Call optimized micro-kernel.
-  dwconv(channels(), width(), indirection.data(), packed_weights.data(),
+  dwconv(channels(), width(),
+         reinterpret_cast<const void**>(indirection.data()),
+         packed_weights.data(),
          output.data(), step() * sizeof(void*),
          (output_stride() - channels()) * sizeof(float),
          input_offset() * sizeof(float), /*input_pixel_stride=*/0, zero.data(),
@@ -823,7 +833,9 @@ void DWConvMicrokernelTester::Test(
   }
 
   // Call optimized micro-kernel.
-  dwconv_minmax(channels(), width(), indirection.data(), packed_weights.data(),
+  dwconv_minmax(channels(), width(),
+                reinterpret_cast<const void**>(indirection.data()),
+                packed_weights.data(),
                 output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(float),
                 input_offset() * sizeof(float), /*input_pixel_stride=*/0,
