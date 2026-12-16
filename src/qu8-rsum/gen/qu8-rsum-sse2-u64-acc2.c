@@ -19,10 +19,12 @@
 
 void xnn_qu8_rsum_ukernel__sse2_u64_acc2(
     size_t batch,
-    const uint8_t* input,
-    uint32_t* output,
-    const struct xnn_qs8_rsum_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const uint8_t* input = (const uint8_t*) input_ptr;
+  uint32_t* output = (uint32_t*) output_ptr;
   assert(batch != 0);
   assert(input != NULL);
   assert(output != NULL);

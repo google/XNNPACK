@@ -21,10 +21,12 @@
 
 void xnn_f16_rmin_ukernel__neonfp16arith_u16_acc2(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);

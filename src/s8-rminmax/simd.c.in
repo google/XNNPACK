@@ -47,10 +47,12 @@ $SIMD_SIZE = {"scalar": 1, "sse41": 16, "neon": 16, "wasmsimd": 16, "sse2": 16, 
 $SIMD_TILE = BATCH_TILE // SIMD_SIZE
 void xnn_${DATATYPE.lower()}_r${OP.lower()}_ukernel__${ARCH}_u${BATCH_TILE}${ACC_SUFFIX}(
     size_t batch,
-    const ${XINT8_T}* input,
-    ${XINT8_T}* output,
+    const void* input_ptr,
+    void* output_ptr,
     const void* params)
 {
+  const ${XINT8_T}* input = (const ${XINT8_T}*) input_ptr;
+  ${XINT8_T}* output = (${XINT8_T}*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(${XINT8_T}) == 0);
   assert(input != NULL);

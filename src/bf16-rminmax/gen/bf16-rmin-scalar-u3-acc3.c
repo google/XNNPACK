@@ -20,10 +20,12 @@
 
 void xnn_bf16_rmin_ukernel__scalar_u3_acc3(
     size_t batch,
-    const xnn_bfloat16* input,
-    xnn_bfloat16* output,
-    const struct xnn_bf16_default_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const xnn_bfloat16* input = (const xnn_bfloat16*) input_ptr;
+  xnn_bfloat16* output = (xnn_bfloat16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);

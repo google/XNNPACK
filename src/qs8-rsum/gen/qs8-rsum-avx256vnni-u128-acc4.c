@@ -21,10 +21,12 @@
 
 void xnn_qs8_rsum_ukernel__avx256vnni_u128_acc4(
     size_t batch,
-    const int8_t* input,
-    int32_t* output,
-    const struct xnn_qs8_rsum_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const int8_t* input = (const int8_t*) input_ptr;
+  int32_t* output = (int32_t*) output_ptr;
   assert(batch != 0);
   assert(input != NULL);
   assert(output != NULL);

@@ -20,10 +20,12 @@ $WASM_X32X4_EXTRACT_LANE = {"QS8": "wasm_i32x4_extract_lane", "QU8": "wasm_u32x4
 $ACC_SUFFIX = "" if ACCUMULATORS == 1 else "_acc%d" % ACCUMULATORS
 void xnn_${DATATYPE.lower()}_rsum_ukernel__wasmrelaxedsimd_u${CHANNEL_TILE}${ACC_SUFFIX}(
     size_t batch,
-    const ${XINT8_T}* input,
-    ${XINT32_T}* output,
-    const struct xnn_qs8_rsum_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const ${XINT8_T}* input = (const ${XINT8_T}*) input_ptr;
+  ${XINT32_T}* output = (${XINT32_T}*) output_ptr;
   assert(batch != 0);
   assert(input != NULL);
   assert(output != NULL);

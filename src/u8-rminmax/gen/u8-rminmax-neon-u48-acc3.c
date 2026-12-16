@@ -21,10 +21,12 @@
 
 void xnn_u8_rminmax_ukernel__neon_u48_acc3(
     size_t batch,
-    const uint8_t* input,
-    uint8_t* output,
+    const void* input_ptr,
+    void* output_ptr,
     const void* params)
 {
+  const uint8_t* input = (const uint8_t*) input_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint8_t) == 0);
   assert(input != NULL);

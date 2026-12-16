@@ -21,10 +21,12 @@
 
 void xnn_u8_rmax_ukernel__sse2_u32_acc2(
     size_t batch,
-    const uint8_t* input,
-    uint8_t* output,
+    const void* input_ptr,
+    void* output_ptr,
     const void* params)
 {
+  const uint8_t* input = (const uint8_t*) input_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint8_t) == 0);
   assert(input != NULL);

@@ -20,10 +20,12 @@
 
 void xnn_bf16_rminmax_ukernel__neon_u24_acc3(
     size_t batch,
-    const xnn_bfloat16* input,
-    xnn_bfloat16* output,
-    const struct xnn_bf16_default_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const xnn_bfloat16* input = (const xnn_bfloat16*) input_ptr;
+  xnn_bfloat16* output = (xnn_bfloat16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
