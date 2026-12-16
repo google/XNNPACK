@@ -3706,7 +3706,8 @@ reshape_fully_connected_nc_with_pack_lh_config(
       /*m_stride=*/m_stride,
       /*n_stride=*/
       fully_connected_op->weights_stride,
-      /*cn_stride=*/1 << log2_output_element_size, mr, nr,
+      /*cn_stride=*/1 << log2_output_element_size, mr,
+      xnn_gemm_nr_tile(fully_connected_op->gemm_config, mr, nr),
       /*num_threads=*/num_threads);
 
   // If we are packing the LHS, provide a per-thread workspace to do so inline.
