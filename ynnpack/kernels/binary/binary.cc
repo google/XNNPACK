@@ -27,46 +27,55 @@ namespace {
 // These "reference" microkernels are not designed to be fast, only to support
 // all possible operators and types with reasonable performance. We just
 // intend to give the compiler a reasonable chance at optimizing them.
-template <typename T, typename Operator>
+template <typename A, typename B, typename X, typename Operator>
 void binary_impl(size_t m, size_t n, size_t stride_a_m, size_t stride_a_n,
                  const void* va, size_t stride_b_m, size_t stride_b_n,
                  const void* vb, size_t stride_x_m, void* vx,
                  const binary_params*) {
-  auto a = reinterpret_cast<const T*>(va);
-  auto b = reinterpret_cast<const T*>(vb);
-  auto x = reinterpret_cast<T*>(vx);
+  auto a = reinterpret_cast<const A*>(va);
+  auto b = reinterpret_cast<const B*>(vb);
+  auto x = reinterpret_cast<X*>(vx);
   Operator op;
   for (size_t i = 0; i < m; ++i) {
     if (stride_a_n == 0 && stride_b_n == 0) {
-      const T x_0 = static_cast<T>(op(a[0], b[0]));
+      const X x_0 = static_cast<X>(op(a[0], b[0]));
       for (size_t j = 0; j < n; ++j) {
         x[j] = x_0;
       }
     } else if (stride_a_n == 0) {
-      assert(stride_b_n == sizeof(T) || n == 1);
-      const T a_0 = a[0];
+      assert(stride_b_n == sizeof(B) || n == 1);
+      const A a_0 = a[0];
       for (size_t j = 0; j < n; ++j) {
-        x[j] = static_cast<T>(op(a_0, b[j]));
+        x[j] = static_cast<X>(op(a_0, b[j]));
       }
     } else if (stride_b_n == 0) {
       // TODO: If Operator::commutative is true, we could swap the arguments and
       // avoid the code size cost of the third variant.
-      assert(stride_a_n == sizeof(T) || n == 1);
-      const T b_0 = b[0];
+      assert(stride_a_n == sizeof(A) || n == 1);
+      const B b_0 = b[0];
       for (size_t j = 0; j < n; ++j) {
-        x[j] = static_cast<T>(op(a[j], b_0));
+        x[j] = static_cast<X>(op(a[j], b_0));
       }
     } else {
-      assert(stride_a_n == sizeof(T) || n == 1);
-      assert(stride_b_n == sizeof(T) || n == 1);
+      assert(stride_a_n == sizeof(A) || n == 1);
+      assert(stride_b_n == sizeof(B) || n == 1);
       for (size_t j = 0; j < n; ++j) {
-        x[j] = static_cast<T>(op(a[j], b[j]));
+        x[j] = static_cast<X>(op(a[j], b[j]));
       }
     }
     a = offset_bytes(a, stride_a_m);
     b = offset_bytes(b, stride_b_m);
     x = offset_bytes(x, stride_x_m);
   }
+}
+
+template <typename T, typename Operator>
+void binary_impl(size_t m, size_t n, size_t stride_a_m, size_t stride_a_n,
+                 const void* va, size_t stride_b_m, size_t stride_b_n,
+                 const void* vb, size_t stride_x_m, void* vx,
+                 const binary_params* params) {
+  binary_impl<T, T, T, Operator>(m, n, stride_a_m, stride_a_n, va, stride_b_m,
+                                 stride_b_n, vb, stride_x_m, vx, params);
 }
 
 // We can't use STL's functional ops for integers because they will crash if
@@ -93,6 +102,9 @@ struct SubtractOp {
 struct MultiplyOp {
   float operator()(float a, float b) const { return a * b; }
   double operator()(double a, double b) const { return a * b; }
+  float operator()(int32_t a, float b) const {
+    return static_cast<float>(a) * b;
+  }
   int32_t operator()(int32_t a, int32_t b) const {
     return static_cast<int64_t>(a) * static_cast<int64_t>(b);
   }
@@ -204,6 +216,15 @@ binary_kernel_fn get_float_binary_reference_kernel(ynn_binary_operator op,
 }
 
 }  // namespace
+
+void multiply_int32_fp32(size_t m, size_t n, size_t stride_a_m,
+                         size_t stride_a_n, const void* a, size_t stride_b_m,
+                         size_t stride_b_n, const void* b, size_t stride_x_m,
+                         void* x, const binary_params* params) {
+  binary_impl<int32_t, float, float, MultiplyOp>(m, n, stride_a_m, stride_a_n,
+                                                 a, stride_b_m, stride_b_n, b,
+                                                 stride_x_m, x, params);
+}
 
 binary_kernel_fn get_binary_reference_kernel(ynn_binary_operator op,
                                              ynn_type type,

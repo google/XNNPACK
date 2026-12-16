@@ -54,3 +54,4 @@ YNN_ELEMENTWISE_KERNEL(arch_flag::none, quantize_fp32_to_int8, quantize_int8, YN
 YNN_ELEMENTWISE_KERNEL(arch_flag::none, dequantize_int8_to_fp32, dequantize, YNN_TERNARY_KERNEL_CONSISTENT_ARITHMETIC, int8_t, int32_t, float, float)
 YNN_ELEMENTWISE_KERNEL(arch_flag::none, dequantize_uint8_to_fp32, dequantize, YNN_TERNARY_KERNEL_CONSISTENT_ARITHMETIC, uint8_t, int32_t, float, float)
 YNN_ELEMENTWISE_KERNEL(arch_flag::none, dequantize_int4_to_fp32, dequantize, YNN_TERNARY_KERNEL_CONSISTENT_ARITHMETIC, int4x2, int32_t, float, float)
+YNN_ELEMENTWISE_KERNEL(arch_flag::none, multiply_add_int32_fp32_fp32, multiply_add, YNN_TERNARY_KERNEL_CONSISTENT_ARITHMETIC, int32_t, float, float, float)

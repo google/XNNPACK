@@ -47,3 +47,12 @@
 #ifdef YNN_ARCH_HEXAGON_HVX
 #include "ynnpack/kernels/binary/hexagon_hvx.inc"
 #endif  // YNN_ARCH_HEXAGON_HVX
+
+#if defined(YNN_ARCH_ARM32)
+// 32-bit ARM handles denormals differently between scalar and NEON.
+#define YNN_BINARY_KERNEL_CONSISTENT_ARITHMETIC 0
+#else
+#define YNN_BINARY_KERNEL_CONSISTENT_ARITHMETIC binary_flag::consistent_arithmetic
+#endif
+YNN_ELEMENTWISE_KERNEL(arch_flag::none, multiply_int32_fp32, multiply, YNN_BINARY_KERNEL_CONSISTENT_ARITHMETIC, int32_t, float, float)
+#undef YNN_BINARY_KERNEL_CONSISTENT_ARITHMETIC
