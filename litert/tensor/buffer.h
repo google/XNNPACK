@@ -32,6 +32,7 @@ limitations under the License.
 #include <utility>
 #include <vector>
 
+#include "absl/base/call_once.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/types/span.h"
@@ -726,6 +727,98 @@ class OwningCpuBuffer : public Buffer {
   // We use a shared_ptr to be able to lock the buffer and keep the data alive.
   std::shared_ptr<std::byte> data_;
   size_t bytes_;
+};
+
+// Defers allocating and populating an `OwningCpuBuffer` until `Lock()` is
+// first called. Metadata (`ByteSize()` and `IdentityToken()`) is available
+// without materializing the data, so backends with persistent weight caches can
+// skip unpacking on warm cache hits.
+class LazyCpuBuffer : public Buffer {
+ public:
+  using MaterializeFn = std::function<std::shared_ptr<OwningCpuBuffer>()>;
+
+  // Suppresses per-buffer inner thread spawning on the current thread while a
+  // caller is already materializing multiple `LazyCpuBuffer`s in parallel.
+  class ScopedSuppressInnerParallelism {
+   public:
+    ScopedSuppressInnerParallelism()
+        : prev_(InnerParallelismSuppressedRef()) {
+      InnerParallelismSuppressedRef() = true;
+    }
+    ~ScopedSuppressInnerParallelism() {
+      InnerParallelismSuppressedRef() = prev_;
+    }
+
+    ScopedSuppressInnerParallelism(const ScopedSuppressInnerParallelism&) =
+        delete;
+    ScopedSuppressInnerParallelism& operator=(
+        const ScopedSuppressInnerParallelism&) = delete;
+
+   private:
+    bool prev_;
+  };
+
+  static bool InnerParallelismSuppressed() {
+    return InnerParallelismSuppressedRef();
+  }
+
+  LazyCpuBuffer(size_t bytes, MaterializeFn materialize_fn)
+      : bytes_(bytes), materialize_fn_(std::move(materialize_fn)) {}
+  ~LazyCpuBuffer() override = default;
+
+  // Non-copyable and non-movable so `IdentityToken()` stays stable.
+  LazyCpuBuffer(const LazyCpuBuffer&) = delete;
+  LazyCpuBuffer& operator=(const LazyCpuBuffer&) = delete;
+
+  static internal::TypeId TypeId() {
+    return internal::TypeId::Get<LazyCpuBuffer>();
+  }
+
+  internal::TypeId GetTypeId() const override { return TypeId(); }
+
+  bool IsA(internal::TypeId id) const override { return id == TypeId(); }
+
+  absl::StatusOr<size_t> ByteSize() const override { return bytes_; }
+
+  LockedBufferSpan<const std::byte> Lock() override {
+    EnsureMaterialized();
+    if (materialized_ == nullptr) {
+      return LockedBufferSpan<const std::byte>::Empty();
+    }
+    return materialized_->Lock();
+  }
+
+  bool IsMaterialized() const override {
+    return is_materialized_.load(std::memory_order_acquire);
+  }
+
+  // Returns a unique, non-null stable address identifying this buffer without
+  // materializing it (e.g. for weight cache key registration). Never
+  // dereference the returned pointer.
+  const void* IdentityToken() const { return &identity_token_; }
+
+ private:
+  static bool& InnerParallelismSuppressedRef() {
+    thread_local bool suppressed = false;
+    return suppressed;
+  }
+
+  void EnsureMaterialized() {
+    absl::call_once(init_flag_, [this]() {
+      if (materialize_fn_) {
+        materialized_ = materialize_fn_();
+        materialize_fn_ = nullptr;
+      }
+      is_materialized_.store(true, std::memory_order_release);
+    });
+  }
+
+  size_t bytes_ = 0;
+  MaterializeFn materialize_fn_;
+  absl::once_flag init_flag_;
+  std::shared_ptr<OwningCpuBuffer> materialized_;
+  std::atomic<bool> is_materialized_{false};
+  std::byte identity_token_{};
 };
 
 }  // namespace litert::tensor
