@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define XNN_PAD_UKERNEL(arch_flags, fn_name, tile_size)                      \
+#define XNN_PAD_UKERNEL(arch_flags, fn_name, tile_size, vector_tile)         \
   XNN_INTERNAL void fn_name(                                                 \
       size_t rows, size_t channels, size_t pre_padding, size_t post_padding, \
       const void* input, size_t input_stride, void* output,                  \

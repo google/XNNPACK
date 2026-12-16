@@ -74,9 +74,9 @@ static void BenchmarkPad(benchmark::Benchmark* b) {
   b->Args({1024, 16, 16, 16});
 }
 
-#define XNN_PAD_UKERNEL(arch_flags, ukernel, tile_size) \
-  BENCHMARK_CAPTURE(xx_pad, ukernel, ukernel, arch_flags) \
-      ->Apply(BenchmarkPad)                               \
+#define XNN_PAD_UKERNEL(arch_flags, ukernel, tile_size, vector_tile) \
+  BENCHMARK_CAPTURE(xx_pad, ukernel, ukernel, arch_flags)            \
+      ->Apply(BenchmarkPad)                                          \
       ->UseRealTime();
 #include "src/xx-pad/xx-pad.inc"
 #undef XNN_PAD_UKERNEL
