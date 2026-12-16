@@ -11,8 +11,14 @@
 
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/hardware-config.h"
 #include "src/xnnpack/internal.h"
 #include "test/operators/convolution-operator-tester.h"
+
+#if XNN_PLATFORM_LINUX && XNN_HAS_MMAP
+#include <sys/mman.h>
+#endif
 
 /**************************** Input validation ****************************/
 
@@ -4074,3 +4080,55 @@ TEST(CONVOLUTION_NCHW_F32, batch_stride_overflow) {
           convolution_op, overflow_batch, 1, 1, &output_height,
           &output_width, nullptr));
 }
+
+#if XNN_PLATFORM_LINUX && XNN_HAS_MMAP
+TEST(CONVOLUTION_NCHW_F32, spmm_input_channel_diff_overflow) {
+#if XNN_COMPILER_HAS_FEATURE(thread_sanitizer)
+  GTEST_SKIP() << "Scanning 2 GiB mmap buffer commits too much TSan shadow RAM";
+#endif
+  if (sizeof(size_t) < 8) {
+    GTEST_SKIP() << "Requires 64-bit address space";
+  }
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+#if XNN_ARCH_X86 || XNN_ARCH_X86_64
+#if !XNN_ENABLE_SSE
+  GTEST_SKIP() << "Requires SSE support on x86";
+#endif
+  // CHW/SPMM configs are disabled when AVX is present; emulate an SSE2-only
+  // x86 CPU so create_spmm_path is exercised.
+  xnn_hardware_config mock_config{};
+  mock_config.arch_flags = xnn_arch_x86_sse | xnn_arch_x86_sse2;
+  xnn_set_hardware_config(&mock_config);
+  struct HardwareConfigGuard {
+    ~HardwareConfigGuard() { xnn_reset_hardware_config(); }
+  } hw_guard;
+#endif
+
+  constexpr size_t group_input_channels = (size_t{1} << 29) + 1;
+  constexpr size_t group_output_channels = 1;
+  const size_t kernel_bytes = group_input_channels * sizeof(float);
+  void* kernel_map = mmap(nullptr, kernel_bytes, PROT_READ | PROT_WRITE,
+                          MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+  ASSERT_NE(MAP_FAILED, kernel_map);
+  struct MmapGuard {
+    void* ptr;
+    size_t size;
+    ~MmapGuard() { munmap(ptr, size); }
+  } guard{kernel_map, kernel_bytes};
+
+  float* kernel = static_cast<float*>(kernel_map);
+  kernel[0] = 1.0f;
+  kernel[group_input_channels - 1] = 1.0f;
+  const std::array<float, 1> bias{{0.0f}};
+  xnn_operator_t convolution_op = nullptr;
+
+  const xnn_status status = xnn_create_convolution2d_nchw_f32(
+      0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, group_input_channels,
+      group_output_channels, group_input_channels, group_output_channels,
+      kernel, bias.data(), -std::numeric_limits<float>::infinity(),
+      std::numeric_limits<float>::infinity(), 0, nullptr, &convolution_op);
+  EXPECT_EQ(xnn_status_unsupported_parameter, status);
+  EXPECT_EQ(nullptr, convolution_op);
+}
+#endif  // XNN_PLATFORM_LINUX && XNN_HAS_MMAP

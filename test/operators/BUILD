@@ -180,6 +180,7 @@ xnnpack_unit_test(
     deps = OPERATOR_TEST_DEPS + [
         ":convolution_test_helpers",
         "//:operator_h",
+        "//src/configs:hardware_config",
     ],
 )
 

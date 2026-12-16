@@ -210,6 +210,8 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_spmm_path(
 
 error:
   xnn_release_simd_memory(convolution_op->packed_weights.pointer);
+  convolution_op->packed_weights.pointer = NULL;
+  convolution_op->packed_weights.size = 0;
   return status;
 }
 
