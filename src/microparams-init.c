@@ -892,10 +892,11 @@ size_t xnn_init_f32_minmax_binary_params(
 }
 
 size_t xnn_init_qu8_add_minmax_scalar_params(
-    struct xnn_qu8_add_minmax_params* uparams,
+    union xnn_binary_uparams* binary_uparams,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization) {
+  struct xnn_qu8_add_minmax_params* uparams = &binary_uparams->qu8_addsub;
   assert(a_quantization);
   assert(b_quantization);
   assert(output_quantization);
@@ -946,10 +947,11 @@ size_t xnn_init_qu8_add_minmax_scalar_params(
 }
 
 size_t xnn_init_qs8_add_minmax_scalar_params(
-    struct xnn_qs8_add_minmax_params* uparams,
+    union xnn_binary_uparams* binary_uparams,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization) {
+  struct xnn_qs8_add_minmax_params* uparams = &binary_uparams->qs8_addsub;
   assert(a_quantization);
   assert(b_quantization);
   assert(output_quantization);
@@ -999,10 +1001,11 @@ size_t xnn_init_qs8_add_minmax_scalar_params(
 }
 
 size_t xnn_init_qs8_vprelu_scalar_params(
-    union xnn_qs8_vprelu_scalar_params* uparams,
+    union xnn_binary_uparams* binary_uparams,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization) {
+  union xnn_qs8_vprelu_scalar_params* uparams = &binary_uparams->qs8_vprelu;
   assert(a_quantization);
   assert(b_quantization);
   assert(output_quantization);
@@ -1023,10 +1026,11 @@ size_t xnn_init_qs8_vprelu_scalar_params(
 }
 
 size_t xnn_init_qu8_mul_minmax_scalar_params(
-    union xnn_qu8_mul_minmax_params* uparams,
+    union xnn_binary_uparams* binary_uparams,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization) {
+  union xnn_qu8_mul_minmax_params* uparams = &binary_uparams->qu8_mul;
   assert(a_quantization);
   assert(b_quantization);
   assert(output_quantization);
@@ -1046,10 +1050,11 @@ size_t xnn_init_qu8_mul_minmax_scalar_params(
 
 #if XNN_ARCH_ARM || XNN_ARCH_ARM64
 size_t xnn_init_qu8_mul_minmax_rndnu_neon_params(
-    union xnn_qu8_mul_minmax_params* uparams,
+    union xnn_binary_uparams* binary_uparams,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization) {
+  union xnn_qu8_mul_minmax_params* uparams = &binary_uparams->qu8_mul;
   assert(a_quantization);
   assert(b_quantization);
   assert(output_quantization);
@@ -1089,10 +1094,11 @@ size_t xnn_init_qu8_mul_minmax_rndnu_neon_params(
 #endif  // XNN_ARCH_ARM || XNN_ARCH_ARM64
 
 size_t xnn_init_qu8_vprelu_scalar_params(
-    union xnn_qs8_vprelu_scalar_params* uparams,
+    union xnn_binary_uparams* binary_uparams,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization) {
+  union xnn_qs8_vprelu_scalar_params* uparams = &binary_uparams->qu8_vprelu;
   assert(a_quantization);
   assert(b_quantization);
   assert(output_quantization);
@@ -1114,10 +1120,11 @@ size_t xnn_init_qu8_vprelu_scalar_params(
 
 
 size_t xnn_init_qs8_mul_minmax_scalar_params(
-    union xnn_qs8_mul_minmax_params* uparams,
+    union xnn_binary_uparams* binary_uparams,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization) {
+  union xnn_qs8_mul_minmax_params* uparams = &binary_uparams->qs8_mul;
   assert(a_quantization);
   assert(b_quantization);
   assert(output_quantization);
@@ -1137,10 +1144,11 @@ size_t xnn_init_qs8_mul_minmax_scalar_params(
 
 #if XNN_ARCH_ARM || XNN_ARCH_ARM64
 size_t xnn_init_qs8_mul_minmax_rndnu_neon_params(
-    union xnn_qs8_mul_minmax_params* uparams,
+    union xnn_binary_uparams* binary_uparams,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization) {
+  union xnn_qs8_mul_minmax_params* uparams = &binary_uparams->qs8_mul;
   assert(a_quantization);
   assert(b_quantization);
   assert(output_quantization);

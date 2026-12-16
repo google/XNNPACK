@@ -56,13 +56,13 @@ PackWMicrokernelTester Tester(const XnnTestParam& param) {
 
 TEST_P(XnnTest, null_bias) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  Tester(GetParam()).nullbias(true).Test(GetParam().ukernel);
+  Tester(GetParam()).nullbias(true).Test_QS8QC2W(GetParam().ukernel);
 }
 
 TEST_P(XnnTest, input_zero_point) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
   for (size_t izp : {0, 3, 127, 128, 255}) {
-    Tester(GetParam()).izp(izp).Test(GetParam().ukernel);
+    Tester(GetParam()).izp(izp).Test_QS8QC2W(GetParam().ukernel);
   }
 }
 
@@ -75,7 +75,7 @@ TEST_P(XnnTest, extra_bytes) {
         .n(n)
         .k(xnnpack::NextPrime(GetParam().kblock + 1))
         .extra_bytes(2 * sizeof(float))
-        .Test(GetParam().ukernel);
+        .Test_QS8QC2W(GetParam().ukernel);
   }
 }
 
@@ -86,27 +86,27 @@ TEST_P(XnnTest, g_gt_1) {
         .g(g)
         .n(GetParam().nr * GetParam().nr_scale * 2 + 3)
         .k(xnnpack::NextPrime(GetParam().kblock + 1))
-        .Test(GetParam().ukernel);
+        .Test_QS8QC2W(GetParam().ukernel);
   }
 }
 
 TEST_P(XnnTest, k_eq_kblock) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  Tester(GetParam()).Test(GetParam().ukernel);
+  Tester(GetParam()).Test_QS8QC2W(GetParam().ukernel);
 }
 
 TEST_P(XnnTest, k_div_kblock) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
   for (size_t k = GetParam().kblock; k < GetParam().kblock * 5;
        k += GetParam().kblock) {
-    Tester(GetParam()).k(k).Test(GetParam().ukernel);
+    Tester(GetParam()).k(k).Test_QS8QC2W(GetParam().ukernel);
   }
 }
 
 TEST_P(XnnTest, k_lt_kblock) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
   for (size_t k = 1; k < GetParam().kblock; k++) {
-    Tester(GetParam()).k(k).Test(GetParam().ukernel);
+    Tester(GetParam()).k(k).Test_QS8QC2W(GetParam().ukernel);
   }
 }
 
@@ -114,19 +114,19 @@ TEST_P(XnnTest, k_gt_kblock) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
   for (size_t k = GetParam().kblock + 1; k < GetParam().kblock * 5;
        k = xnnpack::NextPrime(k + 1)) {
-    Tester(GetParam()).k(k).Test(GetParam().ukernel);
+    Tester(GetParam()).k(k).Test_QS8QC2W(GetParam().ukernel);
   }
 }
 
 TEST_P(XnnTest, n_eq_1) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  Tester(GetParam()).n(1).Test(GetParam().ukernel);
+  Tester(GetParam()).n(1).Test_QS8QC2W(GetParam().ukernel);
 }
 
 TEST_P(XnnTest, n_div_nr) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
   for (size_t n = GetParam().nr; n < GetParam().nr * 5; n += GetParam().nr) {
-    Tester(GetParam()).n(n * GetParam().nr_scale).Test(GetParam().ukernel);
+    Tester(GetParam()).n(n * GetParam().nr_scale).Test_QS8QC2W(GetParam().ukernel);
   }
 }
 
@@ -134,7 +134,7 @@ TEST_P(XnnTest, n_lt_nr) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
   for (size_t n = 1; n < GetParam().nr * GetParam().nr_scale; n++) {
     for (size_t k : {size_t(5), GetParam().kblock + 7}) {
-      Tester(GetParam()).n(n).k(k).Test(GetParam().ukernel);
+      Tester(GetParam()).n(n).k(k).Test_QS8QC2W(GetParam().ukernel);
     }
   }
 }
@@ -147,7 +147,7 @@ TEST_P(XnnTest, n_gt_nr) {
     Tester(GetParam())
         .n(n)
         .k(xnnpack::NextPrime(GetParam().kblock + 1))
-        .Test(GetParam().ukernel);
+        .Test_QS8QC2W(GetParam().ukernel);
   }
 }
 
