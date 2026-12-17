@@ -110,12 +110,15 @@ static inline vfloat32m2_t softexp_f32m2(
 
 void xnn_f32_raddstoreexpminusmax_ukernel__rvv_rr2_p6_u2v(
     size_t batch,
-    const float* input,
-    const float* max,
-    float* output,
+    const void* input_ptr,
+    const void* max_ptr,
+    void* output_ptr,
     float* sum,
     const void* params)
 {
+  const float* input = (const float*) input_ptr;
+  const float* max = (const float*) max_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

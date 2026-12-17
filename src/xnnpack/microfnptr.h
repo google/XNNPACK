@@ -979,11 +979,11 @@ typedef void (*xnn_raddstoreexpminusmax_ukernel_fn)(size_t batch,
                                                     const void* params);
 
 typedef void (*xnn_f16_raddstoreexpminusmax_ukernel_fn)(
-    size_t batch, const xnn_float16* input, const xnn_float16* max,
-    xnn_float16* output, float* sum, const void* params);
+    size_t batch, const void* input, const void* max,
+    void* output, float* sum, const void* params);
 
 typedef void (*xnn_f32_raddstoreexpminusmax_ukernel_fn)(
-    size_t batch, const float* input, const float* max, float* output,
+    size_t batch, const void* input, const void* max, void* output,
     float* sum, const void* params);
 
 // VUNARY: Vector UNARY elementwise

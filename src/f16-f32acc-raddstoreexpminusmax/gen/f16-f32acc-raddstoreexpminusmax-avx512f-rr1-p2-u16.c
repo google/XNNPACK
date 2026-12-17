@@ -70,12 +70,15 @@ static XNN_INLINE xnn_simd_f32_t expminusmax_f32(
 
 void xnn_f16_f32acc_raddstoreexpminusmax_ukernel__avx512f_rr1_p2_u16(
     size_t batch,
-    const xnn_float16* input,
-    const xnn_float16* max,
-    xnn_float16* output,
+    const void* input_ptr,
+    const void* max_ptr,
+    void* output_ptr,
     float* sum,
     const void* params)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  const xnn_float16* max = (const xnn_float16*) max_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
   assert(input != NULL);

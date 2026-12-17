@@ -19,12 +19,15 @@ $SIMD_TILE = BATCH_TILE // 4
 $ISA = {0: "sse2", 1: "avx"}[AVX]
 void xnn_f32_raddstoreexpminusmax_ukernel__${ISA}_rr2_p5_u${BATCH_TILE}${"" if ACCUMULATORS == 1 else "_acc%d" % ACCUMULATORS}(
     size_t batch,
-    const float* input,
-    const float* max,
-    float* output,
+    const void* input_ptr,
+    const void* max_ptr,
+    void* output_ptr,
     float* sum,
     const void* params) XNN_OOB_READS
 {
+  const float* input = (const float*) input_ptr;
+  const float* max = (const float*) max_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

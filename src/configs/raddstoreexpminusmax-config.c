@@ -29,7 +29,7 @@ XNN_INIT_ONCE_GUARD(f32_raddstoreexpminusmax);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_RADDSTOREEXPMINUSMAX_UKERNEL(ukernel) \
-  (xnn_raddstoreexpminusmax_ukernel_fn) ukernel;       \
+  ukernel;       \
   xnn_log_info("Using raddstoreexpminusmax microkernel '%s'.", #ukernel);
 
 static void init_f16_raddstoreexpminusmax_config(void) {
