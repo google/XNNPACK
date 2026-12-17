@@ -34,7 +34,8 @@ using TestInfo = RoundDown;
   TEST(ukernel, batch_div) { TestBatchDiv<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }\
   TEST(ukernel, batch_lt) { TestBatchLT<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }  \
   TEST(ukernel, batch_gt) { TestBatchGT<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }  \
-  TEST(ukernel, inplace) { TestInPlace<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
+  TEST(ukernel, inplace) { TestInPlace<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }   \
+  TEST(ukernel, negative_zero) { TestNegativeZero<TestInfo, datatype>(arch_flags, ukernel, init_params); }
 #include "src/f16-vrnd/f16-vrndd.inc"
 #undef XNN_UKERNEL
 #undef XNN_QUANTIZED

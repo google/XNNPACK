@@ -42,7 +42,7 @@ void xnn_s8_rdmax_ukernel_2p2x__rvv_u8v(
 
     vint8m8_t vmax = __riscv_vle8_v_i8m8(output, vl);
 
-    for (int r = rows; r > 0; r -= 2) {
+    for (intptr_t r = rows; r > 0; r -= 2) {
       if XNN_UNPREDICTABLE(r < 2) {
         i1 = i0;
       }

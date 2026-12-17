@@ -442,6 +442,7 @@ TEST(HardwareConfigResetTest, RiscvWithoutVectorFallsBackToScalar) {
   check_binary("f32_vsqrdiff", xnn_init_f32_vsqrdiff_config);
   check_binary("qs8_vadd", xnn_init_qs8_vadd_config);
   check_binary("qs8_vmul", xnn_init_qs8_vmul_config);
+  check_binary("qs8_vprelu", xnn_init_qs8_vprelu_config);
   check_binary("qu8_vadd", xnn_init_qu8_vadd_config);
   check_binary("qu8_vmul", xnn_init_qu8_vmul_config);
   check_binary("qu8_vprelu", xnn_init_qu8_vprelu_config);

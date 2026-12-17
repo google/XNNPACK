@@ -1985,6 +1985,22 @@ static void init_qs8_vprelu_config(void) {
       qs8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_vprelu_scalar_params;
       qs8_vprelu_config.element_tile = 8;
     }
+  #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
+      qs8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vprelu_ukernel__rvv_u8v);
+      qs8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vpreluc_ukernel__rvv_u8v);
+      qs8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vrpreluc_ukernel__rvv_u8v);
+      qs8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_vprelu_scalar_params;
+      qs8_vprelu_config.element_tile = 2 * hardware_config->vlenb / sizeof(int8_t);
+    } else {
+      qs8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vprelu_ukernel__scalar_u8);
+      qs8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vpreluc_ukernel__scalar_u8);
+      qs8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vrpreluc_ukernel__scalar_u8);
+      qs8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_vprelu_scalar_params;
+      qs8_vprelu_config.element_tile = 8;
+    }
   #else
     qs8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vprelu_ukernel__scalar_u8);
     qs8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vpreluc_ukernel__scalar_u8);

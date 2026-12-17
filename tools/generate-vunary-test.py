@@ -82,9 +82,9 @@ SPECIAL_VALUES_BY_OP_TYPE_F32 = types.MappingProxyType({
         tolerance_ulp=1,
     ),
     "ReciprocalSquareRoot": SpecialValues(
-        num_elements=3,
-        inputs="{INFINITY, -INFINITY, NAN}",
-        expected_outputs="{0, NAN, NAN}",
+        num_elements=6,
+        inputs="{0.0f, -0.0f, -1.0f, INFINITY, -INFINITY, NAN}",
+        expected_outputs="{INFINITY, -INFINITY, NAN, 0.0f, NAN, NAN}",
         tolerance_ulp=1,
     ),
     "TanH": SpecialValues(
@@ -135,6 +135,12 @@ SPECIAL_VALUES_BY_OP_TYPE_F32 = types.MappingProxyType({
 
 
 SPECIAL_VALUES_BY_OP_TYPE_F16 = types.MappingProxyType({
+    "ReciprocalSquareRoot": SpecialValues(
+        num_elements=6,
+        inputs="{0.0f, -0.0f, -1.0f, INFINITY, -INFINITY, NAN}",
+        expected_outputs="{INFINITY, -INFINITY, NAN, 0.0f, NAN, NAN}",
+        tolerance_ulp=1,
+    ),
     "SiLU": SPECIAL_VALUES_BY_OP_TYPE_F32["SiLU"],
     "Log": SpecialValues(
         num_elements=4,
@@ -178,6 +184,8 @@ TEST_TEMPLATE = """\
   TEST(ukernel, batch_lt) { TestBatchLT<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
   TEST(ukernel, batch_gt) { TestBatchGT<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
   TEST(ukernel, inplace) { TestInPlace<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
+  $if OP_TYPE in ("RoundToNearestEven", "RoundTowardsZero", "RoundUp", "RoundDown"):
+    TEST(ukernel, negative_zero) { TestNegativeZero<TestInfo, datatype>(arch_flags, ukernel, init_params); }
 $if OP_TYPE == "Exp":
   TEST(ukernel, propagates_nan) {
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);

@@ -42,7 +42,7 @@ void xnn_f16_rdmax_ukernel_2p2x__rvvfp16arith_u8v(
 
     vfloat16m8_t vmax = __riscv_vle16_v_f16m8(output, vl);
 
-    for (int r = rows; r > 0; r -= 2) {
+    for (intptr_t r = rows; r > 0; r -= 2) {
       if XNN_UNPREDICTABLE(r < 2) {
         i1 = i0;
       }

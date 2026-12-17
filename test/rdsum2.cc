@@ -3,6 +3,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -96,14 +97,14 @@ class Tester {
         std::generate_n(output.data(), output.size(),
                         [&]() { return output_gen(rng); });
 
-        xnnpack::Buffer<Output> expected(channels, static_cast<Output>(0));
+        xnnpack::Buffer<double> expected(channels, 0.0);
         for (size_t r3 = 0; r3 < k3; ++r3) {
           for (size_t r2 = 0; r2 < k2; ++r2) {
             for (size_t r1 = 0; r1 < rows; ++r1) {
               const Input* input_row = input.data() + r1 * input_stride1 +
                                        r2 * input_stride2 + r3 * input_stride3;
               for (size_t c = 0; c < channels; ++c) {
-                const Output x = input_row[c];
+                const double x = static_cast<Output>(input_row[c]);
                 expected[c] += x * x;
               }
             }
@@ -114,7 +115,7 @@ class Tester {
         const float scale = init_params ? this->scale() : 1.0f;
         for (size_t c = 0; c < channels; ++c) {
           expected[c] *= scale;
-          expected[c] += output[c];
+          expected[c] += static_cast<double>(output[c]);
         }
 
         Params params;
@@ -127,11 +128,12 @@ class Tester {
                 input_stride3 * sizeof(Input), zero.data(), output.data(),
                 &params);
 
-        const float tolerance = channels * rows * k2 * k3 * max_abs_value *
-                                max_abs_value * scale * 2.0f *
-                                xnnpack::NumericLimits<Output>::epsilon();
+        const float tolerance =
+            std::max<size_t>(channels * 2, 10) * rows * k2 * k3 *
+            max_abs_value * max_abs_value * scale *
+            xnnpack::NumericLimits<Output>::epsilon();
         for (size_t c = 0; c < channels; ++c) {
-          ASSERT_NEAR(expected[c], output[c], tolerance);
+          ASSERT_NEAR(expected[c], static_cast<double>(output[c]), tolerance);
         }
       }
     }

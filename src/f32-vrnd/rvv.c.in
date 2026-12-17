@@ -46,6 +46,7 @@ void xnn_f32_v${OP.lower()}_ukernel__rvv_u${LMUL}v(
 
     vint32m${LMUL}_t x_rnd_i32v = __riscv_vfcvt_x_f_v_i32m${LMUL}_rm(x_f32v, ${ROUND_MODE}, n);
     vfloat32m${LMUL}_t out_f32v = __riscv_vfcvt_f_x_v_f32m${LMUL}(x_rnd_i32v, n);
+    out_f32v = __riscv_vfsgnj_vv_f32m${LMUL}(out_f32v, x_f32v, n);
     out_f32v = __riscv_vmerge_vvm_f32m${LMUL}(out_f32v, x_f32v, mask_bv, n);
     __riscv_vse32_v_f32m${LMUL}(output, out_f32v, n); output += n;
     batch -= n;

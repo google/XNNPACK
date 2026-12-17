@@ -117,6 +117,15 @@ TEST(${TEST_NAME}, elements_gt_${ELEMENTS_TILE}${ELEMENTS_SUFFIX}) {
         .Test(${TEST_FUNCTION}, ${INIT_FUNCTION});
     }
 }
+$if DATATYPE == "f32":
+
+  TEST(${TEST_NAME}, special_values) {
+    $if ISA_CHECK:
+      ${ISA_CHECK};
+    RAddStoreExpMinusMaxMicrokernelTester()
+      .elements(${ELEMENTS_TILE}${ELEMENTS_SCALE})
+      .TestSpecialValues(${TEST_FUNCTION}, ${INIT_FUNCTION}${", /*test_neg_inf=*/false" if "scalef" in TEST_FUNCTION else ""});
+  }
 """
 
 

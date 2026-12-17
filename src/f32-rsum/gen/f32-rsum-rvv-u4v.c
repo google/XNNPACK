@@ -37,8 +37,7 @@ void xnn_f32_rsum_ukernel__rvv_u4v(
 
     vfloat32m4_t vinput = __riscv_vle32_v_f32m4(input, vl); input += vl;
     vsum = __riscv_vfadd_vv_f32m4_tu(vsum, vsum, vinput, vl);
-
-  } while (batch != 0);
+  }
 
   vfloat32m1_t vred = __riscv_vfredusum(vsum, vzero, vlmax);
   const float vscale = params->scalar.scale;

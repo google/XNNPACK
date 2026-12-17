@@ -43,6 +43,7 @@ void xnn_f16_vrndu_ukernel__rvvfp16arith_u4v(
 
     vint16m4_t x_rnd_i16v = __riscv_vfcvt_x(x_f16v, __RISCV_FRM_RUP, vl);
     vfloat16m4_t out_f16v = __riscv_vfcvt_f(x_rnd_i16v, vl);
+    out_f16v = __riscv_vfsgnj(out_f16v, x_f16v, vl);
     out_f16v = __riscv_vmerge(out_f16v, x_f16v, mask_bv, vl);
     __riscv_vse16(output, out_f16v, vl); output += vl;
     batch -= vl;

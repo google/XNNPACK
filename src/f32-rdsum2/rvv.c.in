@@ -48,7 +48,7 @@ void xnn_f32_rdsum2_ukernel_${ACCUMULATORS}p${ACCUMULATORS}x__rvv_u${LMUL}v(
           const float* i${i} = (const float*) ((uintptr_t) i${i - 1} + input_stride1);
         vfloat32m${LMUL}_t acc_f32v = __riscv_vfmv_v_f_f32m${LMUL}(0.f, n);
 
-        for (int r = k1; r > 0; r -= ${ACCUMULATORS}) {
+        for (intptr_t r = k1; r > 0; r -= ${ACCUMULATORS}) {
           $for N in range(1, ACCUMULATORS, 2):
             if XNN_UNPREDICTABLE(r < ${N+1}) {
               i${N} = zero;

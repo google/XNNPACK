@@ -143,6 +143,61 @@ class RAddStoreExpMinusMaxMicrokernelTester {
     }
   }
 
+  void TestSpecialValues(
+      xnn_f32_raddstoreexpminusmax_ukernel_fn raddstoreexpminusmax,
+      xnn_init_f32_expminus_params_fn init_params,
+      bool test_neg_inf = true) const {
+    xnnpack::Buffer<float> x(elements(), xnnpack::XnnExtraBytes);
+    xnnpack::Buffer<float> y(elements());
+    const float x_max = 0.0f;
+
+    // Large negative finite inputs must underflow cleanly to 0.0f.
+    auto check_underflow = [&](float underflow_val) {
+      double sum_ref = 0.0;
+      for (size_t i = 0; i < elements(); i++) {
+        x[i] = (i % 2 == 0) ? underflow_val : 0.0f;
+        sum_ref += (i % 2 == 0) ? 0.0 : 1.0;
+      }
+      float sum = -1.0f;
+      raddstoreexpminusmax(elements() * sizeof(float), x.data(), &x_max,
+                           y.data(), &sum, nullptr);
+      for (size_t i = 0; i < elements(); i++) {
+        if (i % 2 == 0) {
+          EXPECT_EQ(y[i], 0.0f)
+              << "element " << i << " / " << elements() << ", x=" << x[i];
+        } else {
+          EXPECT_NEAR(1.0, double(y[i]), 1.0e-6)
+              << "element " << i << " / " << elements();
+        }
+      }
+      EXPECT_NEAR(sum_ref, double(sum), std::abs(sum_ref) * 1.0e-6)
+          << "batch " << elements() << ", underflow_val=" << underflow_val;
+    };
+
+    check_underflow(-1000.0f);
+    if (test_neg_inf) {
+      check_underflow(-std::numeric_limits<float>::infinity());
+    }
+
+    // NaN inputs must propagate as NaN rather than being swallowed.
+    for (size_t i = 0; i < elements(); i++) {
+      x[i] = (i % 2 == 0) ? std::numeric_limits<float>::quiet_NaN() : 0.0f;
+    }
+    float sum = 0.0f;
+    raddstoreexpminusmax(elements() * sizeof(float), x.data(), &x_max, y.data(),
+                         &sum, nullptr);
+    for (size_t i = 0; i < elements(); i++) {
+      if (i % 2 == 0) {
+        EXPECT_TRUE(std::isnan(y[i]))
+            << "element " << i << " / " << elements() << ", got " << y[i];
+      } else {
+        EXPECT_NEAR(1.0, double(y[i]), 1.0e-6)
+            << "element " << i << " / " << elements();
+      }
+    }
+    EXPECT_TRUE(std::isnan(sum)) << "batch " << elements() << ", got " << sum;
+  }
+
  private:
   size_t elements_{1};
   size_t iterations_{15};

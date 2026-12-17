@@ -81,10 +81,10 @@ void xnn_f32_ppmm_minmax_ukernel_2x2v__rvv(
     vacc1 = __riscv_vfmin_vf_f32m2(vacc1, vmax, vl);
 
     // Store results.
-    __riscv_vse32_v_f32m2(c0, vacc0, vl);
-    c0 = (float*) ((uintptr_t) c0 + cn_stride);
     __riscv_vse32_v_f32m2(c1, vacc1, vl);
     c1 = (float*) ((uintptr_t) c1 + cn_stride);
+    __riscv_vse32_v_f32m2(c0, vacc0, vl);
+    c0 = (float*) ((uintptr_t) c0 + cn_stride);
 
     a = (const float*) ((uintptr_t) a - kc * 2);
   } while (nc != 0);

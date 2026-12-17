@@ -43,9 +43,8 @@ static inline vfloat32m4_t eval_poly_horner(vfloat32m4_t x,
 }
 
 /// @brief Computes the exponential function on vector of float32 values with a
-/// 1-ULP error bound in the range [-87, 0]. Smaller inputs are flushed to
-/// exp(-0x1.5d589ep6f) ~= 0x1.6a0a64p-127f while the result is undefined for
-/// inputs greater than zero as well as NaNs.
+/// 1-ULP error bound in the range [-87, 0]. Inputs below -0x1.5D589Ep6f
+/// (including -Inf) are flushed to +0.0f while NaN inputs are propagated.
 ///
 /// This function is intended for use in computing softmax, whose inputs are
 /// pre-normalized by subtracting the maximum, resulting in inputs in (-inf, 0).
@@ -63,11 +62,10 @@ static inline vfloat32m4_t eval_poly_horner(vfloat32m4_t x,
 static inline vfloat32m4_t softexp_f32m4(
     vfloat32m4_t x, size_t vl,
     const void* params) {
-  // Ensure that q = RN(x/log(2)) >= e_min, so that 2^q can be computed safely
+  // Ensure that q = RN(x/log(2)) >= -126, so that 2^q can be computed safely
   // with a simple shift into the exponent field.
-  // xmin = round(-126.5 * log(2), single, RU) ~ -87.68311309814453125
-
-  const float xmin = -0x1.5ebb82p6;
+  // Inputs below vdenorm_cutoff underflow expf(x) and are flushed to +0.0f.
+  const float vdenorm_cutoff = -0x1.5D589Ep6f;
   const float r_ln2f = 0x1.715476p+0f;
   const float l2uf = 0x1.62E400p-1f;
   const float l2lf = 0x1.7F7D1Cp-20f;
@@ -77,8 +75,10 @@ static inline vfloat32m4_t softexp_f32m4(
   const float c3 = 0x1.55548ep-3f;
   const float c2 = 0x1.fffff8p-2f;
 
-  // const float xmin = -0x1.5ebb82p6;
-  x = __riscv_vfmax_vf_f32m4(x, xmin, vl);
+  // Clamp underflowing inputs (including -Inf) for safe range reduction while
+  // leaving NaN untouched (vmflt(NaN, vdenorm_cutoff) is false).
+  vbool8_t vunderflow = __riscv_vmflt_vf_f32m4_b8(x, vdenorm_cutoff, vl);
+  x = __riscv_vfmerge_vfm_f32m4(x, vdenorm_cutoff, vunderflow, vl);
 
   // 0. Reduction x = s * q ln(2)
   // const float r_ln2f = 0x1.715476p0f;  // single(1/log(2));
@@ -103,6 +103,8 @@ static inline vfloat32m4_t softexp_f32m4(
   vint32m4_t qq = __riscv_vsll_vx_i32m4(qw, p, vl);
   vfloat32m4_t qf = __riscv_vreinterpret_v_i32m4_f32m4(qq);
   u = __riscv_vfmul_vv_f32m4(u, qf, vl);
+  // Flush inputs below denormal cutoff (including -Inf) to +0.0f while preserving NaN.
+  u = __riscv_vfmerge_vfm_f32m4(u, 0.0f, vunderflow, vl);
   return u;
 }
 
@@ -123,11 +125,11 @@ void xnn_f32_raddstoreexpminusmax_ukernel__rvv_rr2_p6_u4v(
 
   size_t n = batch >> 2;
   size_t avl = n;
-  size_t vl = __riscv_vsetvl_e32m4(n);
+  size_t vlmax = __riscv_vsetvl_e32m4(n);
 
-  vfloat32m4_t vsum = __riscv_vfmv_v_f_f32m4(0.0f, vl);
+  vfloat32m4_t vsum = __riscv_vfmv_v_f_f32m4(0.0f, vlmax);
   do {
-    vl = __riscv_vsetvl_e32m4(avl);
+    size_t vl = __riscv_vsetvl_e32m4(avl);
     avl -= vl;
     vfloat32m4_t vx = __riscv_vle32_v_f32m4(input, vl);
     vx = __riscv_vfsub_vf_f32m4(vx, *max, vl);
@@ -139,5 +141,5 @@ void xnn_f32_raddstoreexpminusmax_ukernel__rvv_rr2_p6_u4v(
   } while(avl > 0);
 
   vfloat32m1_t v0 = __riscv_vfmv_s_f_f32m1(0.0f, 1);
-  *sum = __riscv_vfmv_f_s_f32m1_f32(__riscv_vfredusum_vs_f32m4_f32m1(vsum, v0, n));
+  *sum = __riscv_vfmv_f_s_f32m1_f32(__riscv_vfredusum_vs_f32m4_f32m1(vsum, v0, vlmax));
 }

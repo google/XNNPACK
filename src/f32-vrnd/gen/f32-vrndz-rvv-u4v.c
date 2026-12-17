@@ -43,6 +43,7 @@ void xnn_f32_vrndz_ukernel__rvv_u4v(
 
     vint32m4_t x_rnd_i32v = __riscv_vfcvt_x_f_v_i32m4_rm(x_f32v, __RISCV_FRM_RTZ, n);
     vfloat32m4_t out_f32v = __riscv_vfcvt_f_x_v_f32m4(x_rnd_i32v, n);
+    out_f32v = __riscv_vfsgnj_vv_f32m4(out_f32v, x_f32v, n);
     out_f32v = __riscv_vmerge_vvm_f32m4(out_f32v, x_f32v, mask_bv, n);
     __riscv_vse32_v_f32m4(output, out_f32v, n); output += n;
     batch -= n;

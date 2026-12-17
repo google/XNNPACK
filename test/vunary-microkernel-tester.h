@@ -343,6 +343,40 @@ void TestInPlace(uint64_t arch_flags, size_t batch_tile, UKernelFn ukernel,
   }
 }
 
+template <typename TestInfo, typename T, typename UKernelParamsType>
+void TestNegativeZero(uint64_t arch_flags,
+                      void (*ukernel)(size_t, const T*, T*,
+                                      const UKernelParamsType*),
+                      xnn_init_unary_uparams_fn init_params) {
+#if XNN_ARCH_HEXAGON
+  if (arch_flags & xnn_arch_hvx) {
+    GTEST_SKIP();
+  }
+#endif
+  TEST_REQUIRES_ARCH_FLAGS(arch_flags);
+  std::vector<T> inputs = {static_cast<T>(0.0f), static_cast<T>(-0.0f),
+                           static_cast<T>(-0.25f), static_cast<T>(0.25f)};
+  std::vector<T> outputs(inputs.size());
+  inputs.resize(inputs.size() + XNN_EXTRA_BYTES / sizeof(T));
+  xnn_unary_uparams uparams;
+  TestInfo test_info;
+  const xnn_unary_params params = test_info.DefaultParams();
+  if (init_params) {
+    init_params(&uparams, &params, nullptr, nullptr);
+  }
+  ukernel(outputs.size() * sizeof(T), inputs.data(), outputs.data(),
+          reinterpret_cast<const UKernelParamsType*>(&uparams));
+  for (size_t i = 0; i < outputs.size(); i++) {
+    const float expected =
+        test_info.ReferenceImpl(static_cast<float>(inputs[i]), params);
+    const float actual = static_cast<float>(outputs[i]);
+    EXPECT_EQ(actual, expected) << "for input " << static_cast<float>(inputs[i]);
+    EXPECT_EQ(std::signbit(actual), std::signbit(expected))
+        << "for input " << static_cast<float>(inputs[i])
+        << ", actual=" << actual << ", expected=" << expected;
+  }
+}
+
 template <typename TestInfo, typename In, typename Out, typename UKernelFn,
           typename... Args>
 void TestInputScale(uint64_t arch_flags, size_t batch_tile, UKernelFn ukernel,
