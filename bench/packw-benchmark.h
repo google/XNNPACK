@@ -1180,12 +1180,26 @@ static void qd8_qc2w_packw_x64c4__reference(benchmark::State& state) {
 
 BENCHMARK_BGEMM(qd8_qc2w_packw_x64c4__reference)
 
+static void qd8_qc2w_packw_x8c4__reference(benchmark::State& state) {
+  qd8_qc2w_packw(state, xnn_pack_qd8_qc2w_gemm_goi_w,
+                 /*nr=*/8, /*kr=*/4, /*sr=*/1);
+}
+
+BENCHMARK_BGEMM(qd8_qc2w_packw_x8c4__reference)
+
 static void qs8_to_qu8_qc2w_packw_x8c8__reference(benchmark::State& state) {
   qs8_qc2w_packw(state, xnn_pack_qs8_to_qu8_qc2w_gemm_goi_w,
                  /*nr=*/8, /*kr=*/8, /*sr=*/1);
 }
 
 BENCHMARK_BGEMM(qs8_to_qu8_qc2w_packw_x8c8__reference)
+
+static void qs8_qc2w_packw_x8c4__reference(benchmark::State& state) {
+  qs8_qc2w_packw(state, xnn_pack_qs8_qc2w_gemm_goi_w,
+                 /*nr=*/8, /*kr=*/4, /*sr=*/1);
+}
+
+BENCHMARK_BGEMM(qs8_qc2w_packw_x8c4__reference)
 
 static void x16_packw__reference(size_t batch, size_t dim_n, size_t dim_k,
                                  size_t nr, size_t kr, size_t sr,

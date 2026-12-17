@@ -34,7 +34,7 @@ std::string GetTestName(
 #define XNN_UKERNEL(arch_flags, ukernel, nr, kr, sr, kblock, nr_scale, izp) \
   {#ukernel, ukernel, arch_flags, nr, kr, sr, kblock, nr_scale, izp},
 
-// The list is empty on targets without x86 AVX2/AVX256SKX kernels.
+// The list is empty on targets without qc2w packw kernels.
 const std::vector<XnnTestParam> xnn_test_qd8_qc2w_params = {
 #include "src/qd8-qc2w-packw/qd8-qc2w-packw.inc"
 };

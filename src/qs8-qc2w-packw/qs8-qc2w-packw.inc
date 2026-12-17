@@ -12,3 +12,7 @@
 #if XNN_ENABLE_AVX2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
 XNN_UKERNEL(xnn_arch_x86_avx2, xnn_qs8_to_qu8_qc2w_packw_gemm_goi_ukernel_x8c8__avx2_prfm, 8, 8, 1, 128, 1, 128)
 #endif
+
+#if XNN_ARCH_ARM || XNN_ARCH_ARM64
+XNN_UKERNEL(xnn_arch_arm_neon, xnn_qs8_qc2w_packw_gemm_goi_ukernel_x8c4__neon_prfm, 8, 4, 1, 128, 1, 0)
+#endif
