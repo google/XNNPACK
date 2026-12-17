@@ -100,6 +100,7 @@ _YNN_IMPLIED_ARCHS = {
     "x86_sse41": ["x86_ssse3"],
     "x86_ssse3": ["x86_sse2"],
     "x86_sse2_fma": ["x86_sse2"],
+    "riscv_zvfh": ["riscv_rvv"],
 }
 
 _YNN_PARAMS_FOR_ARCH = {
@@ -334,6 +335,25 @@ _YNN_PARAMS_FOR_ARCH = {
         "cond": "//ynnpack:ynn_enable_x86_ace",
         "arch_copts": _copts_for_compiler(_AVX512_COPTS + ["-mavx512vnni", "-mgfni", "-mamx-tile"]),
         "arch_flag": "ace",
+    },
+    "riscv_rvv": {
+        "cond": "//ynnpack:ynn_enable_riscv_rvv",
+        "arch_copts": select({
+            "//ynnpack:riscv32": ["-march=rv32gcv"],
+            "//ynnpack:riscv64": ["-march=rv64gcv"],
+            "//conditions:default": [],
+        }),
+        "arch_flag": "rvv",
+    },
+    "riscv_zvfh": {
+        "cond": "//ynnpack:ynn_enable_riscv_zvfh",
+        "arch_copts": select({
+            "//ynnpack:riscv32": ["-march=rv32gcv_zvfh"],
+            "//ynnpack:riscv64": ["-march=rv64gcv_zvfh"],
+            "//conditions:default": [],
+        }),
+        "arch_flag": "zvfh",
+        "arch_defines": ["YNN_ARCH_FP16_ARITHMETIC"],
     },
     "hexagon_hvx": {
         "cond": "//ynnpack:ynn_enable_hvx",

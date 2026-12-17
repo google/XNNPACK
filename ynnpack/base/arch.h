@@ -58,6 +58,10 @@ enum {
   sme2 = 1 << 10,
   sve = 1 << 11,
 #endif
+#ifdef YNN_ARCH_RISCV
+  rvv = 1 << 0,
+  zvfh = 1 << 1,
+#endif  // YNN_ARCH_RISCV
 #ifdef YNN_ARCH_HEXAGON
   hvx = 1 << 0,
 #endif  // YNN_ARCH_HEXAGON

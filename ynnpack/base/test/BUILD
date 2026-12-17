@@ -61,6 +61,16 @@ cc_library(
 )
 
 cc_test(
+    name = "arch_test",
+    srcs = ["arch_test.cc"],
+    linkopts = ynn_binary_linkopts(),
+    malloc = ynn_binary_malloc(),
+    deps = [
+        "//ynnpack/base",
+    ] + ynn_test_deps(),
+)
+
+cc_test(
     name = "random_test",
     srcs = ["random_test.cc"],
     linkopts = ynn_binary_linkopts(),
