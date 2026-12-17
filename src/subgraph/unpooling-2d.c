@@ -74,7 +74,7 @@ static enum xnn_status reshape_unpooling_operator(
   struct xnn_runtime_value* output_value = values + output_id;
   enum xnn_status status = xnn_status_invalid_state;
   const size_t old_workspace_size = opdata->workspace_size;
-  size_t output_height, output_width;
+  size_t output_height = 0, output_width = 0;
 
   // The compute kernel walks the index input with strides taken from the value
   // shape (one index per value element), so the index input must carry the same

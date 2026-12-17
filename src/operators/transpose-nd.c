@@ -851,11 +851,6 @@ enum xnn_status reshape_depth_to_space_nchw2nhwc(
 
   const size_t output_channels = input_channels / block_size_sq;
 
-  if (batch_size == 0) {
-    depth_to_space_op->state = xnn_run_state_skip;
-    return xnn_status_success;
-  }
-
   const size_t input_shape[6] = {batch_size, block_size, block_size, output_channels, input_height, input_width};
   const size_t perm[6] = {0, 4, 1, 5, 2, 3};
 
@@ -957,6 +952,11 @@ enum xnn_status reshape_depth_to_space_nchw2nhwc(
   }
   if (output_channels_out != NULL) {
     *output_channels_out = output_channels;
+  }
+
+  if (batch_size == 0) {
+    depth_to_space_op->state = xnn_run_state_skip;
+    return xnn_status_success;
   }
 
   const size_t output_stride[6] = {
@@ -1234,11 +1234,6 @@ static enum xnn_status reshape_depth_to_space_nhwc(
 
   const size_t output_channels = input_channels / block_size_sq;
 
-  if (batch_size == 0) {
-    depth_to_space_op->state = xnn_run_state_skip;
-    return xnn_status_success;
-  }
-
   size_t block_output_pixel_stride;
   if (!xnn_safe_mul((size_t)block_size, output_channels, &block_output_pixel_stride)) {
     xnn_log_error("failed to reshape %s operator: overflow in block_output_pixel_stride",
@@ -1291,6 +1286,11 @@ static enum xnn_status reshape_depth_to_space_nhwc(
   }
   if (output_channels_out != NULL) {
     *output_channels_out = output_channels;
+  }
+
+  if (batch_size == 0) {
+    depth_to_space_op->state = xnn_run_state_skip;
+    return xnn_status_success;
   }
 
   const size_t output_stride[5] = {
@@ -1581,11 +1581,6 @@ static enum xnn_status reshape_space_to_depth_nhwc(
     return xnn_status_invalid_parameter;
   }
 
-  if (batch_size == 0) {
-    space_to_depth_op->state = xnn_run_state_skip;
-    return xnn_status_success;
-  }
-
   const size_t input_height_div_block = input_height / block_size;
   const size_t input_width_div_block = input_width / block_size;
 
@@ -1650,6 +1645,11 @@ static enum xnn_status reshape_space_to_depth_nhwc(
   }
   if (output_channels_out != NULL) {
     *output_channels_out = output_channels;
+  }
+
+  if (batch_size == 0) {
+    space_to_depth_op->state = xnn_run_state_skip;
+    return xnn_status_success;
   }
 
   const size_t input_stride[5] = {

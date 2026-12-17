@@ -72,7 +72,7 @@ static enum xnn_status reshape_argmax_pooling_operator(
   const size_t input_width = input_value->shape.dim[2];
   const size_t channel_dim = input_value->shape.dim[3];
 
-  size_t output_height, output_width;
+  size_t output_height = 0, output_width = 0;
   enum xnn_status status = xnn_reshape_argmax_pooling2d_nhwc_f32(
     opdata->operator_objects[0],
     batch_size,

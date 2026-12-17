@@ -776,7 +776,7 @@ enum xnn_status reshape_convolution_operator(struct xnn_operator_data* opdata,
     }
   }
 
-  size_t output_height, output_width;
+  size_t output_height = 0, output_width = 0;
   enum xnn_status status = xnn_status_invalid_state;
   const size_t old_workspace_size = opdata->workspace_size;
   switch (opdata->operator_objects[0]->type) {

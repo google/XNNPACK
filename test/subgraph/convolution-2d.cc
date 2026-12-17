@@ -1105,6 +1105,52 @@ TEST_F(Convolution2DDefine, ValidQC8) {
                    QuantizedTensor(xnn_datatype_qint8, 0, output_dims_)),
             xnn_status_success);
 }
+TEST(Convolution2D, reshape_zero_batch_reports_output_shape) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  ConvolutionParams params;
+  params.padding = {0, 0, 0, 0};
+  params.kernel = {3, 3};  // >1 so it is not rewritten to fully-connected.
+  params.subsampling = {1, 1};
+  params.dilation = {1, 1};
+  params.groups = 1;
+  params.group_input_channels = 4;
+  params.group_output_channels = 8;
+
+  const uint32_t input_id = 0;
+  const uint32_t filter_id = 1;
+  const uint32_t bias_id = 2;
+  const uint32_t output_id = 3;
+
+  Tensor<float> filter(std::vector<size_t>{8, 3, 3, 4});
+  filter.fill(0.0f);
+  Tensor<float> bias(std::vector<size_t>{8});
+  bias.fill(0.0f);
+
+  SubgraphTester subgraph(4);
+  subgraph.AddInputTensor(4, xnn_datatype_fp32, input_id)
+      .AddStaticTensor(filter.extents(), filter_id, filter.base())
+      .AddStaticTensor(bias.extents(), bias_id, bias.base())
+      .AddOutputTensor(4, xnn_datatype_fp32, output_id)
+      .AddConvolution2D(params, input_id, filter_id, bias_id, output_id);
+  if (subgraph.CreateRuntime() == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+
+  std::vector<float> input(1 * 8 * 8 * 4);
+  subgraph.ReshapeExternalTensor({1, 8, 8, 4}, input.data(), input_id)
+      .ReshapeRuntime();
+  ASSERT_EQ(subgraph.Status(), xnn_status_success);
+  ASSERT_EQ(subgraph.GetExternalTensorShape(output_id),
+            std::vector<size_t>({1, 6, 6, 8}));
+
+  subgraph.ReshapeExternalTensor({0, 5, 5, 4}, input.data(), input_id)
+      .ReshapeRuntime();
+  ASSERT_EQ(subgraph.Status(), xnn_status_success);
+  EXPECT_EQ(subgraph.GetExternalTensorShape(output_id),
+            std::vector<size_t>({0, 3, 3, 8}));
+}
+
 #endif  // XNNPACK_USE_YNNPACK
 
 }  // namespace xnnpack
