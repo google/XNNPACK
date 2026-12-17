@@ -1,0 +1,283 @@
+// Copyright 2026 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+// 2 bit (qc2w) weight packing for KR=4.  Same layout as kr-avx2-qc2w.c.in but
+// for KR=4 a block of 16 crumbs (4 bytes) per row is packed into 4 bytes where
+// byte j holds crumbs j, j+4, j+8 and j+12:
+//   out[j] = s[j] | s[j+4] << 2 | s[j+8] << 4 | s[j+12] << 6
+// Each 32 bit lane holds 1 row, so packed2planar is just a 4x4 crumb transpose
+// within each 32 bit lane.
+$assert NR in [64]
+$assert KR == 4
+$assert DATATYPE in ["QD8"]
+
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <immintrin.h>
+
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/packw.h"
+$if PREFETCH:
+  #include "src/xnnpack/prefetch.h"
+#include "src/xnnpack/unaligned.h"
+
+// Prefetch: PRFM_DIST bytes ahead in the 8 x KR main loop.  Tuned on the
+// Gemma 4 shapes: an initial prefetch of each row does not help this kernel.
+$PRFM_LINES = 0
+$PRFM_DIST = 512
+$ISA = "avx256vnni"
+$DATATYPE_SPEC = {"QD8": "qd8_qc2w"}[DATATYPE]
+$PARAMTYPE = {"QD8": "struct xnn_qd8_qc2w_packing_params"}[DATATYPE]
+// QD8 stores unsigned crumbs (raw ^ 2).  Crumbs beyond KC rounded up to 4 are
+// padded with raw 2 (unsigned 0).  Crumbs between KC and KC rounded up to 4 are
+// raw 0 (unsigned 2).
+$XOR_VALUE = {"QD8": "0xAA"}[DATATYPE]
+$PAD_VALUE = {"QD8": "0xAA"}[DATATYPE]
+
+// Load 'n' bytes from 'address' into a uint32_t, padding the remaining bytes
+// with 'pad_value'.  If 'rem' is non-zero, one more byte is loaded, but only
+// its low 'rem' crumbs are used and its upper crumbs are replaced by 0.
+// This handles KC that is not a multiple of 4 crumbs (a partial last byte).
+XNN_INLINE static uint32_t safe_load_u32(const void* address, size_t n, size_t rem, uint8_t pad_value) {
+  uint32_t value = (uint32_t) pad_value * 0x01010101U;
+  assert(n + (rem != 0) <= sizeof(uint32_t));
+  const uint8_t* bytes = (const uint8_t*) address;
+  for (size_t i = 0; i < n; ++i) {
+    ((uint8_t*) &value)[i] = bytes[i];
+  }
+  if (rem != 0) {
+    ((uint8_t*) &value)[n] = (uint8_t) (bytes[n] & ((1u << (rem * 2)) - 1));
+  }
+  return value;
+}
+
+// Sum of (crumb ^ 2) per byte.
+// vlut maps a nibble of 2 raw crumbs to the sum of (crumb ^ 2).
+static XNN_INTRINSIC
+__m256i xnn_crumbsum(const __m256i v, const __m256i vlut, const __m256i vnibble_mask) {
+  const __m256i vlo = _mm256_and_si256(v, vnibble_mask);
+  const __m256i vhi = _mm256_and_si256(_mm256_srli_epi16(v, 4), vnibble_mask);
+  return _mm256_add_epi8(_mm256_shuffle_epi8(vlut, vlo), _mm256_shuffle_epi8(vlut, vhi));
+}
+
+// Convert a vector of 8 rows (1 per 32 bit lane) from packed crumbs to 4
+// planes: transpose the 4x4 crumbs in each 32 bit lane with 2 delta swaps.
+static XNN_INTRINSIC
+__m256i xnn_packed2planar(const __m256i v, const __m256i vmask6, const __m256i vmask12, const __m256i vxor) {
+  __m256i vt;
+  __m256i vx = v;
+  vt = _mm256_ternarylogic_epi32(vx, _mm256_srli_epi32(vx, 6), vmask6, 0x28);  // (a ^ b) & c
+  vx = _mm256_ternarylogic_epi32(vx, vt, _mm256_slli_epi32(vt, 6), 0x96);      // a ^ b ^ c
+  vt = _mm256_ternarylogic_epi32(vx, _mm256_srli_epi32(vx, 12), vmask12, 0x28);
+  vx = _mm256_ternarylogic_epi32(vx, vt, _mm256_slli_epi32(vt, 12), 0x96);
+  return _mm256_xor_si256(vx, vxor);  // int2 -> uint2
+}
+
+void xnn_${DATATYPE_SPEC}_packw_gemm_goi_ukernel_x${NR}c${KR}__${ISA}${"_prfm" if PREFETCH else ""}(
+  size_t g,
+  size_t nc,
+  size_t kc,
+  size_t nr,
+  size_t kr,
+  size_t sr,
+  size_t n_stride,
+  const uint8_t* weights,
+  const int32_t* bias,
+  const float* scale,
+  void* packed_weights,
+  size_t extra_bytes,
+  const ${PARAMTYPE}* params)
+{
+  assert(g != 0);
+  assert(nc != 0);
+  assert(kc != 0);
+  assert(nr == ${NR});
+  assert(kr == ${KR});
+  assert(sr == 1);
+  assert(weights != NULL);
+  assert(packed_weights != NULL);
+  assert(params != NULL);
+  assert((n_stride & 3) == 0);
+
+  // KR=4 2 bit with 4 planes is 4 bytes.  Measure in bytes.  Rows are byte
+  // aligned, so when KC is not a multiple of 4 the last byte of each row holds
+  // 1 to 3 crumbs and its upper crumbs are padding.
+  const size_t k4 = (kc + 3) & ~(size_t) 3;
+  const size_t kc_rem = kc & 3;
+  const size_t row_stride = n_stride >> 2;
+  kc >>= 2;
+
+  int8_t* out = (int8_t*) packed_weights;
+  const int32_t* b = (const int32_t*) bias;
+
+  const __m256i vlut = _mm256_setr_epi8(
+    ${", ".join(str(((n & 3) ^ 2) + (((n >> 2) & 3) ^ 2)) for n in range(16))},
+    ${", ".join(str(((n & 3) ^ 2) + (((n >> 2) & 3) ^ 2)) for n in range(16))});
+  const __m256i vnibble_mask = _mm256_set1_epi8(0x0F);
+  const __m256i vmask6 = _mm256_set1_epi32(0x00CC00CC);
+  const __m256i vmask12 = _mm256_set1_epi32(0x0000F0F0);
+  const __m256i vxor = _mm256_set1_epi8((char) ${XOR_VALUE});
+  const __m256i vone = _mm256_set1_epi8(1);
+  const __m256i vzero = _mm256_setzero_si256();
+  // ksum = sum(raw ^ 2) - 2 * k4.  Crumbs beyond k4 are unsigned 0.
+  const __m256i vksum_bias = _mm256_set1_epi32((int32_t) (2 * k4));
+  const __m256i vzeropoint = _mm256_set1_epi32((int32_t) params->input_zero_point);
+
+  do {
+    const float* kzp = params->kernel_zero_point;
+    const uint8_t* w0 = (const uint8_t*) weights;
+    size_t n = nc;
+    // NC main loop multiple of ${NR}, then NC remainder (1..${NR-1}) with w
+    // pointers clamped to the last row.
+    while (n != 0) {
+      const size_t nb = n < ${NR} ? n : ${NR};
+      $for N in range(1, NR):
+        const uint8_t* w${N} = w${N-1} + row_stride;
+        if XNN_UNPREDICTABLE(nb <= ${N}) {
+          w${N} = w${N-1};
+        }
+
+      int32_t* packed_b = (int32_t*) out;
+      float* packed_kzp = (float*) (out + ${NR} * sizeof(int32_t));
+      if XNN_LIKELY(nb == ${NR}) {
+        if XNN_LIKELY(b != NULL) {
+          $for N in range(0, NR, 8):
+            _mm256_storeu_si256((__m256i*) (packed_b + ${N}), _mm256_loadu_si256((const __m256i*) (b + ${N})));
+        } else {
+          $for N in range(0, NR, 8):
+            _mm256_storeu_si256((__m256i*) (packed_b + ${N}), vzero);
+        }
+        if XNN_LIKELY(kzp != NULL) {
+          $for N in range(0, NR, 8):
+            _mm256_storeu_ps(packed_kzp + ${N}, _mm256_loadu_ps(kzp + ${N}));
+        } else {
+          $for N in range(0, NR, 8):
+            _mm256_storeu_si256((__m256i*) (packed_kzp + ${N}), vzero);
+        }
+      } else {
+        $for N in range(0, NR, 8):
+          _mm256_storeu_si256((__m256i*) (packed_b + ${N}), vzero);
+        $for N in range(0, NR, 8):
+          _mm256_storeu_si256((__m256i*) (packed_kzp + ${N}), vzero);
+        if XNN_LIKELY(b != NULL) {
+          for (size_t i = 0; i < nb; ++i) {
+            packed_b[i] = b[i];
+          }
+        }
+        if XNN_LIKELY(kzp != NULL) {
+          for (size_t i = 0; i < nb; ++i) {
+            packed_kzp[i] = kzp[i];
+          }
+        }
+      }
+      if XNN_LIKELY(b != NULL) {
+        b += nb;
+      }
+      if XNN_LIKELY(kzp != NULL) {
+        kzp += nb;
+      }
+      out += ${NR} * (sizeof(int32_t) + sizeof(float));
+
+      $if PREFETCH and PRFM_LINES:
+        $for N in range(0, NR):
+          $for OFFSET in range(0, PRFM_LINES * 64, 64):
+            xnn_prefetch_to_l1((const int8_t*) w${N} + ${OFFSET});
+
+      $for N in range(0, NR, 8):
+        __m256i vacc${N} = _mm256_setzero_si256();
+
+      size_t k = kc;
+      // KC main loop multiple of ${NR}x${8 * KR} bytes
+      for (; k >= ${8 * KR}; k -= ${8 * KR}) {
+        $for N in range(0, NR, 8):
+          {
+            // Transpose 8 rows x 8 KR blocks of 4 bytes.
+            $for I in range(8):
+              const __m256i vr${I} = _mm256_loadu_si256((const __m256i*) w${N+I});
+            $if PREFETCH:
+              $for I in range(8):
+                xnn_prefetch_to_l1((const int8_t*) w${N+I} + ${PRFM_DIST});
+            $for I in range(0, 8, 2):
+              const __m256i vt${I} = _mm256_unpacklo_epi32(vr${I}, vr${I+1});
+              const __m256i vt${I+1} = _mm256_unpackhi_epi32(vr${I}, vr${I+1});
+            $for I in range(0, 8, 4):
+              const __m256i vu${I} = _mm256_unpacklo_epi64(vt${I}, vt${I+2});
+              const __m256i vu${I+1} = _mm256_unpackhi_epi64(vt${I}, vt${I+2});
+              const __m256i vu${I+2} = _mm256_unpacklo_epi64(vt${I+1}, vt${I+3});
+              const __m256i vu${I+3} = _mm256_unpackhi_epi64(vt${I+1}, vt${I+3});
+            $for I in range(4):
+              __m256i vb${I} = _mm256_permute2x128_si256(vu${I}, vu${I+4}, 0x20);
+              __m256i vb${I+4} = _mm256_permute2x128_si256(vu${I}, vu${I+4}, 0x31);
+
+            __m256i vsum = xnn_crumbsum(vb0, vlut, vnibble_mask);
+            $for I in range(1, 8):
+              vsum = _mm256_add_epi8(vsum, xnn_crumbsum(vb${I}, vlut, vnibble_mask));
+            vacc${N} = _mm256_dpbusd_epi32(vacc${N}, vsum, vone);
+
+            $for I in range(8):
+              vb${I} = xnn_packed2planar(vb${I}, vmask6, vmask12, vxor);
+            $for I in range(8):
+              _mm256_storeu_si256((__m256i*) &out[${I*NR*KR + N*KR}], vb${I});
+          }
+
+        $for N in range(NR):
+          w${N} += ${8 * KR};
+        out += ${8*NR*KR};
+      }
+
+      // KC main loop multiple of ${NR}x${KR} bytes
+      for (; k >= ${KR}; k -= ${KR}) {
+        $for N in range(0, NR, 8):
+          __m256i v${N} = _mm256_setr_epi32(
+            $for I in range(8):
+              (int32_t) unaligned_load_u32(w${N+I})${"," if I < 7 else ");"}
+        $for N in range(0, NR, 8):
+          vacc${N} = _mm256_dpbusd_epi32(vacc${N}, xnn_crumbsum(v${N}, vlut, vnibble_mask), vone);
+        $for N in range(0, NR, 8):
+          v${N} = xnn_packed2planar(v${N}, vmask6, vmask12, vxor);
+        $for N in range(0, NR, 8):
+          _mm256_storeu_si256((__m256i*) &out[${N * KR}], v${N});
+
+        $for N in range(NR):
+          w${N} += ${KR};
+        out += ${NR*KR};
+      }
+
+      // KC remainder of 1..${KR} bytes, including the partial last byte
+      if (k != 0 || kc_rem != 0) {
+        assert(k + (kc_rem != 0) >= 1 && k + (kc_rem != 0) <= ${KR});
+
+        $for N in range(0, NR, 8):
+          __m256i v${N} = _mm256_setr_epi32(
+            $for I in range(8):
+              (int32_t) safe_load_u32(w${N+I}, k, kc_rem, ${PAD_VALUE})${"," if I < 7 else ");"}
+        $for N in range(0, NR, 8):
+          vacc${N} = _mm256_dpbusd_epi32(vacc${N}, xnn_crumbsum(v${N}, vlut, vnibble_mask), vone);
+        $for N in range(0, NR, 8):
+          v${N} = xnn_packed2planar(v${N}, vmask6, vmask12, vxor);
+        $for N in range(0, NR, 8):
+          _mm256_storeu_si256((__m256i*) &out[${N * KR}], v${N});
+
+        $for N in range(NR):
+          w${N} += k;
+        out += ${NR*KR};
+      }
+
+      $for N in range(0, NR, 8):
+        const __m256i vksum${N} = _mm256_mullo_epi32(_mm256_sub_epi32(vacc${N}, vksum_bias), vzeropoint);
+      $for N in range(0, NR, 8):
+        _mm256_storeu_si256((__m256i*) (packed_b + ${N}), _mm256_sub_epi32(_mm256_loadu_si256((const __m256i*) (packed_b + ${N})), vksum${N}));
+
+      out = (int8_t*) ((uintptr_t) out + extra_bytes);
+      w0 = w${NR-1} + row_stride - kc;
+      n -= nb;
+    }
+
+    weights = (const uint8_t*) ((intptr_t) weights + nc * row_stride);
+  } while (--g != 0);
+}
