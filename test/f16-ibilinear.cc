@@ -22,7 +22,7 @@
     IBilinearMicrokernelTester()
       .pixels(1)
       .channels(8)
-      .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
+      .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
   }
 
   TEST(F16_IBILINEAR__NEONFP16ARITH_U8, channels_div_8) {
@@ -31,7 +31,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
+        .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
     }
   }
 
@@ -41,7 +41,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
+        .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
     }
   }
 
@@ -51,7 +51,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
+        .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
     }
   }
 
@@ -62,7 +62,7 @@
         IBilinearMicrokernelTester()
           .pixels(pixels)
           .channels(channels)
-          .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
+          .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
       }
     }
   }
@@ -75,7 +75,7 @@
           .pixels(pixels)
           .channels(channels)
           .input_offset(43)
-          .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
+          .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
       }
     }
   }
@@ -88,7 +88,7 @@
           .pixels(pixels)
           .channels(channels)
           .output_stride(43)
-          .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
+          .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u8);
       }
     }
   }
@@ -101,7 +101,7 @@
     IBilinearMicrokernelTester()
       .pixels(1)
       .channels(16)
-      .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
+      .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
   }
 
   TEST(F16_IBILINEAR__NEONFP16ARITH_U16, channels_div_16) {
@@ -110,7 +110,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
+        .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
     }
   }
 
@@ -120,7 +120,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
+        .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
     }
   }
 
@@ -130,7 +130,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
+        .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
     }
   }
 
@@ -141,7 +141,7 @@
         IBilinearMicrokernelTester()
           .pixels(pixels)
           .channels(channels)
-          .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
+          .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
       }
     }
   }
@@ -154,7 +154,7 @@
           .pixels(pixels)
           .channels(channels)
           .input_offset(83)
-          .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
+          .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
       }
     }
   }
@@ -167,7 +167,7 @@
           .pixels(pixels)
           .channels(channels)
           .output_stride(83)
-          .Test(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
+          .Test_F16(xnn_f16_ibilinear_ukernel__neonfp16arith_u16);
       }
     }
   }
@@ -180,7 +180,7 @@
     IBilinearMicrokernelTester()
       .pixels(1)
       .channels(8)
-      .Test(xnn_f16_ibilinear_ukernel__fma3_u8);
+      .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u8);
   }
 
   TEST(F16_IBILINEAR__FMA3_U8, channels_div_8) {
@@ -189,7 +189,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__fma3_u8);
+        .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u8);
     }
   }
 
@@ -199,7 +199,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__fma3_u8);
+        .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u8);
     }
   }
 
@@ -209,7 +209,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__fma3_u8);
+        .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u8);
     }
   }
 
@@ -220,7 +220,7 @@
         IBilinearMicrokernelTester()
           .pixels(pixels)
           .channels(channels)
-          .Test(xnn_f16_ibilinear_ukernel__fma3_u8);
+          .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u8);
       }
     }
   }
@@ -233,7 +233,7 @@
           .pixels(pixels)
           .channels(channels)
           .input_offset(43)
-          .Test(xnn_f16_ibilinear_ukernel__fma3_u8);
+          .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u8);
       }
     }
   }
@@ -246,7 +246,7 @@
           .pixels(pixels)
           .channels(channels)
           .output_stride(43)
-          .Test(xnn_f16_ibilinear_ukernel__fma3_u8);
+          .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u8);
       }
     }
   }
@@ -259,7 +259,7 @@
     IBilinearMicrokernelTester()
       .pixels(1)
       .channels(16)
-      .Test(xnn_f16_ibilinear_ukernel__fma3_u16);
+      .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u16);
   }
 
   TEST(F16_IBILINEAR__FMA3_U16, channels_div_16) {
@@ -268,7 +268,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__fma3_u16);
+        .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u16);
     }
   }
 
@@ -278,7 +278,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__fma3_u16);
+        .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u16);
     }
   }
 
@@ -288,7 +288,7 @@
       IBilinearMicrokernelTester()
         .pixels(1)
         .channels(channels)
-        .Test(xnn_f16_ibilinear_ukernel__fma3_u16);
+        .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u16);
     }
   }
 
@@ -299,7 +299,7 @@
         IBilinearMicrokernelTester()
           .pixels(pixels)
           .channels(channels)
-          .Test(xnn_f16_ibilinear_ukernel__fma3_u16);
+          .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u16);
       }
     }
   }
@@ -312,7 +312,7 @@
           .pixels(pixels)
           .channels(channels)
           .input_offset(83)
-          .Test(xnn_f16_ibilinear_ukernel__fma3_u16);
+          .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u16);
       }
     }
   }
@@ -325,7 +325,7 @@
           .pixels(pixels)
           .channels(channels)
           .output_stride(83)
-          .Test(xnn_f16_ibilinear_ukernel__fma3_u16);
+          .Test_F16(xnn_f16_ibilinear_ukernel__fma3_u16);
       }
     }
   }

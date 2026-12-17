@@ -56,7 +56,7 @@ TEST(${TEST_NAME}, pixels_eq_${PIXEL_TILE}) {
   IBilinearMicrokernelTester()
     .pixels(${PIXEL_TILE})
     .channels(${CHANNEL_TILE})
-    .TestCHW(${TEST_FUNC});
+    .TestCHW_${DATATYPE.upper()}(${TEST_FUNC});
 }
 
 $if PIXEL_TILE > 1:
@@ -67,7 +67,7 @@ $if PIXEL_TILE > 1:
       IBilinearMicrokernelTester()
         .pixels(pixels)
         .channels(${CHANNEL_TILE})
-        .TestCHW(${TEST_FUNC});
+        .TestCHW_${DATATYPE.upper()}(${TEST_FUNC});
     }
   }
 
@@ -78,7 +78,7 @@ $if PIXEL_TILE > 1:
       IBilinearMicrokernelTester()
         .pixels(pixels)
         .channels(${CHANNEL_TILE})
-        .TestCHW(${TEST_FUNC});
+        .TestCHW_${DATATYPE.upper()}(${TEST_FUNC});
     }
   }
 
@@ -89,7 +89,7 @@ TEST(${TEST_NAME}, pixels_gt_${PIXEL_TILE}) {
     IBilinearMicrokernelTester()
       .pixels(pixels)
       .channels(${CHANNEL_TILE})
-      .TestCHW(${TEST_FUNC});
+      .TestCHW_${DATATYPE.upper()}(${TEST_FUNC});
   }
 }
 
@@ -102,7 +102,7 @@ $if CHANNEL_TILE > 1:
         IBilinearMicrokernelTester()
           .pixels(pixels)
           .channels(channels)
-          .TestCHW(${TEST_FUNC});
+          .TestCHW_${DATATYPE.upper()}(${TEST_FUNC});
       }
     }
   }
@@ -114,7 +114,7 @@ TEST(${TEST_NAME}, channels_eq_1) {
     IBilinearMicrokernelTester()
       .pixels(pixels)
       .channels(1)
-      .TestCHW(${TEST_FUNC});
+      .TestCHW_${DATATYPE.upper()}(${TEST_FUNC});
   }
 }
 
@@ -126,7 +126,7 @@ TEST(${TEST_NAME}, channels_gt_1) {
       IBilinearMicrokernelTester()
         .pixels(pixels)
         .channels(channels)
-        .TestCHW(${TEST_FUNC});
+        .TestCHW_${DATATYPE.upper()}(${TEST_FUNC});
     }
   }
 }
@@ -140,7 +140,7 @@ TEST(${TEST_NAME}, input_offset) {
         .pixels(pixels)
         .channels(channels)
         .input_offset(${next_prime(CHANNEL_TILE * 5 + 1)})
-        .TestCHW(${TEST_FUNC});
+        .TestCHW_${DATATYPE.upper()}(${TEST_FUNC});
     }
   }
 }
@@ -154,7 +154,7 @@ TEST(${TEST_NAME}, input_stride) {
         .pixels(pixels)
         .channels(channels)
         .input_stride(${next_prime(4 * (PIXEL_TILE * 5) + 1)})
-        .TestCHW(${TEST_FUNC});
+        .TestCHW_${DATATYPE.upper()}(${TEST_FUNC});
     }
   }
 }

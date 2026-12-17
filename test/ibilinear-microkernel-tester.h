@@ -84,7 +84,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void Test(xnn_f16_ibilinear_ukernel_fn ibilinear) const {
+  void Test_F16(xnn_f16_ibilinear_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32dist(0.1f, 1.0f);
 
@@ -143,7 +143,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void Test(xnn_f32_ibilinear_ukernel_fn ibilinear) const {
+  void Test_F32(xnn_f32_ibilinear_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32dist;
 
@@ -200,7 +200,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void Test(xnn_s8_ibilinear_ukernel_fn ibilinear) const {
+  void Test_S8(xnn_s8_ibilinear_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_int_distribution<int32_t> i8dist(
         std::numeric_limits<int8_t>::min(), std::numeric_limits<int8_t>::max());
@@ -264,7 +264,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void Test(xnn_u8_ibilinear_ukernel_fn ibilinear) const {
+  void Test_U8(xnn_u8_ibilinear_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_int_distribution<int32_t> u8dist(
         std::numeric_limits<uint8_t>::min(),
@@ -329,7 +329,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void TestCHW(xnn_f16_ibilinear_chw_ukernel_fn ibilinear) const {
+  void TestCHW_F16(xnn_f16_ibilinear_chw_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32dist(0.1f, 1.0f);
 
@@ -396,7 +396,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void TestCHW(xnn_f32_ibilinear_chw_ukernel_fn ibilinear) const {
+  void TestCHW_F32(xnn_f32_ibilinear_chw_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32dist;
 
