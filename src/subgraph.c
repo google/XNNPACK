@@ -84,8 +84,91 @@ enum xnn_status xnn_insert_clamp_node(xnn_subgraph_t subgraph, float output_min,
                           /*flags=*/0);
 }
 
+static bool can_share_pack_lh_input(const struct xnn_value* value) {
+  // SSA rewriting precedes packing optimization. An output with a producer
+  // has one version, but a writable input may also hold an earlier version.
+  return value->allocation_type != xnn_allocation_type_persistent &&
+         (!xnn_value_is_external_output(value->flags) ||
+          (!xnn_value_is_external_input(value->flags) &&
+           value->producer != XNN_INVALID_NODE_ID));
+}
+
+static bool equivalent_pack_lh_inputs(xnn_subgraph_t subgraph, uint32_t a,
+                                      uint32_t b) {
+  const struct xnn_value* a_value = &subgraph->values[a];
+  const struct xnn_value* b_value = &subgraph->values[b];
+  if (a_value->datatype != b_value->datatype ||
+      (a_value->datatype == xnn_datatype_qint8 &&
+       (a_value->quantization.scale != b_value->quantization.scale ||
+        a_value->quantization.zero_point !=
+            b_value->quantization.zero_point))) {
+    return false;
+  }
+  if (!can_share_pack_lh_input(&subgraph->values[a]) ||
+      !can_share_pack_lh_input(&subgraph->values[b])) {
+    return false;
+  }
+  if (a == b) {
+    return true;
+  }
+  const uint32_t a_producer = subgraph->values[a].producer;
+  const uint32_t b_producer = subgraph->values[b].producer;
+  if (a_producer == XNN_INVALID_NODE_ID || b_producer == XNN_INVALID_NODE_ID) {
+    return false;
+  }
+  const struct xnn_node* a_node = &subgraph->nodes[a_producer];
+  const struct xnn_node* b_node = &subgraph->nodes[b_producer];
+  if (a_node->type != xnn_node_type_static_reshape ||
+      b_node->type != xnn_node_type_static_reshape) {
+    return false;
+  }
+  const struct xnn_value* source = &subgraph->values[a_node->inputs[0]];
+  // Compare reshape expressions, including inferred dimensions, not just the
+  // current shapes: the same expressions must remain equivalent after resize.
+  return can_share_pack_lh_input(source) &&
+         a_node->inputs[0] == b_node->inputs[0] &&
+         a_node->flags == b_node->flags &&
+         a_node->params.static_reshape.axis ==
+             b_node->params.static_reshape.axis &&
+         a_node->params.static_reshape.new_shape.num_dims ==
+             b_node->params.static_reshape.new_shape.num_dims &&
+         memcmp(a_node->params.static_reshape.new_shape.dim,
+                b_node->params.static_reshape.new_shape.dim,
+                a_node->params.static_reshape.new_shape.num_dims *
+                    sizeof(size_t)) == 0;
+}
+
 enum xnn_status xnn_insert_pack_lh_node(xnn_subgraph_t subgraph,
-                                        uint32_t input_id, uint32_t* new_id) {
+                                        uint32_t input_id, uint32_t flags,
+                                        uint32_t* new_id) {
+  // Each supported datatype uses one FC packer/GEMM configuration, independent
+  // of N. The preparation-only scan is quadratic across FCs; index packs for
+  // larger graphs if this becomes a bottleneck.
+  const enum xnn_datatype datatype = subgraph->values[input_id].datatype;
+  const enum xnn_datatype packed_datatype =
+      datatype == xnn_datatype_fp32   ? xnn_datatype_pfp32
+      : datatype == xnn_datatype_fp16 ? xnn_datatype_pfp16
+                                      : xnn_datatype_pqint8;
+  if (flags == XNN_FLAG_SQUASH_GROUPS) {
+    for (uint32_t i = 0; i < subgraph->num_nodes; i++) {
+      const struct xnn_node* pack = &subgraph->nodes[i];
+      if (pack->type != xnn_node_type_pack_lh || pack->flags != 0) {
+        continue;
+      }
+      const struct xnn_value* output = &subgraph->values[pack->outputs[0]];
+      if (subgraph->values[pack->inputs[0]].datatype == datatype &&
+          output->datatype == packed_datatype && output->flags == flags &&
+          (datatype != xnn_datatype_qint8 ||
+           (output->quantization.scale ==
+                subgraph->values[input_id].quantization.scale &&
+            output->quantization.zero_point ==
+                subgraph->values[input_id].quantization.zero_point)) &&
+          equivalent_pack_lh_inputs(subgraph, input_id, pack->inputs[0])) {
+        *new_id = output->id;
+        return xnn_status_success;
+      }
+    }
+  }
   XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
   XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_values(subgraph, 1));
 
@@ -116,6 +199,7 @@ enum xnn_status xnn_insert_pack_lh_node(xnn_subgraph_t subgraph,
     return status;
   }
 
+  subgraph->values[*new_id].flags |= flags;
   return xnn_define_pack_lh(subgraph, input_id, *new_id, /*flags=*/0);
 }
 
@@ -4448,6 +4532,23 @@ enum xnn_status xnn_subgraph_optimize_common_subgraphs(
   return xnn_status_success;
 }
 
+static bool can_share_inline_fc_input(xnn_subgraph_t subgraph,
+                                      const struct xnn_node* node) {
+  if (node->type != xnn_node_type_fully_connected ||
+      !(node->flags & XNN_FLAG_INLINE_LHS_PACKING) ||
+      (subgraph->values[node->outputs[0]].flags & XNN_VALUE_FLAG_LAYOUT_NCHW)) {
+    return false;
+  }
+  const enum xnn_datatype datatype = subgraph->values[node->inputs[0]].datatype;
+  return (datatype == xnn_datatype_fp32 &&
+          node->packed_input_datatype == xnn_datatype_pfp32) ||
+         (datatype == xnn_datatype_fp16 &&
+          node->packed_input_datatype == xnn_datatype_pfp16) ||
+         (datatype == xnn_datatype_qint8 &&
+          node->packed_input_datatype == xnn_datatype_pqint8 &&
+          subgraph->values[node->inputs[1]].datatype == xnn_datatype_qcint8);
+}
+
 enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
                                                  uint32_t optimization_flags) {
   xnn_subgraph_analyze_consumers_and_producers(subgraph);
@@ -4636,23 +4737,28 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
               subgraph->values[input_id].datatype = assumed_datatype;
               subgraph->values[input_id].gemm_config = gemm_config;
             } else {
-              // Insert a node to pack the LHS.
+              // Reuse or insert a node to pack the LHS.
               xnn_log_debug(
-                  "Adding %s node for input ID #%" PRIu32
+                  "Preparing %s node for input ID #%" PRIu32
                   " of type `%s` for %s node.",
                   xnn_node_type_to_string(xnn_node_type_pack_lh), input_id,
-                  xnn_node_type_to_string(xnn_node_type_fully_connected),
-                  xnn_datatype_to_string(xnn_datatype_qpint8));
+                  xnn_datatype_to_string(input_datatype),
+                  xnn_node_type_to_string(node->type));
               uint32_t new_id = XNN_INVALID_VALUE_ID;
-              XNN_RETURN_IF_ERROR(
-                  xnn_insert_pack_lh_node(subgraph, input_id, &new_id));
+              const uint32_t pack_flags =
+                  node->type == xnn_node_type_fully_connected
+                      ? XNN_FLAG_SQUASH_GROUPS
+                      : 0;
+              XNN_RETURN_IF_ERROR(xnn_insert_pack_lh_node(subgraph, input_id,
+                                                          pack_flags, &new_id));
               subgraph->nodes[node_id].inputs[0] = new_id;
               changes++;
             }
             // If this is a fully-connected op, we need to coerce the shape of
             // the inputs from `[B, M, K]` to `[B * M, K]` to avoid batch-wise
             // packing.
-            if (node->type == xnn_node_type_fully_connected) {
+            if (subgraph->nodes[node_id].type ==
+                xnn_node_type_fully_connected) {
               subgraph->values[subgraph->nodes[node_id].inputs[0]].flags |=
                   XNN_FLAG_SQUASH_GROUPS;
             }
@@ -4776,8 +4882,44 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
     }
   }
 
-  // Second loop over the nodes to convert any `qdint8` to `qduint8` where
-  // appropriate.
+  if ((optimization_flags & XNN_FLAG_NO_INLINED_LHS_PACKING) == 0) {
+    // Only fan-outs need explicit packing; leave other nodes' inline choices
+    // intact. Like pack reuse, this preparation-only scan is quadratic.
+    const size_t num_nodes = subgraph->num_nodes;
+    for (uint32_t node_id = 0; node_id < num_nodes; node_id++) {
+      if (!can_share_inline_fc_input(subgraph, &subgraph->nodes[node_id])) {
+        continue;
+      }
+      const uint32_t input_id = subgraph->nodes[node_id].inputs[0];
+      const enum xnn_datatype packed_datatype =
+          subgraph->nodes[node_id].packed_input_datatype;
+      uint32_t packed_id = XNN_INVALID_VALUE_ID;
+      for (uint32_t other_id = node_id + 1; other_id < num_nodes; other_id++) {
+        const struct xnn_node* other = &subgraph->nodes[other_id];
+        if (!can_share_inline_fc_input(subgraph, other) ||
+            other->packed_input_datatype != packed_datatype ||
+            !equivalent_pack_lh_inputs(subgraph, input_id, other->inputs[0])) {
+          continue;
+        }
+        if (packed_id == XNN_INVALID_VALUE_ID) {
+          XNN_RETURN_IF_ERROR(xnn_insert_pack_lh_node(
+              subgraph, input_id, XNN_FLAG_SQUASH_GROUPS, &packed_id));
+        }
+        subgraph->nodes[other_id].inputs[0] = packed_id;
+        subgraph->nodes[other_id].flags &= ~XNN_FLAG_INLINE_LHS_PACKING;
+        subgraph->nodes[other_id].packed_input_datatype = xnn_datatype_invalid;
+        changes++;
+      }
+      if (packed_id != XNN_INVALID_VALUE_ID) {
+        subgraph->nodes[node_id].inputs[0] = packed_id;
+        subgraph->nodes[node_id].flags &= ~XNN_FLAG_INLINE_LHS_PACKING;
+        subgraph->nodes[node_id].packed_input_datatype = xnn_datatype_invalid;
+        changes++;
+      }
+    }
+  }
+
+  // Convert any `qdint8` to `qduint8` where appropriate.
   for (uint32_t node_id = 0; node_id < subgraph->num_nodes; node_id++) {
     struct xnn_node* node = &subgraph->nodes[node_id];
 
