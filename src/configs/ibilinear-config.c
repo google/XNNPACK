@@ -28,7 +28,7 @@ XNN_INIT_ONCE_GUARD(u8_ibilinear);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_IBILINEAR_UKERNEL(ukernel) \
-  (xnn_ibilinear_ukernel_fn) ukernel;       \
+  ukernel;       \
   xnn_log_info("Using ibilinear microkernel '%s'.", #ukernel);
 
 static void init_f16_ibilinear_config(void) {

@@ -16,10 +16,10 @@
 extern "C" {
 #endif
 
-#define DECLARE_F16_IBILINEAR_UKERNEL_FUNCTION(fn_name)                      \
-  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,           \
-                            const xnn_float16** input, size_t input_offset,  \
-                            const xnn_float16* weights, xnn_float16* output, \
+#define DECLARE_F16_IBILINEAR_UKERNEL_FUNCTION(fn_name)                        \
+  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,             \
+                            const void** input, size_t input_offset,           \
+                            const void* weights, void* output,                 \
                             size_t output_increment);
 
 DECLARE_F16_IBILINEAR_UKERNEL_FUNCTION(xnn_f16_ibilinear_ukernel__fma3_u8)
@@ -30,10 +30,10 @@ DECLARE_F16_IBILINEAR_UKERNEL_FUNCTION(
 DECLARE_F16_IBILINEAR_UKERNEL_FUNCTION(
     xnn_f16_ibilinear_ukernel__neonfp16arith_u16)
 
-#define DECLARE_F32_IBILINEAR_UKERNEL_FUNCTION(fn_name)               \
-  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,    \
-                            const float** input, size_t input_offset, \
-                            const float* weights, float* output,      \
+#define DECLARE_F32_IBILINEAR_UKERNEL_FUNCTION(fn_name)                        \
+  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,             \
+                            const void** input, size_t input_offset,           \
+                            const void* weights, void* output,                 \
                             size_t output_increment);
 
 DECLARE_F32_IBILINEAR_UKERNEL_FUNCTION(xnn_f32_ibilinear_ukernel__scalar_u1)
@@ -61,10 +61,10 @@ DECLARE_F32_IBILINEAR_UKERNEL_FUNCTION(xnn_f32_ibilinear_ukernel__rvv_u1v)
 DECLARE_F32_IBILINEAR_UKERNEL_FUNCTION(xnn_f32_ibilinear_ukernel__rvv_u2v)
 DECLARE_F32_IBILINEAR_UKERNEL_FUNCTION(xnn_f32_ibilinear_ukernel__rvv_u4v)
 
-#define DECLARE_S8_IBILINEAR_UKERNEL_FUNCTION(fn_name)                 \
-  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,     \
-                            const int8_t** input, size_t input_offset, \
-                            const int16_t* weights, int8_t* output,    \
+#define DECLARE_S8_IBILINEAR_UKERNEL_FUNCTION(fn_name)                         \
+  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,             \
+                            const void** input, size_t input_offset,           \
+                            const void* weights, void* output,                 \
                             size_t output_increment);
 
 DECLARE_S8_IBILINEAR_UKERNEL_FUNCTION(xnn_s8_ibilinear_ukernel__scalar_u1)
@@ -90,10 +90,10 @@ DECLARE_S8_IBILINEAR_UKERNEL_FUNCTION(
 DECLARE_S8_IBILINEAR_UKERNEL_FUNCTION(
     xnn_s8_ibilinear_ukernel__wasmsimd_mul32_u16)
 
-#define DECLARE_U8_IBILINEAR_UKERNEL_FUNCTION(fn_name)                  \
-  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,      \
-                            const uint8_t** input, size_t input_offset, \
-                            const int16_t* weights, uint8_t* output,    \
+#define DECLARE_U8_IBILINEAR_UKERNEL_FUNCTION(fn_name)                         \
+  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,             \
+                            const void** input, size_t input_offset,           \
+                            const void* weights, void* output,                 \
                             size_t output_increment);
 
 DECLARE_U8_IBILINEAR_UKERNEL_FUNCTION(xnn_u8_ibilinear_ukernel__scalar_u1)
@@ -119,10 +119,10 @@ DECLARE_U8_IBILINEAR_UKERNEL_FUNCTION(
 DECLARE_U8_IBILINEAR_UKERNEL_FUNCTION(
     xnn_u8_ibilinear_ukernel__wasmsimd_mul32_u16)
 
-#define DECLARE_F32_IBILINEAR_CHW_UKERNEL_FUNCTION(fn_name)           \
-  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,    \
-                            const float** input, size_t input_offset, \
-                            const float* weights, float* output,      \
+#define DECLARE_F32_IBILINEAR_CHW_UKERNEL_FUNCTION(fn_name)                    \
+  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,             \
+                            const void** input, size_t input_offset,           \
+                            const void* weights, void* output,                 \
                             size_t input_increment);
 
 DECLARE_F32_IBILINEAR_CHW_UKERNEL_FUNCTION(
@@ -156,10 +156,10 @@ DECLARE_F32_IBILINEAR_CHW_UKERNEL_FUNCTION(
 DECLARE_F32_IBILINEAR_CHW_UKERNEL_FUNCTION(
     xnn_f32_ibilinear_chw_ukernel__sse_p8)
 
-#define DECLARE_F16_IBILINEAR_CHW_UKERNEL_FUNCTION(fn_name)                  \
-  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,           \
-                            const xnn_float16** input, size_t input_offset,  \
-                            const xnn_float16* weights, xnn_float16* output, \
+#define DECLARE_F16_IBILINEAR_CHW_UKERNEL_FUNCTION(fn_name)                    \
+  XNN_INTERNAL void fn_name(size_t output_pixels, size_t channels,             \
+                            const void** input, size_t input_offset,           \
+                            const void* weights, void* output,                 \
                             size_t input_increment);
 
 DECLARE_F16_IBILINEAR_CHW_UKERNEL_FUNCTION(

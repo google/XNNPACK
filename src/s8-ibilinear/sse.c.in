@@ -31,12 +31,15 @@ $ISA = "avx" if AVX else {2: "sse2", 3: "ssse3", 4: "sse41"}[SSE]
 void xnn_${DATATYPE.lower()}_ibilinear_ukernel__${ISA}_u${CHANNEL_TILE}${"" if PIXEL_TILE == 1 else "x%d" % PIXEL_TILE}(
     size_t output_pixels,
     size_t channels,
-    const ${XINT8_T}** restrict input,
+    const void** restrict input_ptr,
     size_t input_offset,
-    const int16_t* restrict weights,
-    ${XINT8_T}* restrict output,
+    const void* restrict weights_ptr,
+    void* restrict output_ptr,
     size_t output_increment) XNN_OOB_READS
 {
+  const ${XINT8_T}** input = (const ${XINT8_T}**) input_ptr;
+  const int16_t* weights = (const int16_t*) weights_ptr;
+  ${XINT8_T}* output = (${XINT8_T}*) output_ptr;
   assert(output_pixels != 0);
   assert(channels != 0);
 

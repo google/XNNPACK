@@ -458,23 +458,23 @@ typedef void (*xnn_ibilinear_ukernel_fn)(size_t output_pixels, size_t channels,
                                          size_t output_increment);
 
 typedef void (*xnn_f16_ibilinear_ukernel_fn)(
-    size_t output_pixels, size_t channels, const xnn_float16** input,
-    size_t input_offset, const xnn_float16* weights, xnn_float16* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t output_increment);
 
 typedef void (*xnn_f32_ibilinear_ukernel_fn)(
-    size_t output_pixels, size_t channels, const float** input,
-    size_t input_offset, const float* weights, float* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t output_increment);
 
 typedef void (*xnn_s8_ibilinear_ukernel_fn)(
-    size_t output_pixels, size_t channels, const int8_t** input,
-    size_t input_offset, const int16_t* weights, int8_t* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t output_increment);
 
 typedef void (*xnn_u8_ibilinear_ukernel_fn)(
-    size_t output_pixels, size_t channels, const uint8_t** input,
-    size_t input_offset, const int16_t* weights, uint8_t* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t output_increment);
 
 // BILINEAR: Direct BILINEAR resampling
@@ -1132,13 +1132,13 @@ typedef void (*xnn_ibilinear_chw_ukernel_fn)(size_t output_pixels,
                                              size_t input_increment);
 
 typedef void (*xnn_f16_ibilinear_chw_ukernel_fn)(
-    size_t output_pixels, size_t channels, const xnn_float16** input,
-    size_t input_offset, const xnn_float16* weights, xnn_float16* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t input_increment);
 
 typedef void (*xnn_f32_ibilinear_chw_ukernel_fn)(
-    size_t output_pixels, size_t channels, const float** input,
-    size_t input_offset, const float* weights, float* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t input_increment);
 
 /********************* Experimental microkernel pointers *********************/

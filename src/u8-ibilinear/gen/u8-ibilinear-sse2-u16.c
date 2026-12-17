@@ -22,12 +22,15 @@
 void xnn_u8_ibilinear_ukernel__sse2_u16(
     size_t output_pixels,
     size_t channels,
-    const uint8_t** restrict input,
+    const void** restrict input_ptr,
     size_t input_offset,
-    const int16_t* restrict weights,
-    uint8_t* restrict output,
+    const void* restrict weights_ptr,
+    void* restrict output_ptr,
     size_t output_increment) XNN_OOB_READS
 {
+  const uint8_t** input = (const uint8_t**) input_ptr;
+  const int16_t* weights = (const int16_t*) weights_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
   assert(output_pixels != 0);
   assert(channels != 0);
 

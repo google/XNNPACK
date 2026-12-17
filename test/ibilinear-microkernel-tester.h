@@ -125,7 +125,7 @@ class IBilinearMicrokernelTester {
 
       // Call optimized micro-kernel.
       ibilinear(pixels(), channels() * sizeof(xnn_float16),
-                reinterpret_cast<const xnn_float16**>(indirection.data()),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(xnn_float16), packed_weights.data(),
                 output.data(),
                 (output_stride() - channels()) * sizeof(xnn_float16));
@@ -183,7 +183,8 @@ class IBilinearMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      ibilinear(pixels(), channels() * sizeof(float), indirection.data(),
+      ibilinear(pixels(), channels() * sizeof(float),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(float), packed_weights.data(),
                 output.data(), (output_stride() - channels()) * sizeof(float));
 
@@ -248,7 +249,8 @@ class IBilinearMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      ibilinear(pixels(), channels() * sizeof(int8_t), indirection.data(),
+      ibilinear(pixels(), channels() * sizeof(int8_t),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(int8_t), packed_weights.data(),
                 output.data(), (output_stride() - channels()) * sizeof(int8_t));
 
@@ -312,7 +314,8 @@ class IBilinearMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      ibilinear(pixels(), channels() * sizeof(uint8_t), indirection.data(),
+      ibilinear(pixels(), channels() * sizeof(uint8_t),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(uint8_t), packed_weights.data(),
                 output.data(),
                 (output_stride() - channels()) * sizeof(uint8_t));
@@ -380,7 +383,7 @@ class IBilinearMicrokernelTester {
 
       // Call optimized micro-kernel.
       ibilinear(pixels(), channels(),
-                reinterpret_cast<const xnn_float16**>(indirection.data()),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(xnn_float16), packed_weights.data(),
                 output.data(), input_stride() * sizeof(xnn_float16));
 
@@ -446,7 +449,8 @@ class IBilinearMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      ibilinear(pixels(), channels(), indirection.data(),
+      ibilinear(pixels(), channels(),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(float), packed_weights.data(),
                 output.data(), input_stride() * sizeof(float));
 
