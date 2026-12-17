@@ -2866,6 +2866,8 @@ static void init_qd8_f16_qc2w_gemm_config(void) {
           XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc2w_gemm_minmax_ukernel_1x128c4__hvx);
       qd8_f16_qc2w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(4)] =
           XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc2w_gemm_minmax_ukernel_4x128c4__hvx);
+      qd8_f16_qc2w_gemm_config.pack_gemm_goi =
+          (xnn_packw_gemm_goi_ukernel_fn) xnn_qd8_qc2w_packw_gemm_goi_ukernel_x128c4__hvx_prfm;
       qd8_f16_qc2w_gemm_config.mr = 4;
       qd8_f16_qc2w_gemm_config.nr = 128;
       qd8_f16_qc2w_gemm_config.log2_kr = 2;
@@ -3250,6 +3252,8 @@ static void init_qd8_f32_qc2w_gemm_config(void) {
           XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x128c4__hvx);
       qd8_f32_qc2w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(4)] =
           XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x128c4__hvx);
+      qd8_f32_qc2w_gemm_config.pack_gemm_goi =
+          (xnn_packw_gemm_goi_ukernel_fn) xnn_qd8_qc2w_packw_gemm_goi_ukernel_x128c4__hvx_prfm;
       qd8_f32_qc2w_gemm_config.mr = 4;
       qd8_f32_qc2w_gemm_config.nr = 128;
       qd8_f32_qc2w_gemm_config.log2_kr = 2;
