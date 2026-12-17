@@ -11,6 +11,7 @@
 #include "include/xnnpack.h"
 #include "src/xnnpack/log.h"
 #include "src/xnnpack/node-type.h"
+#include "src/xnnpack/operator.h"
 #include "src/xnnpack/subgraph-validation.h"
 #include "src/xnnpack/subgraph.h"
 #include <pthreadpool.h>
@@ -157,15 +158,18 @@ static enum xnn_status setup_argmax_pooling_operator(
 
   const struct xnn_runtime_value* input_value = values + input_id;
   const void* input_data = input_value->data;
-  assert(input_data != NULL);
+  assert(input_data != NULL ||
+         opdata->operator_objects[0]->state == xnn_run_state_skip);
 
   const struct xnn_runtime_value* output_value_value = values + output_value_id;
   void* output_value_data = output_value_value->data;
-  assert(output_value_data != NULL);
+  assert(output_value_data != NULL ||
+         opdata->operator_objects[0]->state == xnn_run_state_skip);
 
   const struct xnn_runtime_value* output_index_value = values + output_index_id;
   void* output_index_data = output_index_value->data;
-  assert(output_index_data != NULL);
+  assert(output_index_data != NULL ||
+         opdata->operator_objects[0]->state == xnn_run_state_skip);
 
   return xnn_setup_argmax_pooling2d_nhwc_f32(
     opdata->operator_objects[0],
