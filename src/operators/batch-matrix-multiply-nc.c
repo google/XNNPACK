@@ -1257,12 +1257,13 @@ reshape_batch_matrix_multiply_nc(
           /*cn_stride=*/1 << log2_output_element_size, /*mc=*/m,
           /*nc=*/n);
 
-      if (packed_lh_config->gemv_noop && mr == 1) {
+      if (packed_lh_config->gemv_noop && mr == 1 && m == 1) {
         xnn_log_debug(
             "Skipping inline packing for %s with batch_size=%zu, m=%zu, n=%zu, "
             "and k=%zu since it is a no-op for GEMV.",
             xnn_operator_type_to_string(batch_matrix_multiply_op->type),
             batch_size_c, m, n, k);
+        inline_lhs_packing = false;
       } else if (batch_size_a < batch_size_c || !should_inline_lhs_packing ||
                  num_threads * mr > round_up(batch_size_a, mr)) {
         xnn_log_debug(

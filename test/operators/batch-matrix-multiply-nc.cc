@@ -16,7 +16,10 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <pthreadpool.h>
 #include "include/xnnpack.h"
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/compute.h"
 #include "src/xnnpack/internal.h"
 #include "src/xnnpack/operator.h"
 #include "test/operators/batch-matrix-multiply-operator-tester.h"
@@ -513,4 +516,78 @@ TEST(BatchMatMulTest, reshape_weights_stride_overflow_fails) {
       xnn_reshape_batch_matrix_multiply_nc_f32(
           batch_matrix_multiply_op, 1, batch_dims, batch_dims, /*m=*/1,
           /*k=*/(SIZE_MAX >> 2) + 1, /*n=*/1, &workspace_size, nullptr));
+}
+
+TEST(BatchMatMulTest, gemv_noop_parallelizes_n) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  constexpr size_t kBatch = 2;
+  constexpr size_t kK = 37;
+  constexpr size_t kN = 257;
+  std::vector<float> input_a(kBatch * kK);
+  for (size_t b = 0; b < kBatch; ++b) {
+    for (size_t k = 0; k < kK; ++k) {
+      input_a[b * kK + k] = static_cast<float>((b + 1) * ((k % 5) + 1));
+    }
+  }
+  std::vector<float> input_b(kBatch * kK * kN);
+  for (size_t b = 0; b < kBatch; ++b) {
+    for (size_t k = 0; k < kK; ++k) {
+      for (size_t n = 0; n < kN; ++n) {
+        input_b[(b * kK + k) * kN + n] = static_cast<float>((n % 7) + 1);
+      }
+    }
+  }
+
+  xnn_operator_t op = nullptr;
+  const xnn_status status =
+      xnn_create_batch_matrix_multiply_nc_pf32_const_weights(
+          kBatch, kK, kN, input_b.data(), XNN_FLAG_INLINE_LHS_PACKING, &op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP() << "PF32 GEMM is unavailable on this target";
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+
+  std::unique_ptr<pthreadpool, decltype(&pthreadpool_destroy)> threadpool(
+      pthreadpool_create(4), pthreadpool_destroy);
+  ASSERT_NE(threadpool, nullptr);
+
+  const size_t batch_dims[1] = {kBatch};
+  size_t workspace_size = 12345;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_batch_matrix_multiply_nc_pf32(
+                op, /*num_batch_dims=*/1, batch_dims, batch_dims, /*m=*/1, kK,
+                kN, &workspace_size, threadpool.get()));
+  EXPECT_EQ(workspace_size, 0u);
+  EXPECT_EQ(op->num_compute_invocations, 1u);
+#if XNN_MAX_UARCH_TYPES > 1
+  EXPECT_TRUE(
+      op->compute[0].type == xnn_parallelization_type_3d_tile_2d_dynamic ||
+      op->compute[0].type ==
+          xnn_parallelization_type_3d_tile_2d_dynamic_with_uarch);
+#else
+  EXPECT_EQ(op->compute[0].type, xnn_parallelization_type_3d_tile_2d_dynamic);
+#endif
+  EXPECT_EQ(op->compute[0].range[0], kBatch);
+  EXPECT_EQ(op->compute[0].range[1], kN);
+  EXPECT_EQ(op->compute[0].range[2], 1u);
+
+  std::vector<float> output(kBatch * kN, 0.0f);
+  ASSERT_EQ(xnn_status_success,
+            xnn_setup_batch_matrix_multiply_nc_pf32(
+                op, /*workspace=*/nullptr, input_a.data(),
+                /*input_b=*/nullptr, output.data()));
+  ASSERT_EQ(xnn_status_success, xnn_run_operator(op, threadpool.get()));
+
+  for (size_t b = 0; b < kBatch; ++b) {
+    float a_sum = 0.0f;
+    for (size_t k = 0; k < kK; ++k) {
+      a_sum += input_a[b * kK + k];
+    }
+    for (size_t n = 0; n < kN; ++n) {
+      const float expected = a_sum * static_cast<float>((n % 7) + 1);
+      EXPECT_EQ(output[b * kN + n], expected) << "at b=" << b << ", n=" << n;
+    }
+  }
 }

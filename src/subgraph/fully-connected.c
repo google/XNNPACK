@@ -1107,173 +1107,184 @@ static enum xnn_status reshape_fully_connected_operator(
   }
   const size_t batch_size = num_input_elements / input_channels;
   const size_t old_workspace_size = opdata->workspace_size;
+  size_t workspace_size;
   enum xnn_status status = xnn_status_invalid_state;
 
   xnn_operator_t fully_connected_op = opdata->operator_objects[0];
   switch (fully_connected_op->type) {
     case xnn_operator_type_fully_connected_nc_bf16_f32:
+      workspace_size = 0;
       status = xnn_reshape_fully_connected_nc_bf16_f32(fully_connected_op,
                                                        batch_size, threadpool);
       break;
     case xnn_operator_type_dynamic_fully_connected_nc_f16:
       status = xnn_reshape_dynamic_fully_connected_nc_f16(
           fully_connected_op, batch_size, input_channels, output_channels,
-          input_channels, output_channels, &opdata->workspace_size, threadpool);
+          input_channels, output_channels, &workspace_size, threadpool);
       break;
     case xnn_operator_type_dynamic_fully_connected_nc_pf16:
       status = xnn_reshape_dynamic_fully_connected_nc_pf16(
           fully_connected_op, batch_size, input_channels, output_channels,
-          input_channels, output_channels, &opdata->workspace_size, threadpool);
+          input_channels, output_channels, &workspace_size, threadpool);
       break;
     case xnn_operator_type_dynamic_fully_connected_nc_f32:
       status = xnn_reshape_dynamic_fully_connected_nc_f32(
           fully_connected_op, batch_size, input_channels, output_channels,
-          input_channels, output_channels, &opdata->workspace_size, threadpool);
+          input_channels, output_channels, &workspace_size, threadpool);
       break;
     case xnn_operator_type_dynamic_fully_connected_nc_pf32:
       status = xnn_reshape_dynamic_fully_connected_nc_pf32(
           fully_connected_op, batch_size, input_channels, output_channels,
-          input_channels, output_channels, &opdata->workspace_size, threadpool);
+          input_channels, output_channels, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_f16:
+      workspace_size = 0;
       status = xnn_reshape_fully_connected_nc_f16(fully_connected_op,
                                                   batch_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_pf16:
       status = xnn_reshape_fully_connected_nc_pf16(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_f32:
+      workspace_size = 0;
       status = xnn_reshape_fully_connected_nc_f32(fully_connected_op,
                                                   batch_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_pf32:
       status = xnn_reshape_fully_connected_nc_pf32(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_f32_qc4w:
+      workspace_size = 0;
       status = xnn_reshape_fully_connected_nc_f32_qc4w(fully_connected_op,
                                                        batch_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_f32_qc8w:
+      workspace_size = 0;
       status = xnn_reshape_fully_connected_nc_f32_qc8w(fully_connected_op,
                                                        batch_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qd8_f16_qc2w:
       status = xnn_reshape_fully_connected_nc_qd8_f16_qc2w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qdu8_f16_qc2w:
       status = xnn_reshape_fully_connected_nc_qdu8_f16_qc2w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qd8_f32_qc2w:
       status = xnn_reshape_fully_connected_nc_qd8_f32_qc2w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qdu8_f32_qc2w:
       status = xnn_reshape_fully_connected_nc_qdu8_f32_qc2w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qd8_f32_qc4w:
       status = xnn_reshape_fully_connected_nc_qd8_f32_qc4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qdu8_f32_qc4w:
       status = xnn_reshape_fully_connected_nc_qdu8_f32_qc4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qd8_f16_qc4w:
       status = xnn_reshape_fully_connected_nc_qd8_f16_qc4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qdu8_f16_qc4w:
       status = xnn_reshape_fully_connected_nc_qdu8_f16_qc4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qd8_f16_qb4w:
       status = xnn_reshape_fully_connected_nc_qd8_f16_qb4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qd8_bf16_qb4w:
       status = xnn_reshape_fully_connected_nc_qd8_bf16_qb4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qdu8_bf16_qb4w:
       status =
           xnn_reshape_fully_connected_nc_qdu8_bf16_qb4w_with_input_datatype(
               fully_connected_op, batch_size, input_value->datatype,
-              &opdata->workspace_size, threadpool);
+              &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qd8_f32_qb4w:
       status = xnn_reshape_fully_connected_nc_qd8_f32_qb4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qdu8_f32_qb4w:
       status = xnn_reshape_fully_connected_nc_qdu8_f32_qb4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qd8_f16_qc8w:
       status = xnn_reshape_fully_connected_nc_qd8_f16_qc8w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qdu8_f16_qc8w:
       status = xnn_reshape_fully_connected_nc_qdu8_f16_qc8w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qd8_f32_qc8w:
       status = xnn_reshape_fully_connected_nc_qd8_f32_qc8w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qdu8_f32_qc8w:
       status = xnn_reshape_fully_connected_nc_qdu8_f32_qc8w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qp8_f32_qc4w:
       status = xnn_reshape_fully_connected_nc_qp8_f32_qc4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qp8_f32_qc2w:
       status = xnn_reshape_fully_connected_nc_qp8_f32_qc2w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qp8_f32_qc8w:
       status = xnn_reshape_fully_connected_nc_qp8_f32_qc8w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qp8_f16_qc8w:
       status = xnn_reshape_fully_connected_nc_qp8_f16_qc8w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qp8_f32_qb4w:
       status = xnn_reshape_fully_connected_nc_qp8_f32_qb4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qs8:
+      workspace_size = 0;
       status = xnn_reshape_fully_connected_nc_qs8(fully_connected_op,
                                                   batch_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qs8_qc2w:
+      workspace_size = 0;
       status = xnn_reshape_fully_connected_nc_qs8_qc2w(fully_connected_op,
                                                        batch_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qs8_qc4w:
+      workspace_size = 0;
       status = xnn_reshape_fully_connected_nc_qs8_qc4w(fully_connected_op,
                                                        batch_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qs8_qc8w:
+      workspace_size = 0;
       status = xnn_reshape_fully_connected_nc_qs8_qc8w(fully_connected_op,
                                                        batch_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_pqs8_qc8w:
       status = xnn_reshape_fully_connected_nc_pqs8_qc8w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_pqs8_qc4w:
       status = xnn_reshape_fully_connected_nc_pqs8_qc4w(
-          fully_connected_op, batch_size, &opdata->workspace_size, threadpool);
+          fully_connected_op, batch_size, &workspace_size, threadpool);
       break;
     case xnn_operator_type_fully_connected_nc_qu8:
+      workspace_size = 0;
       status = xnn_reshape_fully_connected_nc_qu8(fully_connected_op,
                                                   batch_size, threadpool);
       break;
@@ -1284,6 +1295,7 @@ static enum xnn_status reshape_fully_connected_operator(
   if (status != xnn_status_success) {
     return status;
   }
+  opdata->workspace_size = workspace_size;
   return resize_fully_connected_output_tensor(opdata, values, num_values,
                                               old_workspace_size, threadpool);
 }

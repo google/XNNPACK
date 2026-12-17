@@ -122,6 +122,7 @@ xnnpack_unit_test(
     ],
     shard_count = 5,
     deps = OPERATOR_TEST_DEPS + [
+        "//:compute_h",
         "//:operator_h",
         "//:requantization",
     ],
@@ -241,7 +242,10 @@ xnnpack_unit_test(
         "dynamic-fully-connected-nc.cc",
         "dynamic-fully-connected-operator-tester.h",
     ],
-    deps = OPERATOR_TEST_DEPS,
+    deps = OPERATOR_TEST_DEPS + [
+        "//:compute_h",
+        "//:operator_h",
+    ],
 )
 
 xnnpack_unit_test(
@@ -251,6 +255,7 @@ xnnpack_unit_test(
         "fully-connected-operator-tester.h",
     ],
     deps = OPERATOR_TEST_DEPS + [
+        "//:compute_h",
         "//:isa_checks",
         "//:operator_h",
     ],
