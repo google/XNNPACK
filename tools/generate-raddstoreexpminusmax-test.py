@@ -57,7 +57,7 @@ TEST(${TEST_NAME}, elements_eq_${ELEMENTS_TILE}${ELEMENTS_SUFFIX}) {
     ${ISA_CHECK};
   RAddStoreExpMinusMaxMicrokernelTester()
     .elements(${ELEMENTS_TILE}${ELEMENTS_SCALE})
-    .Test(${TEST_FUNCTION}, ${INIT_FUNCTION});
+    .Test_${DATATYPE.upper()}(${TEST_FUNCTION}, ${INIT_FUNCTION});
 }
 
 $if ELEMENTS_TILE > 1 or ELEMENTS_SCALE != "":
@@ -68,7 +68,7 @@ $if ELEMENTS_TILE > 1 or ELEMENTS_SCALE != "":
       for (size_t elements = ${ELEMENTS_TILE*2}; elements < ${ELEMENTS_TILE*10}; elements += ${ELEMENTS_TILE}) {
         RAddStoreExpMinusMaxMicrokernelTester()
           .elements(elements)
-          .Test(${TEST_FUNCTION}, ${INIT_FUNCTION});
+          .Test_${DATATYPE.upper()}(${TEST_FUNCTION}, ${INIT_FUNCTION});
       }
     $else:
       for (size_t elements = ${ELEMENTS_TILE*2}${ELEMENTS_SCALE};
@@ -76,7 +76,7 @@ $if ELEMENTS_TILE > 1 or ELEMENTS_SCALE != "":
                   elements += ${ELEMENTS_TILE}${ELEMENTS_SCALE}) {
         RAddStoreExpMinusMaxMicrokernelTester()
           .elements(elements)
-          .Test(${TEST_FUNCTION}, ${INIT_FUNCTION});
+          .Test_${DATATYPE.upper()}(${TEST_FUNCTION}, ${INIT_FUNCTION});
       }
   }
 
@@ -87,7 +87,7 @@ $if ELEMENTS_TILE > 1 or ELEMENTS_SCALE != "":
       for (size_t elements = 1; elements < ${ELEMENTS_TILE}; elements++) {
         RAddStoreExpMinusMaxMicrokernelTester()
           .elements(elements)
-          .Test(${TEST_FUNCTION}, ${INIT_FUNCTION});
+          .Test_${DATATYPE.upper()}(${TEST_FUNCTION}, ${INIT_FUNCTION});
       }
     $else:
       for (size_t elements = 1;
@@ -95,7 +95,7 @@ $if ELEMENTS_TILE > 1 or ELEMENTS_SCALE != "":
                   elements++) {
         RAddStoreExpMinusMaxMicrokernelTester()
           .elements(elements)
-          .Test(${TEST_FUNCTION}, ${INIT_FUNCTION});
+          .Test_${DATATYPE.upper()}(${TEST_FUNCTION}, ${INIT_FUNCTION});
       }
   }
 
@@ -106,7 +106,7 @@ TEST(${TEST_NAME}, elements_gt_${ELEMENTS_TILE}${ELEMENTS_SUFFIX}) {
     for (size_t elements = ${ELEMENTS_TILE+1}; elements < ${10 if ELEMENTS_TILE == 1 else ELEMENTS_TILE*2}; elements++) {
       RAddStoreExpMinusMaxMicrokernelTester()
         .elements(elements)
-        .Test(${TEST_FUNCTION}, ${INIT_FUNCTION});
+        .Test_${DATATYPE.upper()}(${TEST_FUNCTION}, ${INIT_FUNCTION});
     }
   $else:
     for (size_t elements = ${ELEMENTS_TILE}${ELEMENTS_SCALE} + 1;
@@ -114,7 +114,7 @@ TEST(${TEST_NAME}, elements_gt_${ELEMENTS_TILE}${ELEMENTS_SUFFIX}) {
                 elements += ${ELEMENTS_TILE*2}) {
       RAddStoreExpMinusMaxMicrokernelTester()
         .elements(elements)
-        .Test(${TEST_FUNCTION}, ${INIT_FUNCTION});
+        .Test_${DATATYPE.upper()}(${TEST_FUNCTION}, ${INIT_FUNCTION});
     }
 }
 $if DATATYPE == "f32":
