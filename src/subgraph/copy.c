@@ -14,6 +14,7 @@
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/datatype.h"
 #include "src/xnnpack/log.h"
+#include "src/xnnpack/math.h"
 #include "src/xnnpack/node-type.h"
 #include "src/xnnpack/operator-type.h"
 #include "src/xnnpack/operator.h"
@@ -232,7 +233,15 @@ static enum xnn_status resize_fuse_dims_output_tensor(
   }
   output_shape->dim[first_dim] = 1;
   for (size_t k = first_dim; k < first_dim + num_dims; k++) {
-    output_shape->dim[first_dim] *= input_shape->dim[k];
+    if (!xnn_safe_mul(output_shape->dim[first_dim], input_shape->dim[k],
+                      &output_shape->dim[first_dim])) {
+      xnn_log_error("failed to fuse dims in %s operator with input ID #%" PRIu32
+                    " and output ID #%" PRIu32
+                    ": product of fused dimensions overflows size_t",
+                    xnn_node_type_to_string(xnn_node_type_fuse_dims),
+                    input_id, output_id);
+      return xnn_status_invalid_parameter;
+    }
   }
   for (size_t k = first_dim + num_dims; k < input_shape->num_dims; k++) {
     output_shape->dim[k - num_dims + 1] = input_shape->dim[k];
@@ -289,7 +298,14 @@ static enum xnn_status resize_split_dims_output_tensor(
   bool has_inferred_split = false;
   for (size_t k = 0; k < num_dims; k++) {
     if (splits[k]) {
-      count *= splits[k];
+      if (!xnn_safe_mul(count, splits[k], &count)) {
+        xnn_log_error("failed to split dims in %s operator with input ID #%" PRIu32
+                      " and output ID #%" PRIu32
+                      ": product of defined splits overflows size_t",
+                      xnn_node_type_to_string(xnn_node_type_split_dims),
+                      input_id, output_id);
+        return xnn_status_invalid_parameter;
+      }
     } else {
       has_inferred_split = true;
     }
