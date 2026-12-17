@@ -6,9 +6,11 @@
 #include <assert.h>
 #include <limits.h>
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
+#include "include/xnnpack.h"
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/config-types.h"
 #include "src/xnnpack/config.h"
@@ -19,11 +21,14 @@
 #include "src/xnnpack/microparams-init.h"
 #include "src/xnnpack/reduce.h"
 
+static const int default_config = 0;
+static const int consistent_config = 1;
+
 static struct xnn_reduce_config bf16_rmax_config = {0};
 static struct xnn_reduce_config bf16_rminmax_config = {0};
 static struct xnn_reduce_config bf16_rmin_config = {0};
-static struct xnn_reduce_config f16_f32acc_rsum_config = {0};
-static struct xnn_reduce_config f16_f32acc_rsum2_config = {0};
+static struct xnn_reduce_config f16_f32acc_rsum_config[2] = {0};
+static struct xnn_reduce_config f16_f32acc_rsum2_config[2] = {0};
 static struct xnn_reduce_config f16_rmax_config = {0};
 static struct xnn_reduce_config f16_rminmax_config = {0};
 static struct xnn_reduce_config f16_rmin_config = {0};
@@ -667,112 +672,129 @@ static void init_qu8_rsum_config(void) {
   qu8_rsum_config.identity_value = 0;
 }
 
-static void init_f16_f32acc_rsum_config(void) {
+static void init_f16_f32acc_rsum_config_impl(struct xnn_reduce_config* config, bool consistent_arithmetic) {
+  *config = (struct xnn_reduce_config){0};
+  (void) consistent_arithmetic;  // May be unused.
   #if XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
     if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
-      f16_f32acc_rsum_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum_ukernel__neonfp16arith_u32_acc4);
-      f16_f32acc_rsum_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum_ukernel_7p7x__neonfp16arith_u16);
-      f16_f32acc_rsum_config.rd_width = 16;
+      config->ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum_ukernel__neonfp16arith_u32_acc4);
+      config->rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum_ukernel_7p7x__neonfp16arith_u16);
+      config->rd_width = 16;
     }
   #elif (XNN_ARCH_X86 || XNN_ARCH_X86_64)
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
     #if XNN_ENABLE_AVX512SKX
-      if (hardware_config->arch_flags & xnn_arch_x86_avx512skx) {
-        // We use a kernel with the same unroll factor as avx, because that
-        // produces numerically consistent results at negligible performance
-        // cost.
-        f16_f32acc_rsum_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum_ukernel__avx512skx_u32_acc2);
-      } else
-    #endif
-    #if XNN_ENABLE_F16C
-      if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
-        f16_f32acc_rsum_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum_ukernel__f16c_u32_acc4);
+      if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx512skx)) {
+        // Matches f16c's 32-element main-loop unroll, but tail reduction order
+        // differs from f16c_u32_acc4, so skip under consistent arithmetic.
+        config->ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum_ukernel__avx512skx_u32_acc2);
       }
     #endif
+    #if XNN_ENABLE_F16C
+      if (config->ukernel == NULL && (hardware_config->arch_flags & xnn_arch_x86_f16c)) {
+        config->ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum_ukernel__f16c_u32_acc4);
+      }
+    #endif
+    // Keep AVX-512 SKX enabled for rdsum: each output column accumulates
+    // independently in the same 7p7x row order as f16c_u32.
     #if XNN_ENABLE_AVX512SKX
       if (hardware_config->arch_flags & xnn_arch_x86_avx512skx) {
-        f16_f32acc_rsum_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum_ukernel_7p7x__avx512skx_u64);
-        f16_f32acc_rsum_config.rd_width = 64;
+        config->rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum_ukernel_7p7x__avx512skx_u64);
+        config->rd_width = 64;
       } else
     #endif
     #if XNN_ENABLE_F16C
       if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
-        f16_f32acc_rsum_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum_ukernel_7p7x__f16c_u32);
-        f16_f32acc_rsum_config.rd_width = 32;
+        config->rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum_ukernel_7p7x__f16c_u32);
+        config->rd_width = 32;
       }
     #endif
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_FP16_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     if (hardware_config->arch_flags & xnn_arch_riscv_vector_fp16_arith) {
-      f16_f32acc_rsum_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum_ukernel__rvvfp16arith_u4v);
-      f16_f32acc_rsum_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum_ukernel_7p7x__rvvfp16arith_u4v);
-      f16_f32acc_rsum_config.rd_width = 4 * hardware_config->vlenb / sizeof(xnn_float16);
+      config->ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum_ukernel__rvvfp16arith_u4v);
+      config->rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum_ukernel_7p7x__rvvfp16arith_u4v);
+      config->rd_width = 4 * hardware_config->vlenb / sizeof(xnn_float16);
     }
   #endif
 
-  f16_f32acc_rsum_config.identity_value = 0;
-  f16_f32acc_rsum_config.init.reduce = NULL;
-  f16_f32acc_rsum_config.update = xnn_update_f32_reduce_scalar_params;
+  config->identity_value = 0;
+  config->init.reduce = NULL;
+  config->update = xnn_update_f32_reduce_scalar_params;
+}
+
+static void init_f16_f32acc_rsum_config(void) {
+  init_f16_f32acc_rsum_config_impl(&f16_f32acc_rsum_config[default_config], false);
+  init_f16_f32acc_rsum_config_impl(&f16_f32acc_rsum_config[consistent_config], true);
+}
+
+static void init_f16_f32acc_rsum2_config_impl(struct xnn_reduce_config* config, bool consistent_arithmetic) {
+  *config = (struct xnn_reduce_config){0};
+  (void) consistent_arithmetic;  // May be unused.
+  #if XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    (void) hardware_config;  // May be unused.
+    if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
+      config->ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__neonfp16arith_u32_acc4);
+      config->rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__neonfp16arith_u16);
+      config->rd_width = 16;
+    }
+  #elif (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    (void) hardware_config;  // May be unused.
+    #if XNN_ENABLE_AVX512SKX
+      if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx512skx)) {
+        // Skip under consistent arithmetic because u32_acc2 differs from
+        // f16c_u24_acc3's reduction stride and tail order.
+        config->ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32_acc2);
+      }
+    #endif
+    #if XNN_ENABLE_F16C
+      if (config->ukernel == NULL && (hardware_config->arch_flags & xnn_arch_x86_f16c)) {
+        config->ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__f16c_u24_acc3);
+      }
+    #endif
+    // Keep AVX-512 SKX enabled for rdsum2: each output column accumulates
+    // independently in the same 7p7x row order as f16c_u32, and FP16 squares
+    // are exact in FP32 so FMA matches separate multiply-add.
+    #if XNN_ENABLE_AVX512SKX
+      if (hardware_config->arch_flags & xnn_arch_x86_avx512skx) {
+        config->rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__avx512skx_u64);
+        config->rd_width = 64;
+      } else
+    #endif
+    #if XNN_ENABLE_F16C
+      if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
+        config->rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__f16c_u32);
+        config->rd_width = 32;
+      }
+    #endif
+  #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_FP16_VECTOR
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    if (hardware_config->arch_flags & xnn_arch_riscv_vector_fp16_arith) {
+      config->ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__rvvfp16arith_u4v);
+      config->rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__rvvfp16arith_u4v);
+      config->rd_width = 4 * hardware_config->vlenb / sizeof(xnn_float16);
+    }
+  #endif
+
+  config->identity_value = 0;
+  config->init.reduce = NULL;
+  config->update = xnn_update_f32_reduce_scalar_params;
 }
 
 static void init_f16_f32acc_rsum2_config(void) {
-  #if XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
-    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
-    assert(hardware_config != NULL);
-    (void) hardware_config;  // May be unused.
-    if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
-      f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__neonfp16arith_u32_acc4);
-      f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__neonfp16arith_u16);
-      f16_f32acc_rsum2_config.rd_width = 16;
-    }
-  #elif (XNN_ARCH_X86 || XNN_ARCH_X86_64)
-    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
-    assert(hardware_config != NULL);
-    (void) hardware_config;  // May be unused.
-    #if XNN_ENABLE_AVX512SKX
-      if (hardware_config->arch_flags & xnn_arch_x86_avx512skx) {
-        // We use a kernel with the same unroll factor as avx, because that
-        // produces numerically consistent results at negligible performance
-        // cost.
-        f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32_acc2);
-      } else
-    #endif
-    #if XNN_ENABLE_F16C
-      if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
-        f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__f16c_u24_acc3);
-      }
-    #endif
-    #if XNN_ENABLE_AVX512SKX
-      if (hardware_config->arch_flags & xnn_arch_x86_avx512skx) {
-        f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__avx512skx_u64);
-        f16_f32acc_rsum2_config.rd_width = 64;
-      } else
-    #endif
-    #if XNN_ENABLE_F16C
-      if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
-        f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__f16c_u32);
-        f16_f32acc_rsum2_config.rd_width = 32;
-      }
-    #endif
-  #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_FP16_VECTOR
-    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
-    assert(hardware_config != NULL);
-    if (hardware_config->arch_flags & xnn_arch_riscv_vector_fp16_arith) {
-      f16_f32acc_rsum2_config.ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__rvvfp16arith_u4v);
-      f16_f32acc_rsum2_config.rd_ukernel2 = XNN_INIT_REDUCE_DISCONTIGUOUS_UKERNEL2(xnn_f16_f32acc_rdsum2_ukernel_7p7x__rvvfp16arith_u4v);
-      f16_f32acc_rsum2_config.rd_width = 4 * hardware_config->vlenb / sizeof(xnn_float16);
-    }
-  #endif
-
-  f16_f32acc_rsum2_config.identity_value = 0;
-  f16_f32acc_rsum2_config.init.reduce = NULL;
-  f16_f32acc_rsum2_config.update = xnn_update_f32_reduce_scalar_params;
+  init_f16_f32acc_rsum2_config_impl(&f16_f32acc_rsum2_config[default_config], false);
+  init_f16_f32acc_rsum2_config_impl(&f16_f32acc_rsum2_config[consistent_config], true);
 }
 
 static void init_f16_rmax_config(void) {
@@ -1418,22 +1440,30 @@ static void init_f32_rsum2_config(void) {
   f32_rsum2_config.update = xnn_update_f32_reduce_scalar_params;
 }
 
-const struct xnn_reduce_config* xnn_init_f16_f32acc_rsum_config() {
+const struct xnn_reduce_config* xnn_init_f16_f32acc_rsum_config(uint32_t flags) {
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   if (hardware_config == NULL || !xnn_is_f16_compatible_config(hardware_config)) {
     return NULL;
   }
   XNN_INIT_ONCE(f16_f32acc_rsum);
-  return &f16_f32acc_rsum_config;
+  if (flags & XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC) {
+    return &f16_f32acc_rsum_config[consistent_config];
+  } else {
+    return &f16_f32acc_rsum_config[default_config];
+  }
 }
 
-const struct xnn_reduce_config* xnn_init_f16_f32acc_rsum2_config() {
+const struct xnn_reduce_config* xnn_init_f16_f32acc_rsum2_config(uint32_t flags) {
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   if (hardware_config == NULL || !xnn_is_f16_compatible_config(hardware_config)) {
     return NULL;
   }
   XNN_INIT_ONCE(f16_f32acc_rsum2);
-  return &f16_f32acc_rsum2_config;
+  if (flags & XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC) {
+    return &f16_f32acc_rsum2_config[consistent_config];
+  } else {
+    return &f16_f32acc_rsum2_config[default_config];
+  }
 }
 
 const struct xnn_reduce_config* xnn_init_f16_rmax_config() {

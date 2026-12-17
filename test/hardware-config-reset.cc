@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <ios>
 #include <memory>
 #include <new>
@@ -914,6 +915,29 @@ std::vector<uint16_t> RunF16Igemm(const xnn_gemm_config& config, size_t m,
   }
   return bits;
 }
+
+std::vector<uint32_t> RunF16Rdsum(const xnn_reduce_config& config,
+                                  size_t channels, size_t k1, size_t k2,
+                                  size_t k3, float scale,
+                                  const std::vector<xnn_float16>& input,
+                                  const std::vector<xnn_float16>& zero) {
+  xnn_f16_f32acc_scale_params params;
+  params.scalar.scale = scale;
+  std::vector<float> output(channels, 0.0f);
+  auto rdsum_fn =
+      reinterpret_cast<xnn_f16_f32acc_rdsum_ukernel_fn>(config.rd_ukernel2);
+  const size_t stride1 = channels * sizeof(xnn_float16);
+  const size_t stride2 = k1 * stride1;
+  const size_t stride3 = k2 * stride2;
+  rdsum_fn(channels, k1, k2, k3, input.data(), stride1, stride2, stride3,
+           zero.data(), output.data(), &params);
+
+  std::vector<uint32_t> bits(channels);
+  for (size_t i = 0; i < channels; ++i) {
+    std::memcpy(&bits[i], &output[i], sizeof(bits[i]));
+  }
+  return bits;
+}
 #endif
 
 TEST(HardwareConfigResetTest, F16GemmConsistentArithmeticBitExactAcrossX86Isas) {
@@ -1103,6 +1127,191 @@ TEST(HardwareConfigResetTest, F16GemmConsistentArithmeticAcrossX86Isas) {
       full_gemm_default->minmax.gemm[full_gemm_default->mr - 1]
           .function[XNN_UARCH_DEFAULT],
       full_gemm->minmax.gemm[full_gemm->mr - 1].function[XNN_UARCH_DEFAULT]);
+#endif
+#else
+  GTEST_SKIP();
+#endif
+}
+
+TEST(HardwareConfigResetTest,
+     F16RdsumConsistentArithmeticBitExactAcrossX86Isas) {
+#if (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_AVX && XNN_ENABLE_F16C
+  HardwareConfigResetGuard reset_guard;
+  const xnn_hardware_config* host_hw = xnn_init_hardware_config();
+  ASSERT_NE(host_hw, nullptr);
+  const uint64_t host_arch = host_hw->arch_flags;
+  constexpr uint64_t kBaseline = xnn_arch_x86_avx | xnn_arch_x86_f16c;
+  if ((host_arch & kBaseline) != kBaseline) {
+    GTEST_SKIP();
+  }
+
+  constexpr uint32_t kConsistent = XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC;
+  constexpr size_t kK1 = 10;
+  constexpr size_t kK2 = 3;
+  constexpr size_t kK3 = 2;
+  constexpr size_t kExtra = XNN_EXTRA_BYTES / sizeof(xnn_float16);
+  const float scale = 1.0f / static_cast<float>(kK1 * kK2 * kK3);
+  const size_t channel_sizes[] = {1, 7, 12, 31, 37, 64, 73, 139};
+  const uint64_t tiers[] = {
+      kBaseline,
+      kBaseline | xnn_arch_x86_fma3 | xnn_arch_x86_avx2 |
+          xnn_arch_x86_avx512f | xnn_arch_x86_avx512skx,
+      host_arch,
+  };
+
+  for (size_t channels : channel_sizes) {
+    const size_t num_inputs = kK3 * kK2 * kK1 * channels;
+    std::vector<xnn_float16> input(num_inputs + kExtra,
+                                   xnn_float16_from_bits(0x0000));
+    for (size_t i = 0; i < num_inputs; ++i) {
+      input[i] = MakeTestF16(static_cast<uint32_t>(i + channels * 97 + 1));
+    }
+    std::vector<xnn_float16> zero(channels + kExtra,
+                                  xnn_float16_from_bits(0x0000));
+
+    std::vector<uint32_t> expected_rsum;
+    std::vector<uint32_t> expected_rsum2;
+    std::vector<xnn_reduce_discontiguous_ukernel_fn2> tested_rsum_fns;
+    std::vector<xnn_reduce_discontiguous_ukernel_fn2> tested_rsum2_fns;
+
+    for (uint64_t tier_flags : tiers) {
+      if ((host_arch & tier_flags) != tier_flags) {
+        continue;
+      }
+      xnn_hardware_config mock_hw{};
+      mock_hw.arch_flags = tier_flags;
+      xnn_set_hardware_config(&mock_hw);
+
+      const xnn_reduce_config* rsum =
+          xnn_init_f16_f32acc_rsum_config(kConsistent);
+      ASSERT_NE(rsum, nullptr);
+      ASSERT_NE(rsum->rd_ukernel2, nullptr);
+      if (std::find(tested_rsum_fns.begin(), tested_rsum_fns.end(),
+                    rsum->rd_ukernel2) == tested_rsum_fns.end()) {
+        tested_rsum_fns.push_back(rsum->rd_ukernel2);
+      }
+
+      const xnn_reduce_config* rsum2 =
+          xnn_init_f16_f32acc_rsum2_config(kConsistent);
+      ASSERT_NE(rsum2, nullptr);
+      ASSERT_NE(rsum2->rd_ukernel2, nullptr);
+      if (std::find(tested_rsum2_fns.begin(), tested_rsum2_fns.end(),
+                    rsum2->rd_ukernel2) == tested_rsum2_fns.end()) {
+        tested_rsum2_fns.push_back(rsum2->rd_ukernel2);
+      }
+
+      const std::vector<uint32_t> actual_rsum =
+          RunF16Rdsum(*rsum, channels, kK1, kK2, kK3, scale, input, zero);
+      const std::vector<uint32_t> actual_rsum2 =
+          RunF16Rdsum(*rsum2, channels, kK1, kK2, kK3, scale, input, zero);
+
+      if (expected_rsum.empty()) {
+        expected_rsum = actual_rsum;
+        expected_rsum2 = actual_rsum2;
+      } else {
+        EXPECT_EQ(actual_rsum, expected_rsum)
+            << "channels=" << channels << " tier_flags=0x" << std::hex
+            << tier_flags;
+        EXPECT_EQ(actual_rsum2, expected_rsum2)
+            << "channels=" << channels << " tier_flags=0x" << std::hex
+            << tier_flags;
+      }
+    }
+#if XNN_ENABLE_AVX512SKX
+    if ((host_arch & xnn_arch_x86_avx512skx) != 0) {
+      EXPECT_GT(tested_rsum_fns.size(), 1u);
+      EXPECT_GT(tested_rsum2_fns.size(), 1u);
+    }
+#endif
+  }
+#else
+  GTEST_SKIP();
+#endif
+}
+
+TEST(HardwareConfigResetTest,
+     F16SoftmaxAndReduceConsistentArithmeticAcrossX86Isas) {
+#if (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_AVX && XNN_ENABLE_F16C
+  HardwareConfigResetGuard reset_guard;
+  constexpr uint32_t kConsistent = XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC;
+
+  xnn_hardware_config mock_baseline{};
+  mock_baseline.arch_flags = xnn_arch_x86_avx | xnn_arch_x86_f16c;
+  xnn_set_hardware_config(&mock_baseline);
+
+  const xnn_raddstoreexpminusmax_config* base_radd =
+      xnn_init_f16_raddstoreexpminusmax_config(kConsistent);
+  ASSERT_NE(base_radd, nullptr);
+  const xnn_raddstoreexpminusmax_ukernel_fn base_radd_ukernel =
+      base_radd->ukernel;
+  ASSERT_NE(base_radd_ukernel, nullptr);
+
+  const xnn_reduce_config* base_rsum =
+      xnn_init_f16_f32acc_rsum_config(kConsistent);
+  ASSERT_NE(base_rsum, nullptr);
+  const xnn_reduce_config base_rsum_copy = *base_rsum;
+  ASSERT_NE(base_rsum_copy.ukernel, nullptr);
+  ASSERT_NE(base_rsum_copy.rd_ukernel2, nullptr);
+
+  const xnn_reduce_config* base_rsum2 =
+      xnn_init_f16_f32acc_rsum2_config(kConsistent);
+  ASSERT_NE(base_rsum2, nullptr);
+  const xnn_reduce_config base_rsum2_copy = *base_rsum2;
+  ASSERT_NE(base_rsum2_copy.ukernel, nullptr);
+  ASSERT_NE(base_rsum2_copy.rd_ukernel2, nullptr);
+
+  xnn_hardware_config mock_full{};
+  mock_full.arch_flags =
+      xnn_arch_x86_avx | xnn_arch_x86_f16c | xnn_arch_x86_fma3 |
+      xnn_arch_x86_avx2 | xnn_arch_x86_avx512f | xnn_arch_x86_avx512skx |
+      xnn_arch_x86_avx512fp16 | xnn_arch_x86_avx512amxfp16;
+  xnn_set_hardware_config(&mock_full);
+
+  const xnn_raddstoreexpminusmax_config* full_radd =
+      xnn_init_f16_raddstoreexpminusmax_config(kConsistent);
+  ASSERT_NE(full_radd, nullptr);
+  EXPECT_EQ(full_radd->ukernel, base_radd_ukernel);
+#if XNN_ENABLE_AVX2 || XNN_ENABLE_AVX512F || XNN_ENABLE_AVX512FP16
+  const xnn_raddstoreexpminusmax_config* full_radd_default =
+      xnn_init_f16_raddstoreexpminusmax_config(/*flags=*/0);
+  ASSERT_NE(full_radd_default, nullptr);
+  EXPECT_NE(full_radd_default->ukernel, full_radd->ukernel);
+#endif
+
+  const xnn_reduce_config* full_rsum =
+      xnn_init_f16_f32acc_rsum_config(kConsistent);
+  ASSERT_NE(full_rsum, nullptr);
+  EXPECT_EQ(full_rsum->ukernel, base_rsum_copy.ukernel);
+  EXPECT_EQ(full_rsum->rd_ukernel, base_rsum_copy.rd_ukernel);
+#if XNN_ENABLE_AVX512SKX
+  const xnn_reduce_config* full_rsum_default =
+      xnn_init_f16_f32acc_rsum_config(/*flags=*/0);
+  ASSERT_NE(full_rsum_default, nullptr);
+  EXPECT_NE(full_rsum_default->ukernel, full_rsum->ukernel);
+  EXPECT_EQ(full_rsum->rd_ukernel2, full_rsum_default->rd_ukernel2);
+  EXPECT_EQ(full_rsum->rd_width, full_rsum_default->rd_width);
+  EXPECT_NE(full_rsum->rd_ukernel2, base_rsum_copy.rd_ukernel2);
+#else
+  EXPECT_EQ(full_rsum->rd_ukernel2, base_rsum_copy.rd_ukernel2);
+  EXPECT_EQ(full_rsum->rd_width, base_rsum_copy.rd_width);
+#endif
+
+  const xnn_reduce_config* full_rsum2 =
+      xnn_init_f16_f32acc_rsum2_config(kConsistent);
+  ASSERT_NE(full_rsum2, nullptr);
+  EXPECT_EQ(full_rsum2->ukernel, base_rsum2_copy.ukernel);
+  EXPECT_EQ(full_rsum2->rd_ukernel, base_rsum2_copy.rd_ukernel);
+#if XNN_ENABLE_AVX512SKX
+  const xnn_reduce_config* full_rsum2_default =
+      xnn_init_f16_f32acc_rsum2_config(/*flags=*/0);
+  ASSERT_NE(full_rsum2_default, nullptr);
+  EXPECT_NE(full_rsum2_default->ukernel, full_rsum2->ukernel);
+  EXPECT_EQ(full_rsum2->rd_ukernel2, full_rsum2_default->rd_ukernel2);
+  EXPECT_EQ(full_rsum2->rd_width, full_rsum2_default->rd_width);
+  EXPECT_NE(full_rsum2->rd_ukernel2, base_rsum2_copy.rd_ukernel2);
+#else
+  EXPECT_EQ(full_rsum2->rd_ukernel2, base_rsum2_copy.rd_ukernel2);
+  EXPECT_EQ(full_rsum2->rd_width, base_rsum2_copy.rd_width);
 #endif
 #else
   GTEST_SKIP();

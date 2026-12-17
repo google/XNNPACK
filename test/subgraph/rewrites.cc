@@ -2444,7 +2444,8 @@ TEST(RewriteReduceSquaredDifference, Fp16StaysFp16WithoutConvert) {
   ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
   const xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   ASSERT_NE(hardware_config, nullptr);
-  const xnn_reduce_config* rsum2_config = xnn_init_f16_f32acc_rsum2_config();
+  const xnn_reduce_config* rsum2_config =
+      xnn_init_f16_f32acc_rsum2_config(/*flags=*/0);
   if (!xnn_is_f16_compatible_config(hardware_config) ||
       rsum2_config == nullptr || rsum2_config->ukernel == nullptr ||
       rsum2_config->rd_width <= 4) {

@@ -498,11 +498,11 @@ XNN_NO_SANITIZE_FUNCTION enum xnn_status xnn_create_reduce_nd_v2(
       switch (operator_type) {
         case xnn_operator_type_sum_nd:
         case xnn_operator_type_mean_nd:
-          reduce_config = xnn_init_f16_f32acc_rsum_config();
+          reduce_config = xnn_init_f16_f32acc_rsum_config(flags);
           break;
         case xnn_operator_type_sum_squared_nd:
         case xnn_operator_type_mean_squared_nd:
-          reduce_config = xnn_init_f16_f32acc_rsum2_config();
+          reduce_config = xnn_init_f16_f32acc_rsum2_config(flags);
           break;
         case xnn_operator_type_reduce_min_nd:
           reduce_config = xnn_init_f16_rmin_config();

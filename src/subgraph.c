@@ -3081,7 +3081,7 @@ static enum xnn_status optimize_common_subgraphs_reduce_sqrdiff_to_square(
   if (num_dims > 0 && !reduced[num_dims - 1]) {
     const struct xnn_reduce_config* reduce_config =
         sqrdiff_value->datatype == xnn_datatype_fp16
-            ? xnn_init_f16_f32acc_rsum2_config()
+            ? xnn_init_f16_f32acc_rsum2_config(node->flags)
             : xnn_init_f32_rsum2_config();
     if (reduce_config == NULL || reduce_config->rd_width == 0) {
       reduce_config = xnn_init_f32_rsum2_config();
