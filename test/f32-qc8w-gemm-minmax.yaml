@@ -229,6 +229,10 @@
   init: xnn_init_f32_minmax_scalar_params
   pack: xnn_x8_packw_gemm_goi_ukernel_x8__neon_u16_prfm
   k-block: 4
+- name: xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128_prfm
+  init: xnn_init_f32_minmax_scalar_params
+  pack: xnn_x8_packw_gemm_goi_ukernel_x8__neon_u16_prfm
+  k-block: 8
 
 # x86 SSE4.1
 - name: xnn_f32_qc8w_gemm_minmax_ukernel_1x8__sse41_dup

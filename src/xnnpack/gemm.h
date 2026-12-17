@@ -1872,6 +1872,8 @@ DECLARE_F32_QC8W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_f32_qc8w_gemm_minmax_ukernel_6x8__sve2_lane_ld128)
 DECLARE_F32_QC8W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128)
+DECLARE_F32_QC8W_GEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128_prfm)
 
 DECLARE_F32_QC8W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_f32_qc8w_gemm_minmax_ukernel_4x2__aarch64_neonfma_lane_ld64)

@@ -2282,11 +2282,19 @@ static void init_f32_qc8w_gemm_config(void) {
       #if XNN_ENABLE_ARM_SVE2
         if (hardware_config->arch_flags & xnn_arch_arm_sve2) {
           f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_1x8__sve2_lane_ld128_acc4);
-          f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(6)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_6x8__sve2_lane_ld128);
+          switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+            case xnn_uarch_cortex_a510:
+            case xnn_uarch_cortex_a520:
+              f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128);
+              break;
+            default:
+              f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128_prfm);
+              break;
+          }
           f32_qc8w_gemm_config.init.f32 = xnn_init_f32_minmax_scalar_params;
           f32_qc8w_gemm_config.pack_gemm_goi = (xnn_packw_gemm_goi_ukernel_fn) xnn_x8_packw_gemm_goi_ukernel_x8__neon_u16_prfm;
           f32_qc8w_gemm_config.pack_gemm_gio = (xnn_packw_gemm_gio_ukernel_fn) xnn_x8_packw_gemm_gio_ukernel_x8__scalar;
-          f32_qc8w_gemm_config.mr = 6;
+          f32_qc8w_gemm_config.mr = 8;
           f32_qc8w_gemm_config.nr = 8;
         } else
       #endif  // XNN_ENABLE_ARM_SVE2
@@ -2335,6 +2343,15 @@ static void init_f32_qc8w_gemm_config(void) {
             case xnn_uarch_cortex_a53:
             case xnn_uarch_cortex_a55r0:
             case xnn_uarch_cortex_a55:
+              break;
+            #if XNN_ENABLE_ARM_SVE2
+            case xnn_uarch_cortex_a510:
+            case xnn_uarch_cortex_a520:
+              if ((hardware_config->arch_flags & xnn_arch_arm_sve2) && mr == 8 && nr == 8 && log2_sr == 0) {
+                f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(8)].function[i] = XNN_INIT_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128);
+              }
+              break;
+            #endif  // XNN_ENABLE_ARM_SVE2
             default:
               break;
           }
@@ -2355,19 +2372,41 @@ static void init_f32_qc8w_gemm_config(void) {
           assert(hardware_config != NULL);
           if (hardware_config->arch_flags & xnn_arch_arm_sve2) {
             f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_1x8__sve2_lane_ld128);
-            f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(6)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_6x8__sve2_lane_ld128);
+            switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+              case xnn_uarch_cortex_a510:
+              case xnn_uarch_cortex_a520:
+                f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128);
+                break;
+              default:
+                f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128_prfm);
+                break;
+            }
+            #if XNN_MAX_UARCH_TYPES > 1
+              for (size_t i = 1; i < XNN_MAX_UARCH_TYPES; i++) {
+                switch (hardware_config->uarch[i]) {
+                  case xnn_uarch_cortex_a510:
+                  case xnn_uarch_cortex_a520:
+                    f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(8)].function[i] = XNN_INIT_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128);
+                    break;
+                  default:
+                    break;
+                }
+              }
+            #endif  // XNN_MAX_UARCH_TYPES > 1
+            f32_qc8w_gemm_config.mr = 8;
           } else {
             f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_1x8__aarch64_neonfma_lane_ld64);
             f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(6)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_6x8__aarch64_neonfma_lane_ld64);
+            f32_qc8w_gemm_config.mr = 6;
           }
         #else
           f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_1x8__aarch64_neonfma_lane_ld64);
           f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(6)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_6x8__aarch64_neonfma_lane_ld64);
+          f32_qc8w_gemm_config.mr = 6;
         #endif
         f32_qc8w_gemm_config.init.f32 = xnn_init_f32_minmax_scalar_params;
         f32_qc8w_gemm_config.pack_gemm_goi = (xnn_packw_gemm_goi_ukernel_fn) xnn_x8_packw_gemm_goi_ukernel_x8__neon_u16_prfm;
         f32_qc8w_gemm_config.pack_gemm_gio = (xnn_packw_gemm_gio_ukernel_fn) xnn_x8_packw_gemm_gio_ukernel_x8__scalar;
-        f32_qc8w_gemm_config.mr = 6;
         f32_qc8w_gemm_config.nr = 8;
       #endif  // XNN_ENABLE_ASSEMBLY
     #endif  // XNN_ENABLE_ASSEMBLY && !XNN_PLATFORM_IOS && !XNN_PLATFORM_MAC

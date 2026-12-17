@@ -414,6 +414,12 @@ static void f32_qc8w_gemm_8x8__sve2_lane_ld128(benchmark::State& state) {
                 xnn_init_f32_minmax_scalar_params,
                 /*mr=*/8, /*nr=*/8, /*kr=*/1, /*sr=*/1, xnn_arch_arm_sve2);
 }
+static void f32_qc8w_gemm_8x8__sve2_lane_ld128_prfm(benchmark::State& state) {
+  GEMMBenchmark(state,
+                xnn_f32_qc8w_gemm_minmax_ukernel_8x8__sve2_lane_ld128_prfm,
+                xnn_init_f32_minmax_scalar_params,
+                /*mr=*/8, /*nr=*/8, /*kr=*/1, /*sr=*/1, xnn_arch_arm_sve2);
+}
 static void f32_qc8w_gemm_1x16__sve2_lane_ld128(benchmark::State& state) {
   GEMMBenchmark(state, xnn_f32_qc8w_gemm_minmax_ukernel_1x16__sve2_lane_ld128,
                 xnn_init_f32_minmax_scalar_params,
@@ -430,6 +436,7 @@ BENCHMARK_GEMM(f32_qc8w_gemm_1x8__sve2_lane_ld128_acc4)
 BENCHMARK_GEMM(f32_qc8w_gemm_4x8__sve2_lane_ld128)
 BENCHMARK_GEMM(f32_qc8w_gemm_6x8__sve2_lane_ld128)
 BENCHMARK_GEMM(f32_qc8w_gemm_8x8__sve2_lane_ld128)
+BENCHMARK_GEMM(f32_qc8w_gemm_8x8__sve2_lane_ld128_prfm)
 BENCHMARK_GEMM(f32_qc8w_gemm_1x16__sve2_lane_ld128)
 BENCHMARK_GEMM(f32_qc8w_gemm_4x16__sve2_lane_ld128)
 #endif  // XNN_ENABLE_ARM_SVE2 && XNN_ARCH_ARM64
