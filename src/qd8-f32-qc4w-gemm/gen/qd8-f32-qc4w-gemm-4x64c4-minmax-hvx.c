@@ -152,9 +152,9 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_4x64c4__hvx(
     row_sum8_3 = (int32_t) ((uint32_t) sum << 3);
   }
   do {
-    HVX_Vector vksum0 = *((const HVX_Vector*) w); w = (const int32_t*) w + 32;
+    HVX_Vector vksum0 = *((const HVX_UVector*) w); w = (const int32_t*) w + 32;
     vksum0 = Q6_Vw_vasr_VwR(vksum0, 4);
-    HVX_Vector vksum1 = *((const HVX_Vector*) w); w = (const int32_t*) w + 32;
+    HVX_Vector vksum1 = *((const HVX_UVector*) w); w = (const int32_t*) w + 32;
     vksum1 = Q6_Vw_vasr_VwR(vksum1, 4);
     const HVX_Vector vinput_zero_point0 = Q6_V_vsplat_R(quantization_params[0].zero_point);
     const HVX_Vector vrow_sum8_0 = Q6_V_vsplat_R(row_sum8_0);
@@ -186,9 +186,9 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_4x64c4__hvx(
         const int32_t ra3x0 = unaligned_load_s32(a3); a3 += 4;
         const int32_t ra3x1 = unaligned_load_s32(a3); a3 += 4;
 
-        const HVX_Vector vw0 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
+        const HVX_Vector vw0 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
         const HVX_Vector vu0 = Q6_V_vxor_VV(vw0, v0x88);
-        const HVX_Vector vw1 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
+        const HVX_Vector vw1 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
         const HVX_Vector vu1 = Q6_V_vxor_VV(vw1, v0x88);
 
         const HVX_Vector vb0x0 = Q6_V_vand_VV(vu0, vmask0f);
@@ -223,9 +223,9 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_4x64c4__hvx(
         const int32_t ra3x0 = *((const int32_t*) a3); a3 += 4;
         const int32_t ra3x1 = *((const int32_t*) a3); a3 += 4;
 
-        const HVX_Vector vw0 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
+        const HVX_Vector vw0 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
         const HVX_Vector vu0 = Q6_V_vxor_VV(vw0, v0x88);
-        const HVX_Vector vw1 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
+        const HVX_Vector vw1 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
         const HVX_Vector vu1 = Q6_V_vxor_VV(vw1, v0x88);
 
         const HVX_Vector vb0x0 = Q6_V_vand_VV(vu0, vmask0f);
@@ -251,9 +251,9 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_4x64c4__hvx(
       }
     }
     if (k != 0) {
-      const HVX_Vector vw0 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
+      const HVX_Vector vw0 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
       const HVX_Vector vu0 = Q6_V_vxor_VV(vw0, v0x88);
-      const HVX_Vector vw1 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
+      const HVX_Vector vw1 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
       const HVX_Vector vu1 = Q6_V_vxor_VV(vw1, v0x88);
       const HVX_Vector vb0x0 = Q6_V_vand_VV(vu0, vmask0f);
       const HVX_Vector vb1x0 = Q6_V_vand_VV(vu1, vmask0f);
@@ -318,14 +318,14 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_4x64c4__hvx(
     HVX_Vector vout3x0 = xnn_mul_f32(xnn_cvt_f32_s32(vacc3x0), vinput_scale3);
     HVX_Vector vout3x1 = xnn_mul_f32(xnn_cvt_f32_s32(vacc3x1), vinput_scale3);
 
-    const HVX_Vector vfilter_output_scale0 = *((const HVX_Vector*) w); w = (const float*) w + 32;
-    const HVX_Vector vfilter_output_scale1 = *((const HVX_Vector*) w); w = (const float*) w + 32;
-    const HVX_Vector vbias0 = *((const HVX_Vector*) w); w = (const float*) w + 32;
+    const HVX_Vector vfilter_output_scale0 = *((const HVX_UVector*) w); w = (const float*) w + 32;
+    const HVX_Vector vfilter_output_scale1 = *((const HVX_UVector*) w); w = (const float*) w + 32;
+    const HVX_Vector vbias0 = *((const HVX_UVector*) w); w = (const float*) w + 32;
     vout0x0 = xnn_fmadd_f32(vout0x0, vfilter_output_scale0, vbias0);
     vout1x0 = xnn_fmadd_f32(vout1x0, vfilter_output_scale0, vbias0);
     vout2x0 = xnn_fmadd_f32(vout2x0, vfilter_output_scale0, vbias0);
     vout3x0 = xnn_fmadd_f32(vout3x0, vfilter_output_scale0, vbias0);
-    const HVX_Vector vbias1 = *((const HVX_Vector*) w); w = (const float*) w + 32;
+    const HVX_Vector vbias1 = *((const HVX_UVector*) w); w = (const float*) w + 32;
     vout0x1 = xnn_fmadd_f32(vout0x1, vfilter_output_scale1, vbias1);
     vout1x1 = xnn_fmadd_f32(vout1x1, vfilter_output_scale1, vbias1);
     vout2x1 = xnn_fmadd_f32(vout2x1, vfilter_output_scale1, vbias1);
