@@ -75,11 +75,11 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_4x128c4__hvx(
   const HVX_Vector vmask03 = Q6_Vb_vsplat_R(0x03);
   do {
     // Load NR int32_t weight sums (ksum), then save pointer to NR float kernel_zero_points (loaded in epilogue).
-    const HVX_Vector vksum0 = *((const HVX_Vector*) w); w = (const int32_t*) w + 32;
-    const HVX_Vector vksum1 = *((const HVX_Vector*) w); w = (const int32_t*) w + 32;
-    const HVX_Vector vksum2 = *((const HVX_Vector*) w); w = (const int32_t*) w + 32;
-    const HVX_Vector vksum3 = *((const HVX_Vector*) w); w = (const int32_t*) w + 32;
-    const HVX_Vector* kzp = (const HVX_Vector*) w;
+    const HVX_Vector vksum0 = *((const HVX_UVector*) w); w = (const int32_t*) w + 32;
+    const HVX_Vector vksum1 = *((const HVX_UVector*) w); w = (const int32_t*) w + 32;
+    const HVX_Vector vksum2 = *((const HVX_UVector*) w); w = (const int32_t*) w + 32;
+    const HVX_Vector vksum3 = *((const HVX_UVector*) w); w = (const int32_t*) w + 32;
+    const float* kzp = (const float*) w;
     w = (const float*) w + 128;
     const HVX_Vector vinput_zero_point0 = Q6_V_vsplat_R(quantization_params[0].zero_point);
     HVX_Vector vacc0x0 = xnn_mul_s32(vksum0, vinput_zero_point0);
@@ -123,10 +123,10 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_4x128c4__hvx(
         const int32_t ra3x2 = unaligned_load_s32(a3); a3 += 4;
         const int32_t ra3x3 = unaligned_load_s32(a3); a3 += 4;
 
-        const HVX_Vector vbb0 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
-        const HVX_Vector vbb1 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
-        const HVX_Vector vbb2 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
-        const HVX_Vector vbb3 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
+        const HVX_Vector vbb0 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+        const HVX_Vector vbb1 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+        const HVX_Vector vbb2 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+        const HVX_Vector vbb3 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
 
         const HVX_Vector vb0x0 = Q6_V_vand_VV(vbb0, vmask03);
         const HVX_Vector vb1x0 = Q6_V_vand_VV(vbb1, vmask03);
@@ -211,10 +211,10 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_4x128c4__hvx(
       }
     } else {
       for (; k >= 16 * sizeof(int8_t); k -= 16 * sizeof(int8_t)) {
-        HVX_Vector vbb0 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
-        HVX_Vector vbb1 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
-        HVX_Vector vbb2 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
-        HVX_Vector vbb3 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
+        HVX_Vector vbb0 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+        HVX_Vector vbb1 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+        HVX_Vector vbb2 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+        HVX_Vector vbb3 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
 
         const int32_t ra0x0 = *((const int32_t*) a0); a0 += 4;
         const int32_t ra1x0 = *((const int32_t*) a1); a1 += 4;
@@ -330,10 +330,10 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_4x128c4__hvx(
       }
     }
     if (k != 0) {
-      const HVX_Vector vbb0 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
-      const HVX_Vector vbb1 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
-      const HVX_Vector vbb2 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
-      const HVX_Vector vbb3 = *((const HVX_Vector*) w); w = (const int8_t*) w + 128;
+      const HVX_Vector vbb0 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+      const HVX_Vector vbb1 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+      const HVX_Vector vbb2 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+      const HVX_Vector vbb3 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
       const HVX_Vector vb0x0 = Q6_V_vand_VV(vbb0, vmask03);
       const HVX_Vector vb1x0 = Q6_V_vand_VV(vbb1, vmask03);
       const HVX_Vector vb2x0 = Q6_V_vand_VV(vbb2, vmask03);
@@ -540,10 +540,10 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_4x128c4__hvx(
     HVX_Vector vout3x2 = xnn_sub_f32(xnn_cvt_f32_s32(vacc3x2), vtwo_row_sum_3);
     HVX_Vector vout3x3 = xnn_sub_f32(xnn_cvt_f32_s32(vacc3x3), vtwo_row_sum_3);
 
-    const HVX_Vector vkzp0 = kzp[0];
-    const HVX_Vector vkzp1 = kzp[1];
-    const HVX_Vector vkzp2 = kzp[2];
-    const HVX_Vector vkzp3 = kzp[3];
+    const HVX_Vector vkzp0 = *((const HVX_UVector*) (kzp + 0));
+    const HVX_Vector vkzp1 = *((const HVX_UVector*) (kzp + 32));
+    const HVX_Vector vkzp2 = *((const HVX_UVector*) (kzp + 64));
+    const HVX_Vector vkzp3 = *((const HVX_UVector*) (kzp + 96));
     const HVX_Vector vkc_izp_less_row_sum_0 = Q6_V_vsplat_R(float_as_uint32((float) kc * (float) quantization_params[0].zero_point - row_sum[0]));
     vout0x0 = xnn_fmadd_f32(vkzp0, vkc_izp_less_row_sum_0, vout0x0);
     vout0x1 = xnn_fmadd_f32(vkzp1, vkc_izp_less_row_sum_0, vout0x1);
@@ -586,26 +586,26 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_4x128c4__hvx(
     vout3x2 = xnn_mul_f32(vout3x2, vinput_scale3);
     vout3x3 = xnn_mul_f32(vout3x3, vinput_scale3);
 
-    const HVX_Vector vfilter_output_scale0 = *((const HVX_Vector*) w); w = (const float*) w + 32;
-    const HVX_Vector vfilter_output_scale1 = *((const HVX_Vector*) w); w = (const float*) w + 32;
-    const HVX_Vector vfilter_output_scale2 = *((const HVX_Vector*) w); w = (const float*) w + 32;
-    const HVX_Vector vfilter_output_scale3 = *((const HVX_Vector*) w); w = (const float*) w + 32;
-    const HVX_Vector vbias0 = *((const HVX_Vector*) w); w = (const float*) w + 32;
+    const HVX_Vector vfilter_output_scale0 = *((const HVX_UVector*) w); w = (const float*) w + 32;
+    const HVX_Vector vfilter_output_scale1 = *((const HVX_UVector*) w); w = (const float*) w + 32;
+    const HVX_Vector vfilter_output_scale2 = *((const HVX_UVector*) w); w = (const float*) w + 32;
+    const HVX_Vector vfilter_output_scale3 = *((const HVX_UVector*) w); w = (const float*) w + 32;
+    const HVX_Vector vbias0 = *((const HVX_UVector*) w); w = (const float*) w + 32;
     vout0x0 = xnn_fmadd_f32(vout0x0, vfilter_output_scale0, vbias0);
     vout1x0 = xnn_fmadd_f32(vout1x0, vfilter_output_scale0, vbias0);
     vout2x0 = xnn_fmadd_f32(vout2x0, vfilter_output_scale0, vbias0);
     vout3x0 = xnn_fmadd_f32(vout3x0, vfilter_output_scale0, vbias0);
-    const HVX_Vector vbias1 = *((const HVX_Vector*) w); w = (const float*) w + 32;
+    const HVX_Vector vbias1 = *((const HVX_UVector*) w); w = (const float*) w + 32;
     vout0x1 = xnn_fmadd_f32(vout0x1, vfilter_output_scale1, vbias1);
     vout1x1 = xnn_fmadd_f32(vout1x1, vfilter_output_scale1, vbias1);
     vout2x1 = xnn_fmadd_f32(vout2x1, vfilter_output_scale1, vbias1);
     vout3x1 = xnn_fmadd_f32(vout3x1, vfilter_output_scale1, vbias1);
-    const HVX_Vector vbias2 = *((const HVX_Vector*) w); w = (const float*) w + 32;
+    const HVX_Vector vbias2 = *((const HVX_UVector*) w); w = (const float*) w + 32;
     vout0x2 = xnn_fmadd_f32(vout0x2, vfilter_output_scale2, vbias2);
     vout1x2 = xnn_fmadd_f32(vout1x2, vfilter_output_scale2, vbias2);
     vout2x2 = xnn_fmadd_f32(vout2x2, vfilter_output_scale2, vbias2);
     vout3x2 = xnn_fmadd_f32(vout3x2, vfilter_output_scale2, vbias2);
-    const HVX_Vector vbias3 = *((const HVX_Vector*) w); w = (const float*) w + 32;
+    const HVX_Vector vbias3 = *((const HVX_UVector*) w); w = (const float*) w + 32;
     vout0x3 = xnn_fmadd_f32(vout0x3, vfilter_output_scale3, vbias3);
     vout1x3 = xnn_fmadd_f32(vout1x3, vfilter_output_scale3, vbias3);
     vout2x3 = xnn_fmadd_f32(vout2x3, vfilter_output_scale3, vbias3);

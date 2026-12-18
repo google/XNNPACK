@@ -1385,4 +1385,27 @@ std::vector<GemmTestParams> CreateTests1(
 #endif  // XNN_ENABLE_RISCV_FP16_VECTOR && XNN_ARCH_RISCV
 
 
+#if XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+  INSTANTIATE_TEST_SUITE_P(
+      QD8_F16_QC4W_GEMM_MINMAX_1X64C4__HVX, GemmTest,
+      testing::ValuesIn(CreateTests1(
+          /*k_block=*/8,
+          /*adj_k_block=*/8,
+          /*mr=*/1, /*nr=*/64, /*kr=*/4, /*sr=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/2,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test_QD8F16QC4W(
+                xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x64c4__hvx,
+                xnn_init_f16_qc4w_minmax_scalar_params,
+                xnn_pack_qs8_qc4w_gemm_goi_w);
+          },
+          xnn_arch_hvx)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+#endif  // XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+
+
 }  // namespace
