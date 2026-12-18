@@ -554,8 +554,10 @@ static void qs8_qc4w_packw(benchmark::State& state,
   const size_t dim_n = state.range(2);  // dim_n is nc parameter
   const size_t dim_k = state.range(3);  // dim_k is kc parameter
 
+  const size_t k2 = benchmark::utils::RoundUp<size_t>(dim_k, 2);
+  const size_t weights_size = dim_n * k2 / 2;
   const size_t rounded_n = benchmark::utils::RoundUp(dim_n, nr);
-  const size_t rounded_k = benchmark::utils::RoundUp(dim_k, kr * sr);
+  const size_t rounded_k = benchmark::utils::RoundUp(k2, kr * sr * 2);
   const size_t rounded_size =
       rounded_n * rounded_k / 2 + rounded_n * sizeof(uint32_t);
 
@@ -565,15 +567,15 @@ static void qs8_qc4w_packw(benchmark::State& state,
   const size_t num_buffers =
       1 + benchmark::utils::DivideRoundUp<size_t>(
               benchmark::utils::GetMaxCacheSize(),
-              sizeof(int8_t) * batch * (dim_n * dim_k + rounded_size));
+              sizeof(int8_t) * batch * (weights_size + rounded_size));
 
   xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> weights(
-      num_buffers * batch * (dim_n * dim_k + 1) / 2);
+      num_buffers * batch * weights_size);
   xnnpack::fill_uniform_random_bits(weights.data(), weights.size(), rng);
   xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed_weights(
       num_buffers * batch * rounded_size);
 
-  const xnn_qs8_qc4w_packing_params params = {0, 0};
+  const xnn_qs8_qc4w_packing_params params = {1, 8};
 
   size_t buffer_index = 0;
   for (auto _ : state) {
@@ -581,8 +583,8 @@ static void qs8_qc4w_packw(benchmark::State& state,
       buffer_index = 0;
     }
 
-    packw(batch, dim_n, dim_k, nr, kr, sr, /*n_stride=*/dim_k,
-          weights.data() + buffer_index * batch * (dim_n * dim_k + 1) / 2,
+    packw(batch, dim_n, dim_k, nr, kr, sr, /*n_stride=*/k2,
+          weights.data() + buffer_index * batch * weights_size,
           /*bias=*/nullptr, /*scale=*/nullptr,
           packed_weights.data() + buffer_index * batch * rounded_size,
           /*extra_bytes=*/0, &params);
@@ -598,8 +600,7 @@ static void qs8_qc4w_packw(benchmark::State& state,
       static_cast<uint64_t>(state.iterations()) * elements_per_iteration,
       benchmark::Counter::kIsRate);
 
-  const size_t bytes_per_iteration =
-      (elements_per_iteration + batch * rounded_size);
+  const size_t bytes_per_iteration = batch * (weights_size + rounded_size);
   state.counters["bytes"] = benchmark::Counter(
       static_cast<uint64_t>(state.iterations()) * bytes_per_iteration,
       benchmark::Counter::kIsRate);
@@ -1156,10 +1157,20 @@ static void qs8_qc4w_packw_x32c8__reference(benchmark::State& state) {
   qs8_qc4w_packw(state, qs8_qc4w_packw__reference,
                  /*nr=*/32, /*kr=*/8, /*sr=*/1);
 }
+static void qs8_qc4w_packw_x64c4__reference(benchmark::State& state) {
+  qs8_qc4w_packw(state, qs8_qc4w_packw__reference,
+                 /*nr=*/64, /*kr=*/4, /*sr=*/1);
+}
+static void qs8_qc4w_packw_x128c4__reference(benchmark::State& state) {
+  qs8_qc4w_packw(state, qs8_qc4w_packw__reference,
+                 /*nr=*/128, /*kr=*/4, /*sr=*/1);
+}
 
 BENCHMARK_BGEMM(qs8_qc4w_packw_x8c8__reference)
 BENCHMARK_BGEMM(qs8_qc4w_packw_x16c8__reference)
 BENCHMARK_BGEMM(qs8_qc4w_packw_x32c8__reference)
+BENCHMARK_BGEMM(qs8_qc4w_packw_x64c4__reference)
+BENCHMARK_BGEMM(qs8_qc4w_packw_x128c4__reference)
 
 static void qd8_qc2w_packw_x8c8__reference(benchmark::State& state) {
   qd8_qc2w_packw(state, xnn_pack_qd8_qc2w_gemm_goi_w,

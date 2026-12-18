@@ -1,0 +1,748 @@
+// Copyright 2026 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+// 4 bit (qc4w) weight packing for Hexagon HVX (KR=4, NR=64 or 128).
+// Each 4 byte KR block of 8 nibbles per row is transposed into 2 planes where
+// byte j holds nibbles j and j+4:
+//   out[j] = (k[j] | (k[j+4] << 4)) ^ kzp
+$assert NR in [64, 128]
+$assert KR == 4
+$SIMD_TILE = NR // 32
+$ISA_SUFFIX = "hvx_prfm" if PREFETCH else "hvx"
+
+#include <assert.h>
+#include <hexagon_protos.h>
+#include <hexagon_types.h>
+#include <hvx_hexagon_protos.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/packw.h"
+$if PREFETCH:
+  #include "src/xnnpack/prefetch.h"
+#include "src/xnnpack/simd/s32-hvx.h"
+#include "src/xnnpack/unaligned.h"
+
+XNN_INLINE static uint32_t safe_load_u32(
+    const void* address, size_t n, size_t odd, uint8_t pad_value) {
+  uint32_t value = (uint32_t) pad_value * 0x01010101U;
+  assert(n + odd <= sizeof(uint32_t));
+  const uint8_t* bytes = (const uint8_t*) address;
+  for (size_t i = 0; i < n; ++i) {
+    ((uint8_t*) &value)[i] = bytes[i];
+  }
+  if (odd != 0) {
+    ((uint8_t*) &value)[n] = (uint8_t) ((bytes[n] & 0x0F) | (pad_value & 0xF0));
+  }
+  return value;
+}
+
+// Transpose 2x4 4-bit nibbles within each 32-bit lane using two delta swaps:
+//   in  bytes: [k0|k1<<4, k2|k3<<4, k4|k5<<4, k6|k7<<4]
+//   out bytes: [k0|k4<<4, k1|k5<<4, k2|k6<<4, k3|k7<<4]
+// Step 1 swaps bytes 1 and 2 (nibbles 2,3 <-> 4,5) via vmpyi(vt, 0x0101).
+// Step 2 swaps nibbles 1 <-> 2 in each halfword via vmpyi(vt, 0x11).
+XNN_INLINE static HVX_Vector xnn_packed2planar_4bit_u32_hvx(
+    HVX_Vector vx, HVX_Vector vmask8, HVX_Vector vmask4) {
+  HVX_Vector vt = Q6_V_vand_VV(Q6_V_vxor_VV(vx, Q6_Vuw_vlsr_VuwR(vx, 8)), vmask8);
+  vx = Q6_V_vxor_VV(vx, Q6_Vw_vmpyi_VwRh(vt, 0x01010101));
+  vt = Q6_V_vand_VV(Q6_V_vxor_VV(vx, Q6_Vuh_vlsr_VuhR(vx, 4)), vmask4);
+  vx = Q6_V_vxor_VV(vx, Q6_Vh_vmpyi_VhRb(vt, 0x11111111));
+  return vx;
+}
+
+// Compute (hi_nibble + lo_nibble) * 8 per byte as signed int8_t.
+// Exact (no truncation error) because hi*16 and lo*16 are multiples of 16.
+XNN_INLINE static HVX_Vector xnn_nibble_pair_avg_hvx(
+    HVX_Vector v, HVX_Vector vF0) {
+  return Q6_Vb_vavg_VbVb(
+      Q6_V_vand_VV(v, vF0),
+      Q6_V_vand_VV(Q6_Vh_vasl_VhR(v, 4), vF0));
+}
+
+// Pack one 32-row x 128-byte (32 KR blocks) tile and accumulate ksum * 16.
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static HVX_Vector pack_block_32x128(
+    const uint8_t* restrict wr,
+    size_t row_stride,
+    uint8_t* restrict out_t,
+    HVX_Vector vkzp,
+    HVX_Vector vacc) {
+  const HVX_Vector v16 = Q6_Vb_vsplat_R(16);
+  const HVX_Vector vF0 = Q6_Vb_vsplat_R((int8_t) 0xF0);
+  const HVX_Vector vmask8 = Q6_V_vsplat_R(0x0000FF00);
+  const HVX_Vector vmask4 = Q6_V_vsplat_R(0x00F000F0);
+
+  XNN_ALIGN(128) HVX_Vector top[16];
+  {
+    $for N in range(16):
+      const HVX_Vector r_${N} = Q6_V_vxor_VV(*((const HVX_UVector*) wr), vkzp);
+      wr += row_stride;
+      const HVX_Vector v5_${N} = xnn_packed2planar_4bit_u32_hvx(r_${N}, vmask8, vmask4);
+
+    $for N in range(8):
+      const HVX_VectorPair v4_${N} =
+          Q6_W_vshuff_VVR(v5_${2 * N + 1}, v5_${2 * N}, -4);
+
+    $for N in range(4):
+      const HVX_VectorPair v3_${2 * N} = Q6_W_vshuff_VVR(
+          Q6_V_lo_W(v4_${2 * N + 1}), Q6_V_lo_W(v4_${2 * N}), -8);
+      const HVX_VectorPair v3_${2 * N + 1} = Q6_W_vshuff_VVR(
+          Q6_V_hi_W(v4_${2 * N + 1}), Q6_V_hi_W(v4_${2 * N}), -8);
+
+    $for N in range(0, 8, 4):
+      $for O in range(2):
+        const HVX_VectorPair v2_${N + 2 * O} = Q6_W_vshuff_VVR(
+            Q6_V_lo_W(v3_${N + O + 2}), Q6_V_lo_W(v3_${N + O}), -16);
+        const HVX_VectorPair v2_${N + 2 * O + 1} = Q6_W_vshuff_VVR(
+            Q6_V_hi_W(v3_${N + O + 2}), Q6_V_hi_W(v3_${N + O}), -16);
+
+    $for O in range(4):
+      const HVX_VectorPair v1_${2 * O} = Q6_W_vshuff_VVR(
+          Q6_V_lo_W(v2_${O + 4}), Q6_V_lo_W(v2_${O}), -32);
+      const HVX_VectorPair v1_${2 * O + 1} = Q6_W_vshuff_VVR(
+          Q6_V_hi_W(v2_${O + 4}), Q6_V_hi_W(v2_${O}), -32);
+
+    $for O in range(8):
+      top[${2 * O}] = Q6_V_lo_W(v1_${O});
+      top[${2 * O + 1}] = Q6_V_hi_W(v1_${O});
+  }
+
+  $for N in range(16):
+    const HVX_Vector rb_${N} = Q6_V_vxor_VV(*((const HVX_UVector*) wr), vkzp);
+    wr += row_stride;
+    const HVX_Vector vb5_${N} = xnn_packed2planar_4bit_u32_hvx(rb_${N}, vmask8, vmask4);
+
+  $for N in range(8):
+    const HVX_VectorPair vb4_${N} =
+        Q6_W_vshuff_VVR(vb5_${2 * N + 1}, vb5_${2 * N}, -4);
+
+  $for N in range(4):
+    const HVX_VectorPair vb3_${2 * N} = Q6_W_vshuff_VVR(
+        Q6_V_lo_W(vb4_${2 * N + 1}), Q6_V_lo_W(vb4_${2 * N}), -8);
+    const HVX_VectorPair vb3_${2 * N + 1} = Q6_W_vshuff_VVR(
+        Q6_V_hi_W(vb4_${2 * N + 1}), Q6_V_hi_W(vb4_${2 * N}), -8);
+
+  $for N in range(0, 8, 4):
+    $for O in range(2):
+      const HVX_VectorPair vb2_${N + 2 * O} = Q6_W_vshuff_VVR(
+          Q6_V_lo_W(vb3_${N + O + 2}), Q6_V_lo_W(vb3_${N + O}), -16);
+      const HVX_VectorPair vb2_${N + 2 * O + 1} = Q6_W_vshuff_VVR(
+          Q6_V_hi_W(vb3_${N + O + 2}), Q6_V_hi_W(vb3_${N + O}), -16);
+
+  $for O in range(4):
+    const HVX_VectorPair vb1_${2 * O} = Q6_W_vshuff_VVR(
+        Q6_V_lo_W(vb2_${O + 4}), Q6_V_lo_W(vb2_${O}), -32);
+    const HVX_VectorPair vb1_${2 * O + 1} = Q6_W_vshuff_VVR(
+        Q6_V_hi_W(vb2_${O + 4}), Q6_V_hi_W(vb2_${O}), -32);
+
+  $for Q in range(4):
+    {
+      $for S in range(4):
+        $G = 2 * Q + (S // 2)
+        $H = S % 2
+        const HVX_VectorPair vo_${S} = Q6_W_vshuff_VVR(
+            ${"Q6_V_lo_W" if H == 0 else "Q6_V_hi_W"}(vb1_${G}),
+            top[${2 * G + H}], -64);
+        const HVX_Vector vt_lo_${S} = Q6_V_lo_W(vo_${S});
+        const HVX_Vector vt_hi_${S} = Q6_V_hi_W(vo_${S});
+        *((HVX_UVector*) (out_t + ${(4 * G + 2 * H) * NR * 4})) = vt_lo_${S};
+        *((HVX_UVector*) (out_t + ${(4 * G + 2 * H + 1) * NR * 4})) = vt_hi_${S};
+        const HVX_Vector sp_${S} = Q6_Vb_vavg_VbVb(
+            xnn_nibble_pair_avg_hvx(vt_lo_${S}, vF0),
+            xnn_nibble_pair_avg_hvx(vt_hi_${S}, vF0));
+      const HVX_Vector sq_0 = Q6_Vb_vavg_VbVb(sp_0, sp_1);
+      const HVX_Vector sq_1 = Q6_Vb_vavg_VbVb(sp_2, sp_3);
+      vacc = Q6_Vw_vrmpyacc_VwVbVb(vacc, Q6_Vb_vavg_VbVb(sq_0, sq_1), v16);
+    }
+  return vacc;
+}
+
+// Pack one partial (1..31 rows) x 128-byte tile and accumulate ksum * 16.
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static HVX_Vector pack_block_partial_k128(
+    const uint8_t* restrict wr,
+    size_t row_stride,
+    size_t tile_n,
+    uint8_t* restrict out_t,
+    HVX_Vector vkzp,
+    HVX_Vector vacc) {
+  const HVX_Vector vzero = Q6_V_vzero();
+  const HVX_Vector v16 = Q6_Vb_vsplat_R(16);
+  const HVX_Vector vF0 = Q6_Vb_vsplat_R((int8_t) 0xF0);
+  const HVX_Vector vmask8 = Q6_V_vsplat_R(0x0000FF00);
+  const HVX_Vector vmask4 = Q6_V_vsplat_R(0x00F000F0);
+
+  XNN_ALIGN(128) HVX_Vector top[16];
+  {
+    $for N in range(16):
+      HVX_Vector r_${N} = vzero;
+      if (${N} < tile_n) {
+        r_${N} = Q6_V_vxor_VV(*((const HVX_UVector*) wr), vkzp);
+        wr += row_stride;
+      }
+      const HVX_Vector v5_${N} = xnn_packed2planar_4bit_u32_hvx(r_${N}, vmask8, vmask4);
+
+    $for N in range(8):
+      const HVX_VectorPair v4_${N} =
+          Q6_W_vshuff_VVR(v5_${2 * N + 1}, v5_${2 * N}, -4);
+
+    $for N in range(4):
+      const HVX_VectorPair v3_${2 * N} = Q6_W_vshuff_VVR(
+          Q6_V_lo_W(v4_${2 * N + 1}), Q6_V_lo_W(v4_${2 * N}), -8);
+      const HVX_VectorPair v3_${2 * N + 1} = Q6_W_vshuff_VVR(
+          Q6_V_hi_W(v4_${2 * N + 1}), Q6_V_hi_W(v4_${2 * N}), -8);
+
+    $for N in range(0, 8, 4):
+      $for O in range(2):
+        const HVX_VectorPair v2_${N + 2 * O} = Q6_W_vshuff_VVR(
+            Q6_V_lo_W(v3_${N + O + 2}), Q6_V_lo_W(v3_${N + O}), -16);
+        const HVX_VectorPair v2_${N + 2 * O + 1} = Q6_W_vshuff_VVR(
+            Q6_V_hi_W(v3_${N + O + 2}), Q6_V_hi_W(v3_${N + O}), -16);
+
+    $for O in range(4):
+      const HVX_VectorPair v1_${2 * O} = Q6_W_vshuff_VVR(
+          Q6_V_lo_W(v2_${O + 4}), Q6_V_lo_W(v2_${O}), -32);
+      const HVX_VectorPair v1_${2 * O + 1} = Q6_W_vshuff_VVR(
+          Q6_V_hi_W(v2_${O + 4}), Q6_V_hi_W(v2_${O}), -32);
+
+    $for O in range(8):
+      top[${2 * O}] = Q6_V_lo_W(v1_${O});
+      top[${2 * O + 1}] = Q6_V_hi_W(v1_${O});
+  }
+
+  $for N in range(16):
+    HVX_Vector rb_${N} = vzero;
+    if (${16 + N} < tile_n) {
+      rb_${N} = Q6_V_vxor_VV(*((const HVX_UVector*) wr), vkzp);
+      wr += row_stride;
+    }
+    const HVX_Vector vb5_${N} = xnn_packed2planar_4bit_u32_hvx(rb_${N}, vmask8, vmask4);
+
+  $for N in range(8):
+    const HVX_VectorPair vb4_${N} =
+        Q6_W_vshuff_VVR(vb5_${2 * N + 1}, vb5_${2 * N}, -4);
+
+  $for N in range(4):
+    const HVX_VectorPair vb3_${2 * N} = Q6_W_vshuff_VVR(
+        Q6_V_lo_W(vb4_${2 * N + 1}), Q6_V_lo_W(vb4_${2 * N}), -8);
+    const HVX_VectorPair vb3_${2 * N + 1} = Q6_W_vshuff_VVR(
+        Q6_V_hi_W(vb4_${2 * N + 1}), Q6_V_hi_W(vb4_${2 * N}), -8);
+
+  $for N in range(0, 8, 4):
+    $for O in range(2):
+      const HVX_VectorPair vb2_${N + 2 * O} = Q6_W_vshuff_VVR(
+          Q6_V_lo_W(vb3_${N + O + 2}), Q6_V_lo_W(vb3_${N + O}), -16);
+      const HVX_VectorPair vb2_${N + 2 * O + 1} = Q6_W_vshuff_VVR(
+          Q6_V_hi_W(vb3_${N + O + 2}), Q6_V_hi_W(vb3_${N + O}), -16);
+
+  $for O in range(4):
+    const HVX_VectorPair vb1_${2 * O} = Q6_W_vshuff_VVR(
+        Q6_V_lo_W(vb2_${O + 4}), Q6_V_lo_W(vb2_${O}), -32);
+    const HVX_VectorPair vb1_${2 * O + 1} = Q6_W_vshuff_VVR(
+        Q6_V_hi_W(vb2_${O + 4}), Q6_V_hi_W(vb2_${O}), -32);
+
+  $for Q in range(4):
+    {
+      $for S in range(4):
+        $G = 2 * Q + (S // 2)
+        $H = S % 2
+        const HVX_VectorPair vo_${S} = Q6_W_vshuff_VVR(
+            ${"Q6_V_lo_W" if H == 0 else "Q6_V_hi_W"}(vb1_${G}),
+            top[${2 * G + H}], -64);
+        const HVX_Vector vt_lo_${S} = Q6_V_lo_W(vo_${S});
+        const HVX_Vector vt_hi_${S} = Q6_V_hi_W(vo_${S});
+        *((HVX_UVector*) (out_t + ${(4 * G + 2 * H) * NR * 4})) = vt_lo_${S};
+        *((HVX_UVector*) (out_t + ${(4 * G + 2 * H + 1) * NR * 4})) = vt_hi_${S};
+        const HVX_Vector sp_${S} = Q6_Vb_vavg_VbVb(
+            xnn_nibble_pair_avg_hvx(vt_lo_${S}, vF0),
+            xnn_nibble_pair_avg_hvx(vt_hi_${S}, vF0));
+      const HVX_Vector sq_0 = Q6_Vb_vavg_VbVb(sp_0, sp_1);
+      const HVX_Vector sq_1 = Q6_Vb_vavg_VbVb(sp_2, sp_3);
+      vacc = Q6_Vw_vrmpyacc_VwVbVb(vacc, Q6_Vb_vavg_VbVb(sq_0, sq_1), v16);
+    }
+  return vacc;
+}
+
+// Pack one 32-row x 64-byte (16 KR blocks) tile; caller guarantees 128 readable
+// bytes from every row pointer.
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static HVX_Vector pack_block_32x64(
+    const uint8_t* restrict wr,
+    size_t row_stride,
+    uint8_t* restrict out_t,
+    HVX_Vector vkzp,
+    HVX_Vector vacc) {
+  const HVX_Vector v16 = Q6_Vb_vsplat_R(16);
+  const HVX_Vector vF0 = Q6_Vb_vsplat_R((int8_t) 0xF0);
+  const HVX_Vector vmask8 = Q6_V_vsplat_R(0x0000FF00);
+  const HVX_Vector vmask4 = Q6_V_vsplat_R(0x00F000F0);
+
+  const uint8_t* restrict wr_hi = wr + 16 * row_stride;
+  $for N in range(16):
+    const HVX_Vector r_lo_${N} = *((const HVX_UVector*) wr);
+    const HVX_Vector r_hi_${N} = *((const HVX_UVector*) wr_hi);
+    wr += row_stride;
+    wr_hi += row_stride;
+    const HVX_Vector p_${N} = Q6_V_vxor_VV(
+        Q6_V_lo_W(Q6_W_vshuff_VVR(r_hi_${N}, r_lo_${N}, -64)), vkzp);
+    const HVX_Vector v5_${N} = xnn_packed2planar_4bit_u32_hvx(p_${N}, vmask8, vmask4);
+
+  $for N in range(8):
+    const HVX_VectorPair v4_${N} =
+        Q6_W_vshuff_VVR(v5_${2 * N + 1}, v5_${2 * N}, -4);
+
+  $for N in range(4):
+    const HVX_VectorPair v3_${2 * N} = Q6_W_vshuff_VVR(
+        Q6_V_lo_W(v4_${2 * N + 1}), Q6_V_lo_W(v4_${2 * N}), -8);
+    const HVX_VectorPair v3_${2 * N + 1} = Q6_W_vshuff_VVR(
+        Q6_V_hi_W(v4_${2 * N + 1}), Q6_V_hi_W(v4_${2 * N}), -8);
+
+  $for N in range(0, 8, 4):
+    $for O in range(2):
+      const HVX_VectorPair v2_${N + 2 * O} = Q6_W_vshuff_VVR(
+          Q6_V_lo_W(v3_${N + O + 2}), Q6_V_lo_W(v3_${N + O}), -16);
+      const HVX_VectorPair v2_${N + 2 * O + 1} = Q6_W_vshuff_VVR(
+          Q6_V_hi_W(v3_${N + O + 2}), Q6_V_hi_W(v3_${N + O}), -16);
+
+  $for O in range(4):
+    const HVX_VectorPair v1_${2 * O} = Q6_W_vshuff_VVR(
+        Q6_V_lo_W(v2_${O + 4}), Q6_V_lo_W(v2_${O}), -32);
+    const HVX_VectorPair v1_${2 * O + 1} = Q6_W_vshuff_VVR(
+        Q6_V_hi_W(v2_${O + 4}), Q6_V_hi_W(v2_${O}), -32);
+
+  $for Q in range(2):
+    {
+      $for S in range(4):
+        $G = 2 * Q + (S // 2)
+        $H = S % 2
+        const HVX_VectorPair vo_${S} = Q6_W_vshuff_VVR(
+            ${"Q6_V_lo_W" if H == 0 else "Q6_V_hi_W"}(v1_${G + 4}),
+            ${"Q6_V_lo_W" if H == 0 else "Q6_V_hi_W"}(v1_${G}), -64);
+        const HVX_Vector vt_lo_${S} = Q6_V_lo_W(vo_${S});
+        const HVX_Vector vt_hi_${S} = Q6_V_hi_W(vo_${S});
+        *((HVX_UVector*) (out_t + ${(4 * G + 2 * H) * NR * 4})) = vt_lo_${S};
+        *((HVX_UVector*) (out_t + ${(4 * G + 2 * H + 1) * NR * 4})) = vt_hi_${S};
+        const HVX_Vector sp_${S} = Q6_Vb_vavg_VbVb(
+            xnn_nibble_pair_avg_hvx(vt_lo_${S}, vF0),
+            xnn_nibble_pair_avg_hvx(vt_hi_${S}, vF0));
+      const HVX_Vector sq_0 = Q6_Vb_vavg_VbVb(sp_0, sp_1);
+      const HVX_Vector sq_1 = Q6_Vb_vavg_VbVb(sp_2, sp_3);
+      vacc = Q6_Vw_vrmpyacc_VwVbVb(vacc, Q6_Vb_vavg_VbVb(sq_0, sq_1), v16);
+    }
+  return vacc;
+}
+
+// Pack one 32-row x 32-byte (8 KR blocks) tile; caller guarantees 128 readable
+// bytes from every row pointer.
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static HVX_Vector pack_block_32x32(
+    const uint8_t* restrict wr,
+    size_t row_stride,
+    uint8_t* restrict out_t,
+    HVX_Vector vkzp,
+    HVX_Vector vacc) {
+  const HVX_Vector v16 = Q6_Vb_vsplat_R(16);
+  const HVX_Vector vF0 = Q6_Vb_vsplat_R((int8_t) 0xF0);
+  const HVX_Vector vmask8 = Q6_V_vsplat_R(0x0000FF00);
+  const HVX_Vector vmask4 = Q6_V_vsplat_R(0x00F000F0);
+
+  const uint8_t* restrict wr0 = wr;
+  const uint8_t* restrict wr1 = wr + 8 * row_stride;
+  const uint8_t* restrict wr2 = wr + 16 * row_stride;
+  const uint8_t* restrict wr3 = wr + 24 * row_stride;
+  $for N in range(8):
+    const HVX_Vector a0_${N} = Q6_V_lo_W(Q6_W_vshuff_VVR(
+        *((const HVX_UVector*) wr1), *((const HVX_UVector*) wr0), -32));
+    const HVX_Vector a1_${N} = Q6_V_lo_W(Q6_W_vshuff_VVR(
+        *((const HVX_UVector*) wr3), *((const HVX_UVector*) wr2), -32));
+    wr0 += row_stride;
+    wr1 += row_stride;
+    wr2 += row_stride;
+    wr3 += row_stride;
+    const HVX_Vector p_${N} = Q6_V_vxor_VV(
+        Q6_V_lo_W(Q6_W_vshuff_VVR(a1_${N}, a0_${N}, -64)), vkzp);
+    const HVX_Vector w5_${N} = xnn_packed2planar_4bit_u32_hvx(p_${N}, vmask8, vmask4);
+
+  $for N in range(4):
+    const HVX_VectorPair w4_${N} =
+        Q6_W_vshuff_VVR(w5_${2 * N + 1}, w5_${2 * N}, -4);
+
+  $for N in range(2):
+    const HVX_VectorPair w3_${2 * N} = Q6_W_vshuff_VVR(
+        Q6_V_lo_W(w4_${2 * N + 1}), Q6_V_lo_W(w4_${2 * N}), -8);
+    const HVX_VectorPair w3_${2 * N + 1} = Q6_W_vshuff_VVR(
+        Q6_V_hi_W(w4_${2 * N + 1}), Q6_V_hi_W(w4_${2 * N}), -8);
+
+  $for O in range(2):
+    const HVX_VectorPair w2_${2 * O} = Q6_W_vshuff_VVR(
+        Q6_V_lo_W(w3_${O + 2}), Q6_V_lo_W(w3_${O}), -16);
+    const HVX_VectorPair w2_${2 * O + 1} = Q6_W_vshuff_VVR(
+        Q6_V_hi_W(w3_${O + 2}), Q6_V_hi_W(w3_${O}), -16);
+
+  $for O in range(2):
+    const HVX_VectorPair w1_${2 * O} = Q6_W_vshuff_VVR(
+        Q6_V_lo_W(w2_${2 * O + 1}), Q6_V_lo_W(w2_${2 * O}), -32);
+    const HVX_VectorPair w1_${2 * O + 1} = Q6_W_vshuff_VVR(
+        Q6_V_hi_W(w2_${2 * O + 1}), Q6_V_hi_W(w2_${2 * O}), -32);
+
+  {
+    $for S in range(4):
+      $G = S // 2
+      $H = S % 2
+      const HVX_VectorPair vo_${S} = Q6_W_vshuff_VVR(
+          ${"Q6_V_lo_W" if H == 0 else "Q6_V_hi_W"}(w1_${G + 2}),
+          ${"Q6_V_lo_W" if H == 0 else "Q6_V_hi_W"}(w1_${G}), -64);
+      const HVX_Vector vt_lo_${S} = Q6_V_lo_W(vo_${S});
+      const HVX_Vector vt_hi_${S} = Q6_V_hi_W(vo_${S});
+      *((HVX_UVector*) (out_t + ${(4 * G + 2 * H) * NR * 4})) = vt_lo_${S};
+      *((HVX_UVector*) (out_t + ${(4 * G + 2 * H + 1) * NR * 4})) = vt_hi_${S};
+      const HVX_Vector sp_${S} = Q6_Vb_vavg_VbVb(
+          xnn_nibble_pair_avg_hvx(vt_lo_${S}, vF0),
+          xnn_nibble_pair_avg_hvx(vt_hi_${S}, vF0));
+    const HVX_Vector sq_0 = Q6_Vb_vavg_VbVb(sp_0, sp_1);
+    const HVX_Vector sq_1 = Q6_Vb_vavg_VbVb(sp_2, sp_3);
+    vacc = Q6_Vw_vrmpyacc_VwVbVb(vacc, Q6_Vb_vavg_VbVb(sq_0, sq_1), v16);
+  }
+  return vacc;
+}
+
+// Pack one 32-row x 16-byte (4 KR blocks) tile; caller guarantees 128 readable
+// bytes from every row pointer.
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static HVX_Vector pack_block_32x16(
+    const uint8_t* restrict wr,
+    size_t row_stride,
+    uint8_t* restrict out_t,
+    HVX_Vector vkzp,
+    HVX_Vector vacc) {
+  const HVX_Vector v8 = Q6_Vb_vsplat_R(8);
+  const HVX_Vector vF0 = Q6_Vb_vsplat_R((int8_t) 0xF0);
+  const HVX_Vector vmask8 = Q6_V_vsplat_R(0x0000FF00);
+  const HVX_Vector vmask4 = Q6_V_vsplat_R(0x00F000F0);
+
+  $for N in range(4):
+    const uint8_t* w_${N} = wr + ${N} * row_stride;
+    const HVX_Vector s0_${N} = Q6_V_lo_W(Q6_W_vshuff_VVR(
+        *((const HVX_UVector*) (w_${N} + 16 * row_stride)),
+        *((const HVX_UVector*) w_${N}), -16));
+    const HVX_Vector s1_${N} = Q6_V_lo_W(Q6_W_vshuff_VVR(
+        *((const HVX_UVector*) (w_${N} + 24 * row_stride)),
+        *((const HVX_UVector*) (w_${N} + 8 * row_stride)), -16));
+    const HVX_Vector s2_${N} = Q6_V_lo_W(Q6_W_vshuff_VVR(
+        *((const HVX_UVector*) (w_${N} + 20 * row_stride)),
+        *((const HVX_UVector*) (w_${N} + 4 * row_stride)), -16));
+    const HVX_Vector s3_${N} = Q6_V_lo_W(Q6_W_vshuff_VVR(
+        *((const HVX_UVector*) (w_${N} + 28 * row_stride)),
+        *((const HVX_UVector*) (w_${N} + 12 * row_stride)), -16));
+    const HVX_Vector t0_${N} = Q6_V_lo_W(Q6_W_vshuff_VVR(s1_${N}, s0_${N}, -32));
+    const HVX_Vector t1_${N} = Q6_V_lo_W(Q6_W_vshuff_VVR(s3_${N}, s2_${N}, -32));
+    const HVX_Vector p_${N} = Q6_V_vxor_VV(
+        Q6_V_lo_W(Q6_W_vshuff_VVR(t1_${N}, t0_${N}, -64)), vkzp);
+    const HVX_Vector u5_${N} = xnn_packed2planar_4bit_u32_hvx(p_${N}, vmask8, vmask4);
+
+  const HVX_VectorPair a4_0 = Q6_W_vshuff_VVR(u5_1, u5_0, -4);
+  const HVX_VectorPair a4_1 = Q6_W_vshuff_VVR(u5_3, u5_2, -4);
+  const HVX_VectorPair a3_0 = Q6_W_vshuff_VVR(Q6_V_lo_W(a4_1), Q6_V_lo_W(a4_0), -8);
+  const HVX_VectorPair a3_1 = Q6_W_vshuff_VVR(Q6_V_hi_W(a4_1), Q6_V_hi_W(a4_0), -8);
+  const HVX_VectorPair a2_0 = Q6_W_vshuff_VVR(Q6_V_lo_W(a3_1), Q6_V_lo_W(a3_0), -16);
+  const HVX_VectorPair a2_1 = Q6_W_vshuff_VVR(Q6_V_hi_W(a3_1), Q6_V_hi_W(a3_0), -16);
+  const HVX_VectorPair a1_0 = Q6_W_vshuff_VVR(Q6_V_lo_W(a2_1), Q6_V_lo_W(a2_0), -32);
+  const HVX_VectorPair a1_1 = Q6_W_vshuff_VVR(Q6_V_hi_W(a2_1), Q6_V_hi_W(a2_0), -32);
+  const HVX_VectorPair a0_0 = Q6_W_vshuff_VVR(Q6_V_lo_W(a1_1), Q6_V_lo_W(a1_0), -64);
+  const HVX_VectorPair a0_1 = Q6_W_vshuff_VVR(Q6_V_hi_W(a1_1), Q6_V_hi_W(a1_0), -64);
+
+  const HVX_Vector o0 = Q6_V_lo_W(a0_0);
+  const HVX_Vector o1 = Q6_V_hi_W(a0_0);
+  const HVX_Vector o2 = Q6_V_lo_W(a0_1);
+  const HVX_Vector o3 = Q6_V_hi_W(a0_1);
+  *((HVX_UVector*) (out_t + ${0 * NR * 4})) = o0;
+  *((HVX_UVector*) (out_t + ${1 * NR * 4})) = o1;
+  *((HVX_UVector*) (out_t + ${2 * NR * 4})) = o2;
+  *((HVX_UVector*) (out_t + ${3 * NR * 4})) = o3;
+
+  const HVX_Vector sp0 = Q6_Vb_vavg_VbVb(
+      xnn_nibble_pair_avg_hvx(o0, vF0), xnn_nibble_pair_avg_hvx(o1, vF0));
+  const HVX_Vector sp1 = Q6_Vb_vavg_VbVb(
+      xnn_nibble_pair_avg_hvx(o2, vF0), xnn_nibble_pair_avg_hvx(o3, vF0));
+  return Q6_Vw_vrmpyacc_VwVbVb(vacc, Q6_Vb_vavg_VbVb(sp0, sp1), v8);
+}
+
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline))
+#endif
+static HVX_Vector pack_tile32_tail_k(
+    const uint8_t* restrict w_k,
+    size_t row_stride,
+    size_t tile_n,
+    size_t k,
+    size_t kc_odd,
+    uint8_t* restrict out_t,
+    uint8_t kzp,
+    HVX_Vector vkzp,
+    HVX_Vector vacc) {
+  const HVX_Vector v2 = Q6_Vb_vsplat_R(2);
+  const HVX_Vector vF0 = Q6_Vb_vsplat_R((int8_t) 0xF0);
+  const HVX_Vector vmask8 = Q6_V_vsplat_R(0x0000FF00);
+  const HVX_Vector vmask4 = Q6_V_vsplat_R(0x00F000F0);
+  const uint32_t kzp32 = (uint32_t) kzp * 0x01010101U;
+  const bool aligned4 = ((((uintptr_t) w_k | row_stride) & 3) == 0);
+
+  for (; k >= 4; k -= 4) {
+    const uint8_t* wr = w_k;
+    XNN_ALIGN(128) uint32_t tmp[32];
+    size_t i = 0;
+    if XNN_LIKELY(aligned4) {
+      for (; i < tile_n; ++i) {
+        tmp[i] = *((const uint32_t*) wr);
+        wr += row_stride;
+      }
+    } else {
+      for (; i < tile_n; ++i) {
+        tmp[i] = unaligned_load_u32(wr);
+        wr += row_stride;
+      }
+    }
+    for (; i < 32; ++i) {
+      tmp[i] = kzp32;
+    }
+    HVX_Vector v = Q6_V_vxor_VV(*((const HVX_Vector*) tmp), vkzp);
+    v = xnn_packed2planar_4bit_u32_hvx(v, vmask8, vmask4);
+    *((HVX_UVector*) out_t) = v;
+    vacc = Q6_Vw_vrmpyacc_VwVbVb(vacc, xnn_nibble_pair_avg_hvx(v, vF0), v2);
+    w_k += 4;
+    out_t += ${NR * 4};
+  }
+
+  if (k != 0 || kc_odd != 0) {
+    assert(k + kc_odd >= 1 && k + kc_odd <= 4);
+    const uint8_t* wr = w_k;
+    XNN_ALIGN(128) uint32_t tmp[32];
+    size_t i = 0;
+    for (; i < tile_n; ++i) {
+      tmp[i] = safe_load_u32(wr, k, kc_odd, kzp);
+      wr += row_stride;
+    }
+    for (; i < 32; ++i) {
+      tmp[i] = kzp32;
+    }
+    HVX_Vector v = Q6_V_vxor_VV(*((const HVX_Vector*) tmp), vkzp);
+    v = xnn_packed2planar_4bit_u32_hvx(v, vmask8, vmask4);
+    *((HVX_UVector*) out_t) = v;
+    vacc = Q6_Vw_vrmpyacc_VwVbVb(vacc, xnn_nibble_pair_avg_hvx(v, vF0), v2);
+  }
+
+  return vacc;
+}
+
+void xnn_qs8_qc4w_packw_gemm_goi_ukernel_x${NR}c${KR}__${ISA_SUFFIX}(
+    size_t g,
+    size_t nc,
+    size_t kc,
+    size_t nr,
+    size_t kr,
+    size_t sr,
+    size_t n_stride,
+    const uint8_t* weights,
+    const int32_t* bias,
+    const float* scale,
+    void* packed_weights,
+    size_t extra_bytes,
+    const struct xnn_qs8_qc4w_packing_params* params) {
+  assert(g != 0);
+  assert(nc != 0);
+  assert(kc != 0);
+  assert(nr == ${NR});
+  assert(kr == ${KR});
+  assert(sr == 1);
+  assert(weights != NULL);
+  assert(packed_weights != NULL);
+  assert(params != NULL);
+  assert(params->kernel_zero_point == 8 || params->kernel_zero_point == 0);
+  assert((n_stride & 1) == 0);
+
+  const size_t kc_odd = kc & 1;
+  const size_t row_stride = n_stride >> 1;
+  const size_t kc_bytes = kc >> 1;
+  const size_t num_kr_blocks = (kc + 7) >> 3;
+
+  const uint8_t kzp = (uint8_t) (params->kernel_zero_point * 0x11);
+  const HVX_Vector vzero = Q6_V_vzero();
+  const HVX_Vector vkzp = Q6_Vb_vsplat_R((int8_t) kzp);
+  const HVX_Vector vizp = Q6_V_vsplat_R((int32_t) params->input_zero_point);
+
+  uint8_t* out = (uint8_t*) packed_weights;
+  const int32_t* b = bias;
+
+  do {
+    const uint8_t* wb = weights;
+    size_t n = nc;
+
+    $if PREFETCH:
+      if (kc_bytes >= 16 && row_stride <= 0xFFFF) {
+        const size_t pw = kc_bytes >= 128 ? 128 : kc_bytes;
+        const size_t ph = nc < 32 ? nc : 32;
+        xnn_prefetch_to_l2_box((void*) wb, row_stride, pw, ph, 0);
+      }
+
+    while (n != 0) {
+      const size_t nb = n < ${NR} ? n : ${NR};
+      int32_t* packed_b = (int32_t*) out;
+      if XNN_LIKELY(nb == ${NR}) {
+        if XNN_LIKELY(b != NULL) {
+          $for T in range(SIMD_TILE):
+            *((HVX_UVector*) (packed_b + ${T * 32})) =
+                Q6_Vw_vasl_VwR(*((const HVX_UVector*) (b + ${T * 32})), 4);
+          b += ${NR};
+        } else {
+          $for T in range(SIMD_TILE):
+            *((HVX_UVector*) (packed_b + ${T * 32})) = vzero;
+        }
+      } else {
+        $for T in range(SIMD_TILE):
+          *((HVX_UVector*) (packed_b + ${T * 32})) = vzero;
+        if XNN_LIKELY(b != NULL) {
+          memcpy(packed_b, b, nb * sizeof(int32_t));
+          $for T in range(SIMD_TILE):
+            *((HVX_UVector*) (packed_b + ${T * 32})) =
+                Q6_Vw_vasl_VwR(*((const HVX_UVector*) (packed_b + ${T * 32})), 4);
+          b += nb;
+        }
+      }
+      out += ${NR} * sizeof(int32_t);
+
+      HVX_Vector vacc[${SIMD_TILE}];
+      $for T in range(SIMD_TILE):
+        vacc[${T}] = vzero;
+      const uint8_t* w_k = wb;
+      uint8_t* out_k = out;
+      size_t k = kc_bytes;
+
+      for (; k >= 128; k -= 128) {
+        #if defined(__clang__)
+        #pragma clang loop unroll(disable)
+        #endif
+        for (size_t t = 0; t < ${SIMD_TILE}; ++t) {
+          const size_t n_off = t * 32;
+          uint8_t* out_t = out_k + n_off * 4;
+          $if PREFETCH:
+            if (row_stride <= 0xFFFF) {
+              if (n_off + 32 < nb) {
+                const size_t ph = nb - (n_off + 32) < 32 ? nb - (n_off + 32) : 32;
+                xnn_prefetch_to_l2_box((void*) (w_k + (n_off + 32) * row_stride), row_stride, 128, ph, 0);
+              } else if (k >= 256) {
+                const size_t ph = nb < 32 ? nb : 32;
+                xnn_prefetch_to_l2_box((void*) (w_k + 128), row_stride, 128, ph, 0);
+              } else if (k >= 128 + 16) {
+                const size_t ph = nb < 32 ? nb : 32;
+                xnn_prefetch_to_l2_box((void*) (w_k + 128), row_stride, k - 128, ph, 0);
+              } else if (n > ${NR}) {
+                const size_t rem_n = n - ${NR};
+                const size_t ph = rem_n < 32 ? rem_n : 32;
+                xnn_prefetch_to_l2_box((void*) (wb + ${NR} * row_stride), row_stride, 128, ph, 0);
+              }
+            }
+          if XNN_LIKELY(n_off + 32 <= nb) {
+            vacc[t] = pack_block_32x128(w_k + n_off * row_stride, row_stride, out_t, vkzp, vacc[t]);
+          } else if (n_off < nb) {
+            vacc[t] = pack_block_partial_k128(w_k + n_off * row_stride, row_stride, nb - n_off, out_t, vkzp, vacc[t]);
+          } else {
+            for (size_t kk = 0; kk < 32; ++kk) {
+              *((HVX_UVector*) (out_t + kk * ${NR * 4})) = vzero;
+            }
+          }
+        }
+        w_k += 128;
+        out_k += ${NR * 128};
+      }
+
+      if XNN_UNLIKELY(k != 0 || kc_odd != 0) {
+        $for K_CHUNK in [64, 32, 16]:
+          if (k >= ${K_CHUNK}) {
+            #if defined(__clang__)
+            #pragma clang loop unroll(disable)
+            #endif
+            for (size_t t = 0; t < ${SIMD_TILE}; ++t) {
+              const size_t n_off = t * 32;
+              uint8_t* out_t = out_k + n_off * 4;
+              $if PREFETCH:
+                if (row_stride <= 0xFFFF) {
+                  if (n_off + 32 < nb) {
+                    const size_t ph = nb - (n_off + 32) < 32 ? nb - (n_off + 32) : 32;
+                    xnn_prefetch_to_l2_box((void*) (w_k + (n_off + 32) * row_stride), row_stride, ${K_CHUNK}, ph, 0);
+                  } else if (k >= ${K_CHUNK + 16}) {
+                    const size_t ph = nb < 32 ? nb : 32;
+                    xnn_prefetch_to_l2_box((void*) (w_k + ${K_CHUNK}), row_stride, k - ${K_CHUNK}, ph, 0);
+                  } else if (n > ${NR}) {
+                    const size_t rem_n = n - ${NR};
+                    const size_t ph = rem_n < 32 ? rem_n : 32;
+                    const size_t pw = kc_bytes >= 128 ? 128 : kc_bytes;
+                    xnn_prefetch_to_l2_box((void*) (wb + ${NR} * row_stride), row_stride, pw, ph, 0);
+                  }
+                }
+              if XNN_LIKELY(n_off + 32 <= nb && (n - n_off - 32) * row_stride + k >= 128) {
+                vacc[t] = pack_block_32x${K_CHUNK}(w_k + n_off * row_stride, row_stride, out_t, vkzp, vacc[t]);
+              } else if (n_off < nb) {
+                const size_t tile_n = nb - n_off < 32 ? nb - n_off : 32;
+                vacc[t] = pack_tile32_tail_k(w_k + n_off * row_stride, row_stride, tile_n, ${K_CHUNK}, 0, out_t, kzp, vkzp, vacc[t]);
+              } else {
+                for (size_t kk = 0; kk < ${K_CHUNK // 4}; ++kk) {
+                  *((HVX_UVector*) (out_t + kk * ${NR * 4})) = vzero;
+                }
+              }
+            }
+            w_k += ${K_CHUNK};
+            out_k += ${NR * K_CHUNK};
+            k -= ${K_CHUNK};
+          }
+
+        if (k != 0 || kc_odd != 0) {
+          const size_t tail_kr = ((k << 1) + kc_odd + 7) >> 3;
+          for (size_t t = 0; t < ${SIMD_TILE}; ++t) {
+            const size_t n_off = t * 32;
+            uint8_t* out_t = out_k + n_off * 4;
+            if (n_off < nb) {
+              const size_t tile_n = nb - n_off < 32 ? nb - n_off : 32;
+              vacc[t] = pack_tile32_tail_k(w_k + n_off * row_stride, row_stride, tile_n, k, kc_odd, out_t, kzp, vkzp, vacc[t]);
+            } else {
+              for (size_t kb = 0; kb < tail_kr; ++kb) {
+                *((HVX_UVector*) (out_t + kb * ${NR * 4})) = vzero;
+              }
+            }
+          }
+        }
+      }
+
+      for (size_t t = 0; t < ${SIMD_TILE}; ++t) {
+        const size_t n_off = t * 32;
+        if (n_off >= nb) {
+          break;
+        }
+        const HVX_Vector vpb = *((const HVX_UVector*) (packed_b + n_off));
+        *((HVX_UVector*) (packed_b + n_off)) =
+            Q6_Vw_vsub_VwVw(vpb, xnn_mul_s32(vacc[t], vizp));
+      }
+
+      out = (uint8_t*) ((uintptr_t) out + num_kr_blocks * ${NR * 4} + extra_bytes);
+      wb += nb * row_stride;
+      n -= nb;
+    }
+
+    weights += nc * row_stride;
+  } while (--g != 0);
+}

@@ -121,6 +121,8 @@ PROD_HVX_MICROKERNEL_SRCS = [
     "src/qs8-qc4w-gemm/gen/qs8-qc4w-gemm-1x128c4-minmax-fp32-hvx.c",
     "src/qs8-qc4w-gemm/gen/qs8-qc4w-gemm-4x64c4-minmax-fp32-hvx.c",
     "src/qs8-qc4w-gemm/gen/qs8-qc4w-gemm-4x128c4-minmax-fp32-hvx.c",
+    "src/qs8-qc4w-packw/gen/qs8-qc4w-packw-x64c4-gemm-goi-hvx-prfm.c",
+    "src/qs8-qc4w-packw/gen/qs8-qc4w-packw-x128c4-gemm-goi-hvx-prfm.c",
     "src/qs8-qc8w-dwconv/gen/qs8-qc8w-dwconv-3p32c-minmax-fp32-hvx.c",
     "src/qs8-qc8w-dwconv/gen/qs8-qc8w-dwconv-9p32c-minmax-fp32-hvx.c",
     "src/qs8-qc8w-dwconv/gen/qs8-qc8w-dwconv-25p32c-minmax-fp32-hvx.c",
