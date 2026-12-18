@@ -576,9 +576,9 @@ typedef void (*xnn_unpool_ukernel_fn)(size_t p, size_t c, uint32_t f,
                                       void** output);
 
 typedef void (*xnn_x32_unpool_ukernel_fn)(size_t p, size_t c, uint32_t f,
-                                          const uint32_t* input,
+                                          const void* input,
                                           const uint32_t* index,
-                                          uint32_t** output);
+                                          void** output);
 
 // TRANSPOSEC: TRANSPOSE Constant-size elements
 

@@ -98,7 +98,8 @@ class UnpoolMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      unpool(p(), c(), f(), x.data(), i.data(), indirect_y.data());
+      unpool(p(), c(), f(), x.data(), i.data(),
+             reinterpret_cast<void**>(indirect_y.data()));
 
       // Verify results.
       for (size_t i = 0; i < p(); i++) {

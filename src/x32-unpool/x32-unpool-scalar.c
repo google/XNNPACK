@@ -12,10 +12,12 @@ void xnn_x32_unpool_ukernel__scalar(
     size_t kernel_elements,
     size_t channels,
     uint32_t fill,
-    const uint32_t* input,
+    const void* input_ptr,
     const uint32_t* index,
-    uint32_t** output)
+    void** output_ptr)
 {
+  const uint32_t* input = (const uint32_t*) input_ptr;
+  uint32_t** output = (uint32_t**) output_ptr;
   const size_t num_outputs = kernel_elements;
   // Pre-initialize outputs with constant.
   uint32_t** os = output;
