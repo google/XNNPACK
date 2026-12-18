@@ -87,6 +87,7 @@ YNN_DOT_KERNEL(arch_flag::ace, dot_int8_int8_int32_16x32x4_1x16x4_ace,
 #include "ynnpack/kernels/dot/x86_avx512_bf16_bf16_fp32_k1.inc"
 #include "ynnpack/kernels/dot/x86_avx512_fp16_fp16_fp32.inc"
 #include "ynnpack/kernels/dot/x86_avx512_fp32.inc"
+#include "ynnpack/kernels/dot/x86_avx512_fp32_int8_fp32.inc"
 #include "ynnpack/kernels/dot/x86_avx512_fp32_k2.inc"
 #include "ynnpack/kernels/dot/x86_avx512_fp32_k4.inc"
 #include "ynnpack/kernels/dot/x86_avx512_fp64.inc"
@@ -104,6 +105,7 @@ YNN_DOT_KERNEL(arch_flag::ace, dot_int8_int8_int32_16x32x4_1x16x4_ace,
 #ifdef YNN_ARCH_X86_AVX2_FMA3
 #include "ynnpack/kernels/dot/x86_avx2_fma3_bf16_bf16_fp32.inc"
 #include "ynnpack/kernels/dot/x86_avx2_fma3_bf16_bf16_fp32_k1.inc"
+#include "ynnpack/kernels/dot/x86_avx2_fma3_fp32_int8_fp32.inc"
 #include "ynnpack/kernels/dot/x86_avx2_fma3_fp32_k8.inc"
 #include "ynnpack/kernels/dot/x86_avx2_fma3_fp32_k2.inc"
 #endif  // YNN_ARCH_X86_AVX2_FMA3
@@ -201,8 +203,12 @@ YNN_DOT_KERNEL(arch_flag::sme, dot_int8_int2_int32_sme,
 #include "ynnpack/kernels/dot/arm_neonbf16_bf16_bf16_fp32_k4.inc"
 #include "ynnpack/kernels/dot/arm_neonbf16_bf16_bf16_fp32_k2.inc"
 #endif  // YNN_ARCH_ARM_NEONBF16
+#ifdef YNN_ARCH_ARM64_SVE
+#include "ynnpack/kernels/dot/arm64_sve_fp32_int8_fp32.inc"
+#endif  // YNN_ARCH_ARM64_SVE
 #ifdef YNN_ARCH_ARM64_NEON
 #include "ynnpack/kernels/dot/arm64_neon_fp32.inc"
+#include "ynnpack/kernels/dot/arm64_neon_fp32_int8_fp32.inc"
 #include "ynnpack/kernels/dot/arm64_neon_fp64.inc"
 #include "ynnpack/kernels/dot/arm64_neon_bf16_bf16_fp32.inc"
 #endif  // YNN_ARCH_ARM64_NEON
@@ -239,6 +245,11 @@ YNN_DOT_KERNEL(arch_flag::none, dot_fp32_1xNx1_1x1x1,
                1, 32, 1, 1, 1, 1,
                YNN_DOT_KERNEL_CONSISTENT_ARITHMETIC,
                float, float, float,
+               dot_cost_avoid)
+YNN_DOT_KERNEL(arch_flag::none, dot_fp32_int8_fp32_1xNx1_1x1x1,
+               1, 32, 1, 1, 1, 1,
+               YNN_DOT_KERNEL_CONSISTENT_ARITHMETIC,
+               float, int8_t, float,
                dot_cost_avoid)
 #ifdef YNN_ENABLE_FP64
 YNN_DOT_KERNEL(arch_flag::none, dot_fp64_1xNx1_1x1x1,

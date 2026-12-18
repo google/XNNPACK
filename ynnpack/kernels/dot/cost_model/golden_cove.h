@@ -161,6 +161,13 @@ static constexpr dot_cost_models golden_cove = {
         /*load_b_cost=*/1.43e-11f,
         /*output_c=*/1.90e-11f,
     },
+    // Ratio (predicted / actual): std=0.149, min=0.454, max=1.275 (n=260)
+    .x86_avx512_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/2.34e-10f,
+        /*load_b_cost=*/3.10e-11f,
+        /*output_c=*/1.79e-11f,
+    },
     // Ratio (predicted / actual): std=0.133, min=0.702, max=1.240 (n=140)
     .x86_avx512_fp32_k2 = {
         /*block_overhead=*/0.00e+00f,
@@ -255,6 +262,13 @@ static constexpr dot_cost_models golden_cove = {
         /*load_a_cost=*/3.73e-10f,
         /*load_b_cost=*/3.46e-11f,
         /*output_c=*/3.64e-11f,
+    },
+    // Ratio (predicted / actual): std=0.090, min=0.701, max=1.195 (n=120)
+    .x86_avx2_fma3_fp32_int8_fp32 = {
+        /*block_overhead=*/8.76e-10f,
+        /*load_a_cost=*/2.13e-10f,
+        /*load_b_cost=*/3.66e-11f,
+        /*output_c=*/3.68e-11f,
     },
     // Ratio (predicted / actual): std=0.040, min=0.920, max=1.086 (n=40)
     .x86_avx2_fma3_fp32_k8 = {

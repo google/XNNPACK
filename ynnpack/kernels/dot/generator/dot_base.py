@@ -304,7 +304,7 @@ void {func_name}(
     load_b = self.load_b_tile_tail if b_tail else self.load_b_tile
 
     # TODO: This is a hack, find a better way to decide this loop ordering.
-    if "neon" in self.arch:
+    if "neon" in self.arch or "sve" in self.arch:
       for j in range(0, self.block_shape[1], self.tile_shape[1]):
         for k in range(0, self.block_shape[2], self.tile_shape[2]):
           result += load_b(k, j)
@@ -636,9 +636,11 @@ def generate_dot_kernels_impl(
     f.write(inc)
 
 
-def get_output_path(f: str) -> str:
+def get_output_path(f: str) -> str | None:
   """If sys.argv contains a list of output paths, find the one matching f."""
   paths = [i for i in sys.argv[1:] if i.endswith(f)]
+  if not paths:
+    return None
   if len(paths) != 1:
     raise ValueError(f"Expected one path for {f}, found {paths}")
   return paths[0]
@@ -651,6 +653,13 @@ def generate_dot_kernels(
 ):
   output_src = get_output_path(type(gen).__name__ + ".cc")
   output_inc = get_output_path(type(gen).__name__ + ".inc")
+  if output_src is None and output_inc is None:
+    return
+  if output_src is None or output_inc is None:
+    raise ValueError(
+        f"Expected both .cc and .inc paths for {type(gen).__name__}, "
+        f"found {output_src}, {output_inc}"
+    )
   generate_dot_kernels_impl(
       gen, output_src, output_inc, block_shapes, build_predicate
   )

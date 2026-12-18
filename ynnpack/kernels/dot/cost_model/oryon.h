@@ -69,6 +69,13 @@ static constexpr dot_cost_models oryon = {
         /*load_b_cost=*/4.44e-11f,
         /*output_c=*/4.93e-11f,
     },
+    // Ratio (predicted / actual): std=0.141, min=0.570, max=1.217 (n=200)
+    .arm64_neon_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/1.00e-10f,
+        /*load_b_cost=*/5.62e-11f,
+        /*output_c=*/7.24e-11f,
+    },
 #endif  // YNN_ARCH_ARM64_NEON
 #ifdef YNN_ARCH_ARM_NEONDOT
     // Ratio (predicted / actual): std=0.159, min=0.648, max=1.249 (n=120)

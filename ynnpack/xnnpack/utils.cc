@@ -221,6 +221,10 @@ ynn_status define_xnn_dot_quantized(xnn_subgraph_t subgraph, size_t num_k_dims,
                                     uint32_t a_id, uint32_t b_id,
                                     uint32_t bias_id, uint32_t output_id) {
   // 1. Convert input types to match.
+  if (type_is_floating_point(type_of_value(subgraph, a_id))) {
+    ynn_status status = convert_to(subgraph, &a_id, ynn_type_fp32);
+    if (status != ynn_status_success) return status;
+  }
   if (type_of_value(subgraph, b_id) == ynn_type_uint8) {
     ynn_status status = define_convert_uint8_to_int8(subgraph, &b_id);
     if (status != ynn_status_success) return status;
@@ -241,12 +245,8 @@ ynn_status define_xnn_dot_quantized(xnn_subgraph_t subgraph, size_t num_k_dims,
       (b_zp_id != YNN_INVALID_VALUE_ID &&
        type_promotes_to_float(type_of_value(subgraph, b_zp_id)));
 
-  // We can reuse the `output_id` as the accumulator to the dot if there is no
-  // bias and the output type matches the accumulator type.
   ynn_type accumulator_type = accumulator_for_type(product_type(
       type_of_value(subgraph, a_id), type_of_value(subgraph, b_id)));
-  bool allow_reuse = bias_id == YNN_INVALID_VALUE_ID && !defer_init &&
-                     type_of_value(subgraph, output_id) == accumulator_type;
 
   uint32_t a_zp_term_id = YNN_INVALID_VALUE_ID;
   uint32_t b_zp_term_id = YNN_INVALID_VALUE_ID;
@@ -257,19 +257,18 @@ ynn_status define_xnn_dot_quantized(xnn_subgraph_t subgraph, size_t num_k_dims,
       dot_scale_id);
   if (status != ynn_status_success) return status;
 
-  // Fold an integral zero-point term into `dot`'s C input when possible:
-  // `a_zp * sum(b)` if `a_zp` is integral, or `b_zp * sum(a)` if `a_zp` is
-  // absent and `b_zp` is integral.
+  // Fold a matching-type zero-point term into `dot`'s C input when possible:
+  // `a_zp * sum(b)` or `b_zp * sum(a)` if `a_zp` is absent.
   uint32_t dot_init_id = YNN_INVALID_VALUE_ID;
   if (a_zp_term_id != YNN_INVALID_VALUE_ID &&
-      !type_promotes_to_float(type_of_value(subgraph, a_zp_term_id))) {
+      type_of_value(subgraph, a_zp_term_id) == accumulator_type) {
     status = ynn_define_unary(subgraph->ynn, ynn_unary_negate, a_zp_term_id,
                               &dot_init_id, 0);
     if (status != ynn_status_success) return status;
     a_zp_term_id = YNN_INVALID_VALUE_ID;
   } else if (a_zp_term_id == YNN_INVALID_VALUE_ID &&
              b_zp_term_id != YNN_INVALID_VALUE_ID &&
-             !type_promotes_to_float(type_of_value(subgraph, b_zp_term_id))) {
+             type_of_value(subgraph, b_zp_term_id) == accumulator_type) {
     status = ynn_define_unary(subgraph->ynn, ynn_unary_negate, b_zp_term_id,
                               &dot_init_id, 0);
     if (status != ynn_status_success) return status;
@@ -278,7 +277,12 @@ ynn_status define_xnn_dot_quantized(xnn_subgraph_t subgraph, size_t num_k_dims,
 
   bool has_post_dot_zp = (a_zp_term_id != YNN_INVALID_VALUE_ID) ||
                          (b_zp_term_id != YNN_INVALID_VALUE_ID);
-  allow_reuse = allow_reuse && !has_post_dot_zp;
+  // We can reuse the `output_id` as the accumulator to the dot if there is no
+  // bias, scale, or post-dot zero-point adjustment and the output type matches.
+  bool allow_reuse = bias_id == YNN_INVALID_VALUE_ID && !defer_init &&
+                     dot_scale_id == YNN_INVALID_VALUE_ID &&
+                     !has_post_dot_zp &&
+                     type_of_value(subgraph, output_id) == accumulator_type;
 
   uint32_t accumulator_id = allow_reuse ? output_id : YNN_INVALID_VALUE_ID;
   if (!allow_reuse) {
@@ -305,8 +309,10 @@ ynn_status define_xnn_dot_quantized(xnn_subgraph_t subgraph, size_t num_k_dims,
     }
   }
 
-  // 3. Handle the bias, if present.
-  if (bias_id != YNN_INVALID_VALUE_ID || defer_init) {
+  // 3. Handle the bias and floating-point scaling, if present.
+  if (bias_id != YNN_INVALID_VALUE_ID || defer_init ||
+      (!type_is_integral(accumulator_type) &&
+       dot_scale_id != YNN_INVALID_VALUE_ID)) {
     // XNNPACK semantics: output = scale * (dot_result) + bias.
     // We perform this in fp32 to support arbitrary bias scales and fusing.
 
@@ -454,7 +460,9 @@ ynn_status define_xnn_dot(xnn_subgraph_t subgraph, size_t num_k_dims,
     return define_xnn_dot_blockwise(subgraph, num_k_dims, a_id, b_id, bias_id,
                                     output_id, block_size);
   }
-  if (type_is_integral(type_of_value(subgraph, a_id))) {
+  if (type_is_integral(type_of_value(subgraph, a_id)) ||
+      (type_is_floating_point(type_of_value(subgraph, a_id)) &&
+       type_of_value(subgraph, b_id) == ynn_type_int8)) {
     return define_xnn_dot_quantized(subgraph, num_k_dims, a_id, b_id, bias_id,
                                     output_id);
   } else {

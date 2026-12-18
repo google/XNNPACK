@@ -47,6 +47,15 @@ static constexpr dot_cost_models cortex_x4 = {
         /*output_c=*/1.89e-11f,
     },
 #endif  // YNN_ARCH_ARM_NEONBF16
+#ifdef YNN_ARCH_ARM64_SVE
+    // Ratio (predicted / actual): std=0.123, min=0.682, max=1.308 (n=200)
+    .arm64_sve_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/1.39e-10f,
+        /*load_b_cost=*/1.22e-10f,
+        /*output_c=*/3.65e-11f,
+    },
+#endif  // YNN_ARCH_ARM64_SVE
 #ifdef YNN_ARCH_ARM64_NEON
     // Ratio (predicted / actual): std=0.124, min=0.385, max=1.204 (n=198)
     .arm64_neon_fp32 = {
@@ -68,6 +77,13 @@ static constexpr dot_cost_models cortex_x4 = {
         /*load_a_cost=*/1.20e-10f,
         /*load_b_cost=*/6.04e-11f,
         /*output_c=*/4.04e-11f,
+    },
+    // Ratio (predicted / actual): std=0.134, min=0.501, max=1.300 (n=200)
+    .arm64_neon_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/1.60e-10f,
+        /*load_b_cost=*/1.37e-10f,
+        /*output_c=*/4.78e-11f,
     },
 #endif  // YNN_ARCH_ARM64_NEON
 #ifdef YNN_ARCH_ARM_NEONDOT

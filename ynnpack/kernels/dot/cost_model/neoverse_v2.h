@@ -47,6 +47,15 @@ static constexpr dot_cost_models neoverse_v2 = {
         /*output_c=*/3.02e-11f,
     },
 #endif  // YNN_ARCH_ARM_NEONBF16
+#ifdef YNN_ARCH_ARM64_SVE
+    // Ratio (predicted / actual): std=0.182, min=0.673, max=1.364 (n=200)
+    .arm64_sve_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/1.10e-10f,
+        /*load_b_cost=*/1.16e-10f,
+        /*output_c=*/5.06e-11f,
+    },
+#endif  // YNN_ARCH_ARM64_SVE
 #ifdef YNN_ARCH_ARM64_NEON
     // Ratio (predicted / actual): std=0.124, min=0.521, max=1.227 (n=198)
     .arm64_neon_fp32 = {
@@ -68,6 +77,13 @@ static constexpr dot_cost_models neoverse_v2 = {
         /*load_a_cost=*/1.47e-10f,
         /*load_b_cost=*/7.25e-11f,
         /*output_c=*/6.62e-11f,
+    },
+    // Ratio (predicted / actual): std=0.136, min=0.569, max=1.245 (n=200)
+    .arm64_neon_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/1.32e-10f,
+        /*load_b_cost=*/1.31e-10f,
+        /*output_c=*/5.16e-11f,
     },
 #endif  // YNN_ARCH_ARM64_NEON
 #ifdef YNN_ARCH_ARM_NEONDOT

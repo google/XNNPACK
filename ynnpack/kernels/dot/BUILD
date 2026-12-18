@@ -52,6 +52,18 @@ ynn_generate_srcs(
 )
 
 ynn_generate_srcs(
+    name = "arm_fp32_int8_fp32",
+    compatible_with = _COMPATIBLE_WITH,
+    generator = "//ynnpack/kernels/dot/generator:arm_fp32_int8_fp32",
+    output_srcs = [
+        "arm64_neon_fp32_int8_fp32.cc",
+        "arm64_neon_fp32_int8_fp32.inc",
+        "arm64_sve_fp32_int8_fp32.cc",
+        "arm64_sve_fp32_int8_fp32.inc",
+    ],
+)
+
+ynn_generate_srcs(
     name = "arm_fp64",
     compatible_with = _COMPATIBLE_WITH,
     generator = "//ynnpack/kernels/dot/generator:arm_fp64",
@@ -165,6 +177,18 @@ ynn_generate_srcs(
         "x86_fma3_fp32.inc",
         "x86_avx512_fp32.cc",
         "x86_avx512_fp32.inc",
+    ],
+)
+
+ynn_generate_srcs(
+    name = "x86_fp32_int8_fp32",
+    compatible_with = _COMPATIBLE_WITH,
+    generator = "//ynnpack/kernels/dot/generator:x86_fp32_int8_fp32",
+    output_srcs = [
+        "x86_avx2_fma3_fp32_int8_fp32.cc",
+        "x86_avx2_fma3_fp32_int8_fp32.inc",
+        "x86_avx512_fp32_int8_fp32.cc",
+        "x86_avx512_fp32_int8_fp32.inc",
     ],
 )
 
@@ -386,6 +410,7 @@ ynn_cc_library(
     hdrs = [
         "arm64_neon_bf16_bf16_fp32.inc",
         "arm64_neon_fp32.inc",
+        "arm64_neon_fp32_int8_fp32.inc",
         "arm64_neon_fp64.inc",
         "arm64_neonfp8dot4_fp8_e4m3_fp8_e4m3_fp32.inc",
         "arm64_neonfp8dot4_fp8_e5m2_fp8_e5m2_fp32.inc",
@@ -394,6 +419,7 @@ ynn_cc_library(
         "arm64_neoni8mm_int8_int4_int32.inc",
         "arm64_neoni8mm_int8_int8_int32.inc",
         "arm64_sme.h",
+        "arm64_sve_fp32_int8_fp32.inc",
         "arm_neon_int8_int8_int32.inc",
         "arm_neonbf16_bf16_bf16_fp32_k2.inc",
         "arm_neonbf16_bf16_bf16_fp32_k4.inc",
@@ -408,6 +434,7 @@ ynn_cc_library(
         "wasm_simd128_int8_int8_int32.inc",
         "x86_avx2_fma3_bf16_bf16_fp32.inc",
         "x86_avx2_fma3_bf16_bf16_fp32_k1.inc",
+        "x86_avx2_fma3_fp32_int8_fp32.inc",
         "x86_avx2_fma3_fp32_k2.inc",
         "x86_avx2_fma3_fp32_k8.inc",
         "x86_avx2_fp32_k2.inc",
@@ -420,6 +447,7 @@ ynn_cc_library(
         "x86_avx512_bf16_bf16_fp32_k1.inc",
         "x86_avx512_fp16_fp16_fp32.inc",
         "x86_avx512_fp32.inc",
+        "x86_avx512_fp32_int8_fp32.inc",
         "x86_avx512_fp32_k2.inc",
         "x86_avx512_fp32_k4.inc",
         "x86_avx512_fp64.inc",
@@ -456,8 +484,12 @@ ynn_cc_library(
     per_arch_srcs = {
         "arm64_neon": [
             "arm64_neon_fp32.cc",
+            "arm64_neon_fp32_int8_fp32.cc",
             "arm64_neon_fp64.cc",
             "arm64_neon_bf16_bf16_fp32.cc",
+        ],
+        "arm64_sve": [
+            "arm64_sve_fp32_int8_fp32.cc",
         ],
         "arm64_neonfp8dot4": [
             "arm64_neonfp8dot4_fp8_e4m3_fp8_e4m3_fp32.cc",
@@ -509,6 +541,7 @@ ynn_cc_library(
         "x86_avx2_fma3": [
             "x86_avx2_fma3_bf16_bf16_fp32.cc",
             "x86_avx2_fma3_bf16_bf16_fp32_k1.cc",
+            "x86_avx2_fma3_fp32_int8_fp32.cc",
             "x86_avx2_fma3_fp32_k2.cc",
             "x86_avx2_fma3_fp32_k8.cc",
         ],
@@ -517,6 +550,7 @@ ynn_cc_library(
             "x86_avx512_bf16_bf16_fp32_k1.cc",
             "x86_avx512_fp16_fp16_fp32.cc",
             "x86_avx512_fp32.cc",
+            "x86_avx512_fp32_int8_fp32.cc",
             "x86_avx512_fp64.cc",
             "x86_avx512_fp32_k2.cc",
             "x86_avx512_fp32_k4.cc",

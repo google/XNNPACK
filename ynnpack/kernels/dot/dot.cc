@@ -196,6 +196,21 @@ void dot_fp32_1xNx1_1x1x1(size_t m, size_t n, size_t k3, size_t k2, size_t k1,
             static_cast<float*>(c_out));
 }
 
+void dot_fp32_int8_fp32_1xNx1_1x1x1(size_t m, size_t n, size_t k3, size_t k2,
+                                    size_t k1, size_t a_stride_m,
+                                    size_t a_stride_k3, size_t a_stride_k2,
+                                    const void* a, size_t b_stride_k3,
+                                    size_t b_stride_k2, size_t b_stride_k1,
+                                    const void* b, size_t c_in_stride_m,
+                                    const void* c_in, size_t c_out_stride_m,
+                                    void* c_out, dot_kernel_state* /*state*/) {
+  dot_1x1x1(m, n, k3, k2, k1, a_stride_m, a_stride_k3, a_stride_k2,
+            static_cast<const float*>(a), b_stride_k3, b_stride_k2, b_stride_k1,
+            static_cast<const int8_t*>(b), c_in_stride_m,
+            static_cast<const float*>(c_in), c_out_stride_m,
+            static_cast<float*>(c_out));
+}
+
 #ifdef YNN_ENABLE_FP64
 void dot_fp64_1xNx1_1x1x1(size_t m, size_t n, size_t k3, size_t k2, size_t k1,
                           size_t a_stride_m, size_t a_stride_k3,
@@ -543,6 +558,7 @@ dot_kernel get_dot_kernel(const dot_type& type,
     GET_DOT_KERNEL_CASE(double, double, double);
 #endif
     GET_DOT_KERNEL_CASE(float, float, float);
+    GET_DOT_KERNEL_CASE(float, int8_t, float);
     GET_DOT_KERNEL_CASE(half, half, float);
     GET_DOT_KERNEL_CASE(bfloat16, bfloat16, float);
     GET_DOT_KERNEL_CASE(int8_t, int8_t, int32_t);

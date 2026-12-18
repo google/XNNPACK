@@ -37,6 +37,13 @@ static constexpr dot_cost_models neoverse_n1 = {
         /*load_b_cost=*/1.57e-10f,
         /*output_c=*/1.72e-10f,
     },
+    // Ratio (predicted / actual): std=0.144, min=0.544, max=1.262 (n=200)
+    .arm64_neon_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/2.74e-10f,
+        /*load_b_cost=*/2.51e-10f,
+        /*output_c=*/1.80e-10f,
+    },
 #endif  // YNN_ARCH_ARM64_NEON
 #ifdef YNN_ARCH_ARM_NEONDOT
     // Ratio (predicted / actual): std=0.125, min=0.775, max=1.207 (n=120)

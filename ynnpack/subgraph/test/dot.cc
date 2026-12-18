@@ -1072,6 +1072,7 @@ multi_type dot_types[] = {
     multi_type::fp64,
 #endif
     multi_type::fp32,
+    multi_type::fp32_int8_fp32,
     multi_type::fp16,
     multi_type::bf16,
     multi_type::fp16_fp16_fp32,

@@ -170,6 +170,13 @@ static constexpr dot_cost_models redwood_cove = {
         /*load_b_cost=*/1.64e-11f,
         /*output_c=*/1.83e-11f,
     },
+    // Ratio (predicted / actual): std=0.132, min=0.430, max=1.237 (n=260)
+    .x86_avx512_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/2.20e-10f,
+        /*load_b_cost=*/2.99e-11f,
+        /*output_c=*/1.80e-11f,
+    },
     // Ratio (predicted / actual): std=0.109, min=0.753, max=1.208 (n=140)
     .x86_avx512_fp32_k2 = {
         /*block_overhead=*/3.25e-10f,
@@ -264,6 +271,13 @@ static constexpr dot_cost_models redwood_cove = {
         /*load_a_cost=*/2.56e-10f,
         /*load_b_cost=*/3.37e-11f,
         /*output_c=*/3.15e-11f,
+    },
+    // Ratio (predicted / actual): std=0.080, min=0.683, max=1.198 (n=120)
+    .x86_avx2_fma3_fp32_int8_fp32 = {
+        /*block_overhead=*/9.47e-10f,
+        /*load_a_cost=*/2.04e-10f,
+        /*load_b_cost=*/3.35e-11f,
+        /*output_c=*/3.22e-11f,
     },
     // Ratio (predicted / actual): std=0.048, min=0.927, max=1.125 (n=40)
     .x86_avx2_fma3_fp32_k8 = {
