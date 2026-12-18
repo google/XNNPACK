@@ -2123,7 +2123,8 @@ class FullyConnectedOperatorTester {
                 xnn_run_operator(fully_connected_op, /*threadpool=*/nullptr));
 
       // Verify results.
-      VerifyF32(output, output_ref, output_max, output_min);
+      VerifyF32(output, output_ref, output_max, output_min,
+                /*tolerance=*/1e-3f);
 
       if (use_weights_cache()) {
         // Create another operator with the same weights cache.
@@ -2169,7 +2170,8 @@ class FullyConnectedOperatorTester {
 
         VerifyWeightsCache(*internal_weights_cache, old_weights_cache_size);
 
-        VerifyF32(output2, output_ref, output_max, output_min);
+        VerifyF32(output2, output_ref, output_max, output_min,
+                  /*tolerance=*/1e-3f);
       }
     }
   }

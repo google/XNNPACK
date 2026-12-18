@@ -28,6 +28,28 @@ namespace {
 
 
 #if XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+  static void qd8_f16_qc2w_gemm_minmax_ukernel_1x64c4__hvx(benchmark::State& state) {
+    GEMMBenchmark(state,
+      xnn_qd8_f16_qc2w_gemm_minmax_ukernel_1x64c4__hvx,
+      xnn_init_f16_minmax_scalar_params,
+      xnn_pack_qd8_qc2w_gemm_goi_w,
+      /*mr=*/1, /*nr=*/64, /*kr=*/4, /*sr=*/1,
+      /*arch_flags=*/xnn_arch_hvx);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qc2w_gemm_minmax_ukernel_1x64c4__hvx)
+
+  static void qd8_f16_qc2w_gemm_minmax_ukernel_4x64c4__hvx(benchmark::State& state) {
+    GEMMBenchmark(state,
+      xnn_qd8_f16_qc2w_gemm_minmax_ukernel_4x64c4__hvx,
+      xnn_init_f16_minmax_scalar_params,
+      xnn_pack_qd8_qc2w_gemm_goi_w,
+      /*mr=*/4, /*nr=*/64, /*kr=*/4, /*sr=*/1,
+      /*arch_flags=*/xnn_arch_hvx);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qc2w_gemm_minmax_ukernel_4x64c4__hvx)
+
   static void qd8_f16_qc2w_gemm_minmax_ukernel_1x128c4__hvx(benchmark::State& state) {
     GEMMBenchmark(state,
       xnn_qd8_f16_qc2w_gemm_minmax_ukernel_1x128c4__hvx,
@@ -1287,6 +1309,20 @@ BENCHMARK_GEMM(qd8_f16_qc2w_gemm_minmax_ukernel_4x4__scalar)
 
   BENCHMARK_GEMM(qd8_f16_qc2w_gemm_minmax_ukernel_8x16c4__neondotfp16arith)
 #endif  // XNN_ENABLE_ARM_DOTPROD && XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
+
+
+#if XNN_ENABLE_HMX && XNN_ARCH_HEXAGON
+  static void qd8_f16_qc2w_gemm_minmax_ukernel_32x64c4__hmx(benchmark::State& state) {
+    GEMMBenchmark(state,
+      xnn_qd8_f16_qc2w_gemm_minmax_ukernel_32x64c4__hmx,
+      xnn_init_f16_minmax_scalar_params,
+      xnn_pack_qd8_qc2w_gemm_goi_w,
+      /*mr=*/32, /*nr=*/64, /*kr=*/4, /*sr=*/1,
+      /*arch_flags=*/xnn_arch_hmx);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qc2w_gemm_minmax_ukernel_32x64c4__hmx)
+#endif  // XNN_ENABLE_HMX && XNN_ARCH_HEXAGON
 
 
 }  // namespace

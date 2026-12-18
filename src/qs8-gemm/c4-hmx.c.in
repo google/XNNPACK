@@ -5,19 +5,23 @@
 
 $assert MR == 32
 $assert NR == 64
-$assert DATATYPE in ["QC8", "QS8_QC4", "QD8_F32", "QC4_F32"]
-$IS_QD8 = DATATYPE in ["QD8_F32", "QC4_F32"]
+$assert DATATYPE in ["QC8", "QS8_QC4", "QD8_F32", "QC4_F32", "QC2_F32", "QC2_F16"]
+$IS_QD8 = DATATYPE in ["QD8_F32", "QC4_F32", "QC2_F32", "QC2_F16"]
 $IS_QC4 = DATATYPE in ["QS8_QC4", "QC4_F32"]
+$IS_QC2 = DATATYPE in ["QC2_F32", "QC2_F16"]
+$IS_F16 = DATATYPE in ["QC2_F16"]
 $assert (not REQUANTIZATION) if IS_QD8 else (REQUANTIZATION == "FP32")
-$DATATYPE_SPEC = {"QC8": "qs8_qc8w", "QS8_QC4": "qs8_qc4w", "QD8_F32": "qd8_f32_qc8w", "QC4_F32": "qd8_f32_qc4w"}[DATATYPE]
-$WGT_SUFFIX = "n" if IS_QC4 else "b"
-$WGT_TILE_BYTES = 512 if IS_QC4 else 1024
-$WGT_TILE_VECS = 4 if IS_QC4 else 8
-$K_STEP = 8 if IS_QC4 else 4
-$LOG2_K_STEP = 3 if IS_QC4 else 2
-$OUT_T = "float" if IS_QD8 else "int8_t"
+$DATATYPE_SPEC = {"QC8": "qs8_qc8w", "QS8_QC4": "qs8_qc4w", "QD8_F32": "qd8_f32_qc8w", "QC4_F32": "qd8_f32_qc4w", "QC2_F32": "qd8_f32_qc2w", "QC2_F16": "qd8_f16_qc2w"}[DATATYPE]
+$WGT_SUFFIX = "c" if IS_QC2 else ("n" if IS_QC4 else "b")
+$WGT_TILE_BYTES = 256 if IS_QC2 else (512 if IS_QC4 else 1024)
+$WGT_TILE_VECS = 2 if IS_QC2 else (4 if IS_QC4 else 8)
+$K_STEP = 16 if IS_QC2 else (8 if IS_QC4 else 4)
+$LOG2_K_STEP = 4 if IS_QC2 else (3 if IS_QC4 else 2)
+$HEADER_BYTES = 512 if IS_QC2 else 256
+$EXTRA_ROWS_256B = 4 if IS_QC2 else 3
+$OUT_T = "xnn_float16" if IS_F16 else ("float" if IS_QD8 else "int8_t")
 $REQUANTIZATION_SPEC = "" if IS_QD8 else ("_" + REQUANTIZATION.lower())
-$PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8_QC4": "union xnn_qs8_qc8w_conv_minmax_params", "QD8_F32": "struct xnn_f32_minmax_params", "QC4_F32": "struct xnn_f32_qc4w_minmax_params"}[DATATYPE]
+$PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8_QC4": "union xnn_qs8_qc8w_conv_minmax_params", "QD8_F32": "struct xnn_f32_minmax_params", "QC4_F32": "struct xnn_f32_qc4w_minmax_params", "QC2_F32": "struct xnn_f32_minmax_params", "QC2_F16": "struct xnn_f16_minmax_params"}[DATATYPE]
 
 #include <HAP_compute_res.h>
 #include <HAP_power.h>
@@ -574,11 +578,22 @@ $if IS_QD8:
                                      const void* w_weights, size_t num_rows,
                                      size_t total_vecs) {
     const HVX_UVector* w_vec = (const HVX_UVector*) w_weights;
-    for (size_t r = 0; r < num_rows; ++r) {
-      dst_wgt0[r] = w_vec[0];
-      dst_wgt1[r] = w_vec[1];
-      w_vec += 2;
-    }
+    $if IS_QC2:
+      // XNNPACK `qd8_qc2w` stores unsigned crumbs (`s2 ^ 2`); XOR with 0xAA to
+      // restore signed 2-bit two's-complement weights (`[-2, 1]`) for HMX
+      // `weight.c`.
+      const HVX_Vector v0xaa = Q6_Vb_vsplat_R((int8_t) 0xAA);
+      for (size_t r = 0; r < num_rows; ++r) {
+        dst_wgt0[r] = Q6_V_vxor_VV(w_vec[0], v0xaa);
+        dst_wgt1[r] = Q6_V_vxor_VV(w_vec[1], v0xaa);
+        w_vec += 2;
+      }
+    $else:
+      for (size_t r = 0; r < num_rows; ++r) {
+        dst_wgt0[r] = w_vec[0];
+        dst_wgt1[r] = w_vec[1];
+        w_vec += 2;
+      }
     const HVX_Vector vzero = Q6_V_vzero();
     for (size_t r = num_rows; r < total_vecs; ++r) {
       dst_wgt0[r] = vzero;
@@ -593,6 +608,12 @@ $if IS_QD8:
       const void* w_weights, size_t num_rows, size_t total_vecs) {
     if XNN_LIKELY(used_dma) {
       xnn_dma_wait_desc(&slot->dma_descs[buf_idx][1]);
+      $if IS_QC2:
+        const HVX_Vector v0xaa = Q6_Vb_vsplat_R((int8_t) 0xAA);
+        for (size_t r = 0; r < num_rows; ++r) {
+          dst_wgt0[r] = Q6_V_vxor_VV(dst_wgt0[r], v0xaa);
+          dst_wgt1[r] = Q6_V_vxor_VV(dst_wgt1[r], v0xaa);
+        }
       if (num_rows < total_vecs) {
         const HVX_Vector vzero = Q6_V_vzero();
         for (size_t r = num_rows; r < total_vecs; ++r) {
@@ -841,6 +862,8 @@ $if IS_QD8:
   static XNN_INLINE void xnn_dequantize_and_store_row_qd8(
       ${OUT_T}* c_row, size_t nc, HVX_Vector vhmx0, HVX_Vector vhmx1,
       HVX_Vector vneg_ksum0, HVX_Vector vneg_ksum1,
+      $if IS_QC2:
+        size_t kc, float row_sum, HVX_Vector vkzp0, HVX_Vector vkzp1,
       const struct xnn_qd8_quantization_params* qparams, HVX_Vector vw_scale0,
       HVX_Vector vw_scale1, HVX_Vector vbias0, HVX_Vector vbias1,
       HVX_Vector vmin, HVX_Vector vmax) {
@@ -848,31 +871,65 @@ $if IS_QD8:
         Q6_V_vsplat_R((int32_t) qparams->zero_point + 128);
     const HVX_Vector vinput_scale =
         Q6_V_vsplat_R(float_as_uint32(qparams->inv_scale));
+    $if IS_QC2:
+      const HVX_Vector vkc_izp_less_row_sum = Q6_V_vsplat_R(
+          float_as_uint32((float) kc * (float) qparams->zero_point - row_sum));
 
-    const HVX_Vector vacc0 =
-        Q6_Vw_vadd_VwVw(vhmx0, xnn_mul_s32(vneg_ksum0, vzp_adj));
-    HVX_Vector vout0 = xnn_mul_f32(xnn_cvt_f32_s32(vacc0), vinput_scale);
+      const HVX_Vector vacc0 =
+          Q6_Vw_vadd_VwVw(vhmx0, xnn_mul_s32(vneg_ksum0, vzp_adj));
+      HVX_Vector vout0 =
+          xnn_fmadd_f32(vkzp0, vkc_izp_less_row_sum, xnn_cvt_f32_s32(vacc0));
+      vout0 = xnn_mul_f32(vout0, vinput_scale);
+    $else:
+      const HVX_Vector vacc0 =
+          Q6_Vw_vadd_VwVw(vhmx0, xnn_mul_s32(vneg_ksum0, vzp_adj));
+      HVX_Vector vout0 = xnn_mul_f32(xnn_cvt_f32_s32(vacc0), vinput_scale);
     vout0 = xnn_fmadd_f32(vout0, vw_scale0, vbias0);
     vout0 = xnn_min_f32(xnn_max_f32(vout0, vmin), vmax);
 
     if XNN_LIKELY(nc >= 64) {
-      const HVX_Vector vacc1 =
-          Q6_Vw_vadd_VwVw(vhmx1, xnn_mul_s32(vneg_ksum1, vzp_adj));
-      HVX_Vector vout1 = xnn_mul_f32(xnn_cvt_f32_s32(vacc1), vinput_scale);
+      $if IS_QC2:
+        const HVX_Vector vacc1 =
+            Q6_Vw_vadd_VwVw(vhmx1, xnn_mul_s32(vneg_ksum1, vzp_adj));
+        HVX_Vector vout1 =
+            xnn_fmadd_f32(vkzp1, vkc_izp_less_row_sum, xnn_cvt_f32_s32(vacc1));
+        vout1 = xnn_mul_f32(vout1, vinput_scale);
+      $else:
+        const HVX_Vector vacc1 =
+            Q6_Vw_vadd_VwVw(vhmx1, xnn_mul_s32(vneg_ksum1, vzp_adj));
+        HVX_Vector vout1 = xnn_mul_f32(xnn_cvt_f32_s32(vacc1), vinput_scale);
       vout1 = xnn_fmadd_f32(vout1, vw_scale1, vbias1);
       vout1 = xnn_min_f32(xnn_max_f32(vout1, vmin), vmax);
-      *((HVX_UVector*) c_row) = vout0;
-      *((HVX_UVector*) (c_row + 32)) = vout1;
+      $if IS_F16:
+        *((HVX_UVector*) c_row) = xnn_cvt_f16_f32_f32(vout0, vout1);
+      $else:
+        *((HVX_UVector*) c_row) = vout0;
+        *((HVX_UVector*) (c_row + 32)) = vout1;
     } else if (nc > 32) {
-      const HVX_Vector vacc1 =
-          Q6_Vw_vadd_VwVw(vhmx1, xnn_mul_s32(vneg_ksum1, vzp_adj));
-      HVX_Vector vout1 = xnn_mul_f32(xnn_cvt_f32_s32(vacc1), vinput_scale);
+      $if IS_QC2:
+        const HVX_Vector vacc1 =
+            Q6_Vw_vadd_VwVw(vhmx1, xnn_mul_s32(vneg_ksum1, vzp_adj));
+        HVX_Vector vout1 =
+            xnn_fmadd_f32(vkzp1, vkc_izp_less_row_sum, xnn_cvt_f32_s32(vacc1));
+        vout1 = xnn_mul_f32(vout1, vinput_scale);
+      $else:
+        const HVX_Vector vacc1 =
+            Q6_Vw_vadd_VwVw(vhmx1, xnn_mul_s32(vneg_ksum1, vzp_adj));
+        HVX_Vector vout1 = xnn_mul_f32(xnn_cvt_f32_s32(vacc1), vinput_scale);
       vout1 = xnn_fmadd_f32(vout1, vw_scale1, vbias1);
       vout1 = xnn_min_f32(xnn_max_f32(vout1, vmin), vmax);
-      *((HVX_UVector*) c_row) = vout0;
-      Q6_V_vstu_variable(c_row + 32, (nc - 32) * sizeof(float), vout1);
+      $if IS_F16:
+        Q6_V_vstu_variable(c_row, nc * sizeof(uint16_t),
+                           xnn_cvt_f16_f32_f32(vout0, vout1));
+      $else:
+        *((HVX_UVector*) c_row) = vout0;
+        Q6_V_vstu_variable(c_row + 32, (nc - 32) * sizeof(float), vout1);
     } else {
-      Q6_V_vstu_variable(c_row, nc * sizeof(float), vout0);
+      $if IS_F16:
+        Q6_V_vstu_variable(c_row, nc * sizeof(uint16_t),
+                           xnn_cvt_f16_f32(vout0));
+      $else:
+        Q6_V_vstu_variable(c_row, nc * sizeof(float), vout0);
     }
   }
 
@@ -949,11 +1006,19 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_hvx_fallback(
     size_t cn_stride,
     $if IS_QD8:
       const ${PARAMS_TYPE}* restrict params,
+      $if IS_QC2:
+        const float* row_sum,
       const struct xnn_qd8_quantization_params* restrict quantization_params) {
     $else:
       const ${PARAMS_TYPE}* restrict params) {
-  kc = round_up_po2(kc, 4);
-  $if IS_QD8:
+  $if not IS_QC2:
+    kc = round_up_po2(kc, 4);
+  $if IS_F16:
+    const HVX_Vector vmin = Q6_V_vsplat_R(
+        float_as_uint32(xnn_float16_to_float(params->scalar.min)));
+    const HVX_Vector vmax = Q6_V_vsplat_R(
+        float_as_uint32(xnn_float16_to_float(params->scalar.max)));
+  $elif IS_QD8:
     const HVX_Vector vmin = Q6_V_vsplat_R(float_as_uint32(params->scalar.min));
     const HVX_Vector vmax = Q6_V_vsplat_R(float_as_uint32(params->scalar.max));
   $else:
@@ -972,7 +1037,9 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_hvx_fallback(
     #endif
     const HVX_Vector voutput_min = Q6_Vb_vsplat_R(params->fp32_scalar.output_min);
     const HVX_Vector voutput_max = Q6_Vb_vsplat_R(params->fp32_scalar.output_max);
-  $if IS_QC4:
+  $if IS_QC2:
+    const HVX_Vector vmask03 = Q6_Vb_vsplat_R(0x03);
+  $elif IS_QC4:
     const HVX_Vector vmask = Q6_Vb_vsplat_R(0xF0);
 
   do {
@@ -980,6 +1047,11 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_hvx_fallback(
     const HVX_Vector vinit1 =
         *((const HVX_UVector*) ((const int32_t*) w + 32));
     w = (const int32_t*) w + 64;
+    $if IS_QC2:
+      const HVX_Vector vkzp0 = *((const HVX_UVector*) w);
+      const HVX_Vector vkzp1 =
+          *((const HVX_UVector*) ((const float*) w + 32));
+      w = (const float*) w + 64;
 
     const void* w_panel = w;
     for (size_t m = 0; m < mr; ++m) {
@@ -994,7 +1066,71 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_hvx_fallback(
         HVX_Vector vacc1 = vinit1;
 
       size_t k = kc;
-      $if IS_QC4:
+      $if IS_QC2:
+        for (; k >= 16; k -= 16) {
+          const int32_t ra0 = unaligned_load_s32(a_row);
+          const int32_t ra1 = unaligned_load_s32(a_row + 4);
+          const int32_t ra2 = unaligned_load_s32(a_row + 8);
+          const int32_t ra3 = unaligned_load_s32(a_row + 12);
+          a_row += 16;
+
+          const HVX_Vector vbb0 = *((const HVX_UVector*) w_ptr);
+          const HVX_Vector vbb1 = *((const HVX_UVector*) (w_ptr + 128));
+          w_ptr += 256;
+
+          vacc0 = Q6_Vw_vrmpyacc_VwVubRb(vacc0, Q6_V_vand_VV(vbb0, vmask03), ra0);
+          vacc1 = Q6_Vw_vrmpyacc_VwVubRb(vacc1, Q6_V_vand_VV(vbb1, vmask03), ra0);
+          vacc0 = Q6_Vw_vrmpyacc_VwVubRb(
+              vacc0, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb0, 2), vmask03), ra1);
+          vacc1 = Q6_Vw_vrmpyacc_VwVubRb(
+              vacc1, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb1, 2), vmask03), ra1);
+          vacc0 = Q6_Vw_vrmpyacc_VwVubRb(
+              vacc0, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb0, 4), vmask03), ra2);
+          vacc1 = Q6_Vw_vrmpyacc_VwVubRb(
+              vacc1, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb1, 4), vmask03), ra2);
+          vacc0 = Q6_Vw_vrmpyacc_VwVubRb(
+              vacc0, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb0, 6), vmask03), ra3);
+          vacc1 = Q6_Vw_vrmpyacc_VwVubRb(
+              vacc1, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb1, 6), vmask03), ra3);
+        }
+        if (k != 0) {
+          const HVX_Vector vbb0 = *((const HVX_UVector*) w_ptr);
+          const HVX_Vector vbb1 = *((const HVX_UVector*) (w_ptr + 128));
+          w_ptr += 256;
+
+          const uint32_t m0 =
+              (k >= 4) ? UINT32_MAX : (UINT32_MAX >> ((4 - k) * 8));
+          const int32_t ra0 = (int32_t) (unaligned_load_u32(a_row) & m0);
+          vacc0 = Q6_Vw_vrmpyacc_VwVubRb(vacc0, Q6_V_vand_VV(vbb0, vmask03), ra0);
+          vacc1 = Q6_Vw_vrmpyacc_VwVubRb(vacc1, Q6_V_vand_VV(vbb1, vmask03), ra0);
+          if (k > 4) {
+            const uint32_t m1 =
+                (k >= 8) ? UINT32_MAX : (UINT32_MAX >> ((8 - k) * 8));
+            const int32_t ra1 = (int32_t) (unaligned_load_u32(a_row + 4) & m1);
+            vacc0 = Q6_Vw_vrmpyacc_VwVubRb(
+                vacc0, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb0, 2), vmask03), ra1);
+            vacc1 = Q6_Vw_vrmpyacc_VwVubRb(
+                vacc1, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb1, 2), vmask03), ra1);
+          }
+          if (k > 8) {
+            const uint32_t m2 =
+                (k >= 12) ? UINT32_MAX : (UINT32_MAX >> ((12 - k) * 8));
+            const int32_t ra2 = (int32_t) (unaligned_load_u32(a_row + 8) & m2);
+            vacc0 = Q6_Vw_vrmpyacc_VwVubRb(
+                vacc0, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb0, 4), vmask03), ra2);
+            vacc1 = Q6_Vw_vrmpyacc_VwVubRb(
+                vacc1, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb1, 4), vmask03), ra2);
+          }
+          if (k > 12) {
+            const uint32_t m3 = UINT32_MAX >> ((16 - k) * 8);
+            const int32_t ra3 = (int32_t) (unaligned_load_u32(a_row + 12) & m3);
+            vacc0 = Q6_Vw_vrmpyacc_VwVubRb(
+                vacc0, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb0, 6), vmask03), ra3);
+            vacc1 = Q6_Vw_vrmpyacc_VwVubRb(
+                vacc1, Q6_V_vand_VV(Q6_Vuw_vlsr_VuwR(vbb1, 6), vmask03), ra3);
+          }
+        }
+      $elif IS_QC4:
         for (; k >= 8; k -= 8) {
           const HVX_Vector va0123 = Q6_V_vsplat_R(unaligned_load_s32(a_row));
           const HVX_Vector va4567 = Q6_V_vsplat_R(unaligned_load_s32(a_row + 4));
@@ -1056,23 +1192,54 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_hvx_fallback(
             *((const HVX_UVector*) ((const float*) w_ptr + 96));
         const HVX_Vector vinput_scale =
             Q6_V_vsplat_R(float_as_uint32(quantization_params[m].inv_scale));
-        HVX_Vector vout0 = xnn_mul_f32(xnn_cvt_f32_s32(vacc0), vinput_scale);
+        $if IS_QC2:
+          const HVX_Vector vtwo_row_sum =
+              Q6_V_vsplat_R(float_as_uint32(2.0f * row_sum[m]));
+          const HVX_Vector vkc_izp_less_row_sum = Q6_V_vsplat_R(float_as_uint32(
+              (float) kc * (float) quantization_params[m].zero_point -
+              row_sum[m]));
+          HVX_Vector vout0 = xnn_sub_f32(xnn_cvt_f32_s32(vacc0), vtwo_row_sum);
+          vout0 = xnn_fmadd_f32(vkzp0, vkc_izp_less_row_sum, vout0);
+          vout0 = xnn_mul_f32(vout0, vinput_scale);
+        $else:
+          HVX_Vector vout0 = xnn_mul_f32(xnn_cvt_f32_s32(vacc0), vinput_scale);
         vout0 = xnn_fmadd_f32(vout0, vscale0, vbias0);
         vout0 = xnn_min_f32(xnn_max_f32(vout0, vmin), vmax);
         if (nc >= 64) {
-          HVX_Vector vout1 = xnn_mul_f32(xnn_cvt_f32_s32(vacc1), vinput_scale);
+          $if IS_QC2:
+            HVX_Vector vout1 = xnn_sub_f32(xnn_cvt_f32_s32(vacc1), vtwo_row_sum);
+            vout1 = xnn_fmadd_f32(vkzp1, vkc_izp_less_row_sum, vout1);
+            vout1 = xnn_mul_f32(vout1, vinput_scale);
+          $else:
+            HVX_Vector vout1 = xnn_mul_f32(xnn_cvt_f32_s32(vacc1), vinput_scale);
           vout1 = xnn_fmadd_f32(vout1, vscale1, vbias1);
           vout1 = xnn_min_f32(xnn_max_f32(vout1, vmin), vmax);
-          *((HVX_UVector*) c_row) = vout0;
-          *((HVX_UVector*) (c_row + 32)) = vout1;
+          $if IS_F16:
+            *((HVX_UVector*) c_row) = xnn_cvt_f16_f32_f32(vout0, vout1);
+          $else:
+            *((HVX_UVector*) c_row) = vout0;
+            *((HVX_UVector*) (c_row + 32)) = vout1;
         } else if (nc > 32) {
-          HVX_Vector vout1 = xnn_mul_f32(xnn_cvt_f32_s32(vacc1), vinput_scale);
+          $if IS_QC2:
+            HVX_Vector vout1 = xnn_sub_f32(xnn_cvt_f32_s32(vacc1), vtwo_row_sum);
+            vout1 = xnn_fmadd_f32(vkzp1, vkc_izp_less_row_sum, vout1);
+            vout1 = xnn_mul_f32(vout1, vinput_scale);
+          $else:
+            HVX_Vector vout1 = xnn_mul_f32(xnn_cvt_f32_s32(vacc1), vinput_scale);
           vout1 = xnn_fmadd_f32(vout1, vscale1, vbias1);
           vout1 = xnn_min_f32(xnn_max_f32(vout1, vmin), vmax);
-          *((HVX_UVector*) c_row) = vout0;
-          Q6_V_vstu_variable(c_row + 32, (nc - 32) * sizeof(float), vout1);
+          $if IS_F16:
+            Q6_V_vstu_variable(c_row, nc * sizeof(uint16_t),
+                               xnn_cvt_f16_f32_f32(vout0, vout1));
+          $else:
+            *((HVX_UVector*) c_row) = vout0;
+            Q6_V_vstu_variable(c_row + 32, (nc - 32) * sizeof(float), vout1);
         } else {
-          Q6_V_vstu_variable(c_row, nc * sizeof(float), vout0);
+          $if IS_F16:
+            Q6_V_vstu_variable(c_row, nc * sizeof(uint16_t),
+                               xnn_cvt_f16_f32(vout0));
+          $else:
+            Q6_V_vstu_variable(c_row, nc * sizeof(float), vout0);
         }
       $else:
         xnn_requantize_and_store_row_qs8(
@@ -1131,6 +1298,8 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
     ${OUT_T}* restrict c, size_t cm_stride, size_t cn_stride,
     $if IS_QD8:
       const ${PARAMS_TYPE}* restrict params,
+      $if IS_QC2:
+        const float* row_sum,
       const struct xnn_qd8_quantization_params* restrict quantization_params) {
     $else:
       const ${PARAMS_TYPE}* restrict params) {
@@ -1141,7 +1310,12 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
   HVX_Vector* vtcm_out = slot->vtcm_out;
   HVX_Vector* vtcm_acc = slot->vtcm_acc;
 
-  $if IS_QD8:
+  $if IS_F16:
+    const HVX_Vector vmin = Q6_V_vsplat_R(
+        float_as_uint32(xnn_float16_to_float(params->scalar.min)));
+    const HVX_Vector vmax = Q6_V_vsplat_R(
+        float_as_uint32(xnn_float16_to_float(params->scalar.max)));
+  $elif IS_QD8:
     const HVX_Vector vmin = Q6_V_vsplat_R(float_as_uint32(params->scalar.min));
     const HVX_Vector vmax = Q6_V_vsplat_R(float_as_uint32(params->scalar.max));
   $else:
@@ -1169,14 +1343,14 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
       const uint32_t act_ctrl = (uint32_t) (num_k_tiles * 2048) - 1;
       const uint32_t wgt_ctrl =
           (uint32_t) (num_k_tiles * ${WGT_TILE_BYTES}) - 1;
-      const size_t panel_bytes = (num_rows + 3) * 256;
+      const size_t panel_bytes = (num_rows + ${EXTRA_ROWS_256B}) * 256;
 
       size_t cur_dma_slot = 0;
       HVX_Vector* cur_wgt0 = vtcm_wgt;
       HVX_Vector* cur_wgt1 = cur_wgt0 + half_panel_vecs;
       bool cur_used_dma = xnn_dma_submit_wgt_2d(
           &slot->dma_descs[0][0], &slot->dma_descs[0][1], cur_wgt0, cur_wgt1,
-          (const uint8_t*) w + 256, num_rows);
+          (const uint8_t*) w + ${HEADER_BYTES}, num_rows);
 
       xnn_pack_act_qs8_to_qu8_cm_32rows(vtcm_act0, a, a_stride, mr,
                                         /*k_offset=*/0, kc);
@@ -1192,7 +1366,7 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
           next_used_dma = xnn_dma_submit_wgt_2d(
               &slot->dma_descs[next_dma_slot][0],
               &slot->dma_descs[next_dma_slot][1], next_wgt0, next_wgt1,
-              (const uint8_t*) w + panel_bytes + 256, num_rows);
+              (const uint8_t*) w + panel_bytes + ${HEADER_BYTES}, num_rows);
         }
 
         const HVX_Vector vpacked_b0 = *((const HVX_UVector*) w);
@@ -1204,8 +1378,13 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
         $else:
           const HVX_Vector vneg_ksum0 = vpacked_b0;
           const HVX_Vector vneg_ksum1 = vpacked_b1;
+        $if IS_QC2:
+          const HVX_Vector vkzp0 =
+              *((const HVX_UVector*) ((const float*) w + 64));
+          const HVX_Vector vkzp1 =
+              *((const HVX_UVector*) ((const float*) w + 96));
 
-        const void* w_weights = (const uint8_t*) w + 256;
+        const void* w_weights = (const uint8_t*) w + ${HEADER_BYTES};
         const float* w_tail = (const float*) ((const uint8_t*) w_weights +
                                               num_rows * 256);
         const HVX_Vector vw_scale0 = *((const HVX_UVector*) w_tail);
@@ -1233,12 +1412,16 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
           ${OUT_T}* c_row = (${OUT_T}*) ((uintptr_t) c + m_base * cm_stride);
           xnn_dequantize_and_store_row_qd8(
               c_row, step_nc, vhmx0_0, vhmx1_0, vneg_ksum0, vneg_ksum1,
+              $if IS_QC2:
+                kc, row_sum[m_base], vkzp0, vkzp1,
               &quantization_params[m_base], vw_scale0, vw_scale1, vbias0,
               vbias1, vmin, vmax);
           if (m_base + 1 < mr) {
             c_row = (${OUT_T}*) ((uintptr_t) c_row + cm_stride);
             xnn_dequantize_and_store_row_qd8(
                 c_row, step_nc, vhmx0_1, vhmx1_1, vneg_ksum0, vneg_ksum1,
+                $if IS_QC2:
+                  kc, row_sum[m_base + 1], vkzp0, vkzp1,
                 &quantization_params[m_base + 1], vw_scale0, vw_scale1, vbias0,
                 vbias1, vmin, vmax);
           }
@@ -1261,7 +1444,7 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
       size_t cur_buf = 0;
       bool cur_used_dma = xnn_dma_submit_wgt_2d(
           &slot->dma_descs[0][0], &slot->dma_descs[0][1], vtcm_wgt,
-          vtcm_wgt + first_half_vecs, (const uint8_t*) w + 256,
+          vtcm_wgt + first_half_vecs, (const uint8_t*) w + ${HEADER_BYTES},
           first_chunk_rows);
 
       if (prepack_all_act) {
@@ -1282,6 +1465,11 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
         const HVX_Vector vpacked_b1 =
             *((const HVX_UVector*) ((const int32_t*) w + 32));
         w = (const int32_t*) w + 64;
+        $if IS_QC2:
+          const HVX_Vector vkzp0 = *((const HVX_UVector*) w);
+          const HVX_Vector vkzp1 =
+              *((const HVX_UVector*) ((const float*) w + 32));
+          w = (const float*) w + 64;
 
         $if IS_QC4:
           const HVX_Vector vneg_ksum0 = Q6_Vw_vasr_VwR(vpacked_b0, 4);
@@ -1322,7 +1510,7 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
             next_used_dma = xnn_dma_submit_wgt_2d(
                 &slot->dma_descs[next_buf][0], &slot->dma_descs[next_buf][1],
                 next_base, next_base + first_half_vecs,
-                (const uint8_t*) w + 768, first_chunk_rows);
+                (const uint8_t*) w + ${512 + HEADER_BYTES}, first_chunk_rows);
           }
 
           const uint8_t* chunk_act0 = vtcm_act0;
@@ -1383,7 +1571,10 @@ static void xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
           ${OUT_T}* c_row = (${OUT_T}*) ((uintptr_t) c + m * cm_stride);
           xnn_dequantize_and_store_row_qd8(
               c_row, step_nc, vtcm_acc[m * 2 + 0], vtcm_acc[m * 2 + 1],
-              vneg_ksum0, vneg_ksum1, &quantization_params[m], vw_scale0,
+              vneg_ksum0, vneg_ksum1,
+              $if IS_QC2:
+                kc, row_sum[m], vkzp0, vkzp1,
+              &quantization_params[m], vw_scale0,
               vw_scale1, vbias0, vbias1, vmin, vmax);
         }
 
@@ -1575,6 +1766,8 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
     size_t cn_stride,
     $if IS_QD8:
       const ${PARAMS_TYPE}* restrict params,
+      $if IS_QC2:
+        const float* row_sum,
       const struct xnn_qd8_quantization_params* restrict quantization_params) {
     $else:
       const ${PARAMS_TYPE}* restrict params) {
@@ -1585,6 +1778,8 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
   assert(a != NULL);
   assert(w != NULL);
   assert(c != NULL);
+  $if IS_QC2:
+    assert(row_sum != NULL);
   $if IS_QD8:
     assert(quantization_params != NULL);
 
@@ -1624,7 +1819,9 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
     xnn_${DATATYPE_SPEC}_gemm_minmax_${MR}x${NR}c4__hmx_impl(
         &xnn_hmx_ctx.slots[slot_idx], &crm_mutex, hold_hmx_outer, mr, nc, kc, a,
         a_stride, w, c, cm_stride, cn_stride,
-        $if IS_QD8:
+        $if IS_QC2:
+          params, row_sum, quantization_params);
+        $elif IS_QD8:
           params, quantization_params);
         $else:
           params);
@@ -1641,7 +1838,9 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
 
   xnn_${DATATYPE_SPEC}_gemm_minmax_hvx_fallback(
       mr, nc, kc, a, a_stride, w, c, cm_stride, cn_stride,
-      $if IS_QD8:
+      $if IS_QC2:
+        params, row_sum, quantization_params);
+      $elif IS_QD8:
         params, quantization_params);
       $else:
         params);
