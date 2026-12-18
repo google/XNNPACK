@@ -27,6 +27,7 @@
 #include "src/xnnpack/isa-checks.h"
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/operator.h"
+#include "src/xnnpack/pack-lh.h"
 #include "src/xnnpack/params.h"
 #include "test/operators/fully-connected-operator-tester.h"
 #include <pthreadpool.h>
@@ -4392,3 +4393,35 @@ TEST(FULLY_CONNECTED_NC_PF32,
   EXPECT_EQ(workspace_size, 0u);
 }
 
+TEST(FULLY_CONNECTED_NC_QD8_F16_QC8W,
+     fx_qd8_packed_size_overflow_returns_size_max) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  const struct xnn_pack_lh_config* configs[] = {
+      xnn_init_f16_qdint8_pack_lh_config(),
+      xnn_init_f16_qdint8_row_sums_pack_lh_config(),
+      xnn_init_f32_qdint8_pack_lh_config(),
+      xnn_init_f32_qdint8_row_sums_pack_lh_config(),
+      xnn_init_bf16_qdint8_pack_lh_config(),
+      xnn_init_qp8_pack_lh_config(),
+  };
+  for (const struct xnn_pack_lh_config* config : configs) {
+    ASSERT_NE(config, nullptr);
+    ASSERT_NE(config->size_fn, nullptr);
+    // Overflow in m * per_row_bytes.
+    EXPECT_EQ(config->size_fn(/*m=*/SIZE_MAX / 8, /*k=*/1, /*mr=*/4, /*kr=*/8,
+                              /*sr=*/1),
+              SIZE_MAX);
+    // Overflow in round_up(m, mr).
+    EXPECT_EQ(
+        config->size_fn(/*m=*/SIZE_MAX, /*k=*/1, /*mr=*/4, /*kr=*/8, /*sr=*/1),
+        SIZE_MAX);
+    // Overflow in round_up(k, kr * sr).
+    EXPECT_EQ(
+        config->size_fn(/*m=*/4, /*k=*/SIZE_MAX, /*mr=*/4, /*kr=*/8, /*sr=*/1),
+        SIZE_MAX);
+    // Overflow in per_row_bytes addition.
+    EXPECT_EQ(config->size_fn(/*m=*/4, /*k=*/SIZE_MAX - 7, /*mr=*/4, /*kr=*/8,
+                              /*sr=*/1),
+              SIZE_MAX);
+  }
+}

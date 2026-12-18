@@ -52,9 +52,28 @@ XNN_INLINE static size_t xnn_x8_packq_f32qp8_packed_offset(
 XNN_INLINE static size_t xnn_x8_packq_f32qp8_packed_size(size_t m, size_t k,
                                                          size_t mr_packed,
                                                          size_t kr, size_t sr) {
-  const size_t num_rows = round_up(m, mr_packed) / mr_packed;
+  const size_t num_rows = divide_round_up(m, mr_packed);
 
-  return num_rows * lhs_packed_stride(k, mr_packed, kr, sr);
+  size_t k_internal;
+  if (!xnn_safe_mul(divide_round_up(k, 32), 32, &k_internal)) {
+    return SIZE_MAX;
+  }
+
+  // Assuming the same sizeof() for kai_num_bytes_per_offset and
+  // kai_num_bytes_per_multiplier
+  static const size_t kai_num_bytes_per_multiplier = sizeof(float);
+  static const size_t kai_num_bytes_per_offset = sizeof(int32_t);
+  size_t row_bytes;
+  size_t stride;
+  size_t packed_size;
+  if (!xnn_safe_add(k_internal * sizeof(int8_t),
+                    kai_num_bytes_per_multiplier + kai_num_bytes_per_offset,
+                    &row_bytes) ||
+      !xnn_safe_mul(mr_packed, row_bytes, &stride) ||
+      !xnn_safe_mul(num_rows, stride, &packed_size)) {
+    return SIZE_MAX;
+  }
+  return packed_size;
 }
 
 XNN_INLINE static size_t xnn_x8_packq_f32qp8_gemm_packed_size(

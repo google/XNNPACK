@@ -129,6 +129,13 @@ XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_pack_lh(
 
   const size_t group_size =
       pack_lh_config->size_fn(batch_size, channels, mr_packed, kr, sr);
+  if (group_size == SIZE_MAX) {
+    *output_size_bytes = SIZE_MAX;
+    xnn_log_error(
+        "failed to reshape %s operator: group size overflows size_t",
+        xnn_operator_type_to_string(expected_operator_type));
+    return xnn_status_out_of_memory;
+  }
 
   pack_lh_op->context.pack_lh = (struct pack_lh_context){
       .m = batch_size,

@@ -591,3 +591,27 @@ TEST(BatchMatMulTest, gemv_noop_parallelizes_n) {
     }
   }
 }
+
+TEST(BatchMatMulTest, qd8_packed_lhs_size_overflow_fails) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr));
+  xnn_operator_t batch_matrix_multiply_op = nullptr;
+  const xnn_status status = xnn_create_batch_matrix_multiply_nc_qd8_f32_qc8w(
+      XNN_FLAG_INLINE_LHS_PACKING, &batch_matrix_multiply_op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      batch_matrix_multiply_op, xnn_delete_operator);
+
+  const size_t batch_dims_a[1] = {1};
+  const size_t batch_dims_b[1] = {2};
+  const float scale_b[2] = {1.0f, 1.0f};
+  size_t workspace_size = 0;
+  EXPECT_EQ(
+      xnn_status_out_of_memory,
+      xnn_reshape_batch_matrix_multiply_nc_qd8_f32_qc8w(
+          batch_matrix_multiply_op, 1, batch_dims_a, batch_dims_b,
+          /*m=*/SIZE_MAX / 8, /*k=*/1, /*n=*/1, scale_b, &workspace_size,
+          nullptr));
+}
