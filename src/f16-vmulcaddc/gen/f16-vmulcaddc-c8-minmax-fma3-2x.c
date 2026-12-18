@@ -24,13 +24,17 @@
 void xnn_f16_vmulcaddc_minmax_ukernel_c8__fma3_2x(
     size_t rows,
     size_t channels,
-    const xnn_float16* restrict input,
+    const void* restrict input_ptr,
     size_t input_stride,
-    const xnn_float16* restrict weights,
-    xnn_float16* restrict output,
+    const void* restrict weights_ptr,
+    void* restrict output_ptr,
     size_t output_stride,
-    const struct xnn_f16_minmax_params* restrict params) XNN_OOB_READS
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  const xnn_float16* weights = (const xnn_float16*) weights_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   assert(rows != 0);
   assert(channels != 0);
   assert(channels % sizeof(uint16_t) == 0);

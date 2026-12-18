@@ -23,13 +23,17 @@
 void xnn_f32_vmulcaddc_minmax_ukernel_c4__sse_2x(
     size_t rows,
     size_t channels,
-    const float* restrict input,
+    const void* restrict input_ptr,
     size_t input_stride,
-    const float* restrict weights,
-    float* restrict output,
+    const void* restrict weights_ptr,
+    void* restrict output_ptr,
     size_t output_stride,
-    const struct xnn_f32_minmax_params* restrict params) XNN_OOB_READS
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const float* input = (const float*) input_ptr;
+  const float* weights = (const float*) weights_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(rows != 0);
   assert(channels != 0);
   assert(channels % sizeof(float) == 0);

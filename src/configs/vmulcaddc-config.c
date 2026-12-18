@@ -24,7 +24,7 @@ XNN_INIT_ONCE_GUARD(f32_vmulcaddc);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_VMULCADDC_UKERNEL(ukernel) \
-  (xnn_vmulcaddc_ukernel_fn) ukernel;       \
+  ukernel;       \
   xnn_log_info("Using vmulcaddc microkernel '%s'.", #ukernel);
 
 static void init_f16_vmulcaddc_config(void) {

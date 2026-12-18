@@ -440,14 +440,14 @@ typedef void (*xnn_vmulcaddc_ukernel_fn)(size_t batch, size_t channels,
                                          const void* params);
 
 typedef void (*xnn_f16_vmulcaddc_ukernel_fn)(
-    size_t batch, size_t channels, const xnn_float16* input,
-    size_t input_stride, const xnn_float16* weights, xnn_float16* output,
-    size_t output_stride, const struct xnn_f16_minmax_params* params);
+    size_t batch, size_t channels, const void* input,
+    size_t input_stride, const void* weights, void* output,
+    size_t output_stride, const void* params);
 
 typedef void (*xnn_f32_vmulcaddc_ukernel_fn)(
-    size_t batch, size_t channels, const float* input, size_t input_stride,
-    const float* weights, float* output, size_t output_stride,
-    const struct xnn_f32_minmax_params* params);
+    size_t batch, size_t channels, const void* input, size_t input_stride,
+    const void* weights, void* output, size_t output_stride,
+    const void* params);
 
 // IBILINEAR: Indirect BILINEAR interpolation
 
