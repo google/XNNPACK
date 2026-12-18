@@ -294,6 +294,81 @@ namespace {
 #endif  // XNN_ENABLE_ARM_I8MM && XNN_ARCH_ARM64
 
 
+#if XNN_ENABLE_AVX512VNNIGFNI && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+  static void qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512vnnigfni_prfm(benchmark::State& state) {
+    GEMMBenchmark(state,
+      xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512vnnigfni_prfm,
+      xnn_init_f16_qc4w_minmax_scalar_params,
+      xnn_pack_qs8_qc4w_gemm_goi_w,
+      /*mr=*/1, /*nr=*/16, /*kr=*/8, /*sr=*/1,
+      /*arch_flags=*/xnn_arch_x86_avx512vnnigfni);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512vnnigfni_prfm)
+
+  static void qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512vnnigfni_prfm(benchmark::State& state) {
+    GEMMBenchmark(state,
+      xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512vnnigfni_prfm,
+      xnn_init_f16_qc4w_minmax_scalar_params,
+      xnn_pack_qs8_qc4w_gemm_goi_w,
+      /*mr=*/8, /*nr=*/16, /*kr=*/8, /*sr=*/1,
+      /*arch_flags=*/xnn_arch_x86_avx512vnnigfni);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512vnnigfni_prfm)
+#endif  // XNN_ENABLE_AVX512VNNIGFNI && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+
+
+#if XNN_ENABLE_AVX512VNNI && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+  static void qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512vnni_prfm(benchmark::State& state) {
+    GEMMBenchmark(state,
+      xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512vnni_prfm,
+      xnn_init_f16_qc4w_minmax_scalar_params,
+      xnn_pack_qs8_qc4w_gemm_goi_w,
+      /*mr=*/1, /*nr=*/16, /*kr=*/8, /*sr=*/1,
+      /*arch_flags=*/xnn_arch_x86_avx512vnni);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512vnni_prfm)
+
+  static void qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512vnni_prfm(benchmark::State& state) {
+    GEMMBenchmark(state,
+      xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512vnni_prfm,
+      xnn_init_f16_qc4w_minmax_scalar_params,
+      xnn_pack_qs8_qc4w_gemm_goi_w,
+      /*mr=*/8, /*nr=*/16, /*kr=*/8, /*sr=*/1,
+      /*arch_flags=*/xnn_arch_x86_avx512vnni);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512vnni_prfm)
+#endif  // XNN_ENABLE_AVX512VNNI && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+
+
+#if XNN_ENABLE_AVX512SKX && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+  static void qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512skx_madd_prfm(benchmark::State& state) {
+    GEMMBenchmark(state,
+      xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512skx_madd_prfm,
+      xnn_init_f16_qc4w_minmax_scalar_params,
+      xnn_pack_qs8_qc4uw_gemm_goi_w,
+      /*mr=*/1, /*nr=*/16, /*kr=*/8, /*sr=*/1,
+      /*arch_flags=*/xnn_arch_x86_avx512skx);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512skx_madd_prfm)
+
+  static void qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512skx_madd_prfm(benchmark::State& state) {
+    GEMMBenchmark(state,
+      xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512skx_madd_prfm,
+      xnn_init_f16_qc4w_minmax_scalar_params,
+      xnn_pack_qs8_qc4uw_gemm_goi_w,
+      /*mr=*/8, /*nr=*/16, /*kr=*/8, /*sr=*/1,
+      /*arch_flags=*/xnn_arch_x86_avx512skx);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512skx_madd_prfm)
+#endif  // XNN_ENABLE_AVX512SKX && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+
+
 #if XNN_ENABLE_AVX256VNNIGFNI && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnnigfni(benchmark::State& state) {
     GEMMBenchmark(state,

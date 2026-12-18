@@ -81,46 +81,49 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_2x8c8__avx2_madd(
 
     size_t k = kc;
     while (k >= 32 * sizeof(int8_t)) {
-      const __m256i va0x0 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a0));
-      const __m256i va0x1 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a0 + 8));
-      const __m256i va0x2 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a0 + 16));
-      const __m256i va0x3 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a0 + 24));
-      a0 += 32;
-      const __m256i va1x0 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a1));
-      const __m256i va1x1 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a1 + 8));
-      const __m256i va1x2 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a1 + 16));
-      const __m256i va1x3 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a1 + 24));
-      a1 += 32;
-
       const __m256i vbb01234567x0123456789ABCDEF = _mm256_load_si256(w);
       const __m256i vbb89ABCDEFx0123456789ABCDEF = _mm256_load_si256((const __m256i*) ((const int8_t*) w + 32));
       const __m256i vb01234567x0123 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask);
       const __m256i vb89ABCDEFx0123 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask);
-      const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask0c);
-      const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
-      const __m256i vbs01234567x89AB = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
-      const __m256i vbs89ABCDEFx89AB = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
-      const __m256i vb01234567x89AB = _mm256_and_si256(vbs01234567x89AB, vmask);
-      const __m256i vb89ABCDEFx89AB = _mm256_and_si256(vbs89ABCDEFx89AB, vmask);
-      const __m256i vb01234567xCDEF = _mm256_and_si256(vbs01234567x89AB, vmask0c);
-      const __m256i vb89ABCDEFxCDEF = _mm256_and_si256(vbs89ABCDEFx89AB, vmask0c);
-
+      const __m256i va0x0 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a0));
       vacc0x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc0x0123, vb01234567x0123, va0x0);
       vacc0x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc0x4567, vb89ABCDEFx0123, va0x0);
+      const __m256i va1x0 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a1));
       vacc1x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x0123, vb01234567x0123, va1x0);
       vacc1x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x4567, vb89ABCDEFx0123, va1x0);
+
+      const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask0c);
+      const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
+      const __m256i va0x1 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a0 + 8));
       vacc1x0x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x0x0123, vb01234567x4567, va0x1);
       vacc1x0x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x0x4567, vb89ABCDEFx4567, va0x1);
-      vacc0x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc0x0123, vb01234567x89AB, va0x2);
-      vacc0x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc0x4567, vb89ABCDEFx89AB, va0x2);
+      const __m256i va1x1 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a1 + 8));
       vacc1x1x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x1x0123, vb01234567x4567, va1x1);
       vacc1x1x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x1x4567, vb89ABCDEFx4567, va1x1);
+
+
+      const __m256i vbb_hi01234567 = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
+      const __m256i vbb_hi89ABCDEF = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
+      const __m256i vb01234567x89AB = _mm256_and_si256(vbb_hi01234567, vmask);
+      const __m256i vb89ABCDEFx89AB = _mm256_and_si256(vbb_hi89ABCDEF, vmask);
+      const __m256i va0x2 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a0 + 16));
+      vacc0x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc0x0123, vb01234567x89AB, va0x2);
+      vacc0x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc0x4567, vb89ABCDEFx89AB, va0x2);
+      const __m256i va1x2 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a1 + 16));
       vacc1x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x0123, vb01234567x89AB, va1x2);
       vacc1x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x4567, vb89ABCDEFx89AB, va1x2);
+
+      const __m256i vb01234567xCDEF = _mm256_and_si256(vbb_hi01234567, vmask0c);
+      const __m256i vb89ABCDEFxCDEF = _mm256_and_si256(vbb_hi89ABCDEF, vmask0c);
+      const __m256i va0x3 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a0 + 24));
+      a0 += 32;
       vacc1x0x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x0x0123, vb01234567xCDEF, va0x3);
       vacc1x0x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x0x4567, vb89ABCDEFxCDEF, va0x3);
+      const __m256i va1x3 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a1 + 24));
+      a1 += 32;
       vacc1x1x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x1x0123, vb01234567xCDEF, va1x3);
       vacc1x1x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc1x1x4567, vb89ABCDEFxCDEF, va1x3);
+
       w = (const int8_t*) w + 64;
       k -= 32 * sizeof(int8_t);
     }

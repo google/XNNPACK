@@ -69,9 +69,9 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x4c8__avx_madd_prfm(
     c3 = c2;
   }
 
-  const __m128i vmask = _mm_set1_epi8(0x03);
+  const __m128i vmask03 = _mm_set1_epi8(0x03);
   const __m128i vminus_one = _mm_set1_epi16(-1);
-  XNN_FORCE_REALIZATION(vmask);
+  XNN_FORCE_REALIZATION(vmask03);
   do {
     const int32_t* ksum = (const int32_t*) w;
     w = (const int32_t*) w + 8;
@@ -90,14 +90,14 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x4c8__avx_madd_prfm(
       const __m128i vbb89ABCDEF = _mm_load_si128((const __m128i*) ((const int8_t*) w + 16));
       w = (const int8_t*) w + 32;
 
-      const __m128i vb01234567x0 = _mm_and_si128(vbb01234567, vmask);
-      const __m128i vb89ABCDEFx0 = _mm_and_si128(vbb89ABCDEF, vmask);
-      const __m128i vb01234567x1 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 2), vmask);
-      const __m128i vb89ABCDEFx1 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 2), vmask);
-      const __m128i vb01234567x2 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 4), vmask);
-      const __m128i vb89ABCDEFx2 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 4), vmask);
-      const __m128i vb01234567x3 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 6), vmask);
-      const __m128i vb89ABCDEFx3 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 6), vmask);
+      const __m128i vb01234567x0 = _mm_and_si128(vbb01234567, vmask03);
+      const __m128i vb89ABCDEFx0 = _mm_and_si128(vbb89ABCDEF, vmask03);
+      const __m128i vb01234567x1 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 2), vmask03);
+      const __m128i vb89ABCDEFx1 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 2), vmask03);
+      const __m128i vb01234567x2 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 4), vmask03);
+      const __m128i vb89ABCDEFx2 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 4), vmask03);
+      const __m128i vb01234567x3 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 6), vmask03);
+      const __m128i vb89ABCDEFx3 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 6), vmask03);
 
       xnn_prefetch_to_l1((const int8_t*) w + 896);
 
@@ -205,16 +205,16 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x4c8__avx_madd_prfm(
       const __m128i vbb89ABCDEF = _mm_load_si128((const __m128i*) ((const int8_t*) w + 16));
       w = (const int8_t*) w + 32;
 
-      const __m128i vb01234567x0 = _mm_and_si128(vbb01234567, vmask);
-      const __m128i vb89ABCDEFx0 = _mm_and_si128(vbb89ABCDEF, vmask);
-      const __m128i vb01234567x1 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 2), vmask);
-      const __m128i vb89ABCDEFx1 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 2), vmask);
+      const __m128i vb01234567x0 = _mm_and_si128(vbb01234567, vmask03);
+      const __m128i vb89ABCDEFx0 = _mm_and_si128(vbb89ABCDEF, vmask03);
+      const __m128i vb01234567x1 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 2), vmask03);
+      const __m128i vb89ABCDEFx1 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 2), vmask03);
 
       xnn_prefetch_to_l1((const int8_t*) w + 896);
 
       if (k > 16 * sizeof(int8_t)) {
-        const __m128i vb01234567x2 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 4), vmask);
-        const __m128i vb89ABCDEFx2 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 4), vmask);
+        const __m128i vb01234567x2 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 4), vmask03);
+        const __m128i vb89ABCDEFx2 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 4), vmask03);
         const __m128i va0x0 = _mm_set1_epi64x((int64_t) unaligned_load_u64(a0));
         const __m128i va0x1 = _mm_set1_epi64x((int64_t) unaligned_load_u64(a0 + 8));
         const __m128i va0x2 = _mm_set1_epi64x((int64_t) unaligned_load_u64(a0 + 16));
@@ -333,8 +333,8 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x4c8__avx_madd_prfm(
       const __m128i vbb89ABCDEF = _mm_load_si128((const __m128i*) ((const int8_t*) w + 16));
       w = (const int8_t*) w + 32;
 
-      const __m128i vb01234567x0 = _mm_and_si128(vbb01234567, vmask);
-      const __m128i vb89ABCDEFx0 = _mm_and_si128(vbb89ABCDEF, vmask);
+      const __m128i vb01234567x0 = _mm_and_si128(vbb01234567, vmask03);
+      const __m128i vb89ABCDEFx0 = _mm_and_si128(vbb89ABCDEF, vmask03);
       const __m128i va0x0 = _mm_set1_epi64x((int64_t) unaligned_load_u64(a0));
       a0 += 8;
       vacc0x01 = _mm_dpbusd_epi32_madd_kzp0(vacc0x01, vb01234567x0, va0x0);
