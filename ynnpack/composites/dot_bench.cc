@@ -144,7 +144,7 @@ void bench_standard(benchmark::State& state, ynn_threadpool_t threadpool, int m,
     }
   }
 
-  const size_t ops = static_cast<size_t>(m) * n * k * 2;
+  const uint64_t ops = static_cast<uint64_t>(m) * n * k * 2;
   state.counters["OP"] =
       benchmark::Counter(state.iterations() * ops, benchmark::Counter::kIsRate);
 }
@@ -244,7 +244,7 @@ void bench_dot_sum(benchmark::State& state, ynn_threadpool_t threadpool, int m,
     }
   }
 
-  const size_t ops = static_cast<size_t>(m) * n * k * 2;
+  const uint64_t ops = static_cast<uint64_t>(m) * n * k * 2;
   state.counters["OP"] =
       benchmark::Counter(state.iterations() * ops, benchmark::Counter::kIsRate);
 }
@@ -358,7 +358,7 @@ void bench_blockwise(benchmark::State& state, ynn_threadpool_t threadpool,
     }
   }
 
-  const size_t ops = static_cast<size_t>(m) * n * k * 2;
+  const uint64_t ops = static_cast<uint64_t>(m) * n * k * 2;
   state.counters["OP"] =
       benchmark::Counter(state.iterations() * ops, benchmark::Counter::kIsRate);
 }

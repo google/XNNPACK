@@ -292,23 +292,23 @@ YNN_ALWAYS_INLINE void store(T* ptr, vec<T, 1> value, size_t n) {
 }
 
 // Arithmetic that avoids triggering ubsan checks for signed integer overflow.
-inline int32_t add_no_overflow(int32_t a, int32_t b) {
-  return static_cast<int64_t>(a) + static_cast<int64_t>(b);
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
+inline T add_no_overflow(T a, T b) {
+  using U =
+      std::conditional_t<sizeof(T) <= sizeof(uint32_t), uint32_t, uint64_t>;
+  return static_cast<T>(static_cast<U>(a) + static_cast<U>(b));
 }
-inline int32_t sub_no_overflow(int32_t a, int32_t b) {
-  return static_cast<int64_t>(a) - static_cast<int64_t>(b);
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
+inline T sub_no_overflow(T a, T b) {
+  using U =
+      std::conditional_t<sizeof(T) <= sizeof(uint32_t), uint32_t, uint64_t>;
+  return static_cast<T>(static_cast<U>(a) - static_cast<U>(b));
 }
-inline int32_t mul_no_overflow(int32_t a, int32_t b) {
-  return static_cast<int64_t>(a) * static_cast<int64_t>(b);
-}
-
-inline int64_t add_no_overflow(int64_t a, int64_t b) {
-  return static_cast<int64_t>(static_cast<uint64_t>(a) +
-                              static_cast<uint64_t>(b));
-}
-inline int64_t sub_no_overflow(int64_t a, int64_t b) {
-  return static_cast<int64_t>(static_cast<uint64_t>(a) -
-                              static_cast<uint64_t>(b));
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
+inline T mul_no_overflow(T a, T b) {
+  using U =
+      std::conditional_t<sizeof(T) <= sizeof(uint32_t), uint32_t, uint64_t>;
+  return static_cast<T>(static_cast<U>(a) * static_cast<U>(b));
 }
 
 // Overloads of the above to allow template code to work with floats too.
