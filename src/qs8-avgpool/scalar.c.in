@@ -19,16 +19,21 @@ void xnn_${DATATYPE.lower()}_avgpool_minmax_fp32_ukernel_9p__scalar_fmagic_u1(
     size_t output_pixels,
     size_t kernel_elements,
     size_t channels,
-    const ${XINT8_T}** input,
+    const void** input_ptr,
     size_t input_offset,
     size_t input_pixel_stride,
-    const ${XINT8_T}* zero,
-    const float* multiplier,
-    ${XINT8_T}* output,
+    const void* zero_ptr,
+    const void* multiplier_ptr,
+    void* output_ptr,
     size_t input_increment,
     size_t output_increment,
-    const struct xnn_${DATATYPE.lower()}_avgpool_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const ${XINT8_T}** input = (const ${XINT8_T}**) input_ptr;
+  const ${XINT8_T}* zero = (const ${XINT8_T}*) zero_ptr;
+  const float* multiplier = (const float*) multiplier_ptr;
+  ${XINT8_T}* output = (${XINT8_T}*) output_ptr;
+  const struct xnn_${DATATYPE.lower()}_avgpool_minmax_params* params = (const struct xnn_${DATATYPE.lower()}_avgpool_minmax_params*) params_ptr;
   assert(output_pixels != 0);
   assert(kernel_elements != 0);
   assert(channels != 0);

@@ -495,31 +495,31 @@ typedef void (*xnn_avgpool_ukernel_fn)(
 
 typedef void (*xnn_f16_avgpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const xnn_float16** input, size_t input_offset, size_t input_pixel_stride,
-    const xnn_float16* zero, const xnn_float16* multiplier, xnn_float16* output,
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    const void* zero, const void* multiplier, void* output,
     size_t input_increment, size_t output_increment,
-    const struct xnn_f16_scaleminmax_params* params);
+    const void* params);
 
 typedef void (*xnn_f32_avgpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const float** input, size_t input_offset, size_t input_pixel_stride,
-    const float* zero, const float* multiplier, float* output,
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    const void* zero, const void* multiplier, void* output,
     size_t input_increment, size_t output_increment,
-    const struct xnn_f32_scaleminmax_params* params);
+    const void* params);
 
 typedef void (*xnn_qs8_avgpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const int8_t** input, size_t input_offset, size_t input_pixel_stride,
-    const int8_t* zero, const float* multiplier, int8_t* output,
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    const void* zero, const void* multiplier, void* output,
     size_t input_increment, size_t output_increment,
-    const struct xnn_qs8_avgpool_minmax_params* params);
+    const void* params);
 
 typedef void (*xnn_qu8_avgpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const uint8_t** input, size_t input_offset, size_t input_pixel_stride,
-    const uint8_t* zero, const float* multiplier, uint8_t* output,
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    const void* zero, const void* multiplier, void* output,
     size_t input_increment, size_t output_increment,
-    const struct xnn_qu8_avgpool_minmax_params* params);
+    const void* params);
 
 // MAXPOOL: MAX POOLing
 

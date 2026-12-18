@@ -28,7 +28,7 @@ XNN_INIT_ONCE_GUARD(qu8_avgpool);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_AVGPOOL_UKERNEL(ukernel) \
-  (xnn_avgpool_ukernel_fn) ukernel;      \
+  ukernel;      \
   xnn_log_info("Using avgpool microkernel '%s'.", #ukernel);
 
 static void init_f16_avgpool_config(void) {

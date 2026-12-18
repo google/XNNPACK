@@ -244,7 +244,7 @@ class Tester {
       // Call optimized micro-kernel.
       pavgpool_minmax(
           output_pixels(), pooling_elements(), channels(),
-          reinterpret_cast<const xnn_float16**>(indirect_input.data()),
+          reinterpret_cast<const void**>(indirect_input.data()),
           input_offset() * sizeof(xnn_float16), /*input_pixel_stride=*/0,
           zero.data(), pixelwise_ ? multiplier.data() : nullptr, output.data(),
           step() * sizeof(void*), (output_stride()) * sizeof(xnn_float16),
@@ -357,7 +357,8 @@ class Tester {
 
       // Call optimized micro-kernel.
       pavgpool_minmax(output_pixels(), pooling_elements(), channels(),
-                      indirect_input.data(), input_offset() * sizeof(float),
+                      reinterpret_cast<const void**>(indirect_input.data()),
+                      input_offset() * sizeof(float),
                       /*input_pixel_stride=*/0, zero.data(),
                       pixelwise_ ? multiplier.data() : nullptr, output.data(),
                       step() * sizeof(void*), (output_stride()) * sizeof(float),
@@ -455,7 +456,8 @@ class Tester {
                   output_min, output_max);
 
       avgpool_minmax(output_pixels(), pooling_elements(), channels(),
-                     indirect_input.data(), input_offset() * sizeof(int8_t),
+                     reinterpret_cast<const void**>(indirect_input.data()),
+                     input_offset() * sizeof(int8_t),
                      /*input_pixel_stride=*/0, zero.data(),
                      pixelwise_ ? multiplier.data() : nullptr, output.data(),
                      step() * sizeof(void*), (output_stride()) * sizeof(int8_t),
@@ -553,7 +555,8 @@ class Tester {
                   output_min, output_max);
 
       avgpool_minmax(output_pixels(), pooling_elements(), channels(),
-                     indirect_input.data(), input_offset() * sizeof(uint8_t),
+                     reinterpret_cast<const void**>(indirect_input.data()),
+                     input_offset() * sizeof(uint8_t),
                      /*input_pixel_stride=*/0, zero.data(),
                      pixelwise_ ? multiplier.data() : nullptr, output.data(),
                      step() * sizeof(void*),
