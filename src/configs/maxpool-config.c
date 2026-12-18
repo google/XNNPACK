@@ -28,7 +28,7 @@ XNN_INIT_ONCE_GUARD(u8_maxpool);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_MAXPOOL_UKERNEL(ukernel) \
-  (xnn_maxpool_ukernel_fn) ukernel;       \
+  ukernel;       \
   xnn_log_info("Using maxpool microkernel '%s'.", #ukernel);
 
 static void init_f16_maxpool_config(void) {

@@ -165,7 +165,8 @@ class MaxPoolMicrokernelTester {
 
       // Call optimized micro-kernel.
       maxpool(output_pixels(), pooling_elements(), channels(),
-              indirect_input.data(), input_offset() * sizeof(int8_t),
+              reinterpret_cast<const void**>(indirect_input.data()),
+              input_offset() * sizeof(int8_t),
               /*input_pixel_stride=*/0, output.data(), step() * sizeof(void*),
               output_stride() * sizeof(int8_t), &params);
 
@@ -250,7 +251,8 @@ class MaxPoolMicrokernelTester {
 
       // Call optimized micro-kernel.
       maxpool(output_pixels(), pooling_elements(), channels(),
-              indirect_input.data(), input_offset() * sizeof(uint8_t),
+              reinterpret_cast<const void**>(indirect_input.data()),
+              input_offset() * sizeof(uint8_t),
               /*input_pixel_stride=*/0, output.data(), step() * sizeof(void*),
               output_stride() * sizeof(uint8_t), &params);
 
@@ -359,7 +361,7 @@ class MaxPoolMicrokernelTester {
 
       // Call optimized micro-kernel.
       maxpool(output_pixels(), pooling_elements(), channels(),
-              reinterpret_cast<const xnn_float16**>(indirect_input.data()),
+              reinterpret_cast<const void**>(indirect_input.data()),
               input_offset() * sizeof(xnn_float16), /*input_pixel_stride=*/0,
               output.data(), step() * sizeof(void*),
               output_stride() * sizeof(xnn_float16), &params);
@@ -466,7 +468,8 @@ class MaxPoolMicrokernelTester {
 
       // Call optimized micro-kernel.
       maxpool(output_pixels(), pooling_elements(), channels(),
-              indirect_input.data(), input_offset() * sizeof(float),
+              reinterpret_cast<const void**>(indirect_input.data()),
+              input_offset() * sizeof(float),
               /*input_pixel_stride=*/0, output.data(), step() * sizeof(void*),
               output_stride() * sizeof(float), &params);
 

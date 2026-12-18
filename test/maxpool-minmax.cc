@@ -72,7 +72,8 @@ void TestFloatingPointWindow(uint64_t arch_flags, Kernel kernel, Init init) {
   }
   Params params;
   init(&params, T(-1.0f), T(1.0f));
-  kernel(1, rows.size(), channels, rows.data(), 0, 0, output.data(), 0, 0,
+  kernel(1, rows.size(), channels, reinterpret_cast<const void**>(rows.data()),
+         0, 0, output.data(), 0, 0,
          &params);
   for (size_t c = 0; c < 2; ++c) {
     EXPECT_EQ(float(output[c]), 0.0f);

@@ -77,14 +77,17 @@ void xnn_${DATATYPE}_maxpool_minmax_ukernel_9p__${ARCH}_u${SIMD_SIZE}(
     size_t output_pixels,
     size_t kernel_elements,
     size_t channels,
-    const ${CTYPE}** input,
+    const void** input_ptr,
     size_t input_offset,
     size_t input_pixel_stride,
-    ${CTYPE}* output,
+    void* output_ptr,
     size_t input_increment,
     size_t output_increment,
-    const struct xnn_${DATATYPE}_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const ${CTYPE}** input = (const ${CTYPE}**) input_ptr;
+  ${CTYPE}* output = (${CTYPE}*) output_ptr;
+  const struct xnn_${DATATYPE}_minmax_params* params = (const struct xnn_${DATATYPE}_minmax_params*) params_ptr;
   assert(output_pixels != 0);
   assert(channels != 0);
 

@@ -25,14 +25,17 @@ void xnn_f32_maxpool_minmax_ukernel_9p__rvv_u2v(
     size_t output_pixels,
     size_t kernel_elements,
     size_t channels,
-    const float** input,
+    const void** input_ptr,
     size_t input_offset,
     size_t input_pixel_stride,
-    float* output,
+    void* output_ptr,
     size_t input_increment,
     size_t output_increment,
-    const struct xnn_f32_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const float** input = (const float**) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(output_pixels != 0);
   assert(kernel_elements != 0);
   assert(channels != 0);
