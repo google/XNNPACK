@@ -404,6 +404,8 @@ struct expm1 : public unary_op_info {
   }
 };
 
+using approx_expm1 = expm1;
+
 struct erf : public unary_op_info {
   erf_params params;
 
