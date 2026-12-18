@@ -20,6 +20,7 @@ BENCHMARKS_SLOW_LARGE = {
     "l2_norm": (False, False),
     "rms_norm": (False, False),
     "layer_norm": (False, False),
+    "memory_planner": (True, False),
     "mobilenet": (False, False),
     "pooling": (False, False),
     "softmax": (False, False),

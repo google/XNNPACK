@@ -36,6 +36,7 @@ IF(XNNPACK_BUILD_LIBRARY)
       elementwise
       fully-connected
       layer-norm
+      memory-planner
       mobilenet
       pooling
       softmax
