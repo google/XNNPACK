@@ -1265,7 +1265,8 @@ reshape_batch_matrix_multiply_nc(
             batch_size_c, m, n, k);
         inline_lhs_packing = false;
       } else if (batch_size_a < batch_size_c || !should_inline_lhs_packing ||
-                 num_threads * mr > round_up(batch_size_a, mr)) {
+                 divide_round_up(num_threads, batch_size_a) >
+                     divide_round_up(m, mr)) {
         xnn_log_debug(
             "Pre-packing LHS of %s with batch_size=%zu, m=%zu, n=%zu, and "
             "k=%zu despite request to inline because %s.",
