@@ -93,6 +93,15 @@ static constexpr dot_cost_models oryon_v3 = {
         /*output_c=*/1.08e-11f,
     },
 #endif  // YNN_ARCH_ARM_NEONBF16
+#ifdef YNN_ARCH_ARM64_SVE
+    // Ratio (predicted / actual): std=0.095, min=0.782, max=1.166 (n=200)
+    .arm64_sve_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/9.03e-11f,
+        /*load_b_cost=*/4.01e-11f,
+        /*output_c=*/5.01e-11f,
+    },
+#endif  // YNN_ARCH_ARM64_SVE
 #ifdef YNN_ARCH_ARM64_NEON
     // Ratio (predicted / actual): std=0.133, min=0.519, max=1.304 (n=198)
     .arm64_neon_fp32 = {
@@ -114,6 +123,13 @@ static constexpr dot_cost_models oryon_v3 = {
         /*load_a_cost=*/1.33e-10f,
         /*load_b_cost=*/6.10e-11f,
         /*output_c=*/6.82e-11f,
+    },
+    // Ratio (predicted / actual): std=0.137, min=0.614, max=1.196 (n=200)
+    .arm64_neon_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/8.47e-11f,
+        /*load_b_cost=*/5.31e-11f,
+        /*output_c=*/5.85e-11f,
     },
 #endif  // YNN_ARCH_ARM64_NEON
 #ifdef YNN_ARCH_ARM_NEONDOT

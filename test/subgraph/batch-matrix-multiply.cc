@@ -649,7 +649,6 @@ TEST(BatchMatrixMultiplyQD8F32, dont_inline_lhs_static_b) {
                                 XNN_FLAG_NO_INLINED_LHS_PACKING);
 }
 
-#ifndef XNNPACK_USE_YNNPACK
 TEST(BatchMatrixMultiplyF32QC8W, static_b) {
   TestStaticB<float, qcint8>();
 }
@@ -659,7 +658,6 @@ TEST(BatchMatrixMultiplyF32QC8W, dont_inline_lhs_static_b) {
                              /*runtime_flags=*/xnn_test_runtime_flags() |
                                 XNN_FLAG_NO_INLINED_LHS_PACKING);
 }
-#endif  // XNNPACK_USE_YNNPACK
 
 #ifndef XNNPACK_USE_YNNPACK
 // Verifies the `bmm(a:f32, dequant(b:qint8):f32)` -> `bmm(a:f32, b:qcint8)`

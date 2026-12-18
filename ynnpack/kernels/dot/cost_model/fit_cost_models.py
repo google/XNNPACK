@@ -168,7 +168,7 @@ def parse_dot_costs_header(
       if guard_stack:
         guard_stack.pop()
     else:
-      m = re.match(r"dot_cost_model\s+(\w+);", stripped)
+      m = re.search(r"^dot_cost_model\s+(\w+)\b", stripped)
       if m:
         fields.append((tuple(guard_stack), m.group(1)))
 

@@ -50,10 +50,10 @@ TEST(RaggedDotTest, InvalidParameters) {
             ynn_status_invalid_parameter);
   EXPECT_EQ(out_id, YNN_INVALID_VALUE_ID);
 
-  uint32_t fp32_a_id = 3;
+  uint32_t fp64_a_id = 3;
   ASSERT_EQ(
-      ynn_define_tensor(subgraph.get(), ynn_type_fp32, 2, nullptr, nullptr,
-                        YNN_VALUE_FLAG_EXTERNAL_INPUT, &fp32_a_id),
+      ynn_define_tensor(subgraph.get(), ynn_type_fp64, 2, nullptr, nullptr,
+                        YNN_VALUE_FLAG_EXTERNAL_INPUT, &fp64_a_id),
       ynn_status_success);
   uint32_t b_zp_id = YNN_INVALID_VALUE_ID;
   static constexpr int32_t b_zp_data[4] = {1, 2, 3, 4};
@@ -62,7 +62,7 @@ TEST(RaggedDotTest, InvalidParameters) {
             ynn_status_success);
   for (uint32_t zp : {uint32_t{YNN_INVALID_VALUE_ID}, b_zp_id}) {
     EXPECT_EQ(define_blockwise_dot(
-                  subgraph.get(), fp32_a_id, YNN_INVALID_VALUE_ID,
+                  subgraph.get(), fp64_a_id, YNN_INVALID_VALUE_ID,
                   YNN_INVALID_VALUE_ID, b_id, zp, b_scale_id, /*block_size=*/2,
                   YNN_INVALID_VALUE_ID, ynn_type_fp32, out_id, 0),
               ynn_status_unsupported_parameter);
@@ -91,7 +91,7 @@ TEST(RaggedDotTest, InvalidParameters) {
             ynn_status_success);
   EXPECT_EQ(
       define_blockwise_dot(
-          subgraph.get(), fp32_a_id, YNN_INVALID_VALUE_ID, YNN_INVALID_VALUE_ID,
+          subgraph.get(), fp64_a_id, YNN_INVALID_VALUE_ID, YNN_INVALID_VALUE_ID,
           ragged_b_id, YNN_INVALID_VALUE_ID, ragged_scale_id, /*block_size=*/2,
           YNN_INVALID_VALUE_ID, ynn_type_fp32, out_id, 0, rg_id),
       ynn_status_unsupported_parameter);

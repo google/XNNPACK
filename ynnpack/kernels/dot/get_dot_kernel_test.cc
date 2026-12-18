@@ -22,7 +22,11 @@
 #include "ynnpack/kernels/dot/cost_model/zen5.h"
 #include "ynnpack/kernels/dot/cost_model/zen6.h"
 #elif defined(YNN_ARCH_ARM64)
+#include "ynnpack/kernels/dot/cost_model/cortex_a520.h"
+#include "ynnpack/kernels/dot/cost_model/cortex_x4.h"
 #include "ynnpack/kernels/dot/cost_model/donan_everest.h"
+#include "ynnpack/kernels/dot/cost_model/neoverse_v2.h"
+#include "ynnpack/kernels/dot/cost_model/oryon_v3.h"
 #elif defined(YNN_ARCH_ARM)
 #include "ynnpack/kernels/dot/cost_model/cortex_a510.h"
 #endif
@@ -384,6 +388,43 @@ TEST(get_dot_kernel, int8_int8_int32_ace) {
 #endif  // !YNN_COMPILER_HAS_FEATURE(memory_sanitizer) &&
         // defined(YNN_ARCH_X86_ACE)
 
+TEST(get_dot_kernel, fp32_int8_fp32) {
+  dot_type fp32_int8 = {ynn_type_fp32, ynn_type_int8, ynn_type_fp32};
+  auto get_name = [](const dot_type& type, const dot_cost_models& cm,
+                     const dot_shape& shape, uint64_t flags) {
+    return kernels[get_dot_kernel(type, cm, shape, {}, /*required_flags=*/0,
+                                  /*transpose_a=*/std::nullopt, flags)
+                       .kernel];
+  };
+
+  // Without AVX-512, AVX2+FMA3 kernels are selected.
+  EXPECT_EQ(get_name(fp32_int8, redwood_cove, {1, 4096, 4096},
+                     arch_flags_avx2_fma3),
+            "dot_fp32_int8_fp32_1x32x1_1x8x1_avx2_fma3");
+  EXPECT_EQ(
+      get_name(fp32_int8, redwood_cove, {m, n, k}, arch_flags_avx2_fma3),
+      "dot_fp32_int8_fp32_5x16x1_1x8x1_avx2_fma3");
+
+  // With AVX-512, Golden Cove, Redwood Cove, and Zen 5 select AVX-512 for both
+  // GEMV and GEMM.
+  for (const dot_cost_models* cm : {&golden_cove, &redwood_cove}) {
+    EXPECT_EQ(get_name(fp32_int8, *cm, {1, 4096, 4096}, arch_flags_avx512),
+              "dot_fp32_int8_fp32_1x64x1_1x16x1_avx512");
+    EXPECT_EQ(get_name(fp32_int8, *cm, {m, n, k}, arch_flags_avx512),
+              "dot_fp32_int8_fp32_12x32x1_1x16x1_avx512");
+  }
+  EXPECT_EQ(get_name(fp32_int8, zen5, {1, 4096, 4096}, arch_flags_avx512),
+            "dot_fp32_int8_fp32_1x64x1_1x16x1_avx512");
+  EXPECT_EQ(get_name(fp32_int8, zen5, {m, n, k}, arch_flags_avx512),
+            "dot_fp32_int8_fp32_5x64x1_1x16x1_avx512");
+
+  // On Zen 4, AVX-512 wins for GEMM while AVX2+FMA3 is slightly faster for M=1.
+  EXPECT_EQ(get_name(fp32_int8, zen4, {1, 4096, 4096}, arch_flags_avx512),
+            "dot_fp32_int8_fp32_1x32x1_1x8x1_avx2_fma3");
+  EXPECT_EQ(get_name(fp32_int8, zen4, {m, n, k}, arch_flags_avx512),
+            "dot_fp32_int8_fp32_5x64x1_1x16x1_avx512");
+}
+
 TEST(dot_kernel_state, destructor) {
   static bool destroyed = false;
   destroyed = false;
@@ -470,6 +511,38 @@ TEST(get_dot_kernel_arm, int8_int2_int32) {
             "dot_int8_int2_int32_1x32x16_1x4x16_neondot");
 #endif
 }
+TEST(get_dot_kernel_arm, fp32_int8_fp32) {
+  dot_type fp32_int8 = {ynn_type_fp32, ynn_type_int8, ynn_type_fp32};
+  auto get_name = [](const dot_type& type, const dot_cost_models& cm,
+                     const dot_shape& shape, uint64_t flags) {
+    return kernels[get_dot_kernel(type, cm, shape, {}, /*required_flags=*/0,
+                                  /*transpose_a=*/std::nullopt, flags)
+                       .kernel];
+  };
+
+  // Without SVE, ARM64 NEON kernels are selected.
+  EXPECT_EQ(get_name(fp32_int8, cortex_x4, {1, 4096, 4096}, arch_flag::neon),
+            "dot_fp32_int8_fp32_1x64x4_1x4x1_neon");
+  EXPECT_EQ(get_name(fp32_int8, cortex_x4, {240, 240, 240}, arch_flag::neon),
+            "dot_fp32_int8_fp32_5x16x4_1x4x1_neon");
+
+#ifdef YNN_ARCH_ARM64_SVE
+  const uint64_t arch_sve = arch_flag::neon | arch_flag::sve;
+  for (const dot_cost_models* cm : {&cortex_x4, &neoverse_v2}) {
+    EXPECT_EQ(get_name(fp32_int8, *cm, {1, 4096, 4096}, arch_sve),
+              "dot_fp32_int8_fp32_1x64x4_1x4x1_sve");
+    EXPECT_EQ(get_name(fp32_int8, *cm, {240, 240, 240}, arch_sve),
+              "dot_fp32_int8_fp32_8x8x4_1x4x1_sve");
+  }
+  for (const dot_cost_models* cm : {&cortex_a520, &oryon_v3}) {
+    EXPECT_EQ(get_name(fp32_int8, *cm, {1, 4096, 4096}, arch_sve),
+              "dot_fp32_int8_fp32_1x64x4_1x4x1_sve");
+    EXPECT_EQ(get_name(fp32_int8, *cm, {240, 240, 240}, arch_sve),
+              "dot_fp32_int8_fp32_5x16x4_1x4x1_sve");
+  }
+#endif  // YNN_ARCH_ARM64_SVE
+}
+
 #endif  // YNN_ARCH_ARM64
 
 }  // namespace ynn
