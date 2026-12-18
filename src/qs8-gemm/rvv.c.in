@@ -4,7 +4,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
-$assert DATATYPE in ["QC8", "QS8", "QU8", "QD8_F32", "QC4_F32", "QD8_F16", "QC4_F16", "QB4_F16"]
+$assert DATATYPE in ["QC8", "QS8", "QU8", "QD8_F32", "QC4_F32", "QC2_F32", "QB4_F32", "QD8_F16", "QC4_F16", "QC2_F16", "QB4_F16"]
 $assert MR >= 1
 $assert LMUL in [1, 2, 4, 8]
 #include <assert.h>
@@ -18,16 +18,16 @@ $if DATATYPE in ["QC8", "QS8", "QU8"]:
   $LMUL8 = {1: "m1", 2: "m2"}[LMUL]
   $LMUL16 = {1: "m2", 2: "m4"}[LMUL]
   $LMUL32 = {1: "m4", 2: "m8"}[LMUL]
-$elif DATATYPE in ["QD8_F16", "QC4_F16", "QB4_F16"]:
+$elif DATATYPE in ["QD8_F16", "QC4_F16", "QC2_F16", "QB4_F16"]:
   $LMUL8 = {1: "mf2", 2: "m1", 4: "m2"}[LMUL]
   $LMUL16 = {1: "m1", 2: "m2", 4: "m4"}[LMUL]
   $LMUL32 = {1: "m2", 2: "m4", 4: "m8"}[LMUL]
-$elif DATATYPE in ["QD8_F32", "QC4_F32"]:
+$elif DATATYPE in ["QD8_F32", "QC4_F32", "QC2_F32", "QB4_F32"]:
   $LMUL8 = {2: "mf2", 4: "m1", 8:"m2"}[LMUL]
   $LMUL16 = {2: "m1", 4: "m2", 8:"m4"}[LMUL]
   $LMUL32 = {2: "m2", 4: "m4", 8:"m8"}[LMUL]
-$DATATYPE_SPEC = {"QC8": "qs8_qc8w", "QS8": "qs8", "QU8": "qu8", "QD8_F32": "qd8_f32_qc8w", "QC4_F32": "qd8_f32_qc4w", "QD8_F16": "qd8_f16_qc8w", "QC4_F16": "qd8_f16_qc4w", "QB4_F16": "qd8_f16_qb4w"}[DATATYPE]
-$PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8": "union xnn_qs8_conv_minmax_params", "QU8": "union xnn_qu8_conv_minmax_params", "QD8_F32": "struct xnn_f32_minmax_params", "QC4_F32": "struct xnn_f32_qc4w_minmax_params", "QD8_F16": "struct xnn_f16_minmax_params", "QC4_F16": "struct xnn_f16_qc4w_minmax_params", "QB4_F16": "struct xnn_f16_qb4w_minmax_params"}[DATATYPE]
+$DATATYPE_SPEC = {"QC8": "qs8_qc8w", "QS8": "qs8", "QU8": "qu8", "QD8_F32": "qd8_f32_qc8w", "QC4_F32": "qd8_f32_qc4w", "QC2_F32": "qd8_f32_qc2w", "QB4_F32": "qd8_f32_qb4w", "QD8_F16": "qd8_f16_qc8w", "QC4_F16": "qd8_f16_qc4w", "QC2_F16": "qd8_f16_qc2w", "QB4_F16": "qd8_f16_qb4w"}[DATATYPE]
+$PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8": "union xnn_qs8_conv_minmax_params", "QU8": "union xnn_qu8_conv_minmax_params", "QD8_F32": "struct xnn_f32_minmax_params", "QC4_F32": "struct xnn_f32_qc4w_minmax_params", "QC2_F32": "struct xnn_f32_minmax_params", "QB4_F32": "struct xnn_f32_qb4w_minmax_params", "QD8_F16": "struct xnn_f16_minmax_params", "QC4_F16": "struct xnn_f16_qc4w_minmax_params", "QC2_F16": "struct xnn_f16_minmax_params", "QB4_F16": "struct xnn_f16_qb4w_minmax_params"}[DATATYPE]
 $if DATATYPE in ["QC8", "QS8", "QU8"]:
   $REQUANTIZATION_SPEC = "_" + REQUANTIZATION.lower() if REQUANTIZATION else ""
   $PARAMS_STRUCT = REQUANTIZATION.lower() + "_scalar"
@@ -35,8 +35,10 @@ $else:
   $REQUANTIZATION_SPEC = ""
   $PARAMS_STRUCT = ""
 $XINT8_T = "uint8_t" if DATATYPE == "QU8" else "int8_t"
-$OUT_T = {"QC8": "int8_t", "QS8": "int8_t", "QU8": "uint8_t", "QD8_F32": "float", "QC4_F32": "float", "QD8_F16": "xnn_float16", "QC4_F16": "xnn_float16", "QB4_F16": "xnn_float16"}[DATATYPE]
-$ISA = "fp16arith" if DATATYPE in ["QD8_F16", "QC4_F16", "QB4_F16"] else ""
+$OUT_T = {"QC8": "int8_t", "QS8": "int8_t", "QU8": "uint8_t", "QD8_F32": "float", "QC4_F32": "float", "QC2_F32": "float", "QB4_F32": "float", "QD8_F16": "xnn_float16", "QC4_F16": "xnn_float16", "QC2_F16": "xnn_float16", "QB4_F16": "xnn_float16"}[DATATYPE]
+$ISA = "fp16arith" if DATATYPE in ["QD8_F16", "QC4_F16", "QC2_F16", "QB4_F16"] else ""
+$BLOCKWISE = DATATYPE in ["QB4_F32", "QB4_F16"]
+$QD8_TYPES = ["QD8_F32", "QC4_F32", "QC2_F32", "QB4_F32", "QD8_F16", "QC4_F16", "QC2_F16", "QB4_F16"]
 void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${LMUL}v__rvv${ISA}(
     size_t mr,
     size_t nc,
@@ -47,8 +49,10 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${LMUL
     ${OUT_T}* restrict c,
     size_t cm_stride,
     size_t cn_stride,
-    $if DATATYPE in ["QD8_F32", "QC4_F32", "QD8_F16", "QC4_F16", "QB4_F16"]:
+    $if DATATYPE in QD8_TYPES:
       const ${PARAMS_TYPE}* restrict params,
+      $if DATATYPE in ["QC2_F32", "QC2_F16"]:
+        const float* row_sum,
       const struct xnn_qd8_quantization_params* restrict quantization_params)
     $else:
       const ${PARAMS_TYPE}* restrict params)
@@ -57,6 +61,14 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${LMUL
   assert(mr <= ${MR});
   assert(nc != 0);
   assert(kc != 0);
+  $if DATATYPE in ["QC2_F32", "QC2_F16"]:
+    assert(row_sum != NULL);
+  $if BLOCKWISE:
+    size_t bl = params->scalar.blocksize;
+    assert(bl <= round_up_po2(kc, 2));
+    assert(bl != 0);
+    assert(bl % 32 == 0);
+    kc = round_up_po2(kc, 2);
 
   const ${XINT8_T}* a0 = a;
   ${OUT_T}* c0 = c;
@@ -82,7 +94,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${LMUL
   const size_t nr = __riscv_vsetvlmax_e32${LMUL32}();
   size_t vl = nr;
 
-  $if DATATYPE not in ["QD8_F32", "QC4_F32", "QD8_F16", "QC4_F16"]:
+  $if DATATYPE not in QD8_TYPES:
     $if REQUANTIZATION == "FP32":
       $if DATATYPE != "QC8":
         const float vscale = params->${PARAMS_STRUCT}.scale;
@@ -97,50 +109,337 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${LMUL
     }
     nc = nc - vl;
 
-    $if DATATYPE in ["QD8_F32", "QC4_F32", "QD8_F16", "QC4_F16"]:
-      vint32${LMUL32}_t vksum = __riscv_vle32_v_i32${LMUL32}((const int32_t*)w, vl);
+    $if BLOCKWISE:
+      const vfloat32${LMUL32}_t vksum = __riscv_vle32_v_f32${LMUL32}((const float*) w, vl);
+      w = (const float*) w + nr;
+      $for M in range(MR):
+        const float vinput_zero_point${M} = (float) quantization_params[${M}].zero_point;
+      $for M in range(MR):
+        vfloat32${LMUL32}_t vout${M} = __riscv_vfmul(vksum, vinput_zero_point${M}, vl);
+    $elif DATATYPE in ["QD8_F32", "QC4_F32", "QC2_F32", "QD8_F16", "QC4_F16", "QC2_F16"]:
+      $if DATATYPE in ["QC4_F32", "QC4_F16"] and MR <= 4:
+        const vint32${LMUL32}_t vksum = __riscv_vsra(__riscv_vle32_v_i32${LMUL32}((const int32_t*) w, vl), 4, vl);
+      $else:
+        vint32${LMUL32}_t vksum = __riscv_vle32_v_i32${LMUL32}((const int32_t*)w, vl);
       $for M in range(MR):
         const int32_t vinput_zero_point${M} = quantization_params[${M}].zero_point;
       $for M in range(MR):
         vint32${LMUL32}_t vacc${M} = __riscv_vmul(vksum, vinput_zero_point${M}, vl);
+
+      w = (const int32_t*) w + nr;
+      $if DATATYPE in ["QC2_F32", "QC2_F16"]:
+        const float* kzp = (const float*) w;
+        w = (const float*) w + nr;
     $else:
       vint32${LMUL32}_t vacc0 = __riscv_vle32_v_i32${LMUL32}((const int32_t*)w, vl);
       $for M in range(1, MR):
         vint32${LMUL32}_t vacc${M} = vacc0;
 
-    w = (const int32_t*) w + nr;
+      w = (const int32_t*) w + nr;
 
-    size_t k = kc;
-    $if DATATYPE in ["QC4_F32", "QC4_F16"]:
-      for (; k >= 2 * sizeof(uint8_t); k -= 2 * sizeof(uint8_t)) {
+    $if BLOCKWISE:
+      for (size_t kb = 0; kb < kc; kb += bl) {
         $for M in range(MR):
-          const int8_t va${M}c0 = a${M}[0];
-          const int8_t va${M}c1 = a${M}[1];
-          a${M} += 2;
-        const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
-        w = (const uint8_t*) w + nr;
-        const vint8${LMUL8}_t vbc0 = __riscv_vsll(vbi, 4, vl);
-        const vint8${LMUL8}_t vbc1 = __riscv_vand(vbi, 0xF0, vl);
-
+          vint32${LMUL32}_t vacc${M} = __riscv_vmv_v_x_i32${LMUL32}(0, vl);
+        for (size_t k = bl; k != 0; k -= 16) {
+          $for M in range(MR):
+            vint16${LMUL16}_t vprod_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+          size_t nbytes = 8;
+          do {
+            $for M in range(MR):
+              const int8_t va${M}c0 = a${M}[0];
+              const int8_t va${M}c1 = a${M}[1];
+              a${M} += 2;
+            const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
+            w = (const uint8_t*) w + nr;
+            const vint8${LMUL8}_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
+            const vint8${LMUL8}_t vbc1 = __riscv_vsra(vbi, 4, vl);
+            $for M in range(MR):
+              vprod_${M} = __riscv_vwmacc(vprod_${M}, va${M}c0, vbc0, vl);
+              vprod_${M} = __riscv_vwmacc(vprod_${M}, va${M}c1, vbc1, vl);
+          } while (--nbytes != 0);
+          $for M in range(MR):
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, vprod_${M}, vl);
+        }
+        const vuint16${LMUL16}_t vscale_bf16 = __riscv_vle16_v_u16${LMUL16}((const uint16_t*) w, vl);
+        w = (const uint16_t*) w + nr;
+        const vfloat32${LMUL32}_t vscale = __riscv_vfmul(
+            __riscv_vreinterpret_v_u32${LMUL32}_f32${LMUL32}(
+                __riscv_vsll(__riscv_vzext_vf2(vscale_bf16, vl), 16, vl)),
+            16.0f, vl);
         $for M in range(MR):
-          vint16${LMUL16}_t va${M}bc0 = __riscv_vwmul(vbc0, va${M}c0, vl);
-          vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc0, vl);
-          vint16${LMUL16}_t va${M}bc1 = __riscv_vwmul(vbc1, va${M}c1, vl);
-          vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc1, vl);
+          vout${M} = __riscv_vfmacc(vout${M}, __riscv_vfcvt_f(vacc${M}, vl), vscale, vl);
       }
+    $elif DATATYPE in ["QC2_F32", "QC2_F16"]:
+      size_t k = kc;
+      $if MR <= 2:
+        for (; k >= 32 * sizeof(uint8_t); k -= 32 * sizeof(uint8_t)) {
+          $for M in range(MR):
+            vint16${LMUL16}_t vprod0_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+            vint16${LMUL16}_t vprod1_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+          for (size_t i = 0; i < 8; ++i) {
+            $for M in range(MR):
+              const int8_t va${M}c0 = a${M}[0];
+              const int8_t va${M}c1 = a${M}[1];
+              const int8_t va${M}c2 = a${M}[2];
+              const int8_t va${M}c3 = a${M}[3];
+              a${M} += 4;
+            const vuint8${LMUL8}_t vbi = __riscv_vle8_v_u8${LMUL8}((const uint8_t*) w, vl);
+            w = (const uint8_t*) w + nr;
+            const vuint8${LMUL8}_t vbi_hi = __riscv_vsrl(vbi, 4, vl);
+            const vuint8${LMUL8}_t vbc0 = __riscv_vand(vbi, 0x03, vl);
+            const vuint8${LMUL8}_t vbc1 = __riscv_vand(vbi, 0x0C, vl);
+            const vuint8${LMUL8}_t vbc2 = __riscv_vand(vbi_hi, 0x03, vl);
+            const vuint8${LMUL8}_t vbc3 = __riscv_vand(vbi_hi, 0x0C, vl);
+            $for M in range(MR):
+              vprod0_${M} = __riscv_vwmaccsu(vprod0_${M}, va${M}c0, vbc0, vl);
+              vprod1_${M} = __riscv_vwmaccsu(vprod1_${M}, va${M}c1, vbc1, vl);
+              vprod0_${M} = __riscv_vwmaccsu(vprod0_${M}, va${M}c2, vbc2, vl);
+              vprod1_${M} = __riscv_vwmaccsu(vprod1_${M}, va${M}c3, vbc3, vl);
+          }
+          $for M in range(MR):
+            vprod0_${M} = __riscv_vadd(vprod0_${M}, __riscv_vsra(vprod1_${M}, 2, vl), vl);
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, vprod0_${M}, vl);
+        }
+        if XNN_UNLIKELY(k >= 4 * sizeof(uint8_t)) {
+          $for M in range(MR):
+            vint16${LMUL16}_t vprod0_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+            vint16${LMUL16}_t vprod1_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+          for (; k >= 4 * sizeof(uint8_t); k -= 4 * sizeof(uint8_t)) {
+            $for M in range(MR):
+              const int8_t va${M}c0 = a${M}[0];
+              const int8_t va${M}c1 = a${M}[1];
+              const int8_t va${M}c2 = a${M}[2];
+              const int8_t va${M}c3 = a${M}[3];
+              a${M} += 4;
+            const vuint8${LMUL8}_t vbi = __riscv_vle8_v_u8${LMUL8}((const uint8_t*) w, vl);
+            w = (const uint8_t*) w + nr;
+            const vuint8${LMUL8}_t vbi_hi = __riscv_vsrl(vbi, 4, vl);
+            const vuint8${LMUL8}_t vbc0 = __riscv_vand(vbi, 0x03, vl);
+            const vuint8${LMUL8}_t vbc1 = __riscv_vand(vbi, 0x0C, vl);
+            const vuint8${LMUL8}_t vbc2 = __riscv_vand(vbi_hi, 0x03, vl);
+            const vuint8${LMUL8}_t vbc3 = __riscv_vand(vbi_hi, 0x0C, vl);
+            $for M in range(MR):
+              vprod0_${M} = __riscv_vwmaccsu(vprod0_${M}, va${M}c0, vbc0, vl);
+              vprod1_${M} = __riscv_vwmaccsu(vprod1_${M}, va${M}c1, vbc1, vl);
+              vprod0_${M} = __riscv_vwmaccsu(vprod0_${M}, va${M}c2, vbc2, vl);
+              vprod1_${M} = __riscv_vwmaccsu(vprod1_${M}, va${M}c3, vbc3, vl);
+          }
+          $for M in range(MR):
+            vprod0_${M} = __riscv_vadd(vprod0_${M}, __riscv_vsra(vprod1_${M}, 2, vl), vl);
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, vprod0_${M}, vl);
+        }
+      $elif MR == 3:
+        while (k >= 4 * sizeof(uint8_t)) {
+          size_t nbytes = k >> 2;
+          if (nbytes > 8) {
+            nbytes = 8;
+          }
+          k -= nbytes * 4;
+          $for M in range(MR):
+            vint16${LMUL16}_t vprod0_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+            vint16${LMUL16}_t vprod1_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+          do {
+            $for M in range(MR):
+              const int8_t va${M}c0 = a${M}[0];
+              const int8_t va${M}c1 = a${M}[1];
+              const int8_t va${M}c2 = a${M}[2];
+              const int8_t va${M}c3 = a${M}[3];
+              a${M} += 4;
+            const vuint8${LMUL8}_t vbi = __riscv_vle8_v_u8${LMUL8}((const uint8_t*) w, vl);
+            w = (const uint8_t*) w + nr;
+            const vuint8${LMUL8}_t vbi_hi = __riscv_vsrl(vbi, 4, vl);
+            const vuint8${LMUL8}_t vbc0 = __riscv_vand(vbi, 0x03, vl);
+            const vuint8${LMUL8}_t vbc1 = __riscv_vand(vbi, 0x0C, vl);
+            const vuint8${LMUL8}_t vbc2 = __riscv_vand(vbi_hi, 0x03, vl);
+            const vuint8${LMUL8}_t vbc3 = __riscv_vand(vbi_hi, 0x0C, vl);
+            $for M in range(MR):
+              vprod0_${M} = __riscv_vwmaccsu(vprod0_${M}, va${M}c0, vbc0, vl);
+              vprod1_${M} = __riscv_vwmaccsu(vprod1_${M}, va${M}c1, vbc1, vl);
+              vprod0_${M} = __riscv_vwmaccsu(vprod0_${M}, va${M}c2, vbc2, vl);
+              vprod1_${M} = __riscv_vwmaccsu(vprod1_${M}, va${M}c3, vbc3, vl);
+          } while (--nbytes != 0);
+          $for M in range(MR):
+            vprod0_${M} = __riscv_vadd(vprod0_${M}, __riscv_vsra(vprod1_${M}, 2, vl), vl);
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, vprod0_${M}, vl);
+        }
+      $else:
+        while (k >= 4 * sizeof(uint8_t)) {
+          size_t nbytes = k >> 2;
+          if (nbytes > 16) {
+            nbytes = 16;
+          }
+          k -= nbytes * 4;
+          $for M in range(MR):
+            vint16${LMUL16}_t vprod_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+          do {
+            $for M in range(MR):
+              const int8_t va${M}c0 = a${M}[0];
+              const int8_t va${M}c1 = a${M}[1];
+              const int8_t va${M}c2 = a${M}[2];
+              const int8_t va${M}c3 = a${M}[3];
+              a${M} += 4;
+            const vuint8${LMUL8}_t vbi = __riscv_vle8_v_u8${LMUL8}((const uint8_t*) w, vl);
+            w = (const uint8_t*) w + nr;
+            const vuint8${LMUL8}_t vbc0 = __riscv_vand(vbi, 0x03, vl);
+            $for M in range(MR):
+              vprod_${M} = __riscv_vwmaccsu(vprod_${M}, va${M}c0, vbc0, vl);
+            const vuint8${LMUL8}_t vbc1 = __riscv_vand(__riscv_vsrl(vbi, 2, vl), 0x03, vl);
+            $for M in range(MR):
+              vprod_${M} = __riscv_vwmaccsu(vprod_${M}, va${M}c1, vbc1, vl);
+            const vuint8${LMUL8}_t vbc2 = __riscv_vand(__riscv_vsrl(vbi, 4, vl), 0x03, vl);
+            $for M in range(MR):
+              vprod_${M} = __riscv_vwmaccsu(vprod_${M}, va${M}c2, vbc2, vl);
+            const vuint8${LMUL8}_t vbc3 = __riscv_vsrl(vbi, 6, vl);
+            $for M in range(MR):
+              vprod_${M} = __riscv_vwmaccsu(vprod_${M}, va${M}c3, vbc3, vl);
+          } while (--nbytes != 0);
+          $for M in range(MR):
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, vprod_${M}, vl);
+        }
       if XNN_UNLIKELY(k != 0) {
-        $for M in range(MR):
-          const int8_t va${M}c0 = a${M}[0];
-          a${M} += 1;
-        const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
+        const vuint8${LMUL8}_t vbi = __riscv_vle8_v_u8${LMUL8}((const uint8_t*) w, vl);
         w = (const uint8_t*) w + nr;
-        const vint8${LMUL8}_t vbc0 = __riscv_vsll(vbi, 4, vl);
-
         $for M in range(MR):
-          vint16${LMUL16}_t va${M}bc0 = __riscv_vwmul(vbc0, va${M}c0, vl);
-          vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc0, vl);
+          vint16${LMUL16}_t vprod_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+        vuint8${LMUL8}_t vbc = __riscv_vand(vbi, 0x03, vl);
+        $for M in range(MR):
+          vprod_${M} = __riscv_vwmaccsu(vprod_${M}, a${M}[0], vbc, vl);
+        if (k >= 2) {
+          vbc = __riscv_vand(__riscv_vsrl(vbi, 2, vl), 0x03, vl);
+          $for M in range(MR):
+            vprod_${M} = __riscv_vwmaccsu(vprod_${M}, a${M}[1], vbc, vl);
+        }
+        if (k >= 3) {
+          vbc = __riscv_vand(__riscv_vsrl(vbi, 4, vl), 0x03, vl);
+          $for M in range(MR):
+            vprod_${M} = __riscv_vwmaccsu(vprod_${M}, a${M}[2], vbc, vl);
+        }
+        $for M in range(MR):
+          a${M} += k;
+          vacc${M} = __riscv_vwadd_wv(vacc${M}, vprod_${M}, vl);
       }
+    $elif DATATYPE in ["QC4_F32", "QC4_F16"]:
+      size_t k = kc;
+      $if MR <= 2:
+        for (; k >= 16 * sizeof(uint8_t); k -= 16 * sizeof(uint8_t)) {
+          $for M in range(MR):
+            vint16${LMUL16}_t vprod_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+          for (size_t i = 0; i < 8; ++i) {
+            $for M in range(MR):
+              const int8_t va${M}c0 = a${M}[0];
+              const int8_t va${M}c1 = a${M}[1];
+              a${M} += 2;
+            const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
+            w = (const uint8_t*) w + nr;
+            const vint8${LMUL8}_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
+            const vint8${LMUL8}_t vbc1 = __riscv_vsra(vbi, 4, vl);
+            $for M in range(MR):
+              vprod_${M} = __riscv_vwmacc(vprod_${M}, va${M}c0, vbc0, vl);
+              vprod_${M} = __riscv_vwmacc(vprod_${M}, va${M}c1, vbc1, vl);
+          }
+          $for M in range(MR):
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, vprod_${M}, vl);
+        }
+        if XNN_UNLIKELY(k >= 2 * sizeof(uint8_t)) {
+          $for M in range(MR):
+            vint16${LMUL16}_t vprod_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+          for (; k >= 2 * sizeof(uint8_t); k -= 2 * sizeof(uint8_t)) {
+            $for M in range(MR):
+              const int8_t va${M}c0 = a${M}[0];
+              const int8_t va${M}c1 = a${M}[1];
+              a${M} += 2;
+            const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
+            w = (const uint8_t*) w + nr;
+            const vint8${LMUL8}_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
+            const vint8${LMUL8}_t vbc1 = __riscv_vsra(vbi, 4, vl);
+            $for M in range(MR):
+              vprod_${M} = __riscv_vwmacc(vprod_${M}, va${M}c0, vbc0, vl);
+              vprod_${M} = __riscv_vwmacc(vprod_${M}, va${M}c1, vbc1, vl);
+          }
+          $for M in range(MR):
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, vprod_${M}, vl);
+        }
+        if XNN_UNLIKELY(k != 0) {
+          $for M in range(MR):
+            const int8_t va${M}c0 = a${M}[0];
+            a${M} += 1;
+          const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
+          w = (const uint8_t*) w + nr;
+          const vint8${LMUL8}_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
+
+          $for M in range(MR):
+            vint16${LMUL16}_t va${M}bc0 = __riscv_vwmul(vbc0, va${M}c0, vl);
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc0, vl);
+        }
+      $elif MR <= 4:
+        while (k >= 2 * sizeof(uint8_t)) {
+          size_t nbytes = k >> 1;
+          if (nbytes > 8) {
+            nbytes = 8;
+          }
+          k -= nbytes * 2;
+          $for M in range(MR):
+            vint16${LMUL16}_t vprod_${M} = __riscv_vmv_v_x_i16${LMUL16}(0, vl);
+          do {
+            $for M in range(MR):
+              const int8_t va${M}c0 = a${M}[0];
+              const int8_t va${M}c1 = a${M}[1];
+              a${M} += 2;
+            const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
+            w = (const uint8_t*) w + nr;
+            const vint8${LMUL8}_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
+            const vint8${LMUL8}_t vbc1 = __riscv_vsra(vbi, 4, vl);
+            $for M in range(MR):
+              vprod_${M} = __riscv_vwmacc(vprod_${M}, va${M}c0, vbc0, vl);
+              vprod_${M} = __riscv_vwmacc(vprod_${M}, va${M}c1, vbc1, vl);
+          } while (--nbytes != 0);
+          $for M in range(MR):
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, vprod_${M}, vl);
+        }
+        if XNN_UNLIKELY(k != 0) {
+          $for M in range(MR):
+            const int8_t va${M}c0 = a${M}[0];
+            a${M} += 1;
+          const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
+          w = (const uint8_t*) w + nr;
+          const vint8${LMUL8}_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
+
+          $for M in range(MR):
+            vint16${LMUL16}_t va${M}bc0 = __riscv_vwmul(vbc0, va${M}c0, vl);
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc0, vl);
+        }
+      $else:
+        for (; k >= 2 * sizeof(uint8_t); k -= 2 * sizeof(uint8_t)) {
+          $for M in range(MR):
+            const int8_t va${M}c0 = a${M}[0];
+            const int8_t va${M}c1 = a${M}[1];
+            a${M} += 2;
+          const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
+          w = (const uint8_t*) w + nr;
+          const vint8${LMUL8}_t vbc0 = __riscv_vsll(vbi, 4, vl);
+          const vint8${LMUL8}_t vbc1 = __riscv_vand(vbi, 0xF0, vl);
+
+          $for M in range(MR):
+            vint16${LMUL16}_t va${M}bc0 = __riscv_vwmul(vbc0, va${M}c0, vl);
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc0, vl);
+            vint16${LMUL16}_t va${M}bc1 = __riscv_vwmul(vbc1, va${M}c1, vl);
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc1, vl);
+        }
+        if XNN_UNLIKELY(k != 0) {
+          $for M in range(MR):
+            const int8_t va${M}c0 = a${M}[0];
+            a${M} += 1;
+          const vint8${LMUL8}_t vbi = __riscv_vle8_v_i8${LMUL8}((const int8_t*) w, vl);
+          w = (const uint8_t*) w + nr;
+          const vint8${LMUL8}_t vbc0 = __riscv_vsll(vbi, 4, vl);
+
+          $for M in range(MR):
+            vint16${LMUL16}_t va${M}bc0 = __riscv_vwmul(vbc0, va${M}c0, vl);
+            vacc${M} = __riscv_vwadd_wv(vacc${M}, va${M}bc0, vl);
+        }
     $else:
+      size_t k = kc;
       do {
         $for M in range(MR):
           $if DATATYPE == "QU8":
@@ -163,13 +462,21 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${LMUL
         k -= sizeof(${XINT8_T});
       } while (k != 0);
 
-    $if DATATYPE in ["QD8_F32", "QC4_F32", "QD8_F16", "QC4_F16"]:
-      $if DATATYPE in ["QC4_F32", "QC4_F16"]:
+    $if DATATYPE in QD8_TYPES:
+      $if not BLOCKWISE:
+        $if DATATYPE in ["QC4_F32", "QC4_F16"] and MR > 4:
+          $for M in range(MR):
+            vacc${M} = __riscv_vsra(vacc${M}, 4, vl);
+        // i32 -> f32
         $for M in range(MR):
-          vacc${M} = __riscv_vsra(vacc${M}, 4, vl);
-      // i32 -> f32
-      $for M in range(MR):
-        vfloat32${LMUL32}_t vout${M} = __riscv_vfcvt_f(vacc${M}, vl);
+          vfloat32${LMUL32}_t vout${M} = __riscv_vfcvt_f(vacc${M}, vl);
+        $if DATATYPE in ["QC2_F32", "QC2_F16"]:
+
+          const vfloat32${LMUL32}_t vkzp = __riscv_vle32_v_f32${LMUL32}(kzp, vl);
+          const vfloat32${LMUL32}_t vbiased_kzp = __riscv_vfadd(vkzp, 2.0f, vl);
+          $for M in range(MR):
+            vout${M} = __riscv_vfnmsac(vout${M}, row_sum[${M}], vbiased_kzp, vl);
+            vout${M} = __riscv_vfmacc(vout${M}, (float) kc * (float) vinput_zero_point${M}, vkzp, vl);
 
       // vout * input_scale
       $for M in range(MR):
@@ -177,17 +484,18 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${LMUL
       $for M in range(MR):
         vout${M} = __riscv_vfmul(vout${M}, vinput_scale${M}, vl);
 
-      const vfloat32${LMUL32}_t vfilter_output_scale = __riscv_vle32_v_f32${LMUL32}((const float*) w, vl);
-      w = (const float*) w + nr;
-      $for M in range(MR):
-        vout${M} = __riscv_vfmul(vout${M}, vfilter_output_scale, vl);
+      $if not BLOCKWISE:
+        const vfloat32${LMUL32}_t vfilter_output_scale = __riscv_vle32_v_f32${LMUL32}((const float*) w, vl);
+        w = (const float*) w + nr;
+        $for M in range(MR):
+          vout${M} = __riscv_vfmul(vout${M}, vfilter_output_scale, vl);
 
       const vfloat32${LMUL32}_t vbias = __riscv_vle32_v_f32${LMUL32}((const float*) w, vl);
       w = (const float*) w + nr;
       $for M in range(MR):
         vout${M} = __riscv_vfadd(vout${M}, vbias, vl);
 
-      $if DATATYPE in ["QD8_F32", "QC4_F32"]:
+      $if DATATYPE in ["QD8_F32", "QC4_F32", "QC2_F32", "QB4_F32"]:
         const float vmin = params->scalar.min;
         $for M in range(MR):
           vout${M} = __riscv_vfmax(vout${M}, vmin, vl);
