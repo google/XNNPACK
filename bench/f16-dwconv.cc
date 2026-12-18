@@ -84,7 +84,7 @@ static void bench_impl(uint64_t arch_flags, benchmark::State& state,
 
   xnnpack::Buffer<xnn_float16> z(channels, xnnpack::XnnExtraBytes);
 
-  const size_t w_elements = (kernel_size + 1) * c_stride;
+  const size_t w_elements = (primary_tile + 1) * c_stride;
   // Can read (primary_tile - kernel_size) elements after end of indirection
   // buffer.
   const size_t i_elements =
