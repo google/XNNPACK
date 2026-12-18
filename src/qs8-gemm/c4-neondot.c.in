@@ -48,6 +48,12 @@ $PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8": "union xn
 $OUT_T = {"QC8": "int8_t", "QS8_QC2": "int8_t", "QD8_F16": "xnn_float16", "QD8_F32": "float", "QC4_F16": "xnn_float16", "QC4_F32": "float", "QC2_F32": "float", "QC2_F16": "xnn_float16", "QB4_F16": "xnn_float16", "QB4_F32": "float", "QS8": "int8_t", "QB4_BF16": "xnn_bfloat16"}[DATATYPE]
 $ISA = "fp16arith" if DATATYPE in ["QC4_F16", "QC2_F16", "QD8_F16", "QB4_F16"] else ""
 $BLOCKWISE = DATATYPE in ["QB4_F16", "QB4_F32", "QB4_BF16"]
+$ACC = 1
+$if DATATYPE in ["QC2_F32", "QC2_F16"]:
+  $if MR == 1 and NR == 8:
+    $ACC = 3
+  $elif MR * (NR // 4) <= 8:
+    $ACC = 2
 void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c4__neondot${ISA}(
     size_t mr,
     size_t nc,
@@ -75,6 +81,8 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
   assert(w != NULL);
   assert(c != NULL);
 
+  $if DATATYPE in ["QC2_F32", "QC2_F16"]:
+    const size_t original_kc = kc;
   kc = round_up_po2(kc, 4 * sizeof(int8_t));
   const int8_t* a0 = a;
   $if DATATYPE in ["QD8_F16", "QC4_F16", "QC2_F16", "QB4_F16", "QB4_BF16"]:
@@ -111,7 +119,11 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
   $if DATATYPE in ["QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
     const int8x16_t vmask = vmovq_n_s8(INT8_C(0xF0));
   $if DATATYPE in ["QC2_F32", "QC2_F16"]:
-    const int8x16_t vmask = vmovq_n_s8(INT8_C(0x03));
+    const uint8x16_t vmask03 = vmovq_n_u8(UINT8_C(0x03));
+    $if ACC >= 2:
+      const uint8x16_t vmask0c = vmovq_n_u8(UINT8_C(0x0C));
+    $if ACC >= 3:
+      const uint8x16_t vmask30 = vmovq_n_u8(UINT8_C(0x30));
   // Loop over groups of ${NR} columns.
   do {
     $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
@@ -159,6 +171,14 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
       // TODO: move kernel zero point after weights
       const void* kzp = w;
       w = (const float*)w + ${NR};
+      $if ACC >= 2:
+        $for M in range(MR):
+          $for N in range(0, NR, 4):
+            int32x4_t vacc1x${M}x${ABC[N:N+4]} = vdupq_n_s32(0);
+      $if ACC >= 3:
+        $for M in range(MR):
+          $for N in range(0, NR, 4):
+            int32x4_t vacc2x${M}x${ABC[N:N+4]} = vdupq_n_s32(0);
     $else:
       // Initialize accumulators with bias. ${NR} bias values are loaded from the
       // weight matrix, at the start of the group of ${NR} columns.
@@ -192,46 +212,110 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
           ${_}const int8x16_t va_${M}x16 = vld1q_s8(a${M}); a${M} += 16;
 
         ${_}// Load a 16x${NR} block of weights.
-        $for N in range(0, NR, 4):
-          ${_}const int8x16_t vb${ABC[N:N+4]}x16 = vld1q_s8(w); w = (const int8_t*) w + 16;
-        ${_}// First crumb.
-        $for N in range(0, NR, 4):
-          $if DATATYPE == "QS8_QC2":
+        $if DATATYPE == "QS8_QC2":
+          $for N in range(0, NR, 4):
+            ${_}const int8x16_t vb${ABC[N:N+4]}x16 = vld1q_s8(w); w = (const int8_t*) w + 16;
+          ${_}// First crumb.
+          $for N in range(0, NR, 4):
             ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[0:4]} = vshrq_n_s8(vshlq_n_s8(vb${ABC[N:N+4]}x16, 6), 6);
-          $if DATATYPE in ["QC2_F32", "QC2_F16"]:
-            ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[0:4]} = vandq_s8(vb${ABC[N:N+4]}x16, vmask);
-        ${_}// Second crumb.
-        $for N in range(0, NR, 4):
-          $if DATATYPE == "QS8_QC2":
+          ${_}// Second crumb.
+          $for N in range(0, NR, 4):
             ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[4:8]} = vshrq_n_s8(vshlq_n_s8(vb${ABC[N:N+4]}x16, 4), 6);
-          $if DATATYPE in ["QC2_F32", "QC2_F16"]:
-            ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[4:8]} = vandq_s8(vshrq_n_s8(vb${ABC[N:N+4]}x16, 2), vmask);
-        ${_}// Third crumb.
-        $for N in range(0, NR, 4):
-          $if DATATYPE == "QS8_QC2":
+          ${_}// Third crumb.
+          $for N in range(0, NR, 4):
             ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[8:12]} = vshrq_n_s8(vshlq_n_s8(vb${ABC[N:N+4]}x16, 2), 6);
-          $if DATATYPE in ["QC2_F32", "QC2_F16"]:
-            ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[8:12]} = vandq_s8(vshrq_n_s8(vb${ABC[N:N+4]}x16, 4), vmask);
-        ${_}// Fourth crumb.
-        $for N in range(0, NR, 4):
-          $if DATATYPE == "QS8_QC2":
+          ${_}// Fourth crumb.
+          $for N in range(0, NR, 4):
             ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[12:16]} = vshrq_n_s8(vb${ABC[N:N+4]}x16, 6);
-          $if DATATYPE in ["QC2_F32", "QC2_F16"]:
-            ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[12:16]} = vandq_s8(vshrq_n_s8(vb${ABC[N:N+4]}x16, 6), vmask);
 
-        ${_}// Multiply-accumulate: ${MR}x16 * 16x${NR} --> ${MR}x${NR}.
-        $for M in range(MR):
-          $for N in range(0, NR, 4):
-            ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[0:4]}, vget_low_s8(va_${M}x16), 0);
+          ${_}// Multiply-accumulate: ${MR}x16 * 16x${NR} --> ${MR}x${NR}.
+          $for M in range(MR):
+            $for N in range(0, NR, 4):
+              ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[0:4]}, vget_low_s8(va_${M}x16), 0);
 
-          $for N in range(0, NR, 4):
-            ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[4:8]}, vget_low_s8(va_${M}x16), 1);
+            $for N in range(0, NR, 4):
+              ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[4:8]}, vget_low_s8(va_${M}x16), 1);
 
-          $for N in range(0, NR, 4):
-            ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[8:12]}, vget_high_s8(va_${M}x16), 0);
+            $for N in range(0, NR, 4):
+              ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[8:12]}, vget_high_s8(va_${M}x16), 0);
 
+            $for N in range(0, NR, 4):
+              ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[12:16]}, vget_high_s8(va_${M}x16), 1);
+        $else:
           $for N in range(0, NR, 4):
-            ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[12:16]}, vget_high_s8(va_${M}x16), 1);
+            ${_}const uint8x16_t vbb${ABC[N:N+4]}x16 = vld1q_u8(w); w = (const uint8_t*) w + 16;
+
+          $if ACC >= 2:
+            ${_}// First crumb (bits [1:0], scale 1 -> vacc).
+            $for N in range(0, NR, 4):
+              ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[0:4]} = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+4]}x16, vmask03));
+            $for M in range(MR):
+              $for N in range(0, NR, 4):
+                ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[0:4]}, vget_low_s8(va_${M}x16), 0);
+
+            ${_}// Second crumb (bits [3:2], scale 4 -> vacc1x).
+            $for N in range(0, NR, 4):
+              ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[4:8]} = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+4]}x16, vmask0c));
+            $for M in range(MR):
+              $for N in range(0, NR, 4):
+                ${_}vacc1x${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc1x${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[4:8]}, vget_low_s8(va_${M}x16), 1);
+
+            $if ACC >= 3:
+              ${_}// Third crumb (bits [5:4], scale 16 -> vacc2x).
+              $for N in range(0, NR, 4):
+                ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[8:12]} = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+4]}x16, vmask30));
+              $for M in range(MR):
+                $for N in range(0, NR, 4):
+                  ${_}vacc2x${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc2x${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[8:12]}, vget_high_s8(va_${M}x16), 0);
+
+              ${_}// Fourth crumb (bits [7:6], unsigned >> 6, scale 1 -> vacc).
+              $for N in range(0, NR, 4):
+                ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[12:16]} = vreinterpretq_s8_u8(vshrq_n_u8(vbb${ABC[N:N+4]}x16, 6));
+              $for M in range(MR):
+                $for N in range(0, NR, 4):
+                  ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[12:16]}, vget_high_s8(va_${M}x16), 1);
+            $else:
+              ${_}// Shift high nibble once for third and fourth crumbs.
+              $for N in range(0, NR, 4):
+                ${_}const uint8x16_t vbb${ABC[N:N+4]}x_hi = vshrq_n_u8(vbb${ABC[N:N+4]}x16, 4);
+
+              ${_}// Third crumb (bits [5:4], scale 1 -> vacc).
+              $for N in range(0, NR, 4):
+                ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[8:12]} = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+4]}x_hi, vmask03));
+              $for M in range(MR):
+                $for N in range(0, NR, 4):
+                  ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[8:12]}, vget_high_s8(va_${M}x16), 0);
+
+              ${_}// Fourth crumb (bits [7:6], scale 4 -> vacc1x).
+              $for N in range(0, NR, 4):
+                ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[12:16]} = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+4]}x_hi, vmask0c));
+              $for M in range(MR):
+                $for N in range(0, NR, 4):
+                  ${_}vacc1x${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc1x${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[12:16]}, vget_high_s8(va_${M}x16), 1);
+          $else:
+            ${_}// Single accumulator: unpack all 4 crumbs upfront (saving AND on crumb 3 via unsigned >> 6).
+            $for N in range(0, NR, 4):
+              ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[0:4]} = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+4]}x16, vmask03));
+            $for N in range(0, NR, 4):
+              ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[4:8]} = vreinterpretq_s8_u8(vandq_u8(vshrq_n_u8(vbb${ABC[N:N+4]}x16, 2), vmask03));
+            $for N in range(0, NR, 4):
+              ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[8:12]} = vreinterpretq_s8_u8(vandq_u8(vshrq_n_u8(vbb${ABC[N:N+4]}x16, 4), vmask03));
+            $for N in range(0, NR, 4):
+              ${_}const int8x16_t vb${ABC[N:N+4]}x${ABC[12:16]} = vreinterpretq_s8_u8(vshrq_n_u8(vbb${ABC[N:N+4]}x16, 6));
+
+            ${_}// Multiply-accumulate: ${MR}x16 * 16x${NR} --> ${MR}x${NR}.
+            $for M in range(MR):
+              $for N in range(0, NR, 4):
+                ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[0:4]}, vget_low_s8(va_${M}x16), 0);
+
+              $for N in range(0, NR, 4):
+                ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[4:8]}, vget_low_s8(va_${M}x16), 1);
+
+              $for N in range(0, NR, 4):
+                ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[8:12]}, vget_high_s8(va_${M}x16), 0);
+
+              $for N in range(0, NR, 4):
+                ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[N:N+4]}x${ABC[12:16]}, vget_high_s8(va_${M}x16), 1);
 
         ${_}k -= 16 * sizeof(int8_t);
       ${_}}
@@ -240,7 +324,10 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
       ${_}if XNN_UNLIKELY(k > 0) {
         $for K in range(0, 8, 8):
           $for N in range(0, NR, 4):
-            ${_}int8x16_t vb${ABC[K:K+8]}x${ABC[N:N+4]} = vld1q_s8(w); w = (const int8_t*) w + 16;
+            $if DATATYPE in ["QC2_F32", "QC2_F16"]:
+              ${_}uint8x16_t vb${ABC[K:K+8]}x${ABC[N:N+4]} = vld1q_u8(w); w = (const uint8_t*) w + 16;
+            $else:
+              ${_}int8x16_t vb${ABC[K:K+8]}x${ABC[N:N+4]} = vld1q_s8(w); w = (const int8_t*) w + 16;
     ${_}// 2x partial unrolled loop to load 8 bytes at a time.
     ${_}while (k >= 8 * sizeof(int8_t)) {
       ${_}// Load a ${MR}x8 block of activations.
@@ -258,14 +345,17 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
             $if DATATYPE == "QS8_QC2":
               ${_}const int8x16_t vb${ABC[K:K+4]}x${ABC[N:N+4]} = vshrq_n_s8(vshlq_n_s8(vb${ABC[K:K+8]}x${ABC[N:N+4]}, 6), 6);
             $elif DATATYPE in ["QC2_F32", "QC2_F16"]:
-              ${_}const int8x16_t vb${ABC[K:K+4]}x${ABC[N:N+4]} = vandq_s8(vb${ABC[K:K+8]}x${ABC[N:N+4]}, vmask);
+              ${_}const int8x16_t vb${ABC[K:K+4]}x${ABC[N:N+4]} = vreinterpretq_s8_u8(vandq_u8(vb${ABC[K:K+8]}x${ABC[N:N+4]}, vmask03));
             $else:
               ${_}const int8x16_t vb${ABC[K:K+4]}x${ABC[N:N+4]} = vshlq_n_s8(vb${ABC[K:K+8]}x${ABC[N:N+4]}, 4);
           $for N in range(0, NR, 4):
             $if DATATYPE == "QS8_QC2":
               ${_}const int8x16_t vb${ABC[K+4:K+8]}x${ABC[N:N+4]} = vshrq_n_s8(vshlq_n_s8(vb${ABC[K:K+8]}x${ABC[N:N+4]}, 4), 6);
             $elif DATATYPE in ["QC2_F32", "QC2_F16"]:
-              ${_}const int8x16_t vb${ABC[K+4:K+8]}x${ABC[N:N+4]} = vandq_s8(vshrq_n_s8(vb${ABC[K:K+8]}x${ABC[N:N+4]}, 2), vmask);
+              $if ACC >= 2:
+                ${_}const int8x16_t vb${ABC[K+4:K+8]}x${ABC[N:N+4]} = vreinterpretq_s8_u8(vandq_u8(vb${ABC[K:K+8]}x${ABC[N:N+4]}, vmask0c));
+              $else:
+                ${_}const int8x16_t vb${ABC[K+4:K+8]}x${ABC[N:N+4]} = vreinterpretq_s8_u8(vandq_u8(vshrq_n_u8(vb${ABC[K:K+8]}x${ABC[N:N+4]}, 2), vmask03));
             $else:
               ${_}const int8x16_t vb${ABC[K+4:K+8]}x${ABC[N:N+4]} = vandq_s8(vb${ABC[K:K+8]}x${ABC[N:N+4]}, vmask);
       $else:
@@ -277,10 +367,16 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
       $for K in range(0, 8, 4):
         $for M in range(MR):
           $for N in range(0, NR, 4):
-            ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[K:K+4]}x${ABC[N:N+4]}, va${M}x01234567, ${K//4});
+            $if K == 4 and ACC >= 2:
+              ${_}vacc1x${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc1x${M}x${ABC[N:N+4]}, vb${ABC[K:K+4]}x${ABC[N:N+4]}, va${M}x01234567, ${K//4});
+            $else:
+              ${_}vacc${M}x${ABC[N:N+4]} = vdotq_lane_s32(vacc${M}x${ABC[N:N+4]}, vb${ABC[K:K+4]}x${ABC[N:N+4]}, va${M}x01234567, ${K//4});
 
       ${_}k -= 8 * sizeof(int8_t);
-      $if DATATYPE in ["QS8_QC2", "QC2_F32", "QC2_F16"]:
+      $if DATATYPE in ["QC2_F32", "QC2_F16"]:
+        $for N in range(0, NR, 4):
+          ${_}vb01234567x${ABC[N:N+4]} = vshrq_n_u8(vb01234567x${ABC[N:N+4]}, 4);
+      $elif DATATYPE == "QS8_QC2":
         $for N in range(0, NR, 4):
           ${_}vb01234567x${ABC[N:N+4]} = vshrq_n_s8(vb01234567x${ABC[N:N+4]}, 4);
     ${_}}
@@ -295,7 +391,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
           $if DATATYPE == "QS8_QC2":
             ${_}const int8x16_t vb0123x${ABC[N:N+4]} = vshrq_n_s8(vshlq_n_s8(vb01234567x${ABC[N:N+4]}, 6), 6);
           $if DATATYPE in ["QC2_F32", "QC2_F16"]:
-            ${_}const int8x16_t vb0123x${ABC[N:N+4]} = vandq_s8(vb01234567x${ABC[N:N+4]}, vmask);
+            ${_}const int8x16_t vb0123x${ABC[N:N+4]} = vreinterpretq_s8_u8(vandq_u8(vb01234567x${ABC[N:N+4]}, vmask03));
       $else:
         ${_}// Load a 4x${NR} block of weights.
         $if DATATYPE in ["QC4_F16", "QC4_F32"]:
@@ -314,6 +410,14 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
     ${_}}
     $if DATATYPE in ["QC2_F32", "QC2_F16", "QS8_QC2"]:
       ${_}}
+    $if ACC >= 2:
+      $for M in range(MR):
+        $for N in range(0, NR, 4):
+          vacc${M}x${ABC[N:N+4]} = vsraq_n_s32(vacc${M}x${ABC[N:N+4]}, vacc1x${M}x${ABC[N:N+4]}, 2);
+    $if ACC >= 3:
+      $for M in range(MR):
+        $for N in range(0, NR, 4):
+          vacc${M}x${ABC[N:N+4]} = vsraq_n_s32(vacc${M}x${ABC[N:N+4]}, vacc2x${M}x${ABC[N:N+4]}, 4);
     $if BLOCKWISE:
       $for N in range(0, NR, 4):
         ${_}const float32x4_t vfilter_output_scale${ABC[N:N+4]} = vreinterpretq_f32_u32(vshll_n_u16(vld1_u16(w), 16)); w = (const uint16_t*) w + 4;
@@ -353,7 +457,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
         // Add the product of left/right-hand zero points and `kc`.
         $for M in range(MR):
           const float32x4_t vscaled_input_zero_point_${M} =
-            vdupq_n_f32((float)kc * quantization_params[${M}].zero_point);
+            vdupq_n_f32((float)original_kc * quantization_params[${M}].zero_point);
         $for M in range(MR):
           $for N in range(0, NR, 4):
             vout${M}x${ABC[N:N+4]} =

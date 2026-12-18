@@ -2731,6 +2731,17 @@ static void init_qd8_f16_qc2w_gemm_config(void) {
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
+    #if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_I8MM
+      if ((hardware_config->arch_flags & xnn_arch_arm_neon_i8mm) &&
+          (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith)) {
+        qd8_f16_qc2w_gemm_config.arch = xnn_arch_arm_neon_i8mm;
+        qd8_f16_qc2w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc2w_gemm_minmax_ukernel_1x8c8__neoni8mm);
+        qd8_f16_qc2w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(6)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc2w_gemm_minmax_ukernel_6x8c8__neoni8mm);
+        qd8_f16_qc2w_gemm_config.mr = 6;
+        qd8_f16_qc2w_gemm_config.nr = 8;
+        qd8_f16_qc2w_gemm_config.log2_kr = 3;
+      } else
+    #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_I8MM
     #if XNN_ENABLE_ARM_DOTPROD
       if (hardware_config->arch_flags & xnn_arch_arm_neon_dot) {
           qd8_f16_qc2w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc2w_gemm_minmax_ukernel_1x8c4__neondotfp16arith);
@@ -3103,6 +3114,18 @@ static void init_qd8_f32_qc2w_gemm_config(void) {
           xnn_init_hardware_config();
       assert(hardware_config != NULL);
       (void) hardware_config;  // May be unused.
+    #if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_I8MM
+      if (hardware_config->arch_flags & xnn_arch_arm_neon_i8mm) {
+        qd8_f32_qc2w_gemm_config.arch = xnn_arch_arm_neon_i8mm;
+        qd8_f32_qc2w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] =
+            XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x8c8__neoni8mm);
+        qd8_f32_qc2w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(6)] =
+            XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc2w_gemm_minmax_ukernel_6x8c8__neoni8mm);
+        qd8_f32_qc2w_gemm_config.mr = 6;
+        qd8_f32_qc2w_gemm_config.nr = 8;
+        qd8_f32_qc2w_gemm_config.log2_kr = 3;
+      } else
+    #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_I8MM
     #if XNN_ENABLE_ARM_DOTPROD
       if (hardware_config->arch_flags & xnn_arch_arm_neon_dot) {
         qd8_f32_qc2w_gemm_config.arch = xnn_arch_arm_neon_dot;
