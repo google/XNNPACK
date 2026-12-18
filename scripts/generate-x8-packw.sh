@@ -220,6 +220,8 @@ tools/xngen src/x8-packw/c8-neon.c.in -D NR=8  -D KR=8 -D DATATYPE=QS4 -D IZP=0 
 tools/xngen src/x8-packw/c8-neon.c.in -D NR=16 -D KR=8 -D DATATYPE=QS4 -D IZP=0 -D PREFETCH=0 -o src/qs8-qc4w-packw/gen/qs8-qc4w-packw-x16c8-gemm-goi-neon.c &
 tools/xngen src/x8-packw/c8-neon.c.in -D NR=16 -D KR=8 -D DATATYPE=QS4 -D IZP=0 -D PREFETCH=1 -o src/qs8-qc4w-packw/gen/qs8-qc4w-packw-x16c8-gemm-goi-neon-prfm.c &
 
+tools/xngen src/x8-packw/c8-neon-qc2w.c.in -D NR=8 -D KR=8 -D DATATYPE=QD8 -D PREFETCH=1 -o src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x8c8-gemm-goi-neon-prfm.c &
+
 ################################### X86 AVX2 ##################################
 tools/xngen src/x8-packw/avx2.c.in -D NR=8  -D AVX=2  -D PREFETCH=0 -D KBLOCK=16 -o src/x8-packw/gen/x8-packw-x8-gemm-goi-avx2-u16.c &
 tools/xngen src/x8-packw/avx2.c.in -D NR=8  -D AVX=2  -D PREFETCH=1 -D KBLOCK=16 -o src/x8-packw/gen/x8-packw-x8-gemm-goi-avx2-u16-prfm.c &
