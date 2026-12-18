@@ -64,7 +64,7 @@ void xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x2v__rvvfp16arith(
     }
     nc = nc - vl;
 
-    vint32m4_t vksum = __riscv_vle32_v_i32m4((const int32_t*)w, vl);
+    const vint32m4_t vksum = __riscv_vsra(__riscv_vle32_v_i32m4((const int32_t*) w, vl), 4, vl);
     const int32_t vinput_zero_point0 = quantization_params[0].zero_point;
     const int32_t vinput_zero_point1 = quantization_params[1].zero_point;
     const int32_t vinput_zero_point2 = quantization_params[2].zero_point;
@@ -77,40 +77,46 @@ void xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x2v__rvvfp16arith(
     w = (const int32_t*) w + nr;
 
     size_t k = kc;
-    for (; k >= 2 * sizeof(uint8_t); k -= 2 * sizeof(uint8_t)) {
-      const int8_t va0c0 = a0[0];
-      const int8_t va0c1 = a0[1];
-      a0 += 2;
-      const int8_t va1c0 = a1[0];
-      const int8_t va1c1 = a1[1];
-      a1 += 2;
-      const int8_t va2c0 = a2[0];
-      const int8_t va2c1 = a2[1];
-      a2 += 2;
-      const int8_t va3c0 = a3[0];
-      const int8_t va3c1 = a3[1];
-      a3 += 2;
-      const vint8m1_t vbi = __riscv_vle8_v_i8m1((const int8_t*) w, vl);
-      w = (const uint8_t*) w + nr;
-      const vint8m1_t vbc0 = __riscv_vsll(vbi, 4, vl);
-      const vint8m1_t vbc1 = __riscv_vand(vbi, 0xF0, vl);
-
-      vint16m2_t va0bc0 = __riscv_vwmul(vbc0, va0c0, vl);
-      vacc0 = __riscv_vwadd_wv(vacc0, va0bc0, vl);
-      vint16m2_t va0bc1 = __riscv_vwmul(vbc1, va0c1, vl);
-      vacc0 = __riscv_vwadd_wv(vacc0, va0bc1, vl);
-      vint16m2_t va1bc0 = __riscv_vwmul(vbc0, va1c0, vl);
-      vacc1 = __riscv_vwadd_wv(vacc1, va1bc0, vl);
-      vint16m2_t va1bc1 = __riscv_vwmul(vbc1, va1c1, vl);
-      vacc1 = __riscv_vwadd_wv(vacc1, va1bc1, vl);
-      vint16m2_t va2bc0 = __riscv_vwmul(vbc0, va2c0, vl);
-      vacc2 = __riscv_vwadd_wv(vacc2, va2bc0, vl);
-      vint16m2_t va2bc1 = __riscv_vwmul(vbc1, va2c1, vl);
-      vacc2 = __riscv_vwadd_wv(vacc2, va2bc1, vl);
-      vint16m2_t va3bc0 = __riscv_vwmul(vbc0, va3c0, vl);
-      vacc3 = __riscv_vwadd_wv(vacc3, va3bc0, vl);
-      vint16m2_t va3bc1 = __riscv_vwmul(vbc1, va3c1, vl);
-      vacc3 = __riscv_vwadd_wv(vacc3, va3bc1, vl);
+    while (k >= 2 * sizeof(uint8_t)) {
+      size_t nbytes = k >> 1;
+      if (nbytes > 8) {
+        nbytes = 8;
+      }
+      k -= nbytes * 2;
+      vint16m2_t vprod_0 = __riscv_vmv_v_x_i16m2(0, vl);
+      vint16m2_t vprod_1 = __riscv_vmv_v_x_i16m2(0, vl);
+      vint16m2_t vprod_2 = __riscv_vmv_v_x_i16m2(0, vl);
+      vint16m2_t vprod_3 = __riscv_vmv_v_x_i16m2(0, vl);
+      do {
+        const int8_t va0c0 = a0[0];
+        const int8_t va0c1 = a0[1];
+        a0 += 2;
+        const int8_t va1c0 = a1[0];
+        const int8_t va1c1 = a1[1];
+        a1 += 2;
+        const int8_t va2c0 = a2[0];
+        const int8_t va2c1 = a2[1];
+        a2 += 2;
+        const int8_t va3c0 = a3[0];
+        const int8_t va3c1 = a3[1];
+        a3 += 2;
+        const vint8m1_t vbi = __riscv_vle8_v_i8m1((const int8_t*) w, vl);
+        w = (const uint8_t*) w + nr;
+        const vint8m1_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
+        const vint8m1_t vbc1 = __riscv_vsra(vbi, 4, vl);
+        vprod_0 = __riscv_vwmacc(vprod_0, va0c0, vbc0, vl);
+        vprod_0 = __riscv_vwmacc(vprod_0, va0c1, vbc1, vl);
+        vprod_1 = __riscv_vwmacc(vprod_1, va1c0, vbc0, vl);
+        vprod_1 = __riscv_vwmacc(vprod_1, va1c1, vbc1, vl);
+        vprod_2 = __riscv_vwmacc(vprod_2, va2c0, vbc0, vl);
+        vprod_2 = __riscv_vwmacc(vprod_2, va2c1, vbc1, vl);
+        vprod_3 = __riscv_vwmacc(vprod_3, va3c0, vbc0, vl);
+        vprod_3 = __riscv_vwmacc(vprod_3, va3c1, vbc1, vl);
+      } while (--nbytes != 0);
+      vacc0 = __riscv_vwadd_wv(vacc0, vprod_0, vl);
+      vacc1 = __riscv_vwadd_wv(vacc1, vprod_1, vl);
+      vacc2 = __riscv_vwadd_wv(vacc2, vprod_2, vl);
+      vacc3 = __riscv_vwadd_wv(vacc3, vprod_3, vl);
     }
     if XNN_UNLIKELY(k != 0) {
       const int8_t va0c0 = a0[0];
@@ -123,7 +129,7 @@ void xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x2v__rvvfp16arith(
       a3 += 1;
       const vint8m1_t vbi = __riscv_vle8_v_i8m1((const int8_t*) w, vl);
       w = (const uint8_t*) w + nr;
-      const vint8m1_t vbc0 = __riscv_vsll(vbi, 4, vl);
+      const vint8m1_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
 
       vint16m2_t va0bc0 = __riscv_vwmul(vbc0, va0c0, vl);
       vacc0 = __riscv_vwadd_wv(vacc0, va0bc0, vl);
@@ -135,10 +141,6 @@ void xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x2v__rvvfp16arith(
       vacc3 = __riscv_vwadd_wv(vacc3, va3bc0, vl);
     }
 
-    vacc0 = __riscv_vsra(vacc0, 4, vl);
-    vacc1 = __riscv_vsra(vacc1, 4, vl);
-    vacc2 = __riscv_vsra(vacc2, 4, vl);
-    vacc3 = __riscv_vsra(vacc3, 4, vl);
     // i32 -> f32
     vfloat32m4_t vout0 = __riscv_vfcvt_f(vacc0, vl);
     vfloat32m4_t vout1 = __riscv_vfcvt_f(vacc1, vl);

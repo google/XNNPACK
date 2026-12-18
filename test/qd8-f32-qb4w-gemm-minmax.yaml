@@ -535,3 +535,21 @@
   pack: xnn_pack_qs8_qb4w_gemm_goi_w
   k-block: 32
   unsigned-inputs: True
+
+# RISC-V Vector
+- name: xnn_qd8_f32_qb4w_gemm_minmax_ukernel_1x4v__rvv
+  init: xnn_init_f32_qb4w_minmax_scalar_params
+  pack: xnn_pack_qs8_qb4w_gemm_goi_w
+  k-block: 32
+- name: xnn_qd8_f32_qb4w_gemm_minmax_ukernel_2x4v__rvv
+  init: xnn_init_f32_qb4w_minmax_scalar_params
+  pack: xnn_pack_qs8_qb4w_gemm_goi_w
+  k-block: 32
+- name: xnn_qd8_f32_qb4w_gemm_minmax_ukernel_3x4v__rvv
+  init: xnn_init_f32_qb4w_minmax_scalar_params
+  pack: xnn_pack_qs8_qb4w_gemm_goi_w
+  k-block: 32
+- name: xnn_qd8_f32_qb4w_gemm_minmax_ukernel_4x4v__rvv
+  init: xnn_init_f32_qb4w_minmax_scalar_params
+  pack: xnn_pack_qs8_qb4w_gemm_goi_w
+  k-block: 32

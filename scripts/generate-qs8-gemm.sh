@@ -175,6 +175,26 @@ tools/xngen src/qs8-gemm/rvv.c.in -D MR=1 -D LMUL=2 -D DATATYPE=QC4_F16 -o src/q
 tools/xngen src/qs8-gemm/rvv.c.in -D MR=4 -D LMUL=2 -D DATATYPE=QC4_F16 -o src/qd8-f16-qc4w-gemm/gen/qd8-f16-qc4w-gemm-4x2v-minmax-rvvfp16arith.c &
 tools/xngen src/qs8-gemm/rvv.c.in -D MR=7 -D LMUL=2 -D DATATYPE=QC4_F16 -o src/qd8-f16-qc4w-gemm/gen/qd8-f16-qc4w-gemm-7x2v-minmax-rvvfp16arith.c &
 
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=1 -D LMUL=4 -D DATATYPE=QC2_F32 -o src/qd8-f32-qc2w-gemm/gen/qd8-f32-qc2w-gemm-1x4v-minmax-rvv.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=2 -D LMUL=4 -D DATATYPE=QC2_F32 -o src/qd8-f32-qc2w-gemm/gen/qd8-f32-qc2w-gemm-2x4v-minmax-rvv.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=3 -D LMUL=4 -D DATATYPE=QC2_F32 -o src/qd8-f32-qc2w-gemm/gen/qd8-f32-qc2w-gemm-3x4v-minmax-rvv.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=4 -D LMUL=4 -D DATATYPE=QC2_F32 -o src/qd8-f32-qc2w-gemm/gen/qd8-f32-qc2w-gemm-4x4v-minmax-rvv.c &
+
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=1 -D LMUL=2 -D DATATYPE=QC2_F16 -o src/qd8-f16-qc2w-gemm/gen/qd8-f16-qc2w-gemm-1x2v-minmax-rvvfp16arith.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=2 -D LMUL=2 -D DATATYPE=QC2_F16 -o src/qd8-f16-qc2w-gemm/gen/qd8-f16-qc2w-gemm-2x2v-minmax-rvvfp16arith.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=3 -D LMUL=2 -D DATATYPE=QC2_F16 -o src/qd8-f16-qc2w-gemm/gen/qd8-f16-qc2w-gemm-3x2v-minmax-rvvfp16arith.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=4 -D LMUL=2 -D DATATYPE=QC2_F16 -o src/qd8-f16-qc2w-gemm/gen/qd8-f16-qc2w-gemm-4x2v-minmax-rvvfp16arith.c &
+
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=1 -D LMUL=4 -D DATATYPE=QB4_F32 -o src/qd8-f32-qb4w-gemm/gen/qd8-f32-qb4w-gemm-1x4v-minmax-rvv.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=2 -D LMUL=4 -D DATATYPE=QB4_F32 -o src/qd8-f32-qb4w-gemm/gen/qd8-f32-qb4w-gemm-2x4v-minmax-rvv.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=3 -D LMUL=4 -D DATATYPE=QB4_F32 -o src/qd8-f32-qb4w-gemm/gen/qd8-f32-qb4w-gemm-3x4v-minmax-rvv.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=4 -D LMUL=4 -D DATATYPE=QB4_F32 -o src/qd8-f32-qb4w-gemm/gen/qd8-f32-qb4w-gemm-4x4v-minmax-rvv.c &
+
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=1 -D LMUL=2 -D DATATYPE=QB4_F16 -o src/qd8-f16-qb4w-gemm/gen/qd8-f16-qb4w-gemm-1x2v-minmax-rvvfp16arith.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=2 -D LMUL=2 -D DATATYPE=QB4_F16 -o src/qd8-f16-qb4w-gemm/gen/qd8-f16-qb4w-gemm-2x2v-minmax-rvvfp16arith.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=3 -D LMUL=2 -D DATATYPE=QB4_F16 -o src/qd8-f16-qb4w-gemm/gen/qd8-f16-qb4w-gemm-3x2v-minmax-rvvfp16arith.c &
+tools/xngen src/qs8-gemm/rvv.c.in -D MR=4 -D LMUL=2 -D DATATYPE=QB4_F16 -o src/qd8-f16-qb4w-gemm/gen/qd8-f16-qb4w-gemm-4x2v-minmax-rvvfp16arith.c &
+
 tools/xngen src/qs8-gemm/rvv.c.in -D MR=1 -D LMUL=4 -D DATATYPE=QD8_F32 -o src/qd8-f32-qc8w-gemm/gen/qd8-f32-qc8w-gemm-1x4v-minmax-rvv.c &
 tools/xngen src/qs8-gemm/rvv.c.in -D MR=2 -D LMUL=4 -D DATATYPE=QD8_F32 -o src/qd8-f32-qc8w-gemm/gen/qd8-f32-qc8w-gemm-2x4v-minmax-rvv.c &
 tools/xngen src/qs8-gemm/rvv.c.in -D MR=3 -D LMUL=4 -D DATATYPE=QD8_F32 -o src/qd8-f32-qc8w-gemm/gen/qd8-f32-qc8w-gemm-3x4v-minmax-rvv.c &

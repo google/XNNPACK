@@ -125,6 +125,87 @@ std::vector<GemmTestParams> CreateTests1(
   return gemm_tests;
 }
 
+#if XNN_ENABLE_RISCV_VECTOR && XNN_ARCH_RISCV
+  // NOLINTNEXTLINE(clang-diagnostic-unused-function)
+  std::vector<GemmTestParams> CreateTests2(
+      size_t k_block, size_t adj_k_block,
+      ConstantOrFunction mr, ConstantOrFunction nr, size_t kr, size_t sr,
+      bool is_igemm,
+      bool unsigned_inputs,
+      uint8_t planes,
+      std::function<void(GemmMicrokernelTester& tester)> test_func,
+      uint64_t arch_flags = 0) {
+    std::string kbs = std::to_string(k_block);
+    nr = nr * xnn_init_hardware_config()->vlenb / sizeof(float);
+
+    const GemmMicrokernelTester tester = GemmMicrokernelTester()
+        .mr(mr).nr(nr).kr(kr).sr(sr).unsigned_inputs(unsigned_inputs).planes(planes);
+
+    std::vector<GemmTestParams> gemm_tests;
+    gemm_tests.reserve(42);
+
+    gemm_tests.push_back(GemmTestParams(
+        "k_eq_" + kbs,
+        tester.clone()
+            .m(mr).n(nr).k(k_block)
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags));
+    if (!is_igemm) {
+      gemm_tests.push_back(GemmTestParams(
+          "k_eq_" + kbs + "_strided_a",
+          tester.clone()
+              .m(mr).n(nr).k(k_block)
+              .a_stride(xnnpack::NextPrime(k_block + 1))
+              .b_zero_point(8)
+              .bl(32)
+          , test_func, arch_flags));
+    }
+    gemm_tests.push_back(GemmTestParams(
+        "k_eq_" + kbs + "_subtile",
+        tester.clone()
+            .k(k_block)
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags)
+        .loop_n(1, nr)
+        .loop_m(1, mr));
+    gemm_tests.push_back(GemmTestParams(
+        "k_eq_" + kbs + "_subtile_m",
+        tester.clone()
+            .n(nr).k(k_block)
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags)
+        .loop_m(1, mr));
+    gemm_tests.push_back(GemmTestParams(
+        "k_eq_" + kbs + "_subtile_n",
+        tester.clone()
+            .m(mr).k(k_block)
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags)
+        .loop_n(1, nr));
+    gemm_tests.push_back(GemmTestParams(
+        "bl",
+        tester.clone()
+            .m(mr).n(nr).k(k_block * 12)
+            .b_zero_point(8)
+        , test_func, arch_flags)
+        .loop_k(k_block, k_block * 12, k_block, LoopStepType::Linear)
+        .loop_bl(32, k_block * 32, 32));
+
+    gemm_tests.push_back(GemmTestParams(
+        "k_overflow",
+        tester.clone()
+            .m(mr).n(nr).k(k_block * std::max<size_t>(1, 8192 / k_block))
+            .b_zero_point(8)
+            .bl(32)
+        , test_func, arch_flags));
+    return gemm_tests;
+  }
+#endif  // XNN_ENABLE_RISCV_VECTOR && XNN_ARCH_RISCV
+
 }  // namespace
 
 
@@ -2307,6 +2388,85 @@ INSTANTIATE_TEST_SUITE_P(
         return info.param.test_name;
       });
 #endif  // XNN_ENABLE_AVX512VNNIGFNI && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+
+
+#if XNN_ENABLE_RISCV_VECTOR && XNN_ARCH_RISCV
+  INSTANTIATE_TEST_SUITE_P(
+      QD8_F32_QB4W_GEMM_MINMAX_1X4V__RVV, GemmTest,
+      testing::ValuesIn(CreateTests2(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/1, /*nr=*/4, /*kr=*/1, /*sr=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test(xnn_qd8_f32_qb4w_gemm_minmax_ukernel_1x4v__rvv,
+                        xnn_init_f32_qb4w_minmax_scalar_params,
+                        xnn_pack_qs8_qb4w_gemm_goi_w);
+          },
+          xnn_arch_riscv_vector)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+
+  INSTANTIATE_TEST_SUITE_P(
+      QD8_F32_QB4W_GEMM_MINMAX_2X4V__RVV, GemmTest,
+      testing::ValuesIn(CreateTests2(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/2, /*nr=*/4, /*kr=*/1, /*sr=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test(xnn_qd8_f32_qb4w_gemm_minmax_ukernel_2x4v__rvv,
+                        xnn_init_f32_qb4w_minmax_scalar_params,
+                        xnn_pack_qs8_qb4w_gemm_goi_w);
+          },
+          xnn_arch_riscv_vector)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+
+  INSTANTIATE_TEST_SUITE_P(
+      QD8_F32_QB4W_GEMM_MINMAX_3X4V__RVV, GemmTest,
+      testing::ValuesIn(CreateTests2(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/3, /*nr=*/4, /*kr=*/1, /*sr=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test(xnn_qd8_f32_qb4w_gemm_minmax_ukernel_3x4v__rvv,
+                        xnn_init_f32_qb4w_minmax_scalar_params,
+                        xnn_pack_qs8_qb4w_gemm_goi_w);
+          },
+          xnn_arch_riscv_vector)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+
+  INSTANTIATE_TEST_SUITE_P(
+      QD8_F32_QB4W_GEMM_MINMAX_4X4V__RVV, GemmTest,
+      testing::ValuesIn(CreateTests2(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/4, /*nr=*/4, /*kr=*/1, /*sr=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test(xnn_qd8_f32_qb4w_gemm_minmax_ukernel_4x4v__rvv,
+                        xnn_init_f32_qb4w_minmax_scalar_params,
+                        xnn_pack_qs8_qb4w_gemm_goi_w);
+          },
+          xnn_arch_riscv_vector)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+#endif  // XNN_ENABLE_RISCV_VECTOR && XNN_ARCH_RISCV
 
 
 }  // namespace
