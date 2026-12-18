@@ -376,6 +376,10 @@ XNNPACK_PARAMS_FOR_ARCH = {
             "//conditions:default": [],
         }),
     ),
+    "neondotfp16arith_aarch64": _create_params(
+        cond = "//:arm_aarch64_neondotfp16_enabled",
+        copts = ["-march=armv8.2-a+dotprod+fp16"],
+    ),
     "neondot": _create_params(
         cond = "//:arm_dotprod_enabled",
         copts = select({
@@ -477,7 +481,6 @@ XNNPACK_PARAMS_FOR_ARCH = {
     ),
     "aarch64": _create_params(
         cond = "//build_config:aarch64",
-        copts = ["-march=armv8.2-a+fp16+dotprod"],
     ),
 
     # X86.
