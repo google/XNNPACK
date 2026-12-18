@@ -41,10 +41,9 @@ static enum xnn_status rewrite_reduction_axes_for_nchw(
   }
 
   size_t counter = 0;
-  for (size_t idx = 0; idx < num_reduction_axes; ++idx) {
-    while (mask[counter]) {
-      reduction_axes[counter++] = idx;
-      mask[idx] = false;
+  for (size_t axis = 0; axis < 4; ++axis) {
+    if (mask[axis]) {
+      reduction_axes[counter++] = axis;
     }
   }
   return xnn_status_success;
