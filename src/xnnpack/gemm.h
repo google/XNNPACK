@@ -4193,6 +4193,31 @@ DECLARE_QP8_F32_QC2W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_qp8_f32_qc2w_gemm_minmax_ukernel_16x64c4__neonsme2)
 #endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_KLEIDIAI
 
+#if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+XNN_INTERNAL size_t
+xnn_qp8_f32_qc2w_gemm_minmax_ukernel_1x32c4__sme_get_mr(void);
+XNN_INTERNAL size_t
+xnn_qp8_f32_qc2w_gemm_minmax_ukernel_1x32c4__sme_get_nr(void);
+XNN_INTERNAL size_t
+xnn_qp8_f32_qc2w_gemm_minmax_ukernel_32x32c4__sme_get_mr(void);
+XNN_INTERNAL size_t
+xnn_qp8_f32_qc2w_gemm_minmax_ukernel_32x32c4__sme_get_nr(void);
+DECLARE_QP8_F32_QC2W_GEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_qp8_f32_qc2w_gemm_minmax_ukernel_1x32c4__sme)
+DECLARE_QP8_F32_QC2W_GEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_qp8_f32_qc2w_gemm_minmax_ukernel_32x32c4__sme)
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+
+#if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_DOTPROD
+DECLARE_QP8_F32_QC2W_GEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_qp8_f32_qc2w_gemm_minmax_ukernel_1x8c16s2__aarch64_neondot)
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_DOTPROD
+
+#if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_I8MM
+DECLARE_QP8_F32_QC2W_GEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_qp8_f32_qc2w_gemm_minmax_ukernel_8x8c16s2__neoni8mm_mstep2)
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_I8MM
+
 #define DECLARE_QP8_F32_QC4W_GEMM_MINMAX_UKERNEL_FUNCTION(fn_name)          \
   XNN_INTERNAL void fn_name(size_t m, size_t n, size_t k,                   \
                             const void* lhs_packed, const void* rhs_packed, \

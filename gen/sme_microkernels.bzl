@@ -7,6 +7,8 @@
 
 # buildifier: disable=module-docstring
 PROD_SME_MICROKERNEL_SRCS = [
+    "src/qp8-f32-qc2w-gemm/qp8-f32-qc2w-gemm-1x32c4-minmax-sme.c",
+    "src/qp8-f32-qc2w-gemm/qp8-f32-qc2w-gemm-32x32c4-minmax-sme.c",
 ]
 
 NON_PROD_SME_MICROKERNEL_SRCS = [
