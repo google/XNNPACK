@@ -4,7 +4,7 @@
 // LICENSE file in the root directory of this source tree.
 
 $assert REQUANTIZATION == "FP32" or not REQUANTIZATION
-$assert DATATYPE in ["QD8", "QS8", "QC4", "QB4", "QB4_BF16", "QC8", "QS8_QC4", "QC2_F32", "QC2_F16"]
+$assert DATATYPE in ["QD8", "QS8", "QC4", "QC4_F16", "QB4", "QB4_BF16", "QC8", "QS8_QC4", "QC2_F32", "QC2_F16"]
 $assert VARIANT in ["", "MADD"]
 #include <assert.h>
 #include <stddef.h>
@@ -40,11 +40,14 @@ $def END():
   $SET_INDENT(INDENT - 1)
   $return _ + '}'
 $#
-$DATATYPE_SPEC = {"QC8": "qs8_qc8w", "QS8_QC4": "qs8_qc4w", "QD8": "qd8_f32_qc8w", "QS8": "qs8", "QC4": "qd8_f32_qc4w", "QB4": "qd8_f32_qb4w", "QB4_BF16": "qd8_bf16_qb4w", "QC2_F32": "qd8_f32_qc2w", "QC2_F16": "qd8_f16_qc2w"}[DATATYPE]
-$REQUANTIZATION_SPEC = "" if DATATYPE in ["QD8", "QC4", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"] else "_" + REQUANTIZATION.lower()
+$DATATYPE_SPEC = {"QC8": "qs8_qc8w", "QS8_QC4": "qs8_qc4w", "QD8": "qd8_f32_qc8w", "QS8": "qs8", "QC4": "qd8_f32_qc4w", "QC4_F16": "qd8_f16_qc4w", "QB4": "qd8_f32_qb4w", "QB4_BF16": "qd8_bf16_qb4w", "QC2_F32": "qd8_f32_qc2w", "QC2_F16": "qd8_f16_qc2w"}[DATATYPE]
+$REQUANTIZATION_SPEC = "" if DATATYPE in ["QD8", "QC4", "QC4_F16", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"] else "_" + REQUANTIZATION.lower()
 $PARAMS_STRUCT = REQUANTIZATION.lower() + "_scalar" if REQUANTIZATION else "scalar"
-$PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8_QC4": "union xnn_qs8_qc8w_conv_minmax_params", "QD8": "struct xnn_f32_minmax_params", "QS8": "union xnn_qs8_conv_minmax_params", "QC4": "struct xnn_f32_qc4w_minmax_params", "QB4": "struct xnn_f32_qb4w_minmax_params", "QB4_BF16": "struct xnn_bf16_qb4w_minmax_params", "QC2_F32": "struct xnn_f32_minmax_params", "QC2_F16": "struct xnn_f16_minmax_params"}[DATATYPE]
-$OUT_T = "xnn_bfloat16" if DATATYPE == "QB4_BF16" else ("xnn_float16" if DATATYPE == "QC2_F16" else ("float" if DATATYPE in ["QD8", "QC4", "QB4", "QC2_F32"] else "int8_t"))
+$PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8_QC4": "union xnn_qs8_qc8w_conv_minmax_params", "QD8": "struct xnn_f32_minmax_params", "QS8": "union xnn_qs8_conv_minmax_params", "QC4": "struct xnn_f32_qc4w_minmax_params", "QC4_F16": "struct xnn_f16_qc4w_minmax_params", "QB4": "struct xnn_f32_qb4w_minmax_params", "QB4_BF16": "struct xnn_bf16_qb4w_minmax_params", "QC2_F32": "struct xnn_f32_minmax_params", "QC2_F16": "struct xnn_f16_minmax_params"}[DATATYPE]
+$OUT_T = "xnn_bfloat16" if DATATYPE == "QB4_BF16" else ("xnn_float16" if DATATYPE in ["QC2_F16", "QC4_F16"] else ("float" if DATATYPE in ["QD8", "QC4", "QB4", "QC2_F32"] else "int8_t"))
+$QC2_ACC4 = (DATATYPE in ["QC2_F32", "QC2_F16"]) and (not GFNI) and (VARIANT != "MADD") and (MR <= 2)
+$QC2_ACC2 = (DATATYPE in ["QC2_F32", "QC2_F16"]) and (not GFNI) and (not QC2_ACC4) and (MR < 4)
+$QC2_MADD = (DATATYPE in ["QC2_F32", "QC2_F16"]) and (VARIANT == "MADD")
 $if DATATYPE in ["QC2_F32", "QC2_F16"]:
   $_MM512_DPBUSD_EPI32 = "_mm512_dpbusd_epi32_madd_kzp0" if VARIANT == "MADD" else "_mm512_dpbusd_epi32"
 $else:
@@ -66,7 +69,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
     ${OUT_T}* restrict c,
     size_t cm_stride,
     size_t cn_stride,
-    $if DATATYPE in ["QD8", "QC4", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"]:
+    $if DATATYPE in ["QD8", "QC4", "QC4_F16", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"]:
       const ${PARAMS_TYPE}* restrict params,
       $if DATATYPE in ["QC2_F32", "QC2_F16"]:
         const float* row_sum,
@@ -87,13 +90,13 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
     const size_t original_kc = kc;
   kc = round_up_po2(kc, 8 * sizeof(int8_t));
   const int8_t* a0 = a;
-  $if DATATYPE == "QC2_F16":
+  $if DATATYPE in ["QC2_F16", "QC4_F16"]:
     uint16_t* c0 = (uint16_t*) c;
   $else:
     ${OUT_T}* c0 = c;
   $for M in range(1, MR):
     const int8_t* a${M} = (const int8_t*) ((uintptr_t) a${M-1} + a_stride);
-    $if DATATYPE == "QC2_F16":
+    $if DATATYPE in ["QC2_F16", "QC4_F16"]:
       uint16_t* c${M} = (uint16_t*) ((uintptr_t) c${M-1} + cm_stride);
     $else:
       ${OUT_T}* c${M} = (${OUT_T}*) ((uintptr_t) c${M-1} + cm_stride);
@@ -119,13 +122,13 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
     assert(kc % bl == 0);
     assert(bl % 32 == 0);
 
-  $if DATATYPE in ["QD8", "QC4", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"]:
+  $if DATATYPE in ["QD8", "QC4", "QC4_F16", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"]:
     $for M in range(MR):
       $if DATATYPE in ["QB4", "QB4_BF16"]:
         const __m512 vinput_zero_point${M} = _mm512_set1_ps((float) quantization_params[${M}].zero_point);
       $else:
         const __m512i vinput_zero_point${M} = _mm512_set1_epi32((int) quantization_params[${M}].zero_point);
-    $if DATATYPE == "QC2_F16":
+    $if DATATYPE in ["QC2_F16", "QC4_F16"]:
       const __m512 voutput_min = _mm512_cvtph_ps(_mm256_set1_epi16(*(const uint16_t*) &params->scalar.min));
       const __m512 voutput_max = _mm512_cvtph_ps(_mm256_set1_epi16(*(const uint16_t*) &params->scalar.max));
     $else:
@@ -139,13 +142,19 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
     const __m128i voutput_min = _mm_set1_epi8(params->${PARAMS_STRUCT}.output_min);
   $if DATATYPE in ["QC2_F32", "QC2_F16"]:
     const __m512i vmask = _mm512_set1_epi8(0x03);
+    $if QC2_ACC4:
+      const __m512i vmask0c = _mm512_set1_epi8(0x0C);
+      const __m512i vmask30 = _mm512_set1_epi8(0x30);
+      const __m512i vmaskc0 = _mm512_set1_epi8((char) 0xC0);
+    $elif QC2_ACC2:
+      const __m512i vmask0c = _mm512_set1_epi8(0x0C);
+    $if QC2_MADD:
+      const __m512i vminus_one = _mm512_set1_epi16(-1);
     $if GFNI:
       const __m512i vshr2 = _mm512_set1_epi64(0x0408000000000000);
       const __m512i vshr4 = _mm512_set1_epi64(0x1020000000000000);
       const __m512i vshr6 = _mm512_set1_epi64(0x4080000000000000);
-    $elif MR < 4:
-      const __m512i vmask0c = _mm512_set1_epi8(0x0C);
-  $elif DATATYPE in ["QC4", "QB4", "QB4_BF16", "QS8_QC4"]:
+  $elif DATATYPE in ["QC4", "QC4_F16", "QB4", "QB4_BF16", "QS8_QC4"]:
     $if VARIANT == "MADD":
       const __m512i vmask = _mm512_set1_epi8(0x0F);
     $else:
@@ -155,7 +164,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
       const __m512i vshl4 = _mm512_set1_epi64(0x01020408);
       XNN_FORCE_REALIZATION(vshl4);
   do {
-    $if DATATYPE in ["QD8", "QC4", "QC2_F32", "QC2_F16"]:
+    $if DATATYPE in ["QD8", "QC4", "QC4_F16", "QC2_F32", "QC2_F16"]:
       const __m512i vksum0123456789ABCDEF = _mm512_load_epi32(w);
       $for M in range(MR):
         __m512i vsum${M}x0123456789ABCDEF = _mm512_mullo_epi32(vksum0123456789ABCDEF, vinput_zero_point${M});
@@ -176,6 +185,12 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
         $for M in range(MR):
           __m512i vacc1x${M}x01234567 = _mm512_setzero_epi32();
           __m512i vacc1x${M}x89ABCDEF = _mm512_setzero_epi32();
+      $if QC2_ACC4:
+        $for M in range(MR):
+          __m512i vacc2x${M}x01234567 = _mm512_setzero_epi32();
+          __m512i vacc2x${M}x89ABCDEF = _mm512_setzero_epi32();
+          __m512i vacc3x${M}x01234567 = _mm512_setzero_epi32();
+          __m512i vacc3x${M}x89ABCDEF = _mm512_setzero_epi32();
     w = (const int32_t*) w + 16;
     $if DATATYPE in ["QC2_F32", "QC2_F16"]:
       const void* kzp = w;
@@ -199,76 +214,156 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
         const __m512i vbb01234567x0123456789ABCDEF = _mm512_load_si512(w);
         const __m512i vbb89ABCDEFx0123456789ABCDEF = _mm512_load_si512((const int8_t*) w + 64);
 
-        const __m512i vb01234567x0 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmask);
-        const __m512i vb89ABCDEFx0 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmask);
-        $for M in range(MR):
-          const __m512i va${M}x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M}));
-          vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx0" % M, "vb01234567x0")};
-          vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx0" % M, "vb89ABCDEFx0")};
-
-        $if GFNI:
-          const __m512i vb01234567x1 = _mm512_gf2p8affine_epi64_epi8(vbb01234567x0123456789ABCDEF, vshr2, 0);
-          const __m512i vb89ABCDEFx1 = _mm512_gf2p8affine_epi64_epi8(vbb89ABCDEFx0123456789ABCDEF, vshr2, 0);
-        $elif MR < 4:
-          const __m512i vb01234567x1 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmask0c);
-          const __m512i vb89ABCDEFx1 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
-        $else:
-          const __m512i vb01234567x1 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 2), vmask);
-          const __m512i vb89ABCDEFx1 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 2), vmask);
-        $for M in range(MR):
-          const __m512i va${M}x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M} + 8));
-          $if MR < 4:
-            vacc1x${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc1x%dx01234567" % M, "va%dx1" % M, "vb01234567x1")};
-            vacc1x${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc1x%dx89ABCDEF" % M, "va%dx1" % M, "vb89ABCDEFx1")};
+        $if QC2_MADD:
+          const __m512i vb01234567x0 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmask);
+          const __m512i vb89ABCDEFx0 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmask);
+          $if QC2_ACC2:
+            const __m512i vb01234567x1 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmask0c);
+            const __m512i vb89ABCDEFx1 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
+            const __m512i vbb_hi01234567 = _mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
+            const __m512i vbb_hi89ABCDEF = _mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
+            const __m512i vb01234567x2 = _mm512_and_si512(vbb_hi01234567, vmask);
+            const __m512i vb89ABCDEFx2 = _mm512_and_si512(vbb_hi89ABCDEF, vmask);
+            const __m512i vb01234567x3 = _mm512_and_si512(vbb_hi01234567, vmask0c);
+            const __m512i vb89ABCDEFx3 = _mm512_and_si512(vbb_hi89ABCDEF, vmask0c);
           $else:
-            vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx1" % M, "vb01234567x1")};
-            vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx1" % M, "vb89ABCDEFx1")};
+            const __m512i vb01234567x1 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 2), vmask);
+            const __m512i vb89ABCDEFx1 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 2), vmask);
+            const __m512i vb01234567x2 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 4), vmask);
+            const __m512i vb89ABCDEFx2 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4), vmask);
+            const __m512i vb01234567x3 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 6), vmask);
+            const __m512i vb89ABCDEFx3 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 6), vmask);
 
-        $if PREFETCH:
-          xnn_prefetch_to_l1((const int8_t*) w + 896);
-          xnn_prefetch_to_l1((const int8_t*) w + 960);
+          $if PREFETCH:
+            xnn_prefetch_to_l1((const int8_t*) w + 896);
+            xnn_prefetch_to_l1((const int8_t*) w + 960);
 
-        $if GFNI:
-          const __m512i vb01234567x2 = _mm512_gf2p8affine_epi64_epi8(vbb01234567x0123456789ABCDEF, vshr4, 0);
-          const __m512i vb89ABCDEFx2 = _mm512_gf2p8affine_epi64_epi8(vbb89ABCDEFx0123456789ABCDEF, vshr4, 0);
-        $elif MR < 4:
-          const __m512i vbb01234567_hi = _mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
-          const __m512i vbb89ABCDEF_hi = _mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
-          const __m512i vb01234567x2 = _mm512_and_si512(vbb01234567_hi, vmask);
-          const __m512i vb89ABCDEFx2 = _mm512_and_si512(vbb89ABCDEF_hi, vmask);
+          $for M in range(MR):
+            const __m512i va${M}x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M}));
+            const __m512i va${M}x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M} + 8));
+            const __m512i va${M}x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M} + 16));
+            const __m512i va${M}x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M} + 24));
+            a${M} += 32;
+            $if QC2_ACC2:
+              const __m512i vsum${M}x01234567 = _mm512_add_epi16(
+                  _mm512_maddubs_epi16(vb01234567x0, va${M}x0),
+                  _mm512_maddubs_epi16(vb01234567x2, va${M}x2));
+              const __m512i vsum${M}x89ABCDEF = _mm512_add_epi16(
+                  _mm512_maddubs_epi16(vb89ABCDEFx0, va${M}x0),
+                  _mm512_maddubs_epi16(vb89ABCDEFx2, va${M}x2));
+              const __m512i vsum1x${M}x01234567 = _mm512_add_epi16(
+                  _mm512_maddubs_epi16(vb01234567x1, va${M}x1),
+                  _mm512_maddubs_epi16(vb01234567x3, va${M}x3));
+              const __m512i vsum1x${M}x89ABCDEF = _mm512_add_epi16(
+                  _mm512_maddubs_epi16(vb89ABCDEFx1, va${M}x1),
+                  _mm512_maddubs_epi16(vb89ABCDEFx3, va${M}x3));
+              vacc${M}x01234567 = _mm512_sub_epi32(vacc${M}x01234567, _mm512_madd_epi16(vsum${M}x01234567, vminus_one));
+              vacc${M}x89ABCDEF = _mm512_sub_epi32(vacc${M}x89ABCDEF, _mm512_madd_epi16(vsum${M}x89ABCDEF, vminus_one));
+              vacc1x${M}x01234567 = _mm512_sub_epi32(vacc1x${M}x01234567, _mm512_madd_epi16(vsum1x${M}x01234567, vminus_one));
+              vacc1x${M}x89ABCDEF = _mm512_sub_epi32(vacc1x${M}x89ABCDEF, _mm512_madd_epi16(vsum1x${M}x89ABCDEF, vminus_one));
+            $else:
+              __m512i vsum${M}x01234567 = _mm512_add_epi16(
+                  _mm512_maddubs_epi16(vb01234567x0, va${M}x0),
+                  _mm512_maddubs_epi16(vb01234567x1, va${M}x1));
+              __m512i vsum${M}x89ABCDEF = _mm512_add_epi16(
+                  _mm512_maddubs_epi16(vb89ABCDEFx0, va${M}x0),
+                  _mm512_maddubs_epi16(vb89ABCDEFx1, va${M}x1));
+              vsum${M}x01234567 = _mm512_add_epi16(
+                  vsum${M}x01234567,
+                  _mm512_add_epi16(
+                      _mm512_maddubs_epi16(vb01234567x2, va${M}x2),
+                      _mm512_maddubs_epi16(vb01234567x3, va${M}x3)));
+              vsum${M}x89ABCDEF = _mm512_add_epi16(
+                  vsum${M}x89ABCDEF,
+                  _mm512_add_epi16(
+                      _mm512_maddubs_epi16(vb89ABCDEFx2, va${M}x2),
+                      _mm512_maddubs_epi16(vb89ABCDEFx3, va${M}x3)));
+              vacc${M}x01234567 = _mm512_sub_epi32(vacc${M}x01234567, _mm512_madd_epi16(vsum${M}x01234567, vminus_one));
+              vacc${M}x89ABCDEF = _mm512_sub_epi32(vacc${M}x89ABCDEF, _mm512_madd_epi16(vsum${M}x89ABCDEF, vminus_one));
         $else:
-          const __m512i vb01234567x2 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 4), vmask);
-          const __m512i vb89ABCDEFx2 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4), vmask);
-        $for M in range(MR):
-          const __m512i va${M}x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M} + 16));
-          vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx2" % M, "vb01234567x2")};
-          vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx2" % M, "vb89ABCDEFx2")};
+          const __m512i vb01234567x0 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmask);
+          const __m512i vb89ABCDEFx0 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmask);
+          $for M in range(MR):
+            const __m512i va${M}x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M}));
+            vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx0" % M, "vb01234567x0")};
+            vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx0" % M, "vb89ABCDEFx0")};
 
-        $if GFNI:
-          const __m512i vb01234567x3 = _mm512_gf2p8affine_epi64_epi8(vbb01234567x0123456789ABCDEF, vshr6, 0);
-          const __m512i vb89ABCDEFx3 = _mm512_gf2p8affine_epi64_epi8(vbb89ABCDEFx0123456789ABCDEF, vshr6, 0);
-        $elif MR < 4:
-          const __m512i vb01234567x3 = _mm512_and_si512(vbb01234567_hi, vmask0c);
-          const __m512i vb89ABCDEFx3 = _mm512_and_si512(vbb89ABCDEF_hi, vmask0c);
-        $else:
-          const __m512i vb01234567x3 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 6), vmask);
-          const __m512i vb89ABCDEFx3 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 6), vmask);
-        $for M in range(MR):
-          const __m512i va${M}x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M} + 24));
-          a${M} += 32;
-          $if MR < 4:
-            vacc1x${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc1x%dx01234567" % M, "va%dx3" % M, "vb01234567x3")};
-            vacc1x${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc1x%dx89ABCDEF" % M, "va%dx3" % M, "vb89ABCDEFx3")};
+          $if GFNI:
+            const __m512i vb01234567x1 = _mm512_gf2p8affine_epi64_epi8(vbb01234567x0123456789ABCDEF, vshr2, 0);
+            const __m512i vb89ABCDEFx1 = _mm512_gf2p8affine_epi64_epi8(vbb89ABCDEFx0123456789ABCDEF, vshr2, 0);
+          $elif QC2_ACC4 or QC2_ACC2:
+            const __m512i vb01234567x1 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmask0c);
+            const __m512i vb89ABCDEFx1 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
           $else:
-            vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx3" % M, "vb01234567x3")};
-            vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx3" % M, "vb89ABCDEFx3")};
+            const __m512i vb01234567x1 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 2), vmask);
+            const __m512i vb89ABCDEFx1 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 2), vmask);
+          $for M in range(MR):
+            const __m512i va${M}x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M} + 8));
+            $if MR < 4:
+              vacc1x${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc1x%dx01234567" % M, "va%dx1" % M, "vb01234567x1")};
+              vacc1x${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc1x%dx89ABCDEF" % M, "va%dx1" % M, "vb89ABCDEFx1")};
+            $else:
+              vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx1" % M, "vb01234567x1")};
+              vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx1" % M, "vb89ABCDEFx1")};
+
+          $if PREFETCH:
+            xnn_prefetch_to_l1((const int8_t*) w + 896);
+            xnn_prefetch_to_l1((const int8_t*) w + 960);
+
+          $if GFNI:
+            const __m512i vb01234567x2 = _mm512_gf2p8affine_epi64_epi8(vbb01234567x0123456789ABCDEF, vshr4, 0);
+            const __m512i vb89ABCDEFx2 = _mm512_gf2p8affine_epi64_epi8(vbb89ABCDEFx0123456789ABCDEF, vshr4, 0);
+          $elif QC2_ACC4:
+            const __m512i vb01234567x2 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmask30);
+            const __m512i vb89ABCDEFx2 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmask30);
+          $elif QC2_ACC2:
+            const __m512i vbb_hi01234567 = _mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
+            const __m512i vbb_hi89ABCDEF = _mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
+            const __m512i vb01234567x2 = _mm512_and_si512(vbb_hi01234567, vmask);
+            const __m512i vb89ABCDEFx2 = _mm512_and_si512(vbb_hi89ABCDEF, vmask);
+          $else:
+            const __m512i vb01234567x2 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 4), vmask);
+            const __m512i vb89ABCDEFx2 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4), vmask);
+          $for M in range(MR):
+            const __m512i va${M}x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M} + 16));
+            $if QC2_ACC4:
+              vacc2x${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc2x%dx01234567" % M, "va%dx2" % M, "vb01234567x2")};
+              vacc2x${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc2x%dx89ABCDEF" % M, "va%dx2" % M, "vb89ABCDEFx2")};
+            $else:
+              vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx2" % M, "vb01234567x2")};
+              vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx2" % M, "vb89ABCDEFx2")};
+
+          $if GFNI:
+            const __m512i vb01234567x3 = _mm512_gf2p8affine_epi64_epi8(vbb01234567x0123456789ABCDEF, vshr6, 0);
+            const __m512i vb89ABCDEFx3 = _mm512_gf2p8affine_epi64_epi8(vbb89ABCDEFx0123456789ABCDEF, vshr6, 0);
+          $elif QC2_ACC4:
+            const __m512i vb01234567x3 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmaskc0);
+            const __m512i vb89ABCDEFx3 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmaskc0);
+          $elif QC2_ACC2:
+            const __m512i vb01234567x3 = _mm512_and_si512(vbb_hi01234567, vmask0c);
+            const __m512i vb89ABCDEFx3 = _mm512_and_si512(vbb_hi89ABCDEF, vmask0c);
+          $else:
+            const __m512i vb01234567x3 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 6), vmask);
+            const __m512i vb89ABCDEFx3 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 6), vmask);
+          $for M in range(MR):
+            const __m512i va${M}x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M} + 24));
+            a${M} += 32;
+            $if QC2_ACC4:
+              vacc3x${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc3x%dx01234567" % M, "va%dx3" % M, "vb01234567x3")};
+              vacc3x${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc3x%dx89ABCDEF" % M, "va%dx3" % M, "vb89ABCDEFx3")};
+            $elif MR < 4:
+              vacc1x${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc1x%dx01234567" % M, "va%dx3" % M, "vb01234567x3")};
+              vacc1x${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc1x%dx89ABCDEF" % M, "va%dx3" % M, "vb89ABCDEFx3")};
+            $else:
+              vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx3" % M, "vb01234567x3")};
+              vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx3" % M, "vb89ABCDEFx3")};
 
         w = (const int8_t*) w + 128;
         k -= 32 * sizeof(int8_t);
       }
     ${_}while (k >= 16 * sizeof(int8_t)) {
       $for M in range(MR):
-        $if DATATYPE in ["QD8", "QC4", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"]:
+        $if DATATYPE in ["QD8", "QC4", "QC4_F16", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"]:
           ${_}const __m512i va${M}x01234567 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M}));
           ${_}const __m512i va${M}x89ABCDEF = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M} + 8));
         $else:
@@ -284,7 +379,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
         $if GFNI:
           const __m512i vb01234567x89ABCDEF = _mm512_gf2p8affine_epi64_epi8(vbb01234567x01234567, vshr2, 0);
           const __m512i vb89ABCDEFx89ABCDEF = _mm512_gf2p8affine_epi64_epi8(vbb89ABCDEFx01234567, vshr2, 0);
-        $elif MR < 4:
+        $elif QC2_ACC4 or QC2_ACC2:
           const __m512i vb01234567x89ABCDEF = _mm512_and_si512(vbb01234567x01234567, vmask0c);
           const __m512i vb89ABCDEFx89ABCDEF = _mm512_and_si512(vbb89ABCDEFx01234567, vmask0c);
         $else:
@@ -292,7 +387,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
           const __m512i vbs89ABCDEFx89ABCDEF = _mm512_srli_epi32(vbb89ABCDEFx01234567, 2);
           const __m512i vb01234567x89ABCDEF = _mm512_and_si512(vbs01234567x89ABCDEF, vmask);
           const __m512i vb89ABCDEFx89ABCDEF = _mm512_and_si512(vbs89ABCDEFx89ABCDEF, vmask);
-      $elif DATATYPE in ["QC4", "QB4", "QB4_BF16", "QS8_QC4"]:
+      $elif DATATYPE in ["QC4", "QC4_F16", "QB4", "QB4_BF16", "QS8_QC4"]:
         ${_}const __m512i vbb01234567x01234567 = ${_MM512_LOADX_SI512}(w);
         ${_}const __m512i vbb89ABCDEFx01234567 = ${_MM512_LOADX_SI512}((const int8_t*) w + 64);
         $if GFNI:
@@ -337,7 +432,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
           ${_}vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx89ABCDEF" % M, "vb01234567x89ABCDEF")};
           ${_}vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx89ABCDEF" % M, "vb89ABCDEFx89ABCDEF")};
 
-      $if DATATYPE in ["QC4", "QB4", "QB4_BF16", "QS8_QC4", "QC2_F32", "QC2_F16"]:
+      $if DATATYPE in ["QC4", "QC4_F16", "QB4", "QB4_BF16", "QS8_QC4", "QC2_F32", "QC2_F16"]:
         ${_}w = (const int8_t*) w + 128;
       $else:
         ${_}w = (const int8_t*) w + 256;
@@ -347,21 +442,28 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
           $if GFNI:
             const __m512i vb01234567x2 = _mm512_gf2p8affine_epi64_epi8(vbb01234567x01234567, vshr4, 0);
             const __m512i vb89ABCDEFx2 = _mm512_gf2p8affine_epi64_epi8(vbb89ABCDEFx01234567, vshr4, 0);
+          $elif QC2_ACC4:
+            const __m512i vb01234567x2 = _mm512_and_si512(vbb01234567x01234567, vmask30);
+            const __m512i vb89ABCDEFx2 = _mm512_and_si512(vbb89ABCDEFx01234567, vmask30);
           $else:
             const __m512i vb01234567x2 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x01234567, 4), vmask);
             const __m512i vb89ABCDEFx2 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx01234567, 4), vmask);
           $for M in range(MR):
             const __m512i va${M}x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M}));
             a${M} += 8;
-            vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx2" % M, "vb01234567x2")};
-            vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx2" % M, "vb89ABCDEFx2")};
+            $if QC2_ACC4:
+              vacc2x${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc2x%dx01234567" % M, "va%dx2" % M, "vb01234567x2")};
+              vacc2x${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc2x%dx89ABCDEF" % M, "va%dx2" % M, "vb89ABCDEFx2")};
+            $else:
+              vacc${M}x01234567 = ${_MM512_DPBUSD_A_B("vacc%dx01234567" % M, "va%dx2" % M, "vb01234567x2")};
+              vacc${M}x89ABCDEF = ${_MM512_DPBUSD_A_B("vacc%dx89ABCDEF" % M, "va%dx2" % M, "vb89ABCDEFx2")};
           k -= 8 * sizeof(int8_t);
         }
     ${_}}
 
     ${_}if (k != 0) {
       $for M in range(MR):
-        $if DATATYPE in ["QD8", "QC4", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"]:
+        $if DATATYPE in ["QD8", "QC4", "QC4_F16", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"]:
           ${_}const __m512i va${M}x01234567 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a${M}));
         $else:
           ${_}const __m512i va${M}x01234567 = _mm512_xor_epi64(_mm512_set1_epi64((int64_t) unaligned_load_u64(a${M})), vsign_mask);
@@ -372,7 +474,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
         const __m512i vbb89ABCDEFx01234567 = _mm512_load_si512((const int8_t*) w + 64);
         const __m512i vb01234567x01234567 = _mm512_and_si512(vbb01234567x01234567, vmask);
         const __m512i vb89ABCDEFx01234567 = _mm512_and_si512(vbb89ABCDEFx01234567, vmask);
-      $elif DATATYPE in ["QC4", "QB4", "QB4_BF16", "QS8_QC4"]:
+      $elif DATATYPE in ["QC4", "QC4_F16", "QB4", "QB4_BF16", "QS8_QC4"]:
         ${_}const __m512i vbb01234567x01234567 = _mm512_load_si512(w);
         ${_}const __m512i vbb89ABCDEFx01234567 = _mm512_load_si512((const int8_t*) w + 64);
         $if GFNI:
@@ -404,14 +506,22 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
       ${_}const __m512 vfilter_output_scale0123456789ABCDEF = _mm512_castsi512_ps(_mm512_slli_epi32(
       ${_}      _mm512_cvtepu16_epi32(_mm256_load_si256((const __m256i*) w)), 16));
       ${_}w = (const uint16_t*) w + 16;
-    $if MR < 4:
+    $if QC2_ACC4:
       $for M in range(MR):
-        $if DATATYPE in ["QC2_F32", "QC2_F16"] and not GFNI:
-          ${_}vacc${M}x01234567 = _mm512_add_epi32(vacc${M}x01234567, _mm512_srai_epi32(vacc1x${M}x01234567, 2));
-          ${_}vacc${M}x89ABCDEF = _mm512_add_epi32(vacc${M}x89ABCDEF, _mm512_srai_epi32(vacc1x${M}x89ABCDEF, 2));
-        $else:
-          ${_}vacc${M}x01234567 = _mm512_add_epi32(vacc${M}x01234567, vacc1x${M}x01234567);
-          ${_}vacc${M}x89ABCDEF = _mm512_add_epi32(vacc${M}x89ABCDEF, vacc1x${M}x89ABCDEF);
+        ${_}vacc${M}x01234567 = _mm512_add_epi32(vacc${M}x01234567, _mm512_srai_epi32(vacc1x${M}x01234567, 2));
+        ${_}vacc${M}x89ABCDEF = _mm512_add_epi32(vacc${M}x89ABCDEF, _mm512_srai_epi32(vacc1x${M}x89ABCDEF, 2));
+        ${_}vacc${M}x01234567 = _mm512_add_epi32(vacc${M}x01234567, _mm512_srai_epi32(vacc2x${M}x01234567, 4));
+        ${_}vacc${M}x89ABCDEF = _mm512_add_epi32(vacc${M}x89ABCDEF, _mm512_srai_epi32(vacc2x${M}x89ABCDEF, 4));
+        ${_}vacc${M}x01234567 = _mm512_add_epi32(vacc${M}x01234567, _mm512_srai_epi32(vacc3x${M}x01234567, 6));
+        ${_}vacc${M}x89ABCDEF = _mm512_add_epi32(vacc${M}x89ABCDEF, _mm512_srai_epi32(vacc3x${M}x89ABCDEF, 6));
+    $elif QC2_ACC2:
+      $for M in range(MR):
+        ${_}vacc${M}x01234567 = _mm512_add_epi32(vacc${M}x01234567, _mm512_srai_epi32(vacc1x${M}x01234567, 2));
+        ${_}vacc${M}x89ABCDEF = _mm512_add_epi32(vacc${M}x89ABCDEF, _mm512_srai_epi32(vacc1x${M}x89ABCDEF, 2));
+    $elif MR < 4:
+      $for M in range(MR):
+        ${_}vacc${M}x01234567 = _mm512_add_epi32(vacc${M}x01234567, vacc1x${M}x01234567);
+        ${_}vacc${M}x89ABCDEF = _mm512_add_epi32(vacc${M}x89ABCDEF, vacc1x${M}x89ABCDEF);
 
     ${_}// Add adjacent pairs
     ${_}const __m512i vidx = _mm512_set_epi32(30, 28, 26, 24, 22, 20, 18, 16, 14, 12, 10, 8, 6, 4, 2, 0);
@@ -423,7 +533,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
       $for M in range(MR):
         ${_}__m512 vf${M}x0123456789ABCDEF = _mm512_cvtepi32_ps(vacc${M}x0123456789ABCDEF);
 
-    $$if DATATYPE in ["QC4", "QS8_QC4"] and VARIANT != "MADD":
+    $if DATATYPE in ["QC4", "QC4_F16", "QS8_QC4"] and VARIANT != "MADD":
       $for M in range(MR):
         ${_}vacc${M}x0123456789ABCDEF = _mm512_srai_epi32(vacc${M}x0123456789ABCDEF, 4);
     $if DATATYPE not in ["QB4", "QB4_BF16"]:
@@ -434,7 +544,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
         ${_}vscaled${M}x0123456789ABCDEF = _mm512_fmadd_ps(vf${M}x0123456789ABCDEF, vfilter_output_scale0123456789ABCDEF, vscaled${M}x0123456789ABCDEF);
       }
 
-    $if DATATYPE in ["QD8", "QC4", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"]:
+    $if DATATYPE in ["QD8", "QC4", "QC4_F16", "QB4", "QB4_BF16", "QC2_F32", "QC2_F16"]:
       $if DATATYPE in ["QC2_F32", "QC2_F16"]:
         const __m512 rh_zero_points_0123456789ABCDEF = _mm512_load_ps((const float*) kzp);
         const __m512 biased_rh_zero_points_0123456789ABCDEF = _mm512_add_ps(rh_zero_points_0123456789ABCDEF, _mm512_set1_ps(2.0f));
@@ -479,7 +589,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
           $for M in range(MR):
             // Round fp32 to bf16 (round-to-nearest-even, quiet NaNs) and store 16-bit outputs.
             _mm256_storeu_si256((__m256i*) c${M}, _mm512_cvtneps_pbh(vscaled${M}x0123456789ABCDEF));
-        $elif DATATYPE == "QC2_F16":
+        $elif DATATYPE in ["QC2_F16", "QC4_F16"]:
           $for M in range(MR):
             _mm256_storeu_si256((__m256i*) c${M}, _mm512_cvtps_ph(vscaled${M}x0123456789ABCDEF, _MM_FROUND_TO_NEAREST_INT));
         $else:
@@ -490,7 +600,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
           a${M} = (const int8_t*) ((uintptr_t) a${M} - kc);
 
         $for M in range(MR):
-          $if DATATYPE == "QC2_F16":
+          $if DATATYPE in ["QC2_F16", "QC4_F16"]:
             c${M} = (uint16_t*) ((uintptr_t) c${M} + cn_stride);
           $else:
             c${M} = (${OUT_T}*) ((uintptr_t) c${M} + cn_stride);
@@ -502,7 +612,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x16c8__
           const __mmask16 vmask = _cvtu32_mask16((UINT32_C(1) << nc) - 1);
           $for M in range(MR):
             _mm256_mask_storeu_epi16(c${M}, vmask, _mm512_cvtneps_pbh(vscaled${M}x0123456789ABCDEF));
-        $elif DATATYPE == "QC2_F16":
+        $elif DATATYPE in ["QC2_F16", "QC4_F16"]:
           // Prepare mask for valid 16-bit elements (depends on nc).
           const __mmask16 vmask = _cvtu32_mask16((UINT32_C(1) << nc) - 1);
           $for M in range(MR):

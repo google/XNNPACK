@@ -2514,6 +2514,37 @@ static void init_qdu8_f16_qc4w_gemm_config(void) {
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
+    #if XNN_ENABLE_AVX512VNNIGFNI && XNN_ENABLE_AVX256VNNI
+      // AMD Zen4 has gfni but it is slow.
+      if ((hardware_config->arch_flags & xnn_arch_x86_avx512vnnigfni) && hardware_config->uarch[XNN_UARCH_INDEX] != xnn_uarch_zen4) {
+        qdu8_f16_qc4w_gemm_config.arch = xnn_arch_x86_avx512vnnigfni;
+        qdu8_f16_qc4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512vnnigfni_prfm);
+        qdu8_f16_qc4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512vnnigfni_prfm);
+        qdu8_f16_qc4w_gemm_config.pack_weights_and_biases = NULL;  // Override the default packing function.
+        qdu8_f16_qc4w_gemm_config.packed_stride_weights_and_biases = NULL;  // Override the default packing function.
+        qdu8_f16_qc4w_gemm_config.pack_gemm_goi = xnn_qs8_qc4w_packw_gemm_goi_ukernel_x16c8__avx256vnni;
+        qdu8_f16_qc4w_gemm_config.init.f16_qc4w = xnn_init_f16_qc4w_minmax_scalar_params;
+        qdu8_f16_qc4w_gemm_config.mr = 8;
+        qdu8_f16_qc4w_gemm_config.nr = 16;
+        qdu8_f16_qc4w_gemm_config.log2_kr = 3;
+        qdu8_f16_qc4w_gemm_config.planes = 2;
+      } else
+    #endif
+    #if XNN_ENABLE_AVX512VNNI && XNN_ENABLE_AVX256VNNI
+      if (hardware_config->arch_flags & xnn_arch_x86_avx512vnni) {
+        qdu8_f16_qc4w_gemm_config.arch = xnn_arch_x86_avx512vnni;
+        qdu8_f16_qc4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512vnni_prfm);
+        qdu8_f16_qc4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512vnni_prfm);
+        qdu8_f16_qc4w_gemm_config.pack_weights_and_biases = NULL;  // Override the default packing function.
+        qdu8_f16_qc4w_gemm_config.packed_stride_weights_and_biases = NULL;  // Override the default packing function.
+        qdu8_f16_qc4w_gemm_config.pack_gemm_goi = xnn_qs8_qc4w_packw_gemm_goi_ukernel_x16c8__avx256vnni;
+        qdu8_f16_qc4w_gemm_config.init.f16_qc4w = xnn_init_f16_qc4w_minmax_scalar_params;
+        qdu8_f16_qc4w_gemm_config.mr = 8;
+        qdu8_f16_qc4w_gemm_config.nr = 16;
+        qdu8_f16_qc4w_gemm_config.log2_kr = 3;
+        qdu8_f16_qc4w_gemm_config.planes = 2;
+      } else
+    #endif
     #if XNN_ENABLE_AVX256VNNI
       if (hardware_config->arch_flags & xnn_arch_x86_avx256vnni) {
         qdu8_f16_qc4w_gemm_config.arch = xnn_arch_x86_avx256vnni;
@@ -2540,6 +2571,22 @@ static void init_qdu8_f16_qc4w_gemm_config(void) {
         qdu8_f16_qc4w_gemm_config.init.f16_qc4w = xnn_init_f16_qc4w_minmax_scalar_params;
         qdu8_f16_qc4w_gemm_config.mr = 5;
         qdu8_f16_qc4w_gemm_config.nr = 8;
+        qdu8_f16_qc4w_gemm_config.log2_kr = 3;
+        qdu8_f16_qc4w_gemm_config.planes = 2;
+      } else
+    #endif
+    #if XNN_ENABLE_AVX512SKX && XNN_ENABLE_SSE2
+      if (hardware_config->arch_flags & xnn_arch_x86_avx512skx) {
+        qdu8_f16_qc4w_gemm_config.arch = xnn_arch_x86_avx512skx;
+        qdu8_f16_qc4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__avx512skx_madd_prfm);
+        qdu8_f16_qc4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__avx512skx_madd_prfm);
+        qdu8_f16_qc4w_gemm_config.pack_weights_and_biases = NULL;  // Override the default packing function.
+        qdu8_f16_qc4w_gemm_config.packed_stride_weights_and_biases = NULL;  // Override the default packing function.
+        qdu8_f16_qc4w_gemm_config.pack_gemm_gio = xnn_pack_qs8_qc4uw_gemm_gio_w;
+        qdu8_f16_qc4w_gemm_config.pack_gemm_goi = xnn_qs8_qc4uw_packw_gemm_goi_ukernel_x16c8__sse2;
+        qdu8_f16_qc4w_gemm_config.init.f16_qc4w = xnn_init_f16_qc4w_minmax_scalar_params;
+        qdu8_f16_qc4w_gemm_config.mr = 8;
+        qdu8_f16_qc4w_gemm_config.nr = 16;
         qdu8_f16_qc4w_gemm_config.log2_kr = 3;
         qdu8_f16_qc4w_gemm_config.planes = 2;
       } else
@@ -3803,8 +3850,7 @@ static void init_qdu8_f32_qb4w_gemm_config(void) {
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
     #if XNN_ENABLE_AVX512VNNIGFNI
-      // AMD Zen4 has gfni but it is slow.
-      if ((hardware_config->arch_flags & xnn_arch_x86_avx512vnnigfni) && hardware_config->uarch[XNN_UARCH_INDEX] != xnn_uarch_zen4) {
+      if (hardware_config->arch_flags & xnn_arch_x86_avx512vnnigfni) {
         qdu8_f32_qb4w_gemm_config.arch = xnn_arch_x86_avx512vnnigfni;
         qdu8_f32_qb4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qb4w_gemm_minmax_ukernel_1x16c8__avx512vnnigfni_prfm);
         qdu8_f32_qb4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qb4w_gemm_minmax_ukernel_8x16c8__avx512vnnigfni_prfm);
@@ -3823,6 +3869,18 @@ static void init_qdu8_f32_qb4w_gemm_config(void) {
         qdu8_f32_qb4w_gemm_config.init.f32_qb4w = xnn_init_f32_qb4w_minmax_scalar_params;
         qdu8_f32_qb4w_gemm_config.mr = 8;
         qdu8_f32_qb4w_gemm_config.nr = 16;
+        qdu8_f32_qb4w_gemm_config.log2_kr = 3;
+        qdu8_f32_qb4w_gemm_config.planes = 2;
+      } else
+    #endif
+    #if XNN_ENABLE_AVXVNNI
+      if (hardware_config->arch_flags & xnn_arch_x86_avxvnni) {
+        qdu8_f32_qb4w_gemm_config.arch = xnn_arch_x86_avxvnni;
+        qdu8_f32_qb4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qb4w_gemm_minmax_ukernel_1x8c8__avxvnni_prfm);
+        qdu8_f32_qb4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(5)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qb4w_gemm_minmax_ukernel_5x8c8__avxvnni_prfm);
+        qdu8_f32_qb4w_gemm_config.init.f32_qb4w = xnn_init_f32_qb4w_minmax_scalar_params;
+        qdu8_f32_qb4w_gemm_config.mr = 5;
+        qdu8_f32_qb4w_gemm_config.nr = 8;
         qdu8_f32_qb4w_gemm_config.log2_kr = 3;
         qdu8_f32_qb4w_gemm_config.planes = 2;
       }
@@ -5944,7 +6002,8 @@ static void init_qs8_qc4w_gemm_config(void) {
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
     #if XNN_ENABLE_AVX512VNNIGFNI && XNN_ENABLE_AVX256VNNI
-      if (hardware_config->arch_flags & xnn_arch_x86_avx512vnnigfni) {
+      // AMD Zen4 has gfni but it is slow.
+      if ((hardware_config->arch_flags & xnn_arch_x86_avx512vnnigfni) && hardware_config->uarch[XNN_UARCH_INDEX] != xnn_uarch_zen4) {
         qs8_qc4w_gemm_config.arch = xnn_arch_x86_avx512vnnigfni;
         qs8_qc4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qs8_qc4w_gemm_minmax_fp32_ukernel_1x16c8__avx512vnnigfni_prfm);
         qs8_qc4w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(7)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qs8_qc4w_gemm_minmax_fp32_ukernel_7x16c8__avx512vnnigfni_prfm);
