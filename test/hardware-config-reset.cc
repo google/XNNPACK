@@ -1318,4 +1318,79 @@ TEST(HardwareConfigResetTest,
 #endif
 }
 
+TEST(HardwareConfigResetTest, F16UnaryConsistentArithmeticAcrossX86Isas) {
+#if (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_AVX && XNN_ENABLE_F16C
+  HardwareConfigResetGuard reset_guard;
+  constexpr uint32_t kConsistent = XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC;
+
+  xnn_hardware_config mock_baseline{};
+  mock_baseline.arch_flags = xnn_arch_x86_avx | xnn_arch_x86_f16c;
+  xnn_set_hardware_config(&mock_baseline);
+
+  const xnn_unary_elementwise_config* base_approxgelu_ptr =
+      xnn_init_f16_approxgelu_config(kConsistent);
+  ASSERT_NE(base_approxgelu_ptr, nullptr);
+  const xnn_unary_elementwise_config base_approxgelu = *base_approxgelu_ptr;
+  ASSERT_NE(base_approxgelu.ukernel, nullptr);
+
+  const xnn_unary_elementwise_config* base_sqrt_ptr =
+      xnn_init_f16_sqrt_config(kConsistent);
+  ASSERT_NE(base_sqrt_ptr, nullptr);
+  const xnn_unary_elementwise_config base_sqrt = *base_sqrt_ptr;
+  ASSERT_NE(base_sqrt.ukernel, nullptr);
+  const xnn_unary_elementwise_config* base_sqrt_default_ptr =
+      xnn_init_f16_sqrt_config(/*flags=*/0);
+  ASSERT_NE(base_sqrt_default_ptr, nullptr);
+  EXPECT_NE(base_sqrt.ukernel, base_sqrt_default_ptr->ukernel);
+
+  const xnn_unary_elementwise_config* base_tanh_ptr =
+      xnn_init_f16_tanh_config(kConsistent);
+  ASSERT_NE(base_tanh_ptr, nullptr);
+  const xnn_unary_elementwise_config base_tanh = *base_tanh_ptr;
+  ASSERT_NE(base_tanh.ukernel, nullptr);
+
+  EXPECT_EQ(xnn_init_f16_rsqrt_config(kConsistent), nullptr);
+  EXPECT_NE(xnn_init_f16_rsqrt_config(/*flags=*/0), nullptr);
+
+  xnn_hardware_config mock_full{};
+  mock_full.arch_flags =
+      xnn_arch_x86_avx | xnn_arch_x86_f16c | xnn_arch_x86_fma3 |
+      xnn_arch_x86_avx2 | xnn_arch_x86_avx512f | xnn_arch_x86_avx512skx |
+      xnn_arch_x86_avx512fp16 | xnn_arch_x86_avx512amxfp16;
+  xnn_set_hardware_config(&mock_full);
+
+  const xnn_unary_elementwise_config* full_approxgelu =
+      xnn_init_f16_approxgelu_config(kConsistent);
+  ASSERT_NE(full_approxgelu, nullptr);
+  EXPECT_EQ(full_approxgelu->ukernel, base_approxgelu.ukernel);
+#if XNN_ENABLE_AVX512F || XNN_ENABLE_AVX512FP16
+  const xnn_unary_elementwise_config* full_approxgelu_default =
+      xnn_init_f16_approxgelu_config(/*flags=*/0);
+  ASSERT_NE(full_approxgelu_default, nullptr);
+  EXPECT_NE(full_approxgelu_default->ukernel, full_approxgelu->ukernel);
+#endif
+
+  const xnn_unary_elementwise_config* full_sqrt =
+      xnn_init_f16_sqrt_config(kConsistent);
+  ASSERT_NE(full_sqrt, nullptr);
+  EXPECT_EQ(full_sqrt->ukernel, base_sqrt.ukernel);
+
+  const xnn_unary_elementwise_config* full_tanh =
+      xnn_init_f16_tanh_config(kConsistent);
+  ASSERT_NE(full_tanh, nullptr);
+  EXPECT_EQ(full_tanh->ukernel, base_tanh.ukernel);
+#if XNN_ENABLE_AVX512F || XNN_ENABLE_AVX512FP16
+  const xnn_unary_elementwise_config* full_tanh_default =
+      xnn_init_f16_tanh_config(/*flags=*/0);
+  ASSERT_NE(full_tanh_default, nullptr);
+  EXPECT_NE(full_tanh_default->ukernel, full_tanh->ukernel);
+#endif
+
+  EXPECT_EQ(xnn_init_f16_rsqrt_config(kConsistent), nullptr);
+  EXPECT_NE(xnn_init_f16_rsqrt_config(/*flags=*/0), nullptr);
+#else
+  GTEST_SKIP();
+#endif
+}
+
 }  // namespace

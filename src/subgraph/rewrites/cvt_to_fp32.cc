@@ -142,7 +142,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node,
         XNN_OP_ACTION_CASE(unary, abs);
         XNN_OP_ACTION_CASE(unary, clamp);
         XNN_OP_ACTION_CASE(unary, elu);
-        XNN_OP_ACTION_CASE(unary, approxgelu);
+        XNN_OP_ACTION_CASE_FLAGS(unary, approxgelu, approxgelu);
         XNN_OP_ACTION_CASE(unary, cosine);
         XNN_OP_ACTION_CASE(unary, exp);
         XNN_OP_ACTION_CASE(unary, gelu);
@@ -153,9 +153,9 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node,
         XNN_OP_ACTION_CASE(unary, sigmoid);
         XNN_OP_ACTION_CASE(unary, sine);
         XNN_OP_ACTION_CASE(unary, square, sqr);
-        XNN_OP_ACTION_CASE(unary, square_root, sqrt);
-        XNN_OP_ACTION_CASE(unary, tanh);
-        XNN_OP_ACTION_CASE(unary, reciprocal_square_root, rsqrt);
+        XNN_OP_ACTION_CASE_FLAGS(unary, square_root, sqrt);
+        XNN_OP_ACTION_CASE_FLAGS(unary, tanh, tanh);
+        XNN_OP_ACTION_CASE_FLAGS(unary, reciprocal_square_root, rsqrt);
         XNN_OP_ACTION_CASE(unary, ceiling, rndu);
         XNN_OP_ACTION_CASE(unary, floor, rndd);
         XNN_OP_ACTION_CASE(unary, bankers_rounding, rndne);

@@ -4,6 +4,7 @@
 // LICENSE file in the root directory of this source tree.
 
 #include <assert.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -30,7 +31,7 @@ static struct xnn_unary_elementwise_config bf16_rsqrt_config = {0};
 static struct xnn_unary_elementwise_config bf16_sigmoid_config = {0};
 static struct xnn_unary_elementwise_config bf16_sqr_config = {0};
 static struct xnn_unary_elementwise_config f16_abs_config = {0};
-static struct xnn_unary_elementwise_config f16_approxgelu_config = {0};
+static struct xnn_unary_elementwise_config f16_approxgelu_config[2] = {0};
 static struct xnn_unary_elementwise_config f16_clamp_config = {0};
 static struct xnn_unary_elementwise_config f16_cosine_config = {0};
 static struct xnn_unary_elementwise_config f16_elu_config = {0};
@@ -44,12 +45,12 @@ static struct xnn_unary_elementwise_config f16_rndd_config = {0};
 static struct xnn_unary_elementwise_config f16_rndne_config = {0};
 static struct xnn_unary_elementwise_config f16_rndu_config = {0};
 static struct xnn_unary_elementwise_config f16_rndz_config = {0};
-static struct xnn_unary_elementwise_config f16_rsqrt_config = {0};
+static struct xnn_unary_elementwise_config f16_rsqrt_config[2] = {0};
 static struct xnn_unary_elementwise_config f16_sigmoid_config = {0};
 static struct xnn_unary_elementwise_config f16_sine_config = {0};
 static struct xnn_unary_elementwise_config f16_sqr_config = {0};
-static struct xnn_unary_elementwise_config f16_sqrt_config = {0};
-static struct xnn_unary_elementwise_config f16_tanh_config = {0};
+static struct xnn_unary_elementwise_config f16_sqrt_config[2] = {0};
+static struct xnn_unary_elementwise_config f16_tanh_config[2] = {0};
 static struct xnn_unary_elementwise_config f16_to_f32_cvt_config = {0};
 static struct xnn_unary_elementwise_config f16_to_qs8_cvt_config = {0};
 static struct xnn_unary_elementwise_config f16_to_qu8_cvt_config = {0};
@@ -401,77 +402,85 @@ static void init_f16_abs_config(void) {
   #endif
 }
 
-static void init_f16_approxgelu_config(void) {
+static void init_f16_approxgelu_config_impl(
+    struct xnn_unary_elementwise_config* config, bool consistent_arithmetic) {
+  *config = (struct xnn_unary_elementwise_config){0};
+  (void) consistent_arithmetic;
 #if (XNN_ARCH_ARM && XNN_ENABLE_ARM_FP16_VECTOR && XNN_ENABLE_ARM_FP16_SCALAR) || \
     (XNN_ENABLE_ARM_FP16_VECTOR && XNN_ARCH_ARM64)
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   assert(hardware_config != NULL);
   if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
-    f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vapproxgelu_ukernel__neonfp16arith_rational_6_4_div_u16);
-    f16_approxgelu_config.element_tile = 16;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vapproxgelu_ukernel__neonfp16arith_rational_6_4_div_u16);
+    config->element_tile = 16;
   } else if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16) {
-    f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__neonfp16_rational_6_4_div_u16);
-    f16_approxgelu_config.element_tile = 16;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__neonfp16_rational_6_4_div_u16);
+    config->element_tile = 16;
   } else {
-    f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__scalar_rational_6_4_div_u4);
-    f16_approxgelu_config.element_tile = 4;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__scalar_rational_6_4_div_u4);
+    config->element_tile = 4;
   }
 #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   assert(hardware_config != NULL);
   (void) hardware_config;  // May be unused.
   #if XNN_ENABLE_AVX512FP16
-    if (hardware_config->arch_flags & xnn_arch_x86_avx512fp16) {
-      f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vapproxgelu_ukernel__avx512fp16_rational_6_4_div_u32);
-      f16_approxgelu_config.element_tile = 32;
+    if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx512fp16)) {
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vapproxgelu_ukernel__avx512fp16_rational_6_4_div_u32);
+      config->element_tile = 32;
     } else
   #endif
   #if XNN_ENABLE_AVX512F
-    if (hardware_config->arch_flags & xnn_arch_x86_avx512f) {
-      f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__avx512f_rational_6_4_div_u32);
-      f16_approxgelu_config.element_tile = 32;
+    if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx512f)) {
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__avx512f_rational_6_4_div_u32);
+      config->element_tile = 32;
     } else
   #endif
   #if XNN_ENABLE_F16C
     if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
-      f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__f16c_rational_6_4_div_u16);
-      f16_approxgelu_config.element_tile = 16;
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__f16c_rational_6_4_div_u16);
+      config->element_tile = 16;
     } else
   #endif
   {
-    f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__scalar_rational_6_4_div_u4);
-    f16_approxgelu_config.element_tile = 4;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__scalar_rational_6_4_div_u4);
+    config->element_tile = 4;
   }
 #elif XNN_ARCH_WASMRELAXEDSIMDFP16
-  f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vapproxgelu_ukernel__wasmrelaxedsimd_rational_6_4_div_u16);
-  f16_approxgelu_config.element_tile = 16;
+  config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vapproxgelu_ukernel__wasmrelaxedsimd_rational_6_4_div_u16);
+  config->element_tile = 16;
 #elif XNN_ARCH_WASMRELAXEDSIMD
-  f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__wasmrelaxedsimd_rational_6_4_div_u16);
-  f16_approxgelu_config.element_tile = 16;
+  config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__wasmrelaxedsimd_rational_6_4_div_u16);
+  config->element_tile = 16;
 #elif (XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR && XNN_ENABLE_RISCV_FP16_VECTOR)
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   assert(hardware_config != NULL);
   if (hardware_config->arch_flags & xnn_arch_riscv_vector_fp16_arith) {
-    f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vapproxgelu_ukernel__rvvfp16arith_rational_6_4_div_u4v);
-    f16_approxgelu_config.element_tile = 4 * hardware_config->vlenb / sizeof(xnn_float16);
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vapproxgelu_ukernel__rvvfp16arith_rational_6_4_div_u4v);
+    config->element_tile = 4 * hardware_config->vlenb / sizeof(xnn_float16);
   } else {
-    f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__scalar_rational_6_4_div_u4);
-    f16_approxgelu_config.element_tile = 4;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__scalar_rational_6_4_div_u4);
+    config->element_tile = 4;
   }
 #elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   assert(hardware_config != NULL);
   if (hardware_config->arch_flags & xnn_arch_hvx) {
-    f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__hvx_rational_6_4_div_u128);
-    f16_approxgelu_config.element_tile = 128;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__hvx_rational_6_4_div_u128);
+    config->element_tile = 128;
   } else {
-    f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__scalar_rational_6_4_div_u4);
-    f16_approxgelu_config.element_tile = 4;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__scalar_rational_6_4_div_u4);
+    config->element_tile = 4;
   }
 #else
-  f16_approxgelu_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__scalar_rational_6_4_div_u4);
-  f16_approxgelu_config.element_tile = 4;
+  config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vapproxgelu_ukernel__scalar_rational_6_4_div_u4);
+  config->element_tile = 4;
 #endif
+}
+
+static void init_f16_approxgelu_config(void) {
+  init_f16_approxgelu_config_impl(&f16_approxgelu_config[default_config], false);
+  init_f16_approxgelu_config_impl(&f16_approxgelu_config[consistent_config], true);
 }
 
 static void init_f16_clamp_config(void) {
@@ -1073,41 +1082,49 @@ static void init_f16_rndz_config(void) {
   #endif
 }
 
-static void init_f16_rsqrt_config(void) {
+static void init_f16_rsqrt_config_impl(
+    struct xnn_unary_elementwise_config* config, bool consistent_arithmetic) {
+  *config = (struct xnn_unary_elementwise_config){0};
+  (void) consistent_arithmetic;
   #if XNN_ENABLE_ARM_FP16_SCALAR && XNN_ENABLE_ARM_FP16_VECTOR && XNN_ARCH_ARM
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
     if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
-      f16_rsqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vrsqrt_ukernel__neonfp16arith_rsqrt_u16);
-      f16_rsqrt_config.element_tile = 16;
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vrsqrt_ukernel__neonfp16arith_rsqrt_u16);
+      config->element_tile = 16;
     }
   #elif XNN_ENABLE_ARM_FP16_VECTOR && XNN_ARCH_ARM64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
     if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
-      f16_rsqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vrsqrt_ukernel__neonfp16arith_rsqrt_u16);
-      f16_rsqrt_config.element_tile = 16;
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vrsqrt_ukernel__neonfp16arith_rsqrt_u16);
+      config->element_tile = 16;
     }
   #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
     #if XNN_ENABLE_F16C
-      if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
-        f16_rsqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vrsqrt_ukernel__f16c_rsqrt_u32);
-        f16_rsqrt_config.element_tile = 32;
+      if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_f16c)) {
+        config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vrsqrt_ukernel__f16c_rsqrt_u32);
+        config->element_tile = 32;
       }
     #endif
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_FP16_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     if (hardware_config->arch_flags & xnn_arch_riscv_vector_fp16_arith) {
-      f16_rsqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vrsqrt_ukernel__rvvfp16arith_rsqrt_u4v);
-      f16_rsqrt_config.element_tile = 4 * hardware_config->vlenb / sizeof(xnn_float16);
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vrsqrt_ukernel__rvvfp16arith_rsqrt_u4v);
+      config->element_tile = 4 * hardware_config->vlenb / sizeof(xnn_float16);
     }
   #endif
+}
+
+static void init_f16_rsqrt_config(void) {
+  init_f16_rsqrt_config_impl(&f16_rsqrt_config[default_config], false);
+  init_f16_rsqrt_config_impl(&f16_rsqrt_config[consistent_config], true);
 }
 
 static void init_f16_sigmoid_config(void) {
@@ -1256,133 +1273,149 @@ static void init_f16_sqr_config(void) {
   #endif
 }
 
-static void init_f16_sqrt_config(void) {
+static void init_f16_sqrt_config_impl(
+    struct xnn_unary_elementwise_config* config, bool consistent_arithmetic) {
+  *config = (struct xnn_unary_elementwise_config){0};
+  (void) consistent_arithmetic;
   #if XNN_ENABLE_ARM_FP16_SCALAR && XNN_ENABLE_ARM_FP16_VECTOR && XNN_ARCH_ARM
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
     if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
-      f16_sqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__neonfp16arith_nr1fma1adj_u8);
-      f16_sqrt_config.element_tile = 8;
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__neonfp16arith_nr1fma1adj_u8);
+      config->element_tile = 8;
     } else {
-      f16_sqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__scalar_sqrt_u4);
-      f16_sqrt_config.element_tile = 4;
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__scalar_sqrt_u4);
+      config->element_tile = 4;
     }
   #elif XNN_ENABLE_ARM_FP16_VECTOR && XNN_ARCH_ARM64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
     if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
-      f16_sqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__aarch64_neonfp16arith_sqrt_u8);
-      f16_sqrt_config.element_tile = 8;
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__aarch64_neonfp16arith_sqrt_u8);
+      config->element_tile = 8;
     } else {
-      f16_sqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__scalar_sqrt_u4);
-      f16_sqrt_config.element_tile = 4;
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__scalar_sqrt_u4);
+      config->element_tile = 4;
     }
   #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
     #if XNN_ENABLE_F16C
-      if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
-        f16_sqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__f16c_rsqrt_u32);
-        f16_sqrt_config.element_tile = 32;
+      if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_f16c)) {
+        config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__f16c_rsqrt_u32);
+        config->element_tile = 32;
       } else
     #endif
     {
-      f16_sqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__scalar_sqrt_u4);
-      f16_sqrt_config.element_tile = 4;
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__scalar_sqrt_u4);
+      config->element_tile = 4;
     }
   #elif XNN_ARCH_WASMRELAXEDSIMDFP16
-    f16_sqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__wasmrelaxedsimd_sqrt_u32);
-    f16_sqrt_config.element_tile = 32;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__wasmrelaxedsimd_sqrt_u32);
+    config->element_tile = 32;
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_FP16_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     if (hardware_config->arch_flags & xnn_arch_riscv_vector_fp16_arith) {
-      f16_sqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__rvvfp16arith_sqrt_u8v);
-      f16_sqrt_config.element_tile = 8 * hardware_config->vlenb / sizeof(xnn_float16);
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__rvvfp16arith_sqrt_u8v);
+      config->element_tile = 8 * hardware_config->vlenb / sizeof(xnn_float16);
     } else {
-      f16_sqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__scalar_sqrt_u4);
-      f16_sqrt_config.element_tile = 4;
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__scalar_sqrt_u4);
+      config->element_tile = 4;
     }
   #else
-    f16_sqrt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__scalar_sqrt_u4);
-    f16_sqrt_config.element_tile = 4;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vsqrt_ukernel__scalar_sqrt_u4);
+    config->element_tile = 4;
   #endif
 }
 
-static void init_f16_tanh_config(void) {
+static void init_f16_sqrt_config(void) {
+  init_f16_sqrt_config_impl(&f16_sqrt_config[default_config], false);
+  init_f16_sqrt_config_impl(&f16_sqrt_config[consistent_config], true);
+}
+
+static void init_f16_tanh_config_impl(
+    struct xnn_unary_elementwise_config* config, bool consistent_arithmetic) {
+  *config = (struct xnn_unary_elementwise_config){0};
+  (void) consistent_arithmetic;
 #if (XNN_ARCH_ARM && XNN_ENABLE_ARM_FP16_VECTOR && XNN_ENABLE_ARM_FP16_SCALAR) || \
     (XNN_ENABLE_ARM_FP16_VECTOR && XNN_ARCH_ARM64)
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   assert(hardware_config != NULL);
   if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
-    f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vtanh_ukernel__neonfp16arith_rational_5_4_div_u32);
-    f16_tanh_config.element_tile = 32;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vtanh_ukernel__neonfp16arith_rational_5_4_div_u32);
+    config->element_tile = 32;
   } else if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16) {
-    f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__neonfp16_rational_5_4_div_u16);
-    f16_tanh_config.element_tile = 16;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__neonfp16_rational_5_4_div_u16);
+    config->element_tile = 16;
   } else {
-    f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__scalar_rational_5_4_div_u4);
-    f16_tanh_config.element_tile = 4;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__scalar_rational_5_4_div_u4);
+    config->element_tile = 4;
   }
 #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   assert(hardware_config != NULL);
   (void) hardware_config;  // May be unused.
   #if XNN_ENABLE_AVX512FP16
-    if (hardware_config->arch_flags & xnn_arch_x86_avx512fp16) {
-      f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vtanh_ukernel__avx512fp16_rational_5_4_div_u128);
-      f16_tanh_config.element_tile = 128;
+    if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx512fp16)) {
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vtanh_ukernel__avx512fp16_rational_5_4_div_u128);
+      config->element_tile = 128;
     } else
   #endif
   #if XNN_ENABLE_AVX512F
-    if (hardware_config->arch_flags & xnn_arch_x86_avx512f) {
-      f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__avx512f_rational_5_4_div_u64);
-      f16_tanh_config.element_tile = 64;
+    if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx512f)) {
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__avx512f_rational_5_4_div_u64);
+      config->element_tile = 64;
     } else
   #endif
   #if XNN_ENABLE_F16C
     if (hardware_config->arch_flags & xnn_arch_x86_f16c) {
-      f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__f16c_rational_5_4_div_u32);
-      f16_tanh_config.element_tile = 32;
+      config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__f16c_rational_5_4_div_u32);
+      config->element_tile = 32;
     } else
   #endif
   {
-    f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__scalar_rational_5_4_div_u4);
-    f16_tanh_config.element_tile = 4;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__scalar_rational_5_4_div_u4);
+    config->element_tile = 4;
   }
 #elif XNN_ARCH_WASMRELAXEDSIMDFP16
-  f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vtanh_ukernel__wasmrelaxedsimd_rational_5_4_div_u32);
-  f16_tanh_config.element_tile = 32;
+  config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vtanh_ukernel__wasmrelaxedsimd_rational_5_4_div_u32);
+  config->element_tile = 32;
 #elif XNN_ARCH_WASMRELAXEDSIMD
-  f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__wasmrelaxedsimd_rational_5_4_div_u16);
-  f16_tanh_config.element_tile = 16;
+  config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__wasmrelaxedsimd_rational_5_4_div_u16);
+  config->element_tile = 16;
 #elif (XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR && XNN_ENABLE_RISCV_FP16_VECTOR)
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   assert(hardware_config != NULL);
   if (hardware_config->arch_flags & xnn_arch_riscv_vector_fp16_arith) {
-    f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vtanh_ukernel__rvvfp16arith_rational_5_4_div_u8v);
-    f16_tanh_config.element_tile = 8 * hardware_config->vlenb / sizeof(xnn_float16);
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vtanh_ukernel__rvvfp16arith_rational_5_4_div_u8v);
+    config->element_tile = 8 * hardware_config->vlenb / sizeof(xnn_float16);
   } else {
-    f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__scalar_rational_5_4_div_u4);
-    f16_tanh_config.element_tile = 4;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__scalar_rational_5_4_div_u4);
+    config->element_tile = 4;
   }
 #elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   assert(hardware_config != NULL);
   if (hardware_config->arch_flags & xnn_arch_hvx) {
-    f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__hvx_rational_5_4_div_u128);
-    f16_tanh_config.element_tile = 128;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__hvx_rational_5_4_div_u128);
+    config->element_tile = 128;
   } else {
-    f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__scalar_rational_5_4_div_u4);
-    f16_tanh_config.element_tile = 4;
+    config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__scalar_rational_5_4_div_u4);
+    config->element_tile = 4;
   }
 #else
-  f16_tanh_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__scalar_rational_5_4_div_u4);
-  f16_tanh_config.element_tile = 4;
+  config->ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vtanh_ukernel__scalar_rational_5_4_div_u4);
+  config->element_tile = 4;
 #endif
+}
+
+static void init_f16_tanh_config(void) {
+  init_f16_tanh_config_impl(&f16_tanh_config[default_config], false);
+  init_f16_tanh_config_impl(&f16_tanh_config[consistent_config], true);
 }
 
 static void init_bf16_to_qs8_cvt_config(void) {
@@ -4833,13 +4866,17 @@ const struct xnn_unary_elementwise_config* xnn_init_f16_abs_config() {
   return &f16_abs_config;
 }
 
-const struct xnn_unary_elementwise_config* xnn_init_f16_approxgelu_config() {
+const struct xnn_unary_elementwise_config* xnn_init_f16_approxgelu_config(uint32_t flags) {
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   if (hardware_config == NULL || !xnn_is_f16_compatible_config(hardware_config)) {
     return NULL;
   }
   XNN_INIT_ONCE(f16_approxgelu);
-  return &f16_approxgelu_config;
+  if (flags & XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC) {
+    return &f16_approxgelu_config[consistent_config];
+  } else {
+    return &f16_approxgelu_config[default_config];
+  }
 }
 
 const struct xnn_unary_elementwise_config* xnn_init_f16_clamp_config() {
@@ -4959,13 +4996,17 @@ const struct xnn_unary_elementwise_config* xnn_init_f16_rndz_config() {
   return &f16_rndz_config;
 }
 
-const struct xnn_unary_elementwise_config* xnn_init_f16_rsqrt_config() {
+const struct xnn_unary_elementwise_config* xnn_init_f16_rsqrt_config(uint32_t flags) {
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   if (hardware_config == NULL || !xnn_is_f16_compatible_config(hardware_config)) {
     return NULL;
   }
   XNN_INIT_ONCE(f16_rsqrt);
-  return &f16_rsqrt_config;
+  const struct xnn_unary_elementwise_config* config =
+      (flags & XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC)
+          ? &f16_rsqrt_config[consistent_config]
+          : &f16_rsqrt_config[default_config];
+  return config->ukernel != NULL ? config : NULL;
 }
 
 const struct xnn_unary_elementwise_config* xnn_init_f16_sigmoid_config() {
@@ -4995,22 +5036,30 @@ const struct xnn_unary_elementwise_config* xnn_init_f16_sqr_config() {
   return &f16_sqr_config;
 }
 
-const struct xnn_unary_elementwise_config* xnn_init_f16_sqrt_config() {
+const struct xnn_unary_elementwise_config* xnn_init_f16_sqrt_config(uint32_t flags) {
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   if (hardware_config == NULL || !xnn_is_f16_compatible_config(hardware_config)) {
     return NULL;
   }
   XNN_INIT_ONCE(f16_sqrt);
-  return &f16_sqrt_config;
+  if (flags & XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC) {
+    return &f16_sqrt_config[consistent_config];
+  } else {
+    return &f16_sqrt_config[default_config];
+  }
 }
 
-const struct xnn_unary_elementwise_config* xnn_init_f16_tanh_config() {
+const struct xnn_unary_elementwise_config* xnn_init_f16_tanh_config(uint32_t flags) {
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   if (hardware_config == NULL || !xnn_is_f16_compatible_config(hardware_config)) {
     return NULL;
   }
   XNN_INIT_ONCE(f16_tanh);
-  return &f16_tanh_config;
+  if (flags & XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC) {
+    return &f16_tanh_config[consistent_config];
+  } else {
+    return &f16_tanh_config[default_config];
+  }
 }
 
 const struct xnn_unary_elementwise_config* xnn_init_bf16_to_qs8_cvt_config() {

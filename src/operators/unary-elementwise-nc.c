@@ -182,7 +182,7 @@ static const struct xnn_unary_elementwise_config* get_config(
       case xnn_unary_abs:
         return xnn_init_f16_abs_config();
       case xnn_unary_approxgelu:
-        return xnn_init_f16_approxgelu_config();
+        return xnn_init_f16_approxgelu_config(flags);
       case xnn_unary_bankers_rounding:
         return xnn_init_f16_rndne_config();
       case xnn_unary_ceiling:
@@ -208,17 +208,17 @@ static const struct xnn_unary_elementwise_config* get_config(
       case xnn_unary_negate:
         return xnn_init_f16_neg_config();
       case xnn_unary_reciprocal_square_root:
-        return xnn_init_f16_rsqrt_config();
+        return xnn_init_f16_rsqrt_config(flags);
       case xnn_unary_sigmoid:
         return xnn_init_f16_sigmoid_config();
       case xnn_unary_sine:
         return xnn_init_f16_sine_config();
       case xnn_unary_square_root:
-        return xnn_init_f16_sqrt_config();
+        return xnn_init_f16_sqrt_config(flags);
       case xnn_unary_square:
         return xnn_init_f16_sqr_config();
       case xnn_unary_tanh:
-        return xnn_init_f16_tanh_config();
+        return xnn_init_f16_tanh_config(flags);
       default:
         return NULL;
     }

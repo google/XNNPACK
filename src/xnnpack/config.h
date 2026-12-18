@@ -113,7 +113,7 @@ xnn_init_bf16_sqr_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f16_abs_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
-xnn_init_f16_approxgelu_config();
+xnn_init_f16_approxgelu_config(uint32_t flags);
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f16_clamp_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
@@ -145,7 +145,7 @@ xnn_init_f16_rndu_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f16_rndz_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
-xnn_init_f16_rsqrt_config();
+xnn_init_f16_rsqrt_config(uint32_t flags);
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f16_sigmoid_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
@@ -155,9 +155,9 @@ xnn_init_f16_sine_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f16_sqr_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
-xnn_init_f16_sqrt_config();
+xnn_init_f16_sqrt_config(uint32_t flags);
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
-xnn_init_f16_tanh_config();
+xnn_init_f16_tanh_config(uint32_t flags);
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_bf16_to_f32_cvt_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
