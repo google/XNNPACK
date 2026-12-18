@@ -61,6 +61,7 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_2x8c8__avx2_madd(
   const __m256 voutput_min = _mm256_cvtph_ps(_mm_set1_epi16(*(const uint16_t*) &params->scalar.min));
   const __m256 voutput_max = _mm256_cvtph_ps(_mm_set1_epi16(*(const uint16_t*) &params->scalar.max));
   const __m256i vmask = _mm256_set1_epi8(0x03);
+  const __m256i vmask0c = _mm256_set1_epi8(0x0C);
   do {
     const __m256i vksum01234567 = _mm256_load_si256(w);
     __m256i vsum0x01234567 = _mm256_mullo_epi32(vksum01234567, vinput_zero_point0);
@@ -95,18 +96,14 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_2x8c8__avx2_madd(
       const __m256i vbb89ABCDEFx0123456789ABCDEF = _mm256_load_si256((const __m256i*) ((const int8_t*) w + 32));
       const __m256i vb01234567x0123 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask);
       const __m256i vb89ABCDEFx0123 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask);
-      const __m256i vbs01234567x4567 = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 2);
-      const __m256i vbs89ABCDEFx4567 = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 2);
-      const __m256i vb01234567x4567 = _mm256_and_si256(vbs01234567x4567, vmask);
-      const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbs89ABCDEFx4567, vmask);
+      const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask0c);
+      const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
       const __m256i vbs01234567x89AB = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
       const __m256i vbs89ABCDEFx89AB = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
       const __m256i vb01234567x89AB = _mm256_and_si256(vbs01234567x89AB, vmask);
       const __m256i vb89ABCDEFx89AB = _mm256_and_si256(vbs89ABCDEFx89AB, vmask);
-      const __m256i vbs01234567xCDEF = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 6);
-      const __m256i vbs89ABCDEFxCDEF = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 6);
-      const __m256i vb01234567xCDEF = _mm256_and_si256(vbs01234567xCDEF, vmask);
-      const __m256i vb89ABCDEFxCDEF = _mm256_and_si256(vbs89ABCDEFxCDEF, vmask);
+      const __m256i vb01234567xCDEF = _mm256_and_si256(vbs01234567x89AB, vmask0c);
+      const __m256i vb89ABCDEFxCDEF = _mm256_and_si256(vbs89ABCDEFx89AB, vmask0c);
 
       vacc0x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc0x0123, vb01234567x0123, va0x0);
       vacc0x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc0x4567, vb89ABCDEFx0123, va0x0);
@@ -140,10 +137,8 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_2x8c8__avx2_madd(
       __m256i vbb89ABCDEFx01234567 = _mm256_load_si256((const __m256i*) ((const int8_t*) w + 32));
       const __m256i vb01234567x0123 = _mm256_and_si256(vbb01234567x01234567, vmask);
       const __m256i vb89ABCDEFx0123 = _mm256_and_si256(vbb89ABCDEFx01234567, vmask);
-      const __m256i vbs01234567x4567 = _mm256_srli_epi32(vbb01234567x01234567, 2);
-      const __m256i vbs89ABCDEFx4567 = _mm256_srli_epi32(vbb89ABCDEFx01234567, 2);
-      const __m256i vb01234567x4567 = _mm256_and_si256(vbs01234567x4567, vmask);
-      const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbs89ABCDEFx4567, vmask);
+      const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x01234567, vmask0c);
+      const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx01234567, vmask0c);
 
       vacc0x0123 = _mm256_dpbusd_epi32_madd_kzp0(vacc0x0123, vb01234567x0123, va0x01234567);
       vacc0x4567 = _mm256_dpbusd_epi32_madd_kzp0(vacc0x4567, vb89ABCDEFx0123, va0x01234567);
@@ -198,10 +193,10 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_2x8c8__avx2_madd(
     }
     // Make sure there were no leftovers.
     assert(k == 0);
-    vacc0x0123 = _mm256_add_epi32(vacc0x0123, vacc1x0x0123);
-    vacc0x4567 = _mm256_add_epi32(vacc0x4567, vacc1x0x4567);
-    vacc1x0123 = _mm256_add_epi32(vacc1x0123, vacc1x1x0123);
-    vacc1x4567 = _mm256_add_epi32(vacc1x4567, vacc1x1x4567);
+    vacc0x0123 = _mm256_add_epi32(vacc0x0123, _mm256_srai_epi32(vacc1x0x0123, 2));
+    vacc0x4567 = _mm256_add_epi32(vacc0x4567, _mm256_srai_epi32(vacc1x0x4567, 2));
+    vacc1x0123 = _mm256_add_epi32(vacc1x0123, _mm256_srai_epi32(vacc1x1x0123, 2));
+    vacc1x4567 = _mm256_add_epi32(vacc1x4567, _mm256_srai_epi32(vacc1x1x4567, 2));
 
     // Add adjacent pairs
     const __m256i vsum0x02134657 = _mm256_hadd_epi32(vacc0x0123, vacc0x4567);

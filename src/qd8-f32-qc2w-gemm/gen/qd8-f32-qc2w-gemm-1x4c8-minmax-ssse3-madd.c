@@ -51,6 +51,7 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x4c8__ssse3_madd(
   float* c0 = c;
 
   const __m128i vmask = _mm_set1_epi8(0x03);
+  const __m128i vmask0c = _mm_set1_epi8(0x0C);
   const __m128i vminus_one = _mm_set1_epi16(-1);
   XNN_FORCE_REALIZATION(vmask);
   do {
@@ -58,6 +59,8 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x4c8__ssse3_madd(
     w = (const int32_t*) w + 8;
     __m128i vacc0x01 = _mm_setzero_si128();
     __m128i vacc0x23 = _mm_setzero_si128();
+    __m128i vacc1x0x01 = _mm_setzero_si128();
+    __m128i vacc1x0x23 = _mm_setzero_si128();
 
     size_t k = kc;
     while (k >= 32 * sizeof(int8_t)) {
@@ -67,12 +70,15 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x4c8__ssse3_madd(
 
       const __m128i vb01234567x0 = _mm_and_si128(vbb01234567, vmask);
       const __m128i vb89ABCDEFx0 = _mm_and_si128(vbb89ABCDEF, vmask);
-      const __m128i vb01234567x1 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 2), vmask);
-      const __m128i vb89ABCDEFx1 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 2), vmask);
-      const __m128i vb01234567x2 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 4), vmask);
-      const __m128i vb89ABCDEFx2 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 4), vmask);
-      const __m128i vb01234567x3 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 6), vmask);
-      const __m128i vb89ABCDEFx3 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 6), vmask);
+      // Unpack odd planes in place (scale 4x into vacc1x) and defer >> 2.
+      const __m128i vb01234567x1 = _mm_and_si128(vbb01234567, vmask0c);
+      const __m128i vb89ABCDEFx1 = _mm_and_si128(vbb89ABCDEF, vmask0c);
+      const __m128i vbb01234567_hi = _mm_srli_epi32(vbb01234567, 4);
+      const __m128i vbb89ABCDEF_hi = _mm_srli_epi32(vbb89ABCDEF, 4);
+      const __m128i vb01234567x2 = _mm_and_si128(vbb01234567_hi, vmask);
+      const __m128i vb89ABCDEFx2 = _mm_and_si128(vbb89ABCDEF_hi, vmask);
+      const __m128i vb01234567x3 = _mm_and_si128(vbb01234567_hi, vmask0c);
+      const __m128i vb89ABCDEFx3 = _mm_and_si128(vbb89ABCDEF_hi, vmask0c);
 
 
       const __m128i va0x0 = _mm_set1_epi64x((int64_t) unaligned_load_u64(a0));
@@ -81,24 +87,22 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x4c8__ssse3_madd(
       const __m128i va0x3 = _mm_set1_epi64x((int64_t) unaligned_load_u64(a0 + 24));
       a0 += 32;
 
-      __m128i vsum0x01 = _mm_add_epi16(
+      const __m128i vsum0_0x01 = _mm_add_epi16(
           _mm_maddubs_epi16(vb01234567x0, va0x0),
-          _mm_maddubs_epi16(vb01234567x1, va0x1));
-      __m128i vsum0x23 = _mm_add_epi16(
+          _mm_maddubs_epi16(vb01234567x2, va0x2));
+      const __m128i vsum0_0x23 = _mm_add_epi16(
           _mm_maddubs_epi16(vb89ABCDEFx0, va0x0),
-          _mm_maddubs_epi16(vb89ABCDEFx1, va0x1));
-      vsum0x01 = _mm_add_epi16(
-          vsum0x01,
-          _mm_add_epi16(
-              _mm_maddubs_epi16(vb01234567x2, va0x2),
-              _mm_maddubs_epi16(vb01234567x3, va0x3)));
-      vsum0x23 = _mm_add_epi16(
-          vsum0x23,
-          _mm_add_epi16(
-              _mm_maddubs_epi16(vb89ABCDEFx2, va0x2),
-              _mm_maddubs_epi16(vb89ABCDEFx3, va0x3)));
-      vacc0x01 = _mm_sub_epi32(vacc0x01, _mm_madd_epi16(vsum0x01, vminus_one));
-      vacc0x23 = _mm_sub_epi32(vacc0x23, _mm_madd_epi16(vsum0x23, vminus_one));
+          _mm_maddubs_epi16(vb89ABCDEFx2, va0x2));
+      const __m128i vsum1_0x01 = _mm_add_epi16(
+          _mm_maddubs_epi16(vb01234567x1, va0x1),
+          _mm_maddubs_epi16(vb01234567x3, va0x3));
+      const __m128i vsum1_0x23 = _mm_add_epi16(
+          _mm_maddubs_epi16(vb89ABCDEFx1, va0x1),
+          _mm_maddubs_epi16(vb89ABCDEFx3, va0x3));
+      vacc0x01 = _mm_sub_epi32(vacc0x01, _mm_madd_epi16(vsum0_0x01, vminus_one));
+      vacc0x23 = _mm_sub_epi32(vacc0x23, _mm_madd_epi16(vsum0_0x23, vminus_one));
+      vacc1x0x01 = _mm_sub_epi32(vacc1x0x01, _mm_madd_epi16(vsum1_0x01, vminus_one));
+      vacc1x0x23 = _mm_sub_epi32(vacc1x0x23, _mm_madd_epi16(vsum1_0x23, vminus_one));
 
       k -= 32 * sizeof(int8_t);
     }
@@ -109,8 +113,9 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x4c8__ssse3_madd(
 
       const __m128i vb01234567x0 = _mm_and_si128(vbb01234567, vmask);
       const __m128i vb89ABCDEFx0 = _mm_and_si128(vbb89ABCDEF, vmask);
-      const __m128i vb01234567x1 = _mm_and_si128(_mm_srli_epi32(vbb01234567, 2), vmask);
-      const __m128i vb89ABCDEFx1 = _mm_and_si128(_mm_srli_epi32(vbb89ABCDEF, 2), vmask);
+      // Unpack odd planes in place (scale 4x into vacc1x) and defer >> 2.
+      const __m128i vb01234567x1 = _mm_and_si128(vbb01234567, vmask0c);
+      const __m128i vb89ABCDEFx1 = _mm_and_si128(vbb89ABCDEF, vmask0c);
 
 
       if (k > 16 * sizeof(int8_t)) {
@@ -121,30 +126,26 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x4c8__ssse3_madd(
         const __m128i va0x2 = _mm_set1_epi64x((int64_t) unaligned_load_u64(a0 + 16));
         a0 += 24;
 
-        __m128i vsum0x01 = _mm_add_epi16(
+        const __m128i vsum0_0x01 = _mm_add_epi16(
             _mm_maddubs_epi16(vb01234567x0, va0x0),
-            _mm_maddubs_epi16(vb01234567x1, va0x1));
-        __m128i vsum0x23 = _mm_add_epi16(
+            _mm_maddubs_epi16(vb01234567x2, va0x2));
+        const __m128i vsum0_0x23 = _mm_add_epi16(
             _mm_maddubs_epi16(vb89ABCDEFx0, va0x0),
-            _mm_maddubs_epi16(vb89ABCDEFx1, va0x1));
-        vsum0x01 = _mm_add_epi16(vsum0x01, _mm_maddubs_epi16(vb01234567x2, va0x2));
-        vsum0x23 = _mm_add_epi16(vsum0x23, _mm_maddubs_epi16(vb89ABCDEFx2, va0x2));
-        vacc0x01 = _mm_sub_epi32(vacc0x01, _mm_madd_epi16(vsum0x01, vminus_one));
-        vacc0x23 = _mm_sub_epi32(vacc0x23, _mm_madd_epi16(vsum0x23, vminus_one));
+            _mm_maddubs_epi16(vb89ABCDEFx2, va0x2));
+        vacc0x01 = _mm_sub_epi32(vacc0x01, _mm_madd_epi16(vsum0_0x01, vminus_one));
+        vacc0x23 = _mm_sub_epi32(vacc0x23, _mm_madd_epi16(vsum0_0x23, vminus_one));
+        vacc1x0x01 = _mm_dpbusd_epi32_madd_kzp0(vacc1x0x01, vb01234567x1, va0x1);
+        vacc1x0x23 = _mm_dpbusd_epi32_madd_kzp0(vacc1x0x23, vb89ABCDEFx1, va0x1);
         k -= 24 * sizeof(int8_t);
       } else {
         const __m128i va0x0 = _mm_set1_epi64x((int64_t) unaligned_load_u64(a0));
         const __m128i va0x1 = _mm_set1_epi64x((int64_t) unaligned_load_u64(a0 + 8));
         a0 += 16;
 
-        const __m128i vsum0x01 = _mm_add_epi16(
-            _mm_maddubs_epi16(vb01234567x0, va0x0),
-            _mm_maddubs_epi16(vb01234567x1, va0x1));
-        const __m128i vsum0x23 = _mm_add_epi16(
-            _mm_maddubs_epi16(vb89ABCDEFx0, va0x0),
-            _mm_maddubs_epi16(vb89ABCDEFx1, va0x1));
-        vacc0x01 = _mm_sub_epi32(vacc0x01, _mm_madd_epi16(vsum0x01, vminus_one));
-        vacc0x23 = _mm_sub_epi32(vacc0x23, _mm_madd_epi16(vsum0x23, vminus_one));
+        vacc0x01 = _mm_dpbusd_epi32_madd_kzp0(vacc0x01, vb01234567x0, va0x0);
+        vacc0x23 = _mm_dpbusd_epi32_madd_kzp0(vacc0x23, vb89ABCDEFx0, va0x0);
+        vacc1x0x01 = _mm_dpbusd_epi32_madd_kzp0(vacc1x0x01, vb01234567x1, va0x1);
+        vacc1x0x23 = _mm_dpbusd_epi32_madd_kzp0(vacc1x0x23, vb89ABCDEFx1, va0x1);
         k -= 16 * sizeof(int8_t);
       }
     }
@@ -163,6 +164,8 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x4c8__ssse3_madd(
       k -= 8 * sizeof(int8_t);
     }
     assert(k == 0);
+    vacc0x01 = _mm_add_epi32(vacc0x01, _mm_srai_epi32(vacc1x0x01, 2));
+    vacc0x23 = _mm_add_epi32(vacc0x23, _mm_srai_epi32(vacc1x0x23, 2));
 
     // Add adjacent pairs
     __m128i vacc0x0123 = _mm_hadd_epi32(vacc0x01, vacc0x23);

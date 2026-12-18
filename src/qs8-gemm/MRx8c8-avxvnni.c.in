@@ -123,6 +123,8 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
       const __m256i vshr2 = _mm256_set1_epi64x(0x0408000000000000);
       const __m256i vshr4 = _mm256_set1_epi64x(0x1020000000000000);
       const __m256i vshr6 = _mm256_set1_epi64x(0x4080000000000000);
+    $elif MR < 3:
+      const __m256i vmask0c = ${_MM256_SET1_EPI8("0x0C")};
   $elif DATATYPE == "QS8_QC2":
     $if GFNI:
       const __m256i vshr0 = _mm256_set1_epi64x(0x0102020202020202);
@@ -195,6 +197,15 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
             const __m256i vb89ABCDEFx89AB = _mm256_gf2p8affine_epi64_epi8(vbb89ABCDEFx0123456789ABCDEF, vshr4, 0);
             const __m256i vb01234567xCDEF = _mm256_gf2p8affine_epi64_epi8(vbb01234567x0123456789ABCDEF, vshr6, 0);
             const __m256i vb89ABCDEFxCDEF = _mm256_gf2p8affine_epi64_epi8(vbb89ABCDEFx0123456789ABCDEF, vshr6, 0);
+          $elif MR < 3:
+            const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask0c);
+            const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
+            const __m256i vbs01234567x89AB = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
+            const __m256i vbs89ABCDEFx89AB = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
+            const __m256i vb01234567x89AB = _mm256_and_si256(vbs01234567x89AB, vmask);
+            const __m256i vb89ABCDEFx89AB = _mm256_and_si256(vbs89ABCDEFx89AB, vmask);
+            const __m256i vb01234567xCDEF = _mm256_and_si256(vbs01234567x89AB, vmask0c);
+            const __m256i vb89ABCDEFxCDEF = _mm256_and_si256(vbs89ABCDEFx89AB, vmask0c);
           $else:
             const __m256i vbs01234567x4567 = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 2);
             const __m256i vbs89ABCDEFx4567 = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 2);
@@ -305,6 +316,9 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
         $if GFNI:
           const __m256i vb01234567x4567 = _mm256_gf2p8affine_epi64_epi8(vbb01234567x01234567, vshr2, 0);
           const __m256i vb89ABCDEFx4567 = _mm256_gf2p8affine_epi64_epi8(vbb89ABCDEFx01234567, vshr2, 0);
+        $elif MR < 3:
+          const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x01234567, vmask0c);
+          const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx01234567, vmask0c);
         $else:
           const __m256i vbs01234567x4567 = _mm256_srli_epi32(vbb01234567x01234567, 2);
           const __m256i vbs89ABCDEFx4567 = _mm256_srli_epi32(vbb89ABCDEFx01234567, 2);
@@ -475,8 +489,12 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
       assert(k == 0);
     $if MR < 3:
       $for M in range(MR):
-        vacc${M}x0123 = _mm256_add_epi32(vacc${M}x0123, vacc1x${M}x0123);
-        vacc${M}x4567 = _mm256_add_epi32(vacc${M}x4567, vacc1x${M}x4567);
+        $if DATATYPE in ["QC2_F32", "QC2_F16"] and not GFNI:
+          vacc${M}x0123 = _mm256_add_epi32(vacc${M}x0123, _mm256_srai_epi32(vacc1x${M}x0123, 2));
+          vacc${M}x4567 = _mm256_add_epi32(vacc${M}x4567, _mm256_srai_epi32(vacc1x${M}x4567, 2));
+        $else:
+          vacc${M}x0123 = _mm256_add_epi32(vacc${M}x0123, vacc1x${M}x0123);
+          vacc${M}x4567 = _mm256_add_epi32(vacc${M}x4567, vacc1x${M}x4567);
 
     // Add adjacent pairs
     $for M in range(MR):
