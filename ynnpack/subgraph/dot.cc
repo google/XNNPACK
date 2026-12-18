@@ -1079,6 +1079,8 @@ uint32_t define_pack_b(ynn_subgraph& subgraph, const dot_type& type,
 
     slinky::call_stmt::attributes attrs;
     attrs.name = "pack_b";
+    attrs.output_min_ranks = {4};
+    attrs.input_min_ranks = {2};
     auto func = slinky::func::make(make_pack_impl(element_count, op.transpose),
                                    {std::move(func_input)},
                                    {{output.buffer, dims}}, std::move(attrs));
@@ -1266,6 +1268,8 @@ void define_transpose_a(ynn_subgraph& subgraph, ynn_node& node, index_t tile_m,
 
     slinky::call_stmt::attributes attrs;
     attrs.name = "transpose_a";
+    attrs.output_min_ranks = {m_dim + 3};
+    attrs.input_min_ranks = {m_dim + 1};
     auto func = slinky::func::make(make_transpose_a_impl(m_dim),
                                    {std::move(func_input)},
                                    {{output.buffer, dims}}, std::move(attrs));
@@ -2484,6 +2488,14 @@ ynn_status define_dot(ynn_subgraph& subgraph, size_t num_k_dims,
 
     slinky::call_stmt::attributes attrs;
     attrs.name = node.to_string();
+    const int a_min_rank = num_a_k_dims + 1;
+    const int b_min_rank =
+        b_k2_dim + static_cast<int>(num_k_dims) + (is_ragged ? 1 : 0);
+    attrs.output_min_ranks = {2, std::numeric_limits<int>::max()};
+    attrs.input_min_ranks = {a_min_rank, b_min_rank, 2};
+    if (is_ragged) {
+      attrs.input_min_ranks.push_back(2);
+    }
     // Allow the input_c and output to be computed in-place, which means we
     // don't need to initialize the accumulator.
     if (allow_in_place(input_c.id, output.id, *runtime.subgraph)) {

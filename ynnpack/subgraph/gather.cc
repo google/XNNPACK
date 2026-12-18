@@ -249,6 +249,7 @@ void define_gather(ynn_subgraph& subgraph, ynn_node& node,
     if (kernel) {
       slinky::call_stmt::attributes attrs;
       attrs.name = "lut";
+      attrs.min_rank = 1;
       if (allow_in_place(node.inputs[1], node.outputs[0], *runtime.subgraph)) {
         attrs.allow_in_place = (1 << 1);
       }
