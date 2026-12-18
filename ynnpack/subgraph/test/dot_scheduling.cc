@@ -30,12 +30,12 @@ bool contains(const std::string& str, const std::string& substr) {
 
 template <typename AT, typename BT>
 void VerifyDotLoopOrder(const std::vector<size_t>& a_shape,
-                        const std::vector<size_t>& b_shape,
-                        bool expect_split_k) {
+                        const std::vector<size_t>& b_shape, bool expect_split_k,
+                        uint32_t subgraph_flags = 0) {
   const uint32_t a_id = 0;
   const uint32_t b_id = 1;
   const uint32_t out_id = 2;
-  SubgraphBuilder builder(3);
+  SubgraphBuilder builder(3, subgraph_flags);
   builder.AddInput(type_of<AT>(), a_shape, a_id)
       .AddInput(type_of<BT>(), b_shape, b_id)
       .AddOutput(type_of<float>(), TensorShape({a_shape[0], b_shape[1]}),
@@ -93,12 +93,16 @@ TEST(DotSchedulingTest, SplitKTrue) {
   VerifyDotLoopOrder<float, float>({300, 8192}, {8192, 400}, true);
 }
 
+// These dots are big enough that their operands may be promoted to fp32, which
+// splits k differently. Consistent arithmetic keeps the operands bf16.
 TEST(DotSchedulingTest, NarrowTypeNoSplitK) {
-  VerifyDotLoopOrder<bfloat16, bfloat16>({300, 8192}, {8192, 400}, false);
+  VerifyDotLoopOrder<bfloat16, bfloat16>({300, 8192}, {8192, 400}, false,
+                                         YNN_FLAG_CONSISTENT_ARITHMETIC);
 }
 
 TEST(DotSchedulingTest, NarrowTypeLargeSplitK) {
-  VerifyDotLoopOrder<bfloat16, bfloat16>({300, 16384}, {16384, 400}, true);
+  VerifyDotLoopOrder<bfloat16, bfloat16>({300, 16384}, {16384, 400}, true,
+                                         YNN_FLAG_CONSISTENT_ARITHMETIC);
 }
 
 TEST(DotSchedulingTest, SmallMNoSplitK) {

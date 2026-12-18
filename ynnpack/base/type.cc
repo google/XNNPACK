@@ -154,6 +154,23 @@ bool is_convert_lossless(ynn_type from, ynn_type to) {
          type_exponent_bits(from) <= type_exponent_bits(to);
 }
 
+ynn_type promote_type(ynn_type type) {
+  switch (type) {
+    case ynn_type_int2:
+    case ynn_type_int4:
+      return ynn_type_int8;
+    case ynn_type_fp8_e5m2:
+      return ynn_type_fp16;
+    case ynn_type_fp8_e4m3:
+      return ynn_type_bf16;
+    case ynn_type_fp16:
+    case ynn_type_bf16:
+      return ynn_type_fp32;
+    default:
+      return type;
+  }
+}
+
 const char* to_string(ynn_type type) {
   switch (type) {
     case ynn_type_invalid:
