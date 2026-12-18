@@ -70,5 +70,10 @@ XNN_UKERNEL(xnn_arch_arm_neon, xnn_qs8_qc4w_packw_gemm_goi_ukernel_x16c8__neon, 
 XNN_UKERNEL(xnn_arch_arm_neon, xnn_qs8_qc4w_packw_gemm_goi_ukernel_x16c8__neon_prfm, 16, 8, 1, 64, 1, 0)
 #endif  // XNN_ARCH_ARM || XNN_ARCH_ARM64
 
+#if XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+XNN_UKERNEL(xnn_arch_hvx, xnn_qs8_qc4w_packw_gemm_goi_ukernel_x64c4__hvx_prfm, 64, 4, 1, 256, 1, 0)
+XNN_UKERNEL(xnn_arch_hvx, xnn_qs8_qc4w_packw_gemm_goi_ukernel_x128c4__hvx_prfm, 128, 4, 1, 256, 1, 0)
+#endif  // XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+
 
 
