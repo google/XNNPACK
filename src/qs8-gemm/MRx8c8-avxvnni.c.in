@@ -4,7 +4,7 @@
 // LICENSE file in the root directory of this source tree.
 
 $assert REQUANTIZATION == "FP32" or not REQUANTIZATION
-$assert DATATYPE in ["QC8", "QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F32", "QC2_F16", "QS8_QC4", "QS8_QC2"]
+$assert DATATYPE in ["QC8", "QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4", "QC2_F32", "QC2_F16", "QS8_QC4", "QS8_QC2"]
 #include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -27,11 +27,15 @@ $  else:
 $    return f"_mm256_set1_epi8({VALUE})"
 
 $NR = 8
-$DATATYPE_SPEC = {"QC8": "qs8_qc8w", "QS8_QC4": "qs8_qc4w", "QS8_QC2": "qs8_qc2w", "QD8_F16" : "qd8_f16_qc8w", "QD8_F32": "qd8_f32_qc8w", "QC4_F16": "qd8_f16_qc4w", "QC2_F16": "qd8_f16_qc2w", "QC4_F32": "qd8_f32_qc4w", "QC2_F32": "qd8_f32_qc2w"}[DATATYPE]
+$DATATYPE_SPEC = {"QC8": "qs8_qc8w", "QS8_QC4": "qs8_qc4w", "QS8_QC2": "qs8_qc2w", "QD8_F16" : "qd8_f16_qc8w", "QD8_F32": "qd8_f32_qc8w", "QC4_F16": "qd8_f16_qc4w", "QC2_F16": "qd8_f16_qc2w", "QC4_F32": "qd8_f32_qc4w", "QB4": "qd8_f32_qb4w", "QC2_F32": "qd8_f32_qc2w"}[DATATYPE]
 $REQUANTIZATION_SPEC = "_" + REQUANTIZATION.lower() if REQUANTIZATION else ""
 $PARAMS_STRUCT = REQUANTIZATION.lower() + "_scalar" if REQUANTIZATION else "scalar"
-$PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8_QC4": "union xnn_qs8_qc8w_conv_minmax_params", "QS8_QC2": "union xnn_qs8_qc8w_conv_minmax_params", "QD8_F16": "struct xnn_f16_minmax_params", "QD8_F32": "struct xnn_f32_minmax_params", "QC4_F16": "struct xnn_f16_qc4w_minmax_params", "QC4_F32": "struct xnn_f32_qc4w_minmax_params", "QC2_F32": "struct xnn_f32_minmax_params", "QC2_F16": "struct xnn_f16_minmax_params",}[DATATYPE]
-$OUT_T = {"QC8": "int8_t", "QS8_QC4": "int8_t", "QS8_QC2": "int8_t", "QD8_F16": "xnn_float16", "QD8_F32": "float", "QC4_F16": "xnn_float16", "QC2_F16": "xnn_float16", "QC4_F32": "float", "QC2_F32": "float"}[DATATYPE]
+$PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8_QC4": "union xnn_qs8_qc8w_conv_minmax_params", "QS8_QC2": "union xnn_qs8_qc8w_conv_minmax_params", "QD8_F16": "struct xnn_f16_minmax_params", "QD8_F32": "struct xnn_f32_minmax_params", "QC4_F16": "struct xnn_f16_qc4w_minmax_params", "QC4_F32": "struct xnn_f32_qc4w_minmax_params", "QB4": "struct xnn_f32_qb4w_minmax_params", "QC2_F32": "struct xnn_f32_minmax_params", "QC2_F16": "struct xnn_f16_minmax_params",}[DATATYPE]
+$OUT_T = {"QC8": "int8_t", "QS8_QC4": "int8_t", "QS8_QC2": "int8_t", "QD8_F16": "xnn_float16", "QD8_F32": "float", "QC4_F16": "xnn_float16", "QC2_F16": "xnn_float16", "QC4_F32": "float", "QB4": "float", "QC2_F32": "float"}[DATATYPE]
+$QC2_ACC4 = (DATATYPE in ["QC2_F32", "QC2_F16"]) and (not GFNI) and (VARIANT != "MADD") and (MR == 1)
+$QC2_ACC2 = (DATATYPE in ["QC2_F32", "QC2_F16"]) and (not GFNI) and (not QC2_ACC4) and (MR < 3)
+$QC2_MADD = (DATATYPE in ["QC2_F32", "QC2_F16"]) and (VARIANT == "MADD")
+$_MM256_LOADX_SI256 = "_mm256_loadu_si256" if DATATYPE == "QB4" else "_mm256_load_si256"
 $if DATATYPE in ["QC2_F32", "QC2_F16"]:
   $_MM256_DPBUSD_EPI32 = "_mm256_dpbusd_epi32_madd_kzp0" if VARIANT == "MADD" else "_mm256_dpbssd_epi32" if VARIANT == "AVXVNNIINT8" else "_mm256_dpbusd_avx_epi32" if AVX == 2 else "_mm256_dpbusd_epi32"
 $elif DATATYPE == "QS8_QC2":
@@ -54,7 +58,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
     ${OUT_T}* restrict c,
     size_t cm_stride,
     size_t cn_stride,
-    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F32", "QC2_F16"]:
+    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4", "QC2_F32", "QC2_F16"]:
       const ${PARAMS_TYPE}* restrict params,
       $if DATATYPE in ["QC2_F32", "QC2_F16"]:
         const float* row_sum,
@@ -101,9 +105,18 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
         c${M} = c${M-1};
       }
 
-  $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F32", "QC2_F16"]:
+  $if DATATYPE == "QB4":
+    size_t bl = params->scalar.blocksize;
+    assert(bl != 0);
+    assert(bl <= kc);
+    assert(kc % bl == 0);
+    assert(bl % 32 == 0);
+  $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4", "QC2_F32", "QC2_F16"]:
     $for M in range(MR):
-      const __m256i vinput_zero_point${M} = _mm256_set1_epi32((int) quantization_params[${M}].zero_point);
+      $if DATATYPE == "QB4":
+        const __m256 vinput_zero_point${M} = _mm256_set1_ps((float) quantization_params[${M}].zero_point);
+      $else:
+        const __m256i vinput_zero_point${M} = _mm256_set1_epi32((int) quantization_params[${M}].zero_point);
     $if "F16" in DATATYPE:
       const __m256 voutput_min = _mm256_cvtph_ps(_mm_set1_epi16(*(const uint16_t*) &params->scalar.min));
       const __m256 voutput_max = _mm256_cvtph_ps(_mm_set1_epi16(*(const uint16_t*) &params->scalar.max));
@@ -119,12 +132,18 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
     const __m128i voutput_min = _mm_set1_epi8(params->${PARAMS_STRUCT}.output_min);
   $if DATATYPE in ["QC2_F32", "QC2_F16"]:
     const __m256i vmask = ${_MM256_SET1_EPI8("0x03")};
+    $if QC2_ACC4:
+      const __m256i vmask0c = _mm256_set1_epi8(0x0C);
+      const __m256i vmask30 = _mm256_set1_epi8(0x30);
+      const __m256i vmaskc0 = _mm256_set1_epi8((char) 0xC0);
+    $elif QC2_ACC2:
+      const __m256i vmask0c = _mm256_set1_epi8(0x0C);
+    $if QC2_MADD and MR != 2:
+      const __m256i vminus_one = _mm256_set1_epi16(-1);
     $if GFNI:
       const __m256i vshr2 = _mm256_set1_epi64x(0x0408000000000000);
       const __m256i vshr4 = _mm256_set1_epi64x(0x1020000000000000);
       const __m256i vshr6 = _mm256_set1_epi64x(0x4080000000000000);
-    $elif MR < 3:
-      const __m256i vmask0c = ${_MM256_SET1_EPI8("0x0C")};
   $elif DATATYPE == "QS8_QC2":
     $if GFNI:
       const __m256i vshr0 = _mm256_set1_epi64x(0x0102020202020202);
@@ -135,7 +154,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
       const __m256i vmask = _mm256_set1_epi8(0x03);
       $if VARIANT != "MADD":
         const __m256i vtwo = _mm256_set1_epi8(2);  // Subtract 2 (kernel zero point) from unsigned 2 bit to sign extend
-  $elif DATATYPE in ["QC4_F16", "QC4_F32", "QS8_QC4"]:
+  $elif DATATYPE in ["QC4_F16", "QC4_F32", "QB4", "QS8_QC4"]:
     $if VARIANT == "MADD":
       const __m256i vmask = _mm256_set1_epi8(0x0F);
     $else:
@@ -143,7 +162,11 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
     $if GFNI:
       const __m256i vshl4 = _mm256_set1_epi64x(0x01020408);
   do {
-    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F32", "QC2_F16"]:
+    $if DATATYPE == "QB4":
+      const __m256 vksum01234567 = _mm256_loadu_ps(w);
+      $for M in range(MR):
+        __m256 vscaled${M}x01234567 = _mm256_mul_ps(vksum01234567, vinput_zero_point${M});
+    $elif DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F32", "QC2_F16"]:
       const __m256i vksum01234567 = _mm256_load_si256(w);
       $for M in range(MR):
         __m256i vsum${M}x01234567 = _mm256_mullo_epi32(vksum01234567, vinput_zero_point${M});
@@ -159,18 +182,173 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
       $for M in range(1, MR):
         __m256i vacc${M}x0123 = vacc0x0123;
         __m256i vacc${M}x4567 = vacc0x4567;
-    $if MR < 3:
-      $for M in range(MR):
-        __m256i vacc1x${M}x0123 = _mm256_setzero_si256();
-        __m256i vacc1x${M}x4567 = _mm256_setzero_si256();
+    $if DATATYPE != "QB4":
+      $if MR < 3:
+        $for M in range(MR):
+          __m256i vacc1x${M}x0123 = _mm256_setzero_si256();
+          __m256i vacc1x${M}x4567 = _mm256_setzero_si256();
+      $if QC2_ACC4:
+        $for M in range(MR):
+          __m256i vacc2x${M}x0123 = _mm256_setzero_si256();
+          __m256i vacc2x${M}x4567 = _mm256_setzero_si256();
+          __m256i vacc3x${M}x0123 = _mm256_setzero_si256();
+          __m256i vacc3x${M}x4567 = _mm256_setzero_si256();
     w = (const int32_t*) w + 8;
     $if DATATYPE in ["QC2_F32", "QC2_F16"]:
       // TODO: move kernel zero point after weights
       const void* kzp = w;
       w = (const float*)w + ${NR};
 
-    size_t k = kc;
-    $if DATATYPE in ["QS8_QC2", "QC2_F32", "QC2_F16"] or (DATATYPE == "QD8_F32" and MR == 1):
+    $if DATATYPE == "QB4":
+      for (size_t kb = 0; kb < kc; kb += bl) {
+        $for M in range(MR):
+          __m256i vacc${M}x0123 = _mm256_setzero_si256();
+          __m256i vacc${M}x4567 = _mm256_setzero_si256();
+        $if MR < 3:
+          $for M in range(MR):
+            __m256i vacc1x${M}x0123 = _mm256_setzero_si256();
+            __m256i vacc1x${M}x4567 = _mm256_setzero_si256();
+        size_t k = bl;
+    $else:
+      size_t k = kc;
+    $if DATATYPE in ["QC2_F32", "QC2_F16"] and (QC2_MADD or QC2_ACC4 or QC2_ACC2):
+      while (k >= 32 * sizeof(int8_t)) {
+        const __m256i vbb01234567x0123456789ABCDEF = _mm256_load_si256(w);
+        const __m256i vbb89ABCDEFx0123456789ABCDEF = _mm256_load_si256((const __m256i*) ((const int8_t*) w + 32));
+        $if QC2_MADD and MR != 2:
+          const __m256i vb01234567x0123 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask);
+          const __m256i vb89ABCDEFx0123 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask);
+          $if QC2_ACC2:
+            const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask0c);
+            const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
+            const __m256i vbb_hi01234567 = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
+            const __m256i vbb_hi89ABCDEF = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
+            const __m256i vb01234567x89AB = _mm256_and_si256(vbb_hi01234567, vmask);
+            const __m256i vb89ABCDEFx89AB = _mm256_and_si256(vbb_hi89ABCDEF, vmask);
+            const __m256i vb01234567xCDEF = _mm256_and_si256(vbb_hi01234567, vmask0c);
+            const __m256i vb89ABCDEFxCDEF = _mm256_and_si256(vbb_hi89ABCDEF, vmask0c);
+          $else:
+            const __m256i vb01234567x4567 = _mm256_and_si256(_mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 2), vmask);
+            const __m256i vb89ABCDEFx4567 = _mm256_and_si256(_mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 2), vmask);
+            const __m256i vb01234567x89AB = _mm256_and_si256(_mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 4), vmask);
+            const __m256i vb89ABCDEFx89AB = _mm256_and_si256(_mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4), vmask);
+            const __m256i vb01234567xCDEF = _mm256_and_si256(_mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 6), vmask);
+            const __m256i vb89ABCDEFxCDEF = _mm256_and_si256(_mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 6), vmask);
+          $if PREFETCH:
+            xnn_prefetch_to_l1((const int8_t*) w + 960);
+          $for M in range(MR):
+            const __m256i va${M}x0 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M}));
+            const __m256i va${M}x1 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M} + 8));
+            const __m256i va${M}x2 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M} + 16));
+            const __m256i va${M}x3 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M} + 24));
+            a${M} += 32;
+            $if QC2_ACC2:
+              const __m256i vsum${M}x0123 = _mm256_add_epi16(
+                  _mm256_maddubs_epi16(vb01234567x0123, va${M}x0),
+                  _mm256_maddubs_epi16(vb01234567x89AB, va${M}x2));
+              const __m256i vsum${M}x4567 = _mm256_add_epi16(
+                  _mm256_maddubs_epi16(vb89ABCDEFx0123, va${M}x0),
+                  _mm256_maddubs_epi16(vb89ABCDEFx89AB, va${M}x2));
+              const __m256i vsum1x${M}x0123 = _mm256_add_epi16(
+                  _mm256_maddubs_epi16(vb01234567x4567, va${M}x1),
+                  _mm256_maddubs_epi16(vb01234567xCDEF, va${M}x3));
+              const __m256i vsum1x${M}x4567 = _mm256_add_epi16(
+                  _mm256_maddubs_epi16(vb89ABCDEFx4567, va${M}x1),
+                  _mm256_maddubs_epi16(vb89ABCDEFxCDEF, va${M}x3));
+              vacc${M}x0123 = _mm256_sub_epi32(vacc${M}x0123, _mm256_madd_epi16(vsum${M}x0123, vminus_one));
+              vacc${M}x4567 = _mm256_sub_epi32(vacc${M}x4567, _mm256_madd_epi16(vsum${M}x4567, vminus_one));
+              vacc1x${M}x0123 = _mm256_sub_epi32(vacc1x${M}x0123, _mm256_madd_epi16(vsum1x${M}x0123, vminus_one));
+              vacc1x${M}x4567 = _mm256_sub_epi32(vacc1x${M}x4567, _mm256_madd_epi16(vsum1x${M}x4567, vminus_one));
+            $else:
+              __m256i vsum${M}x0123 = _mm256_add_epi16(
+                  _mm256_maddubs_epi16(vb01234567x0123, va${M}x0),
+                  _mm256_maddubs_epi16(vb01234567x4567, va${M}x1));
+              __m256i vsum${M}x4567 = _mm256_add_epi16(
+                  _mm256_maddubs_epi16(vb89ABCDEFx0123, va${M}x0),
+                  _mm256_maddubs_epi16(vb89ABCDEFx4567, va${M}x1));
+              vsum${M}x0123 = _mm256_add_epi16(
+                  vsum${M}x0123,
+                  _mm256_add_epi16(
+                      _mm256_maddubs_epi16(vb01234567x89AB, va${M}x2),
+                      _mm256_maddubs_epi16(vb01234567xCDEF, va${M}x3)));
+              vsum${M}x4567 = _mm256_add_epi16(
+                  vsum${M}x4567,
+                  _mm256_add_epi16(
+                      _mm256_maddubs_epi16(vb89ABCDEFx89AB, va${M}x2),
+                      _mm256_maddubs_epi16(vb89ABCDEFxCDEF, va${M}x3)));
+              vacc${M}x0123 = _mm256_sub_epi32(vacc${M}x0123, _mm256_madd_epi16(vsum${M}x0123, vminus_one));
+              vacc${M}x4567 = _mm256_sub_epi32(vacc${M}x4567, _mm256_madd_epi16(vsum${M}x4567, vminus_one));
+        $elif QC2_ACC4:
+          const __m256i vb01234567x0123 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask);
+          const __m256i vb89ABCDEFx0123 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask);
+          $for M in range(MR):
+            const __m256i va${M}x0 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M}));
+            vacc${M}x0123 = ${_MM256_DPBUSD_A_B("vacc%dx0123" % M, "va%dx0" % M, "vb01234567x0123")};
+            vacc${M}x4567 = ${_MM256_DPBUSD_A_B("vacc%dx4567" % M, "va%dx0" % M, "vb89ABCDEFx0123")};
+
+          const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask0c);
+          const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
+          $for M in range(MR):
+            const __m256i va${M}x1 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M} + 8));
+            vacc1x${M}x0123 = ${_MM256_DPBUSD_A_B("vacc1x%dx0123" % M, "va%dx1" % M, "vb01234567x4567")};
+            vacc1x${M}x4567 = ${_MM256_DPBUSD_A_B("vacc1x%dx4567" % M, "va%dx1" % M, "vb89ABCDEFx4567")};
+
+          $if PREFETCH:
+            xnn_prefetch_to_l1((const int8_t*) w + 960);
+
+          const __m256i vb01234567x89AB = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask30);
+          const __m256i vb89ABCDEFx89AB = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask30);
+          $for M in range(MR):
+            const __m256i va${M}x2 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M} + 16));
+            vacc2x${M}x0123 = ${_MM256_DPBUSD_A_B("vacc2x%dx0123" % M, "va%dx2" % M, "vb01234567x89AB")};
+            vacc2x${M}x4567 = ${_MM256_DPBUSD_A_B("vacc2x%dx4567" % M, "va%dx2" % M, "vb89ABCDEFx89AB")};
+
+          const __m256i vb01234567xCDEF = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmaskc0);
+          const __m256i vb89ABCDEFxCDEF = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmaskc0);
+          $for M in range(MR):
+            const __m256i va${M}x3 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M} + 24));
+            a${M} += 32;
+            vacc3x${M}x0123 = ${_MM256_DPBUSD_A_B("vacc3x%dx0123" % M, "va%dx3" % M, "vb01234567xCDEF")};
+            vacc3x${M}x4567 = ${_MM256_DPBUSD_A_B("vacc3x%dx4567" % M, "va%dx3" % M, "vb89ABCDEFxCDEF")};
+        $else:
+          const __m256i vb01234567x0123 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask);
+          const __m256i vb89ABCDEFx0123 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask);
+          $for M in range(MR):
+            const __m256i va${M}x0 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M}));
+            vacc${M}x0123 = ${_MM256_DPBUSD_A_B("vacc%dx0123" % M, "va%dx0" % M, "vb01234567x0123")};
+            vacc${M}x4567 = ${_MM256_DPBUSD_A_B("vacc%dx4567" % M, "va%dx0" % M, "vb89ABCDEFx0123")};
+
+          const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask0c);
+          const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
+          $for M in range(MR):
+            const __m256i va${M}x1 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M} + 8));
+            vacc1x${M}x0123 = ${_MM256_DPBUSD_A_B("vacc1x%dx0123" % M, "va%dx1" % M, "vb01234567x4567")};
+            vacc1x${M}x4567 = ${_MM256_DPBUSD_A_B("vacc1x%dx4567" % M, "va%dx1" % M, "vb89ABCDEFx4567")};
+
+          $if PREFETCH:
+            xnn_prefetch_to_l1((const int8_t*) w + 960);
+
+          const __m256i vbb_hi01234567 = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
+          const __m256i vbb_hi89ABCDEF = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
+          const __m256i vb01234567x89AB = _mm256_and_si256(vbb_hi01234567, vmask);
+          const __m256i vb89ABCDEFx89AB = _mm256_and_si256(vbb_hi89ABCDEF, vmask);
+          $for M in range(MR):
+            const __m256i va${M}x2 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M} + 16));
+            vacc${M}x0123 = ${_MM256_DPBUSD_A_B("vacc%dx0123" % M, "va%dx2" % M, "vb01234567x89AB")};
+            vacc${M}x4567 = ${_MM256_DPBUSD_A_B("vacc%dx4567" % M, "va%dx2" % M, "vb89ABCDEFx89AB")};
+
+          const __m256i vb01234567xCDEF = _mm256_and_si256(vbb_hi01234567, vmask0c);
+          const __m256i vb89ABCDEFxCDEF = _mm256_and_si256(vbb_hi89ABCDEF, vmask0c);
+          $for M in range(MR):
+            const __m256i va${M}x3 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M} + 24));
+            a${M} += 32;
+            vacc1x${M}x0123 = ${_MM256_DPBUSD_A_B("vacc1x%dx0123" % M, "va%dx3" % M, "vb01234567xCDEF")};
+            vacc1x${M}x4567 = ${_MM256_DPBUSD_A_B("vacc1x%dx4567" % M, "va%dx3" % M, "vb89ABCDEFxCDEF")};
+
+        w = (const int8_t*) w + 64;
+        k -= 32 * sizeof(int8_t);
+      }
+    $elif DATATYPE in ["QS8_QC2", "QC2_F32", "QC2_F16"] or (DATATYPE == "QD8_F32" and MR == 1):
       while (k >= 32 * sizeof(int8_t)) {
         $for M in range(MR):
           $if VARIANT == "AVXVNNIINT8" or DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F32", "QC2_F16"]:
@@ -197,15 +375,6 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
             const __m256i vb89ABCDEFx89AB = _mm256_gf2p8affine_epi64_epi8(vbb89ABCDEFx0123456789ABCDEF, vshr4, 0);
             const __m256i vb01234567xCDEF = _mm256_gf2p8affine_epi64_epi8(vbb01234567x0123456789ABCDEF, vshr6, 0);
             const __m256i vb89ABCDEFxCDEF = _mm256_gf2p8affine_epi64_epi8(vbb89ABCDEFx0123456789ABCDEF, vshr6, 0);
-          $elif MR < 3:
-            const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x0123456789ABCDEF, vmask0c);
-            const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx0123456789ABCDEF, vmask0c);
-            const __m256i vbs01234567x89AB = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
-            const __m256i vbs89ABCDEFx89AB = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
-            const __m256i vb01234567x89AB = _mm256_and_si256(vbs01234567x89AB, vmask);
-            const __m256i vb89ABCDEFx89AB = _mm256_and_si256(vbs89ABCDEFx89AB, vmask);
-            const __m256i vb01234567xCDEF = _mm256_and_si256(vbs01234567x89AB, vmask0c);
-            const __m256i vb89ABCDEFxCDEF = _mm256_and_si256(vbs89ABCDEFx89AB, vmask0c);
           $else:
             const __m256i vbs01234567x4567 = _mm256_srli_epi32(vbb01234567x0123456789ABCDEF, 2);
             const __m256i vbs89ABCDEFx4567 = _mm256_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 2);
@@ -299,7 +468,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
       }
     while (k >= 16 * sizeof(int8_t)) {
       $for M in range(MR):
-        $if VARIANT == "AVXVNNIINT8" or DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F32", "QC2_F16"]:
+        $if VARIANT == "AVXVNNIINT8" or DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4", "QC2_F32", "QC2_F16"]:
           const __m256i va${M}x01234567 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M}));
           const __m256i va${M}x89ABCDEF = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M} + 8));
         $else:
@@ -316,7 +485,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
         $if GFNI:
           const __m256i vb01234567x4567 = _mm256_gf2p8affine_epi64_epi8(vbb01234567x01234567, vshr2, 0);
           const __m256i vb89ABCDEFx4567 = _mm256_gf2p8affine_epi64_epi8(vbb89ABCDEFx01234567, vshr2, 0);
-        $elif MR < 3:
+        $elif QC2_ACC4 or QC2_ACC2:
           const __m256i vb01234567x4567 = _mm256_and_si256(vbb01234567x01234567, vmask0c);
           const __m256i vb89ABCDEFx4567 = _mm256_and_si256(vbb89ABCDEFx01234567, vmask0c);
         $else:
@@ -345,9 +514,9 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
             vb89ABCDEFx0123 = _mm256_sub_epi8(vb89ABCDEFx0123, vtwo);
             vb01234567x4567 = _mm256_sub_epi8(vb01234567x4567, vtwo);
             vb89ABCDEFx4567 = _mm256_sub_epi8(vb89ABCDEFx4567, vtwo);
-      $elif DATATYPE in ["QC4_F16", "QC4_F32", "QS8_QC4"]:
-        const __m256i vbb01234567x01234567 = _mm256_load_si256(w);
-        const __m256i vbb89ABCDEFx01234567 = _mm256_load_si256((const __m256i*) ((const int8_t*) w + 32));
+      $elif DATATYPE in ["QC4_F16", "QC4_F32", "QB4", "QS8_QC4"]:
+        const __m256i vbb01234567x01234567 = ${_MM256_LOADX_SI256}(w);
+        const __m256i vbb89ABCDEFx01234567 = ${_MM256_LOADX_SI256}((const __m256i*) ((const int8_t*) w + 32));
         $if GFNI:
           const __m256i vb01234567x0123 = _mm256_gf2p8affine_epi64_epi8(vbb01234567x01234567, vshl4, 0);
           const __m256i vb89ABCDEFx0123 = _mm256_gf2p8affine_epi64_epi8(vbb89ABCDEFx01234567, vshl4, 0);
@@ -388,7 +557,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
           vacc${M}x0123 = ${_MM256_DPBUSD_A_B("vacc%dx0123" % M, "va%dx89ABCDEF" % M, "vb01234567x4567")};
           vacc${M}x4567 = ${_MM256_DPBUSD_A_B("vacc%dx4567" % M, "va%dx89ABCDEF" % M, "vb89ABCDEFx4567")};
 
-      $if DATATYPE in ["QC4_F16", "QC4_F32", "QS8_QC4", "QS8_QC2", "QC2_F32", "QC2_F16"]:
+      $if DATATYPE in ["QC4_F16", "QC4_F32", "QB4", "QS8_QC4", "QS8_QC2", "QC2_F32", "QC2_F16"]:
         w = (const int8_t*) w + 64;
       $else:
         w = (const int8_t*) w + 128;
@@ -408,6 +577,9 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
             $if GFNI:
               const __m256i vb01234567x89AB = _mm256_gf2p8affine_epi64_epi8(vbb01234567x01234567, vshr4, 0);
               const __m256i vb89ABCDEFx89AB = _mm256_gf2p8affine_epi64_epi8(vbb89ABCDEFx01234567, vshr4, 0);
+            $elif QC2_ACC4:
+              const __m256i vb01234567x89AB = _mm256_and_si256(vbb01234567x01234567, vmask30);
+              const __m256i vb89ABCDEFx89AB = _mm256_and_si256(vbb89ABCDEFx01234567, vmask30);
             $else:
               const __m256i vbs01234567x89AB = _mm256_srli_epi32(vbb01234567x01234567, 4);
               const __m256i vbs89ABCDEFx89AB = _mm256_srli_epi32(vbb89ABCDEFx01234567, 4);
@@ -426,15 +598,19 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
                 vb01234567x89AB = _mm256_sub_epi8(vb01234567x89AB, vtwo);
                 vb89ABCDEFx89AB = _mm256_sub_epi8(vb89ABCDEFx89AB, vtwo);
           $for M in range(MR):
-            vacc${M}x0123 = ${_MM256_DPBUSD_A_B("vacc%dx0123" % M, "va%dx3" % M, "vb01234567x89AB")};
-            vacc${M}x4567 = ${_MM256_DPBUSD_A_B("vacc%dx4567" % M, "va%dx3" % M, "vb89ABCDEFx89AB")};
+            $if QC2_ACC4:
+              vacc2x${M}x0123 = ${_MM256_DPBUSD_A_B("vacc2x%dx0123" % M, "va%dx3" % M, "vb01234567x89AB")};
+              vacc2x${M}x4567 = ${_MM256_DPBUSD_A_B("vacc2x%dx4567" % M, "va%dx3" % M, "vb89ABCDEFx89AB")};
+            $else:
+              vacc${M}x0123 = ${_MM256_DPBUSD_A_B("vacc%dx0123" % M, "va%dx3" % M, "vb01234567x89AB")};
+              vacc${M}x4567 = ${_MM256_DPBUSD_A_B("vacc%dx4567" % M, "va%dx3" % M, "vb89ABCDEFx89AB")};
           k -= 8 * sizeof(int8_t);
         }
     }
 
     if (k != 0) {
       $for M in range(MR):
-        $if VARIANT == "AVXVNNIINT8" or DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F32", "QC2_F16"]:
+        $if VARIANT == "AVXVNNIINT8" or DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4", "QC2_F32", "QC2_F16"]:
           const __m256i va${M}x01234567 = _mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M}));
         $else:
           const __m256i va${M}x01234567 = _mm256_xor_si256(_mm256_set1_epi64x((int64_t) unaligned_load_u64(a${M})), vsign_mask);
@@ -459,9 +635,9 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
           $if VARIANT != "MADD":
             vb01234567x0123 = _mm256_sub_epi8(vb01234567x0123, vtwo);
             vb89ABCDEFx0123 = _mm256_sub_epi8(vb89ABCDEFx0123, vtwo);
-      $elif DATATYPE in ["QC4_F16", "QC4_F32", "QS8_QC4"]:
-        const __m256i vbb01234567x01234567 = _mm256_load_si256(w);
-        const __m256i vbb89ABCDEFx01234567 = _mm256_load_si256((const __m256i*) ((const int8_t*) w + 32));
+      $elif DATATYPE in ["QC4_F16", "QC4_F32", "QB4", "QS8_QC4"]:
+        const __m256i vbb01234567x01234567 = ${_MM256_LOADX_SI256}(w);
+        const __m256i vbb89ABCDEFx01234567 = ${_MM256_LOADX_SI256}((const __m256i*) ((const int8_t*) w + 32));
         $if GFNI:
           const __m256i vb01234567x0123 = _mm256_gf2p8affine_epi64_epi8(vbb01234567x01234567, vshl4, 0);
           const __m256i vb89ABCDEFx0123 = _mm256_gf2p8affine_epi64_epi8(vbb89ABCDEFx01234567, vshl4, 0);
@@ -487,14 +663,26 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
     $if DATATYPE in ["QC2_F32", "QC2_F16"]:
       // Make sure there were no leftovers.
       assert(k == 0);
-    $if MR < 3:
+    $if DATATYPE == "QB4":
+      const __m256 vfilter_output_scale01234567 = _mm256_castsi256_ps(_mm256_slli_epi32(
+          _mm256_cvtepu16_epi32(_mm_loadu_si128((const __m128i*) w)), 16));
+      w = (const uint16_t*) w + 8;
+    $if QC2_ACC4:
       $for M in range(MR):
-        $if DATATYPE in ["QC2_F32", "QC2_F16"] and not GFNI:
-          vacc${M}x0123 = _mm256_add_epi32(vacc${M}x0123, _mm256_srai_epi32(vacc1x${M}x0123, 2));
-          vacc${M}x4567 = _mm256_add_epi32(vacc${M}x4567, _mm256_srai_epi32(vacc1x${M}x4567, 2));
-        $else:
-          vacc${M}x0123 = _mm256_add_epi32(vacc${M}x0123, vacc1x${M}x0123);
-          vacc${M}x4567 = _mm256_add_epi32(vacc${M}x4567, vacc1x${M}x4567);
+        vacc${M}x0123 = _mm256_add_epi32(vacc${M}x0123, _mm256_srai_epi32(vacc1x${M}x0123, 2));
+        vacc${M}x4567 = _mm256_add_epi32(vacc${M}x4567, _mm256_srai_epi32(vacc1x${M}x4567, 2));
+        vacc${M}x0123 = _mm256_add_epi32(vacc${M}x0123, _mm256_srai_epi32(vacc2x${M}x0123, 4));
+        vacc${M}x4567 = _mm256_add_epi32(vacc${M}x4567, _mm256_srai_epi32(vacc2x${M}x4567, 4));
+        vacc${M}x0123 = _mm256_add_epi32(vacc${M}x0123, _mm256_srai_epi32(vacc3x${M}x0123, 6));
+        vacc${M}x4567 = _mm256_add_epi32(vacc${M}x4567, _mm256_srai_epi32(vacc3x${M}x4567, 6));
+    $elif QC2_ACC2:
+      $for M in range(MR):
+        vacc${M}x0123 = _mm256_add_epi32(vacc${M}x0123, _mm256_srai_epi32(vacc1x${M}x0123, 2));
+        vacc${M}x4567 = _mm256_add_epi32(vacc${M}x4567, _mm256_srai_epi32(vacc1x${M}x4567, 2));
+    $elif MR < 3:
+      $for M in range(MR):
+        vacc${M}x0123 = _mm256_add_epi32(vacc${M}x0123, vacc1x${M}x0123);
+        vacc${M}x4567 = _mm256_add_epi32(vacc${M}x4567, vacc1x${M}x4567);
 
     // Add adjacent pairs
     $for M in range(MR):
@@ -506,10 +694,18 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
     $if DATATYPE in ["QC4_F16", "QC4_F32", "QS8_QC4"] and VARIANT != "MADD":
       $for M in range(MR):
         vacc${M}x01234567 = _mm256_srai_epi32(vacc${M}x01234567, 4);
-    $for M in range(MR):
-      __m256 vout${M}x01234567 = _mm256_cvtepi32_ps(vacc${M}x01234567);
+    $if DATATYPE == "QB4":
+      $for M in range(MR):
+        const __m256 vf${M}x01234567 = _mm256_cvtepi32_ps(vacc${M}x01234567);
+        vscaled${M}x01234567 = _mm256_fmadd_ps(vf${M}x01234567, vfilter_output_scale01234567, vscaled${M}x01234567);
+      }
+      $for M in range(MR):
+        __m256 vout${M}x01234567 = vscaled${M}x01234567;
+    $else:
+      $for M in range(MR):
+        __m256 vout${M}x01234567 = _mm256_cvtepi32_ps(vacc${M}x01234567);
 
-    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F32", "QC2_F16"]:
+    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4", "QC2_F32", "QC2_F16"]:
       $if DATATYPE in ["QC2_F32", "QC2_F16"]:
         const __m256 rh_zero_points_01234567 = _mm256_load_ps((const float*) kzp);
         kzp = (const float*)kzp + 8;
@@ -528,12 +724,19 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__$
       $for M in range(MR):
         vout${M}x01234567 = _mm256_mul_ps(vout${M}x01234567, _mm256_set1_ps(quantization_params[${M}].inv_scale));
 
-      const __m256 vfilter_output_scale01234567 = _mm256_load_ps((const float*) w);
-      const __m256 vbias01234567 = _mm256_load_ps((const float*) w + 8);
-      w = (const float*) w + 16;
+      $if DATATYPE == "QB4":
+        const __m256 vbias01234567 = _mm256_loadu_ps((const float*) w);
+        w = (const float*) w + 8;
 
-      $for M in range(MR):
-        vout${M}x01234567 = _mm256_fmadd_ps(vout${M}x01234567, vfilter_output_scale01234567, vbias01234567);
+        $for M in range(MR):
+          vout${M}x01234567 = _mm256_add_ps(vout${M}x01234567, vbias01234567);
+      $else:
+        const __m256 vfilter_output_scale01234567 = _mm256_load_ps((const float*) w);
+        const __m256 vbias01234567 = _mm256_load_ps((const float*) w + 8);
+        w = (const float*) w + 16;
+
+        $for M in range(MR):
+          vout${M}x01234567 = _mm256_fmadd_ps(vout${M}x01234567, vfilter_output_scale01234567, vbias01234567);
 
       $for M in range(MR):
         vout${M}x01234567 = _mm256_max_ps(vout${M}x01234567, voutput_min);
