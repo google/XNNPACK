@@ -479,6 +479,12 @@ class GemmMicrokernelTester {
                      xnn_packed_stride_weights_and_biases_fn packed_stride,
                      xnn_qs8_requantize_fn requantize) const;
 
+  void Test_PQS8QC2W(xnn_pqs8_qc8w_gemm_minmax_ukernel_fn gemm,
+                     xnn_init_qs8_qc8w_conv_minmax_params_fn init_minmax_params,
+                     xnn_pack_weights_and_biases_fn pack,
+                     xnn_packed_stride_weights_and_biases_fn packed_stride,
+                     xnn_qs8_requantize_fn requantize) const;
+
   void Test_PQS8QC4W(xnn_pqs8_qc8w_gemm_minmax_ukernel_fn gemm,
                      xnn_init_qs8_qc8w_conv_minmax_params_fn init_minmax_params,
                      xnn_x8_pack_lh_ukernel_fn pack_lh_fn,
