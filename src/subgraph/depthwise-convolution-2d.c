@@ -61,13 +61,26 @@ static enum xnn_status create_depthwise_convolution_operator(
   const enum xnn_datatype bias_datatype = bias_id != XNN_INVALID_VALUE_ID
                                               ? values[bias_id].datatype
                                               : xnn_datatype_invalid;
+  const bool has_fp32_weights =
+      (filter_datatype == xnn_datatype_fp32) ||
+      (values[filter_id].fp32_data != NULL);
+  const bool has_fp32_biases =
+      (bias_id != XNN_INVALID_VALUE_ID) &&
+      ((bias_datatype == xnn_datatype_fp32) ||
+       (values[bias_id].fp32_data != NULL));
+  if (has_fp32_weights && bias_id != XNN_INVALID_VALUE_ID && !has_fp32_biases) {
+    xnn_log_error(
+        "failed to create %s operator: FP32 weights require FP32 biases",
+        xnn_node_type_to_string(xnn_node_type_depthwise_convolution_2d));
+    return xnn_status_unsupported_parameter;
+  }
   if (values[output_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW) {
     assert(values[input_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW);
-    switch (filter_datatype) {
+    uint32_t flags = node->flags | XNN_FLAG_DEPTHWISE_CONVOLUTION;
+    switch (output_datatype) {
       case xnn_datatype_fp32:
-        switch (output_datatype) {
-          case xnn_datatype_fp32:
-            status = xnn_create_convolution2d_nchw_f32(
+        if (has_fp32_weights) {
+          status = xnn_create_convolution2d_nchw_f32(
               node->params.depthwise_convolution_2d.input_padding_top,
               node->params.depthwise_convolution_2d.input_padding_right,
               node->params.depthwise_convolution_2d.input_padding_bottom,
@@ -80,132 +93,74 @@ static enum xnn_status create_depthwise_convolution_operator(
               node->params.depthwise_convolution_2d.dilation_width,
               node->params.depthwise_convolution_2d.input_channels /* groups */,
               1 /* group_input_channels */,
-              node->params.depthwise_convolution_2d.depth_multiplier /* group_output_channels */,
-              node->params.depthwise_convolution_2d.input_channels /* input_channel_stride */,
-              node->params.depthwise_convolution_2d.input_channels * node->params.depthwise_convolution_2d.depth_multiplier /* output_channel_stride */,
-              filter_data,
-              bias_data,
-              node->activation.output_min,
-              node->activation.output_max,
-              node->flags | XNN_FLAG_DEPTHWISE_CONVOLUTION,
-              weights_cache,
+              node->params.depthwise_convolution_2d
+                  .depth_multiplier /* group_output_channels */,
+              node->params.depthwise_convolution_2d
+                  .input_channels /* input_channel_stride */,
+              node->params.depthwise_convolution_2d.input_channels *
+                  node->params.depthwise_convolution_2d
+                      .depth_multiplier /* output_channel_stride */,
+              filter_data, bias_data, node->activation.output_min,
+              node->activation.output_max, flags, weights_cache,
               &opdata->operator_objects[0]);
-            break;
-          case xnn_datatype_fp16: {
-            uint32_t flags = node->flags | XNN_FLAG_DEPTHWISE_CONVOLUTION |
-                             XNN_FLAG_FP32_STATIC_WEIGHTS;
-            if (bias_id != XNN_INVALID_VALUE_ID &&
-                (bias_datatype == xnn_datatype_fp32 ||
-                 (values[bias_id].fp32_data != NULL &&
-                  bias_data == values[bias_id].fp32_data))) {
-              flags |= XNN_FLAG_FP32_STATIC_BIASES;
-            }
-            status = xnn_create_convolution2d_nchw_f16(
-              node->params.depthwise_convolution_2d.input_padding_top,
-              node->params.depthwise_convolution_2d.input_padding_right,
-              node->params.depthwise_convolution_2d.input_padding_bottom,
-              node->params.depthwise_convolution_2d.input_padding_left,
-              node->params.depthwise_convolution_2d.kernel_height,
-              node->params.depthwise_convolution_2d.kernel_width,
-              node->params.depthwise_convolution_2d.subsampling_height,
-              node->params.depthwise_convolution_2d.subsampling_width,
-              node->params.depthwise_convolution_2d.dilation_height,
-              node->params.depthwise_convolution_2d.dilation_width,
-              node->params.depthwise_convolution_2d.input_channels /* groups */,
-              1 /* group_input_channels */,
-              node->params.depthwise_convolution_2d.depth_multiplier /* group_output_channels */,
-              node->params.depthwise_convolution_2d.input_channels /* input_channel_stride */,
-              node->params.depthwise_convolution_2d.input_channels * node->params.depthwise_convolution_2d.depth_multiplier /* output_channel_stride */,
-              filter_data,
-              bias_data,
-              node->activation.output_min,
-              node->activation.output_max,
-              flags,
-              weights_cache,
-              &opdata->operator_objects[0]);
-            break;
+        } else {
+          if (has_fp32_biases) {
+            flags |= XNN_FLAG_FP32_STATIC_BIASES;
           }
-          default:
-            XNN_UNREACHABLE;
-            break;
+          status = xnn_create_convolution2d_nchw_f32_f16(
+              node->params.depthwise_convolution_2d.input_padding_top,
+              node->params.depthwise_convolution_2d.input_padding_right,
+              node->params.depthwise_convolution_2d.input_padding_bottom,
+              node->params.depthwise_convolution_2d.input_padding_left,
+              node->params.depthwise_convolution_2d.kernel_height,
+              node->params.depthwise_convolution_2d.kernel_width,
+              node->params.depthwise_convolution_2d.subsampling_height,
+              node->params.depthwise_convolution_2d.subsampling_width,
+              node->params.depthwise_convolution_2d.dilation_height,
+              node->params.depthwise_convolution_2d.dilation_width,
+              node->params.depthwise_convolution_2d.input_channels /* groups */,
+              1 /* group_input_channels */,
+              node->params.depthwise_convolution_2d
+                  .depth_multiplier /* group_output_channels */,
+              node->params.depthwise_convolution_2d
+                  .input_channels /* input_channel_stride */,
+              node->params.depthwise_convolution_2d.input_channels *
+                  node->params.depthwise_convolution_2d
+                      .depth_multiplier /* output_channel_stride */,
+              filter_data, bias_data, node->activation.output_min,
+              node->activation.output_max, flags, weights_cache,
+              &opdata->operator_objects[0]);
         }
         break;
       case xnn_datatype_fp16:
-        switch (output_datatype) {
-          case xnn_datatype_fp32: {
-            uint32_t flags = node->flags | XNN_FLAG_DEPTHWISE_CONVOLUTION;
-            if (bias_datatype == xnn_datatype_fp32) {
-              flags |= XNN_FLAG_FP32_STATIC_BIASES;
-            }
-            status = xnn_create_convolution2d_nchw_f32_f16(
-                node->params.depthwise_convolution_2d.input_padding_top,
-                node->params.depthwise_convolution_2d.input_padding_right,
-                node->params.depthwise_convolution_2d.input_padding_bottom,
-                node->params.depthwise_convolution_2d.input_padding_left,
-                node->params.depthwise_convolution_2d.kernel_height,
-                node->params.depthwise_convolution_2d.kernel_width,
-                node->params.depthwise_convolution_2d.subsampling_height,
-                node->params.depthwise_convolution_2d.subsampling_width,
-                node->params.depthwise_convolution_2d.dilation_height,
-                node->params.depthwise_convolution_2d.dilation_width,
-                node->params.depthwise_convolution_2d
-                    .input_channels /* groups */,
-                1 /* group_input_channels */,
-                node->params.depthwise_convolution_2d
-                    .depth_multiplier /* group_output_channels */,
-                node->params.depthwise_convolution_2d
-                    .input_channels /* input_channel_stride */,
-                node->params.depthwise_convolution_2d.input_channels *
-                    node->params.depthwise_convolution_2d
-                        .depth_multiplier /* output_channel_stride */,
-                filter_data, bias_data, node->activation.output_min,
-                node->activation.output_max, flags, weights_cache,
-                &opdata->operator_objects[0]);
-            break;
-          }
-          case xnn_datatype_fp16: {
-            uint32_t flags = node->flags | XNN_FLAG_DEPTHWISE_CONVOLUTION;
-            if (values[filter_id].fp32_data != NULL &&
-                filter_data == values[filter_id].fp32_data) {
-              flags |= XNN_FLAG_FP32_STATIC_WEIGHTS;
-            }
-            if (bias_id != XNN_INVALID_VALUE_ID &&
-                (bias_datatype == xnn_datatype_fp32 ||
-                 (values[bias_id].fp32_data != NULL &&
-                  bias_data == values[bias_id].fp32_data))) {
-              flags |= XNN_FLAG_FP32_STATIC_BIASES;
-            }
-            status = xnn_create_convolution2d_nchw_f16(
-                node->params.depthwise_convolution_2d.input_padding_top,
-                node->params.depthwise_convolution_2d.input_padding_right,
-                node->params.depthwise_convolution_2d.input_padding_bottom,
-                node->params.depthwise_convolution_2d.input_padding_left,
-                node->params.depthwise_convolution_2d.kernel_height,
-                node->params.depthwise_convolution_2d.kernel_width,
-                node->params.depthwise_convolution_2d.subsampling_height,
-                node->params.depthwise_convolution_2d.subsampling_width,
-                node->params.depthwise_convolution_2d.dilation_height,
-                node->params.depthwise_convolution_2d.dilation_width,
-                node->params.depthwise_convolution_2d
-                    .input_channels /* groups */,
-                1 /* group_input_channels */,
-                node->params.depthwise_convolution_2d
-                    .depth_multiplier /* group_output_channels */,
-                node->params.depthwise_convolution_2d
-                    .input_channels /* input_channel_stride */,
-                node->params.depthwise_convolution_2d.input_channels *
-                    node->params.depthwise_convolution_2d
-                        .depth_multiplier /* output_channel_stride */,
-                filter_data, bias_data, node->activation.output_min,
-                node->activation.output_max,
-                flags,
-                weights_cache, &opdata->operator_objects[0]);
-            break;
-          }
-          default:
-            XNN_UNREACHABLE;
-            break;
+        if (has_fp32_weights) {
+          flags |= XNN_FLAG_FP32_STATIC_WEIGHTS;
+        } else if (has_fp32_biases) {
+          flags |= XNN_FLAG_FP32_STATIC_BIASES;
         }
+        status = xnn_create_convolution2d_nchw_f16(
+            node->params.depthwise_convolution_2d.input_padding_top,
+            node->params.depthwise_convolution_2d.input_padding_right,
+            node->params.depthwise_convolution_2d.input_padding_bottom,
+            node->params.depthwise_convolution_2d.input_padding_left,
+            node->params.depthwise_convolution_2d.kernel_height,
+            node->params.depthwise_convolution_2d.kernel_width,
+            node->params.depthwise_convolution_2d.subsampling_height,
+            node->params.depthwise_convolution_2d.subsampling_width,
+            node->params.depthwise_convolution_2d.dilation_height,
+            node->params.depthwise_convolution_2d.dilation_width,
+            node->params.depthwise_convolution_2d.input_channels /* groups */,
+            1 /* group_input_channels */,
+            node->params.depthwise_convolution_2d
+                .depth_multiplier /* group_output_channels */,
+            node->params.depthwise_convolution_2d
+                .input_channels /* input_channel_stride */,
+            node->params.depthwise_convolution_2d.input_channels *
+                node->params.depthwise_convolution_2d
+                    .depth_multiplier /* output_channel_stride */,
+            filter_data, bias_data, node->activation.output_min,
+            node->activation.output_max, flags, weights_cache,
+            &opdata->operator_objects[0]);
         break;
       default:
         XNN_UNREACHABLE;
@@ -280,7 +235,9 @@ static enum xnn_status create_depthwise_convolution_operator(
           }
           case xnn_datatype_fp16: {
             uint32_t flags = node->flags | XNN_FLAG_DEPTHWISE_CONVOLUTION;
-            if (bias_datatype == xnn_datatype_fp32) {
+            if (has_fp32_weights) {
+              flags |= XNN_FLAG_FP32_STATIC_WEIGHTS;
+            } else if (has_fp32_biases) {
               flags |= XNN_FLAG_FP32_STATIC_BIASES;
             }
             status = xnn_create_convolution2d_nhwc_f16(

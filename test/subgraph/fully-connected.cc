@@ -2563,6 +2563,153 @@ TEST(FullyConnected, ReshapeOverflowOutputSize) {
   EXPECT_TRUE(reshape_status == xnn_status_out_of_memory ||
               reshape_status == xnn_status_invalid_parameter);
 }
+
+TEST(FullyConnectedF16, NchwNativeAndSparseWeights) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  // Native FP16 weights with NCHW layout on 4D tensor.
+  {
+    Tensor<xnn_float16> filter({4, 8}, XnnExtraBytes);
+    filter.fill(xnn_float16(0.0f));
+    filter(0, 0) = xnn_float16(1.5f);
+    filter(1, 3) = xnn_float16(-2.0f);
+    filter(2, 5) = xnn_float16(0.5f);
+    filter(3, 7) = xnn_float16(3.0f);
+    Tensor<float> bias({4}, XnnExtraBytes);
+    bias.fill(0.25f);
+
+    SubgraphTester subgraph(4);
+    subgraph.AddInputTensor(4, xnn_datatype_fp16, 0)
+        .AddStaticTensor(filter.extents(), 1, filter.base())
+        .AddStaticTensor(bias.extents(), 2, bias.base())
+        .AddOutputTensor(4, xnn_datatype_fp16, 3)
+        .AddFullyConnected(0, 1, 2, 3);
+    subgraph.MutableValue(0)->flags |= XNN_VALUE_FLAG_LAYOUT_NCHW;
+    subgraph.MutableValue(3)->flags |= XNN_VALUE_FLAG_LAYOUT_NCHW;
+
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_success) {
+      Tensor<xnn_float16> input({1, 2, 2, 8}, XnnExtraBytes);
+      input.fill(xnn_float16(1.0f));
+      Tensor<xnn_float16> output({1, 4, 2, 2});
+      subgraph.ReshapeExternalTensor({1, 2, 2, 8}, input.base(), 0)
+          .ReshapeRuntime()
+          .SetupExternalTensor(output.base(), 3)
+          .SetupRuntime()
+          .InvokeRuntime();
+      EXPECT_NEAR(static_cast<float>(output(0, 0, 0, 0)), 1.75f, 1e-2f);
+      EXPECT_NEAR(static_cast<float>(output(0, 1, 0, 0)), -1.75f, 1e-2f);
+      EXPECT_NEAR(static_cast<float>(output(0, 2, 0, 0)), 0.75f, 1e-2f);
+      EXPECT_NEAR(static_cast<float>(output(0, 3, 0, 0)), 3.25f, 1e-2f);
+    } else {
+      EXPECT_EQ(status, xnn_status_unsupported_hardware);
+    }
+  }
+
+  // Sparse fully-connected rejects native FP16 filter with FP16 output.
+  {
+    xnn_subgraph_t subgraph = nullptr;
+    ASSERT_EQ(xnn_status_success, xnn_create_subgraph(4, 0, &subgraph));
+    std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+        subgraph, xnn_delete_subgraph);
+
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    const size_t input_dims[2] = {1, 4};
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp16, 2, input_dims, nullptr, 0,
+                  XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id));
+    uint32_t filter_id = XNN_INVALID_VALUE_ID;
+    const size_t filter_dims[2] = {2, 4};
+    Tensor<xnn_float16> filter({2, 4}, XnnExtraBytes);
+    filter.fill(xnn_float16(0.0f));
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(subgraph, xnn_datatype_fp16, 2,
+                                      filter_dims, filter.base(),
+                                      XNN_INVALID_VALUE_ID, 0, &filter_id));
+    uint32_t output_id = XNN_INVALID_VALUE_ID;
+    const size_t output_dims[2] = {1, 2};
+    ASSERT_EQ(xnn_status_success,
+              xnn_define_tensor_value(
+                  subgraph, xnn_datatype_fp16, 2, output_dims, nullptr, 1,
+                  XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id));
+    EXPECT_EQ(xnn_status_unsupported_parameter,
+              xnn_define_fully_connected_sparse(
+                  subgraph, -std::numeric_limits<float>::infinity(),
+                  std::numeric_limits<float>::infinity(), input_id, filter_id,
+                  XNN_INVALID_VALUE_ID, output_id, /*flags=*/0));
+  }
+}
+
+TEST(FullyConnectedF16, WeightsUsedByAnotherNodeWithForceFp16) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  Tensor<float> filter({2, 4}, XnnExtraBytes);
+  filter.fill(1.0f);
+  Tensor<float> bias({2}, XnnExtraBytes);
+  bias.fill(0.5f);
+
+  SubgraphTester subgraph(6);
+  subgraph.AddInputTensorF32({1, 4}, 0)
+      .AddStaticTensor(filter.extents(), 1, filter.base())
+      .AddStaticTensor(bias.extents(), 2, bias.base())
+      .AddOutputTensorF32({1, 2}, 3)
+      .AddInputTensorF32({2, 4}, 4)
+      .AddOutputTensorF32({2, 4}, 5)
+      .AddFullyConnected(0, 1, 2, 3)
+      .AddSubtract(1, 4, 5);
+
+  xnn_status status = subgraph.CreateRuntime(nullptr, nullptr, nullptr,
+                                             XNN_FLAG_FORCE_FP16_INFERENCE);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(status, xnn_status_success);
+
+  Tensor<float> input({1, 4}, XnnExtraBytes);
+  input.fill(2.0f);
+  Tensor<float> sub_input({2, 4}, XnnExtraBytes);
+  sub_input.fill(0.25f);
+  Tensor<float> fc_output({1, 2});
+  Tensor<float> sub_output({2, 4});
+  subgraph.ReshapeExternalTensor({1, 4}, input.base(), 0)
+      .ReshapeExternalTensor({2, 4}, sub_input.base(), 4)
+      .ReshapeRuntime()
+      .SetupExternalTensor(fc_output.base(), 3)
+      .SetupExternalTensor(sub_output.base(), 5)
+      .SetupRuntime()
+      .InvokeRuntime();
+
+  EXPECT_NEAR(fc_output(0, 0), 8.5f, 0.1f);
+  EXPECT_NEAR(fc_output(0, 1), 8.5f, 0.1f);
+  EXPECT_NEAR(sub_output(0, 0), 0.75f, 1e-2f);
+}
+
+TEST(FullyConnectedF16, Fp32WeightsWithPackedFp16BiasRejected) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  if (hardware_config == nullptr ||
+      !xnn_is_f16_compatible_config(hardware_config)) {
+    GTEST_SKIP();
+  }
+
+  Tensor<float> filter({2, 4}, XnnExtraBytes);
+  filter.fill(1.0f);
+  Tensor<float> bias({2}, XnnExtraBytes);
+  bias.fill(0.5f);
+
+  SubgraphTester subgraph(4);
+  subgraph.AddInputTensor(2, xnn_datatype_fp16, 0)
+      .AddStaticTensor(filter.extents(), 1, filter.base())
+      .AddStaticTensor(bias.extents(), 2, bias.base(),
+                       XNN_VALUE_FLAG_PACK_TO_FP16)
+      .AddOutputTensor(2, xnn_datatype_fp16, 3)
+      .AddFullyConnected(0, 1, 2, 3);
+
+  EXPECT_EQ(subgraph.CreateRuntime(nullptr, nullptr, nullptr, /*flags=*/0),
+            xnn_status_unsupported_parameter);
+}
 #endif  // XNNPACK_USE_YNNPACK
 
 }  // namespace xnnpack

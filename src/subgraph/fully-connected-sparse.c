@@ -63,6 +63,25 @@ static enum xnn_status create_fully_connected_operator(
   switch (input_datatype) {
     case xnn_datatype_fp16:
     {
+      uint32_t flags = node->flags;
+      const bool has_fp32_weights =
+          (filter_datatype == xnn_datatype_fp32) ||
+          (values[filter_id].fp32_data != NULL);
+      const bool has_fp32_biases =
+          (bias_id != XNN_INVALID_VALUE_ID) &&
+          ((bias_datatype == xnn_datatype_fp32) ||
+           (values[bias_id].fp32_data != NULL));
+      if (has_fp32_weights && bias_id != XNN_INVALID_VALUE_ID && !has_fp32_biases) {
+        xnn_log_error(
+            "failed to create %s operator: FP32 weights require FP32 biases",
+            xnn_node_type_to_string(xnn_node_type_fully_connected_sparse));
+        return xnn_status_unsupported_parameter;
+      }
+      if (has_fp32_weights) {
+        flags |= XNN_FLAG_FP32_STATIC_WEIGHTS;
+      } else if (has_fp32_biases) {
+        flags |= XNN_FLAG_FP32_STATIC_BIASES;
+      }
       status = xnn_create_convolution2d_nchw_f16(
         /*input_padding_top=*/0,
         /*input_padding_right=*/0,
@@ -83,7 +102,7 @@ static enum xnn_status create_fully_connected_operator(
         bias_data,
         node->activation.output_min,
         node->activation.output_max,
-        node->flags | XNN_FLAG_FP32_STATIC_WEIGHTS,
+        flags,
         weights_cache,
         &opdata->operator_objects[0]);
       break;
@@ -91,6 +110,14 @@ static enum xnn_status create_fully_connected_operator(
     case xnn_datatype_fp32:
       switch (filter_datatype) {
         case xnn_datatype_fp32:
+          if (bias_id != XNN_INVALID_VALUE_ID &&
+              bias_datatype != xnn_datatype_fp32 &&
+              values[bias_id].fp32_data == NULL) {
+            xnn_log_error(
+                "failed to create %s operator: FP32 weights require FP32 biases",
+                xnn_node_type_to_string(xnn_node_type_fully_connected_sparse));
+            return xnn_status_unsupported_parameter;
+          }
           status = xnn_create_convolution2d_nchw_f32(
               /*input_padding_top=*/0,
               /*input_padding_right=*/0,

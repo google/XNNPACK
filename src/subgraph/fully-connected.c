@@ -375,7 +375,8 @@ static enum xnn_status create_fully_connected_operator(
         /*group_input_channels=*/input_channels,
         /*group_output_channels=*/output_channels, node->activation.output_min,
         node->activation.output_max, node->flags, input_id, filter_id, bias_id,
-        output_id, values, kernel_data, bias_data, weights_cache, opdata);
+        output_id, values, kernel_fp32_data, bias_fp32_data, weights_cache,
+        opdata);
   }
   enum xnn_status status;
   const enum xnn_datatype input_datatype =
@@ -413,6 +414,13 @@ static enum xnn_status create_fully_connected_operator(
       break;
     }
     case fc_type_f16_f32_f16:
+      if (bias_value != NULL && bias_value->datatype != xnn_datatype_fp32 &&
+          bias_value->fp32_data == NULL) {
+        xnn_log_error(
+            "failed to create %s operator: FP32 weights require FP32 biases",
+            xnn_node_type_to_string(xnn_node_type_fully_connected));
+        return xnn_status_unsupported_parameter;
+      }
       status = xnn_create_fully_connected_nc_f16(
           input_channels, output_channels,
           /*input_stride=*/input_channels,
@@ -535,10 +543,17 @@ static enum xnn_status create_fully_connected_operator(
           /*flags=*/node->flags, fully_connected_op_ptr);
       break;
     case fc_type_f32_f32_f32:
+      if (bias_value != NULL && bias_value->datatype != xnn_datatype_fp32 &&
+          bias_value->fp32_data == NULL) {
+        xnn_log_error(
+            "failed to create %s operator: FP32 weights require FP32 biases",
+            xnn_node_type_to_string(xnn_node_type_fully_connected));
+        return xnn_status_unsupported_parameter;
+      }
       status = xnn_create_fully_connected_nc_f32(
           input_channels, output_channels,
           /*input_stride=*/input_channels,
-          /*output_stride=*/output_channels, kernel_data, bias_data,
+          /*output_stride=*/output_channels, kernel_data, bias_fp32_data,
           node->activation.output_min, node->activation.output_max,
           /*flags=*/node->flags, weights_cache, fully_connected_op_ptr);
       break;
@@ -561,10 +576,17 @@ static enum xnn_status create_fully_connected_operator(
           /*flags=*/node->flags, fully_connected_op_ptr);
       break;
     case fc_type_pf32_f32_f32:
+      if (bias_value != NULL && bias_value->datatype != xnn_datatype_fp32 &&
+          bias_value->fp32_data == NULL) {
+        xnn_log_error(
+            "failed to create %s operator: FP32 weights require FP32 biases",
+            xnn_node_type_to_string(xnn_node_type_fully_connected));
+        return xnn_status_unsupported_parameter;
+      }
       status = xnn_create_fully_connected_nc_pf32(
           input_channels, output_channels,
           /*input_stride=*/input_channels,
-          /*output_stride=*/output_channels, kernel_data, bias_data,
+          /*output_stride=*/output_channels, kernel_data, bias_fp32_data,
           node->activation.output_min, node->activation.output_max,
           /*flags=*/node->flags, weights_cache, fully_connected_op_ptr);
       break;

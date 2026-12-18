@@ -926,6 +926,140 @@ TEST_F(DepthwiseConvolution2DDefine, ValidQC8) {
                    QuantizedTensor(xnn_datatype_qint8, 0, output_dims_)),
             xnn_status_success);
 }
+
+TEST(DepthwiseConvolution2DF16, NchwNativeAndFp32Weights) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  DepthwiseConvolutionParams params;
+  params.padding = {1, 1, 1, 1};
+  params.kernel = {3, 3};
+  params.subsampling = {1, 1};
+  params.dilation = {1, 1};
+  params.depth_multiplier = 1;
+  params.input_channels = 2;
+
+  // Native FP16 weights with NCHW layout.
+  {
+    Tensor<xnn_float16> filter({1, 3, 3, 2}, XnnExtraBytes);
+    filter.fill(xnn_float16(0.5f));
+    Tensor<float> bias({2}, XnnExtraBytes);
+    bias(0) = 1.0f;
+    bias(1) = -1.0f;
+
+    SubgraphTester subgraph(4);
+    subgraph.AddInputTensor(4, xnn_datatype_fp16, 0)
+        .AddStaticTensor(filter.extents(), 1, filter.base())
+        .AddStaticTensor(bias.extents(), 2, bias.base())
+        .AddOutputTensor(4, xnn_datatype_fp16, 3)
+        .AddDepthwiseConvolution2D(params, 0, 1, 2, 3);
+    subgraph.MutableValue(0)->flags |= XNN_VALUE_FLAG_LAYOUT_NCHW;
+    subgraph.MutableValue(3)->flags |= XNN_VALUE_FLAG_LAYOUT_NCHW;
+
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_success) {
+      Tensor<xnn_float16> input({1, 2, 3, 3}, XnnExtraBytes);
+      input.fill(xnn_float16(1.0f));
+      Tensor<xnn_float16> output({1, 2, 3, 3});
+      subgraph.ReshapeExternalTensor({1, 3, 3, 2}, input.base(), 0)
+          .ReshapeRuntime()
+          .SetupExternalTensor(output.base(), 3)
+          .SetupRuntime()
+          .InvokeRuntime();
+      // Center pixel sees all 9 weights (9 * 0.5) + bias.
+      EXPECT_NEAR(static_cast<float>(output(0, 0, 1, 1)), 5.5f, 1e-2f);
+      EXPECT_NEAR(static_cast<float>(output(0, 1, 1, 1)), 3.5f, 1e-2f);
+    } else {
+      EXPECT_EQ(status, xnn_status_unsupported_hardware);
+    }
+  }
+
+  // FP32 weights + FP16 output with NCHW layout.
+  {
+    Tensor<float> filter({1, 3, 3, 2}, XnnExtraBytes);
+    filter.fill(0.5f);
+    Tensor<float> bias({2}, XnnExtraBytes);
+    bias(0) = 1.0f;
+    bias(1) = -1.0f;
+
+    SubgraphTester subgraph(4);
+    subgraph.AddInputTensor(4, xnn_datatype_fp16, 0)
+        .AddStaticTensor(filter.extents(), 1, filter.base())
+        .AddStaticTensor(bias.extents(), 2, bias.base())
+        .AddOutputTensor(4, xnn_datatype_fp16, 3)
+        .AddDepthwiseConvolution2D(params, 0, 1, 2, 3);
+    subgraph.MutableValue(0)->flags |= XNN_VALUE_FLAG_LAYOUT_NCHW;
+    subgraph.MutableValue(3)->flags |= XNN_VALUE_FLAG_LAYOUT_NCHW;
+
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_success) {
+      Tensor<xnn_float16> input({1, 2, 3, 3}, XnnExtraBytes);
+      input.fill(xnn_float16(1.0f));
+      Tensor<xnn_float16> output({1, 2, 3, 3});
+      subgraph.ReshapeExternalTensor({1, 3, 3, 2}, input.base(), 0)
+          .ReshapeRuntime()
+          .SetupExternalTensor(output.base(), 3)
+          .SetupRuntime()
+          .InvokeRuntime();
+      EXPECT_NEAR(static_cast<float>(output(0, 0, 1, 1)), 5.5f, 1e-2f);
+      EXPECT_NEAR(static_cast<float>(output(0, 1, 1, 1)), 3.5f, 1e-2f);
+    } else {
+      EXPECT_EQ(status, xnn_status_unsupported_hardware);
+    }
+  }
+}
+
+TEST(DepthwiseConvolution2DF16, WeightsUsedByAnotherNodeWithForceFp16) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  DepthwiseConvolutionParams params;
+  params.padding = {0, 0, 0, 0};
+  params.kernel = {3, 3};
+  params.subsampling = {1, 1};
+  params.dilation = {1, 1};
+  params.depth_multiplier = 1;
+  params.input_channels = 2;
+
+  Tensor<float> filter({1, 3, 3, 2}, XnnExtraBytes);
+  filter.fill(1.0f);
+  Tensor<float> bias({2}, XnnExtraBytes);
+  bias.fill(0.5f);
+
+  SubgraphTester subgraph(6);
+  subgraph.AddInputTensorF32({1, 3, 3, 2}, 0)
+      .AddStaticTensor(filter.extents(), 1, filter.base())
+      .AddStaticTensor(bias.extents(), 2, bias.base())
+      .AddOutputTensorF32({1, 1, 1, 2}, 3)
+      .AddInputTensorF32({1, 3, 3, 2}, 4)
+      .AddOutputTensorF32({1, 3, 3, 2}, 5)
+      .AddDepthwiseConvolution2D(params, 0, 1, 2, 3)
+      .AddSubtract(1, 4, 5);
+
+  xnn_status status = subgraph.CreateRuntime(nullptr, nullptr, nullptr,
+                                             XNN_FLAG_FORCE_FP16_INFERENCE);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(status, xnn_status_success);
+
+  Tensor<float> input({1, 3, 3, 2}, XnnExtraBytes);
+  input.fill(2.0f);
+  Tensor<float> sub_input({1, 3, 3, 2}, XnnExtraBytes);
+  sub_input.fill(0.25f);
+  Tensor<float> conv_output({1, 1, 1, 2});
+  Tensor<float> sub_output({1, 3, 3, 2});
+  subgraph.ReshapeExternalTensor({1, 3, 3, 2}, input.base(), 0)
+      .ReshapeExternalTensor({1, 3, 3, 2}, sub_input.base(), 4)
+      .ReshapeRuntime()
+      .SetupExternalTensor(conv_output.base(), 3)
+      .SetupExternalTensor(sub_output.base(), 5)
+      .SetupRuntime()
+      .InvokeRuntime();
+
+  // Sum of 3*3 * (2.0 * 1.0) + 0.5 = 18.5.
+  EXPECT_NEAR(conv_output(0, 0, 0, 0), 18.5f, 0.2f);
+  EXPECT_NEAR(conv_output(0, 0, 0, 1), 18.5f, 0.2f);
+  EXPECT_NEAR(sub_output(0, 0, 0, 0), 0.75f, 1e-2f);
+}
 #endif  // XNNPACK_USE_YNNPACK
 
 }  // namespace xnnpack

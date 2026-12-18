@@ -194,6 +194,56 @@ TEST(CONVOLUTION_NCHW, bias_conversion_size_overflow) {
   EXPECT_EQ(nullptr, convolution_op);
 }
 
+TEST(CONVOLUTION_NCHW_F16, fp32_static_biases_invalid_zero_groups) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  const std::array<uint16_t, 1> kernel{{0x3c00}};
+  const std::array<float, 1> bias{{1.0f}};
+  xnn_operator_t convolution_op = nullptr;
+
+  EXPECT_EQ(
+      xnn_status_invalid_parameter,
+      xnn_create_convolution2d_nchw_f16(
+          0, 0, 0, 0, 1, 1, 1, 1, 1, 1, /*groups=*/0, 1, 1, 1, 1, kernel.data(),
+          bias.data(), -std::numeric_limits<float>::infinity(),
+          std::numeric_limits<float>::infinity(), XNN_FLAG_FP32_STATIC_BIASES,
+          nullptr, &convolution_op));
+  EXPECT_EQ(nullptr, convolution_op);
+}
+
+TEST(CONVOLUTION_NCHW_F16, fp32_static_biases) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  const std::array<uint16_t, 1> kernel{{0x3c00}};  // 1.0
+  const std::array<float, 1> bias{{1.5f}};
+  const std::array<uint16_t, 1> input{{0x4000}};  // 2.0
+  std::array<uint16_t, 1> output{{0}};
+  xnn_operator_t convolution_op = nullptr;
+
+  const xnn_status status = xnn_create_convolution2d_nchw_f16(
+      0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, kernel.data(), bias.data(),
+      -std::numeric_limits<float>::infinity(),
+      std::numeric_limits<float>::infinity(), XNN_FLAG_FP32_STATIC_BIASES,
+      nullptr, &convolution_op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  ASSERT_NE(nullptr, convolution_op);
+  size_t output_height = 0;
+  size_t output_width = 0;
+  ASSERT_EQ(xnn_status_success, xnn_reshape_convolution2d_nchw_f16(
+                                    convolution_op, 1, 1, 1, &output_height,
+                                    &output_width, nullptr));
+  ASSERT_EQ(xnn_status_success,
+            xnn_setup_convolution2d_nchw_f16(convolution_op, input.data(),
+                                             output.data()));
+  ASSERT_EQ(xnn_status_success,
+            xnn_run_operator(convolution_op, nullptr /* threadpool */));
+  EXPECT_EQ(0x4300, output[0]);  // 3.5 in fp16
+  xnn_delete_operator(convolution_op);
+}
+
 /**************************** SPMM path ****************************/
 
 TEST(CONVOLUTION_NCHW_F16, kernel_1x1) {

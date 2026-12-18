@@ -1329,6 +1329,12 @@ enum xnn_status xnn_create_convolution2d_nchw_f32_f16(
     float output_min, float output_max, uint32_t flags,
     xnn_weights_cache_t weights_cache,
     xnn_operator_t* convolution_op_out) {
+  if ((xnn_params.init_flags & XNN_INIT_FLAG_XNNPACK) == 0) {
+    xnn_log_error("failed to create %s operator: XNNPACK is not initialized",
+      xnn_operator_type_to_string(xnn_operator_type_convolution_nchw_f32));
+    return xnn_status_uninitialized;
+  }
+
   // Convert the `f16` kernel and bias to `f32` in temporary buffers.
   const void* bias_for_cache_key = bias;
   const void* kernel_for_cache_key = kernel;
