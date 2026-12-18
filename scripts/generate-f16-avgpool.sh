@@ -18,4 +18,7 @@ tools/xngen src/f16-avgpool/f16c.c.in -D SIMD_SIZE=8 -o src/f16-avgpool/gen/f16-
 ################################ RISC-V Vector #################################
 tools/xngen src/f32-avgpool/rvv.c.in -D DATATYPE=f16 -D LMUL=2 -o src/f16-avgpool/gen/f16-avgpool-9p-minmax-rvvfp16arith-u2v.c &
 
+################################# Hexagon HVX ##################################
+tools/xngen src/f16-avgpool/avgpool-f16-f32acc.c.in -D ARCH=hvx -o src/f16-avgpool/gen/f16-f32acc-avgpool-9p-minmax-hvx-u64.c &
+
 wait

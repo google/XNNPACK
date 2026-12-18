@@ -80,6 +80,15 @@ static void init_f16_avgpool_config(void) {
     f16_avgpool_config.init.f16 = xnn_init_f16_scaleminmax_scalar_params;
     f16_avgpool_config.primary_tile = 9;
     f16_avgpool_config.channel_tile = 4;
+  #elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    if (hardware_config->arch_flags & xnn_arch_hvx) {
+      f16_avgpool_config.ukernel = XNN_INIT_AVGPOOL_UKERNEL(xnn_f16_f32acc_avgpool_minmax_ukernel_9p__hvx_u64);
+      f16_avgpool_config.init.f16 = xnn_init_f16_scaleminmax_scalar_params;
+      f16_avgpool_config.primary_tile = 9;
+      f16_avgpool_config.channel_tile = 64;
+    }
   #endif
 }
 

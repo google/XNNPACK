@@ -1502,3 +1502,114 @@ TEST(F16_RADDSTOREEXPMINUSMAX__SCALAR_RR2_P2_U4_ACC4, elements_gt_4) {
     }
   }
 #endif  // XNN_ARCH_WASMRELAXEDSIMD
+
+
+#if XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U32, elements_eq_32) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    RAddStoreExpMinusMaxMicrokernelTester()
+      .elements(32)
+      .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u32, nullptr);
+  }
+
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U32, elements_div_32) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    for (size_t elements = 64; elements < 320; elements += 32) {
+      RAddStoreExpMinusMaxMicrokernelTester()
+        .elements(elements)
+        .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u32, nullptr);
+    }
+  }
+
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U32, elements_lt_32) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    for (size_t elements = 1; elements < 32; elements++) {
+      RAddStoreExpMinusMaxMicrokernelTester()
+        .elements(elements)
+        .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u32, nullptr);
+    }
+  }
+
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U32, elements_gt_32) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    for (size_t elements = 33; elements < 64; elements++) {
+      RAddStoreExpMinusMaxMicrokernelTester()
+        .elements(elements)
+        .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u32, nullptr);
+    }
+  }
+#endif  // XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+
+
+#if XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U64_ACC2, elements_eq_64) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    RAddStoreExpMinusMaxMicrokernelTester()
+      .elements(64)
+      .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u64_acc2, nullptr);
+  }
+
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U64_ACC2, elements_div_64) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    for (size_t elements = 128; elements < 640; elements += 64) {
+      RAddStoreExpMinusMaxMicrokernelTester()
+        .elements(elements)
+        .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u64_acc2, nullptr);
+    }
+  }
+
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U64_ACC2, elements_lt_64) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    for (size_t elements = 1; elements < 64; elements++) {
+      RAddStoreExpMinusMaxMicrokernelTester()
+        .elements(elements)
+        .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u64_acc2, nullptr);
+    }
+  }
+
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U64_ACC2, elements_gt_64) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    for (size_t elements = 65; elements < 128; elements++) {
+      RAddStoreExpMinusMaxMicrokernelTester()
+        .elements(elements)
+        .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u64_acc2, nullptr);
+    }
+  }
+#endif  // XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+
+
+#if XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U128_ACC4, elements_eq_128) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    RAddStoreExpMinusMaxMicrokernelTester()
+      .elements(128)
+      .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u128_acc4, nullptr);
+  }
+
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U128_ACC4, elements_div_128) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    for (size_t elements = 256; elements < 1280; elements += 128) {
+      RAddStoreExpMinusMaxMicrokernelTester()
+        .elements(elements)
+        .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u128_acc4, nullptr);
+    }
+  }
+
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U128_ACC4, elements_lt_128) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    for (size_t elements = 1; elements < 128; elements++) {
+      RAddStoreExpMinusMaxMicrokernelTester()
+        .elements(elements)
+        .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u128_acc4, nullptr);
+    }
+  }
+
+  TEST(F16_F32ACC_RADDSTOREEXPMINUSMAX__HVX_RR1_P2_U128_ACC4, elements_gt_128) {
+    TEST_REQUIRES_ARCH_FLAGS(xnn_arch_hvx);
+    for (size_t elements = 129; elements < 256; elements++) {
+      RAddStoreExpMinusMaxMicrokernelTester()
+        .elements(elements)
+        .Test_F16(xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u128_acc4, nullptr);
+    }
+  }
+#endif  // XNN_ENABLE_HVX && XNN_ARCH_HEXAGON

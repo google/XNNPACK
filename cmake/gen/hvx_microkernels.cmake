@@ -13,18 +13,25 @@ SET(PROD_HVX_MICROKERNEL_SRCS
   src/bf16-f32-vcvt/gen/bf16-f32-vcvt-hvx-u128.c
   src/bf16-qs8-vcvt/gen/bf16-qs8-vcvt-hvx-u128.c
   src/bf16-qu8-vcvt/gen/bf16-qu8-vcvt-hvx-u128.c
+  src/f16-avgpool/gen/f16-f32acc-avgpool-9p-minmax-hvx-u64.c
   src/f16-dwconv/gen/f16-f32acc-dwconv-3p128c-minmax-hvx.c
   src/f16-dwconv/gen/f16-f32acc-dwconv-4p128c-minmax-hvx.c
   src/f16-dwconv/gen/f16-f32acc-dwconv-9p128c-minmax-hvx.c
   src/f16-dwconv/gen/f16-f32acc-dwconv-25p128c-minmax-hvx.c
   src/f16-f32-vcvt/gen/f16-f32-vcvt-hvx-u128.c
+  src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-hvx-rr1-p2-u128-acc4.c
   src/f16-gemm/gen/f16-gemm-1x64c2-minmax-hvx.c
   src/f16-gemm/gen/f16-gemm-4x64c2-minmax-hvx.c
   src/f16-qs8-vcvt/gen/f16-qs8-vcvt-hvx-u128.c
   src/f16-qu8-vcvt/gen/f16-qu8-vcvt-hvx-u128.c
   src/f16-vapproxgelu/gen/f16-f32acc-vapproxgelu-hvx-rational-6-4-div.c
+  src/f16-vbinary/gen/f16-f32acc-vadd-hvx-u128.c
+  src/f16-vbinary/gen/f16-f32acc-vaddc-hvx-u128.c
+  src/f16-vbinary/gen/f16-f32acc-vmul-hvx-u128.c
+  src/f16-vbinary/gen/f16-f32acc-vmulc-hvx-u128.c
   src/f16-vcos/gen/f16-f32acc-vcos-hvx-poly-3.c
   src/f16-vexp/gen/f16-f32acc-vexp-hvx-poly-3.c
+  src/f16-vhswish/gen/f16-f32acc-vhswish-hvx-u128.c
   src/f16-vlog/gen/f16-f32acc-vlog-hvx-rational-1-3-div.c
   src/f16-vsin/gen/f16-f32acc-vsin-hvx-poly-3.c
   src/f16-vtanh/gen/f16-f32acc-vtanh-hvx-rational-5-4-div.c
@@ -172,11 +179,23 @@ SET(NON_PROD_HVX_MICROKERNEL_SRCS
   src/bf16-qu8-vcvt/gen/bf16-qu8-vcvt-hvx-u64.c
   src/f16-f32-vcvt/gen/f16-f32-vcvt-hvx-u32.c
   src/f16-f32-vcvt/gen/f16-f32-vcvt-hvx-u64.c
+  src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-hvx-rr1-p2-u32.c
+  src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-hvx-rr1-p2-u64-acc2.c
   src/f16-qs8-vcvt/gen/f16-qs8-vcvt-hvx-u32.c
   src/f16-qs8-vcvt/gen/f16-qs8-vcvt-hvx-u64.c
   src/f16-qu8-vcvt/gen/f16-qu8-vcvt-hvx-u32.c
   src/f16-qu8-vcvt/gen/f16-qu8-vcvt-hvx-u64.c
   src/f16-vapproxgelu/gen/f16-f32acc-vapproxgelu-hvx-rational-6-4-nr.c
+  src/f16-vbinary/gen/f16-f32acc-vadd-hvx-u32.c
+  src/f16-vbinary/gen/f16-f32acc-vadd-hvx-u64.c
+  src/f16-vbinary/gen/f16-f32acc-vaddc-hvx-u32.c
+  src/f16-vbinary/gen/f16-f32acc-vaddc-hvx-u64.c
+  src/f16-vbinary/gen/f16-f32acc-vmul-hvx-u32.c
+  src/f16-vbinary/gen/f16-f32acc-vmul-hvx-u64.c
+  src/f16-vbinary/gen/f16-f32acc-vmulc-hvx-u32.c
+  src/f16-vbinary/gen/f16-f32acc-vmulc-hvx-u64.c
+  src/f16-vhswish/gen/f16-f32acc-vhswish-hvx-u32.c
+  src/f16-vhswish/gen/f16-f32acc-vhswish-hvx-u64.c
   src/f16-vlog/gen/f16-f32acc-vlog-hvx-rational-1-3-nr.c
   src/f16-vtanh/gen/f16-f32acc-vtanh-hvx-rational-5-4-nr.c
   src/f16-vunary/gen/f16-vabs-hvx-u64.c
