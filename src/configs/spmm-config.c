@@ -28,7 +28,7 @@ XNN_INIT_ONCE_GUARD(f32_spmm4);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_SPMM_UKERNEL(ukernel) \
-  (xnn_spmm_ukernel_fn) ukernel;       \
+  ukernel;       \
   xnn_log_info("Using spmm microkernel '%s'.", #ukernel);
 
 static void init_f16_spmm_config(void) {

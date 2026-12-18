@@ -1071,16 +1071,16 @@ typedef void (*xnn_spmm_ukernel_fn)(size_t batch_size, size_t output_channels,
                                     size_t output_stride, const void* params);
 
 typedef void (*xnn_f16_spmm_minmax_ukernel_fn)(
-    size_t batch_size, size_t output_channels, const xnn_float16* input,
-    const xnn_float16* weights, const int32_t* widx_dmap,
-    const uint32_t* nidx_nnzmap, xnn_float16* output, size_t output_stride,
-    const struct xnn_f16_minmax_params* params);
+    size_t batch_size, size_t output_channels, const void* input,
+    const void* weights, const int32_t* widx_dmap,
+    const uint32_t* nidx_nnzmap, void* output, size_t output_stride,
+    const void* params);
 
 typedef void (*xnn_f32_spmm_minmax_ukernel_fn)(
-    size_t batch_size, size_t output_channels, const float* input,
-    const float* weights, const int32_t* widx_dmap, const uint32_t* nidx_nnzmap,
-    float* output, size_t output_stride,
-    const struct xnn_f32_minmax_params* params);
+    size_t batch_size, size_t output_channels, const void* input,
+    const void* weights, const int32_t* widx_dmap, const uint32_t* nidx_nnzmap,
+    void* output, size_t output_stride,
+    const void* params);
 
 // CONV-HWC2CHW: direct CONVolution from HWC-layout tensor to CHW-layout tensor
 
