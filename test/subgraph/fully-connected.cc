@@ -1026,13 +1026,13 @@ TEST(FullyConnectedF32QC4W, static_b) {
   // disable testing with a bias vector until we've figured this out.
   TestStaticB<float, qcuint4, invalid_type>();
 }
+#endif  // XNNPACK_USE_YNNPACK
 TEST(FullyConnectedF32QC8W, static_b) {
   // It looks like these kernels want the bias to be `float` and scaled by the
   // inverse channelwise weight scale. Setting `Bias` to `invalid_type` to
   // disable testing with a bias vector until we've figured this out.
   TestStaticB<float, qcint8, invalid_type>();
 }
-#endif  // XNNPACK_USE_YNNPACK
 
 TEST(FullyConnectedBF16F32, static_b) {
   TestStaticB<xnn_bfloat16, xnn_bfloat16, float, float>();

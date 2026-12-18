@@ -441,6 +441,7 @@ multi_type dot_types[] = {
     multi_type::fp64,
 #endif
     multi_type::fp32,
+    multi_type::fp32_int8_fp32,
     multi_type::fp16,
     multi_type::bf16,
     multi_type::fp16_fp16_fp32,
@@ -626,7 +627,7 @@ TEST(RaggedDot, InvalidParameters) {
 
   // Unsupported input type combinations fail for both dot and ragged_dot
   // without mutating `out_id`.
-  for (auto [a_type, b_type] : {std::pair{ynn_type_fp32, ynn_type_int8},
+  for (auto [a_type, b_type] : {std::pair{ynn_type_fp32, ynn_type_int32},
                                 std::pair{ynn_type_int32, ynn_type_int32}}) {
     SubgraphBuilder subgraph(5);
     uint32_t out_id = YNN_INVALID_VALUE_ID;

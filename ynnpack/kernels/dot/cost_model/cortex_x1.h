@@ -37,6 +37,13 @@ static constexpr dot_cost_models cortex_x1 = {
         /*load_b_cost=*/8.87e-11f,
         /*output_c=*/8.19e-11f,
     },
+    // Ratio (predicted / actual): std=0.123, min=0.544, max=1.260 (n=200)
+    .arm64_neon_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/1.81e-10f,
+        /*load_b_cost=*/1.33e-10f,
+        /*output_c=*/9.49e-11f,
+    },
 #endif  // YNN_ARCH_ARM64_NEON
 #ifdef YNN_ARCH_ARM_NEONDOT
     // Ratio (predicted / actual): std=0.107, min=0.793, max=1.178 (n=120)

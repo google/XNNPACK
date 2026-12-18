@@ -123,6 +123,15 @@ static constexpr dot_cost_models lumex_c1_ultra = {
         /*output_c=*/2.08e-11f,
     },
 #endif  // YNN_ARCH_ARM_NEONBF16
+#ifdef YNN_ARCH_ARM64_SVE
+    // Ratio (predicted / actual): std=0.127, min=0.683, max=1.240 (n=200)
+    .arm64_sve_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/7.36e-11f,
+        /*load_b_cost=*/4.17e-11f,
+        /*output_c=*/3.91e-11f,
+    },
+#endif  // YNN_ARCH_ARM64_SVE
 #ifdef YNN_ARCH_ARM64_NEON
     // Ratio (predicted / actual): std=0.122, min=0.378, max=1.252 (n=198)
     .arm64_neon_fp32 = {
@@ -144,6 +153,13 @@ static constexpr dot_cost_models lumex_c1_ultra = {
         /*load_a_cost=*/9.40e-11f,
         /*load_b_cost=*/4.30e-11f,
         /*output_c=*/5.01e-11f,
+    },
+    // Ratio (predicted / actual): std=0.199, min=0.447, max=1.360 (n=200)
+    .arm64_neon_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/7.95e-11f,
+        /*load_b_cost=*/5.56e-11f,
+        /*output_c=*/5.07e-11f,
     },
 #endif  // YNN_ARCH_ARM64_NEON
 #ifdef YNN_ARCH_ARM_NEONDOT
