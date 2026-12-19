@@ -1062,6 +1062,80 @@ static bool all_values_fp32_or_pfp32(xnn_subgraph_t subgraph,
   return true;
 }
 
+static bool is_convolution_2d_fp16_compatible(xnn_subgraph_t subgraph,
+                                              const struct xnn_node* node) {
+  const enum xnn_datatype input_datatype =
+      subgraph->values[node->inputs[0]].datatype;
+  const enum xnn_datatype filter_datatype =
+      subgraph->values[node->inputs[1]].datatype;
+  const enum xnn_datatype bias_datatype =
+      node->num_inputs > 2 ? subgraph->values[node->inputs[2]].datatype
+                           : xnn_datatype_invalid;
+  const enum xnn_datatype output_datatype =
+      subgraph->values[node->outputs[0]].datatype;
+  if (input_datatype == xnn_datatype_qdint8) {
+    return filter_datatype == xnn_datatype_qcint8 &&
+           (bias_datatype == xnn_datatype_invalid ||
+            bias_datatype == xnn_datatype_fp32) &&
+           (output_datatype == xnn_datatype_fp32 ||
+            output_datatype == xnn_datatype_fp16);
+  }
+  return (input_datatype == xnn_datatype_fp32 ||
+          input_datatype == xnn_datatype_fp16) &&
+         (filter_datatype == xnn_datatype_fp32 ||
+          filter_datatype == xnn_datatype_fp16) &&
+         (bias_datatype == xnn_datatype_invalid ||
+          bias_datatype == xnn_datatype_fp32 ||
+          (bias_datatype == xnn_datatype_fp16 &&
+           filter_datatype == xnn_datatype_fp16)) &&
+         (output_datatype == xnn_datatype_fp32 ||
+          output_datatype == xnn_datatype_fp16);
+}
+
+static bool is_deconvolution_2d_fp16_compatible(xnn_subgraph_t subgraph,
+                                                const struct xnn_node* node) {
+  const enum xnn_datatype input_datatype =
+      subgraph->values[node->inputs[0]].datatype;
+  const enum xnn_datatype filter_datatype =
+      subgraph->values[node->inputs[1]].datatype;
+  const enum xnn_datatype bias_datatype =
+      node->num_inputs > 2 ? subgraph->values[node->inputs[2]].datatype
+                           : xnn_datatype_invalid;
+  const enum xnn_datatype output_datatype =
+      subgraph->values[node->outputs[0]].datatype;
+  return (input_datatype == xnn_datatype_fp32 ||
+          input_datatype == xnn_datatype_fp16) &&
+         (filter_datatype == xnn_datatype_fp32 ||
+          filter_datatype == xnn_datatype_fp16) &&
+         (bias_datatype == xnn_datatype_invalid ||
+          bias_datatype == filter_datatype) &&
+         (output_datatype == xnn_datatype_fp32 ||
+          output_datatype == xnn_datatype_fp16);
+}
+
+static bool is_depthwise_convolution_2d_fp16_compatible(
+    xnn_subgraph_t subgraph, const struct xnn_node* node) {
+  const enum xnn_datatype input_datatype =
+      subgraph->values[node->inputs[0]].datatype;
+  const enum xnn_datatype filter_datatype =
+      subgraph->values[node->inputs[1]].datatype;
+  const enum xnn_datatype bias_datatype =
+      node->num_inputs > 2 ? subgraph->values[node->inputs[2]].datatype
+                           : xnn_datatype_invalid;
+  const enum xnn_datatype output_datatype =
+      subgraph->values[node->outputs[0]].datatype;
+  return (input_datatype == xnn_datatype_fp32 ||
+          input_datatype == xnn_datatype_fp16) &&
+         (filter_datatype == xnn_datatype_fp32 ||
+          filter_datatype == xnn_datatype_fp16) &&
+         (bias_datatype == xnn_datatype_invalid ||
+          bias_datatype == xnn_datatype_fp32 ||
+          (bias_datatype == xnn_datatype_fp16 &&
+           filter_datatype == xnn_datatype_fp16)) &&
+         (output_datatype == xnn_datatype_fp32 ||
+          output_datatype == xnn_datatype_fp16);
+}
+
 bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
   xnn_log_info("Analyzing subgraph for FP16 compatibility");
 
@@ -1093,16 +1167,58 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
       return false;
     }
     switch (node->type) {
+      case xnn_node_type_convolution_2d:
+        if (!is_convolution_2d_fp16_compatible(subgraph, node)) {
+          xnn_log_warning(
+              "FP16 rewrite aborted: node #%" PRIu32
+              " (%s). Invalid compute type (input=%s, weights=%s, output=%s)",
+              n, xnn_node_type_to_string(node->type),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[0]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[1]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->outputs[0]].datatype));
+          return false;
+        }
+        break;
+      case xnn_node_type_deconvolution_2d:
+        if (!is_deconvolution_2d_fp16_compatible(subgraph, node)) {
+          xnn_log_warning(
+              "FP16 rewrite aborted: node #%" PRIu32
+              " (%s). Invalid compute type (input=%s, weights=%s, output=%s)",
+              n, xnn_node_type_to_string(node->type),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[0]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[1]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->outputs[0]].datatype));
+          return false;
+        }
+        break;
+      case xnn_node_type_depthwise_convolution_2d:
+        if (!is_depthwise_convolution_2d_fp16_compatible(subgraph, node)) {
+          xnn_log_warning(
+              "FP16 rewrite aborted: node #%" PRIu32
+              " (%s). Invalid compute type (input=%s, weights=%s, output=%s)",
+              n, xnn_node_type_to_string(node->type),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[0]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[1]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->outputs[0]].datatype));
+          return false;
+        }
+        break;
       case xnn_node_type_average_pooling_2d:
       case xnn_node_type_batch_matrix_multiply:
       case xnn_node_type_binary_elementwise:
       case xnn_node_type_concatenate:
       case xnn_node_type_convert:
-      case xnn_node_type_convolution_2d:
       case xnn_node_type_copy:
-      case xnn_node_type_deconvolution_2d:
       case xnn_node_type_depth_to_space_2d:
-      case xnn_node_type_depthwise_convolution_2d:
       case xnn_node_type_even_split:
       case xnn_node_type_fully_connected:
       case xnn_node_type_global_average_pooling_2d:
@@ -1144,18 +1260,13 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
   for (uint32_t n = 0; n < subgraph->num_nodes; n++) {
     struct xnn_node* node = &subgraph->nodes[n];
     switch (node->type) {
+      case xnn_node_type_convolution_2d:
       case xnn_node_type_deconvolution_2d:
       case xnn_node_type_depthwise_convolution_2d:
         if (subgraph->values[node->inputs[0]].datatype == xnn_datatype_fp32) {
           subgraph->values[node->inputs[0]].fp16_rewrite.fp16_compatible = true;
         }
-        subgraph->values[node->outputs[0]].fp16_rewrite.fp16_compatible = true;
-        break;
-      case xnn_node_type_convolution_2d:
-        if (subgraph->values[node->inputs[0]].datatype == xnn_datatype_qdint8) {
-          subgraph->values[node->outputs[0]].fp16_rewrite.fp16_compatible = true;
-        } else {
-          subgraph->values[node->inputs[0]].fp16_rewrite.fp16_compatible = true;
+        if (subgraph->values[node->outputs[0]].datatype == xnn_datatype_fp32) {
           subgraph->values[node->outputs[0]].fp16_rewrite.fp16_compatible = true;
         }
         break;

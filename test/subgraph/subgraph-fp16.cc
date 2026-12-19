@@ -1699,4 +1699,221 @@ TEST(SUBGRAPH_FP16, no_external_inputs_with_external_output) {
   }
 }
 
+TEST(SUBGRAPH_FP16, deconvolution_2d_qd8_qc8w_aborts_fp16_rewrite) {
+  SubgraphTester tester(4);
+
+  const uint32_t input_id = 0;
+  const uint32_t filter_id = 1;
+  const uint32_t bias_id = 2;
+  const uint32_t output_id = 3;
+  uint32_t converted_input_id = XNN_INVALID_VALUE_ID;
+
+  std::vector<int8_t> filter(2 * 3 * 3 * 3 + XNN_EXTRA_BYTES, 1);
+  std::vector<float> filter_scale(2, 0.5f);
+  std::vector<float> bias(2 + XNN_EXTRA_BYTES / sizeof(float), 0.25f);
+
+  DeconvolutionParams params{
+      Padding{1, 1, 1, 1},        Adjustment{0, 0}, Kernel{3, 3},
+      Upsampling{1, 1},           Dilation{1, 1},   /*groups=*/1,
+      /*group_input_channels=*/3,
+      /*group_output_channels=*/2};
+
+  tester.AddInputTensorF32({1, 4, 4, 3}, input_id)
+      .AddInternalDynamicallyQuantizedTensor({1, 4, 4, 3}, xnn_datatype_qdint8,
+                                             /*num_nonbatch_dims=*/3,
+                                             &converted_input_id)
+      .AddStaticTensorQS8({2, 3, 3, 3}, /*channel_dim=*/0, TensorType::kDense,
+                          filter_scale.data(), filter_id, /*flags=*/0,
+                          filter.data())
+      .AddStaticTensorF32({2}, TensorType::kDense, bias_id, /*flags=*/0,
+                          bias.data())
+      .AddOutputTensorF32({1, 4, 4, 2}, output_id)
+      .AddConvert(input_id, converted_input_id)
+      .AddDeconvolution2D(params, converted_input_id, filter_id, bias_id,
+                          output_id)
+      .RewriteForFp16WithFailure();
+
+  EXPECT_EQ(tester.Value(output_id)->datatype, xnn_datatype_fp32);
+  EXPECT_EQ(tester.NumNodes(), 2);
+
+  // Also verify runtime creation behavior with FORCE and HINT FP16 flags.
+  xnn_status force_status = tester.CreateRuntime(
+      /*threadpool=*/nullptr,
+      xnn_test_runtime_flags() | XNN_FLAG_FORCE_FP16_INFERENCE);
+  if (force_status != xnn_status_unsupported_hardware) {
+    EXPECT_EQ(force_status, xnn_status_unsupported_parameter);
+  }
+
+  xnn_status hint_status = tester.CreateRuntime(
+      /*threadpool=*/nullptr,
+      xnn_test_runtime_flags() | XNN_FLAG_HINT_FP16_INFERENCE);
+  if (hint_status != xnn_status_unsupported_hardware) {
+    ASSERT_EQ(hint_status, xnn_status_success);
+    std::vector<float> input(1 * 4 * 4 * 3, 1.0f);
+    std::vector<float> output(1 * 4 * 4 * 2, 0.0f);
+    tester.ReshapeExternalTensor({1, 4, 4, 3}, input.data(), input_id)
+        .ReshapeRuntime()
+        .SetupExternalTensor(output.data(), output_id)
+        .SetupRuntime();
+    ASSERT_EQ(tester.InvokeRuntime(), xnn_status_success);
+    EXPECT_EQ(tester.Value(output_id)->datatype, xnn_datatype_fp32);
+  }
+}
+
+TEST(SUBGRAPH_FP16,
+     deconvolution_2d_preceding_node_fp16_compatible_cleared_on_abort) {
+  SubgraphTester tester(6);
+
+  const uint32_t input_id = 0;
+  const uint32_t add_static_id = 1;
+  const uint32_t filter_id = 2;
+  const uint32_t bias_id = 3;
+  const uint32_t output_id = 4;
+  uint32_t add_out_id = XNN_INVALID_VALUE_ID;
+  uint32_t qd_input_id = XNN_INVALID_VALUE_ID;
+
+  // Deliberately stack-allocated static tensor: if fp16_compatible were left
+  // true on abort, xnn_delete_subgraph() would try to free this pointer.
+  float add_static_data[3 + XNN_EXTRA_BYTES / sizeof(float)] = {1.0f, 2.0f,
+                                                                3.0f};
+  std::vector<int8_t> filter(2 * 3 * 3 * 3 + XNN_EXTRA_BYTES, 1);
+  std::vector<float> filter_scale(2, 0.5f);
+  std::vector<float> bias(2 + XNN_EXTRA_BYTES / sizeof(float), 0.0f);
+
+  DeconvolutionParams params{
+      Padding{1, 1, 1, 1},        Adjustment{0, 0}, Kernel{3, 3},
+      Upsampling{1, 1},           Dilation{1, 1},   /*groups=*/1,
+      /*group_input_channels=*/3,
+      /*group_output_channels=*/2};
+
+  tester.AddInputTensorF32({1, 4, 4, 3}, input_id)
+      .AddStaticTensorF32({1, 1, 1, 3}, TensorType::kDense, add_static_id,
+                          /*flags=*/0, add_static_data)
+      .AddInternalDynamicTensorF32({1, 4, 4, 3}, &add_out_id)
+      .AddInternalDynamicallyQuantizedTensor({1, 4, 4, 3}, xnn_datatype_qdint8,
+                                             /*num_nonbatch_dims=*/3,
+                                             &qd_input_id)
+      .AddStaticTensorQS8({2, 3, 3, 3}, /*channel_dim=*/0, TensorType::kDense,
+                          filter_scale.data(), filter_id, /*flags=*/0,
+                          filter.data())
+      .AddStaticTensorF32({2}, TensorType::kDense, bias_id, /*flags=*/0,
+                          bias.data())
+      .AddOutputTensorF32({1, 4, 4, 2}, output_id)
+      .AddAddition(input_id, add_static_id, add_out_id)
+      .AddConvert(add_out_id, qd_input_id)
+      .AddDeconvolution2D(params, qd_input_id, filter_id, bias_id, output_id)
+      .RewriteForFp16WithFailure();
+
+  EXPECT_FALSE(tester.Value(add_static_id)->fp16_rewrite.fp16_compatible);
+  EXPECT_EQ(tester.Value(output_id)->datatype, xnn_datatype_fp32);
+}
+
+TEST(SUBGRAPH_FP16, depthwise_convolution_2d_bf16_aborts_fp16_rewrite) {
+  SubgraphTester tester(4);
+
+  const uint32_t input_id = 0;
+  const uint32_t filter_id = 1;
+  const uint32_t bias_id = 2;
+  const uint32_t output_id = 3;
+
+  std::vector<xnn_bfloat16> filter(1 * 3 * 3 * 3 + XNN_EXTRA_BYTES, 1.0f);
+  std::vector<float> bias(3 + XNN_EXTRA_BYTES / sizeof(float), 0.0f);
+
+  DepthwiseConvolutionParams params{Padding{1, 1, 1, 1},    Kernel{3, 3},
+                                    Subsampling{1, 1},      Dilation{1, 1},
+                                    /*depth_multiplier=*/1,
+                                    /*input_channels=*/3};
+
+  tester.AddInputTensor<xnn_bfloat16>({1, 4, 4, 3}, input_id)
+      .AddStaticTensor<xnn_bfloat16>({1, 3, 3, 3}, filter_id, filter.data())
+      .AddStaticTensorF32({3}, TensorType::kDense, bias_id, /*flags=*/0,
+                          bias.data())
+      .AddOutputTensorF32({1, 4, 4, 3}, output_id)
+      .AddDepthwiseConvolution2D(params, input_id, filter_id, bias_id,
+                                 output_id)
+      .RewriteForFp16WithFailure();
+
+  EXPECT_EQ(tester.Value(output_id)->datatype, xnn_datatype_fp32);
+}
+
+TEST(SUBGRAPH_FP16, convolution_2d_bf16_aborts_fp16_rewrite) {
+  SubgraphTester tester(4);
+
+  const uint32_t input_id = 0;
+  const uint32_t filter_id = 1;
+  const uint32_t bias_id = 2;
+  const uint32_t output_id = 3;
+
+  std::vector<xnn_bfloat16> filter(2 * 3 * 3 * 3 + XNN_EXTRA_BYTES, 1.0f);
+  std::vector<float> bias(2 + XNN_EXTRA_BYTES / sizeof(float), 0.0f);
+
+  ConvolutionParams params{Padding{1, 1, 1, 1},
+                           Kernel{3, 3},
+                           Subsampling{1, 1},
+                           Dilation{1, 1},
+                           /*groups=*/1,
+                           /*group_input_channels=*/3,
+                           /*group_output_channels=*/2};
+
+  tester.AddInputTensor<xnn_bfloat16>({1, 4, 4, 3}, input_id)
+      .AddStaticTensor<xnn_bfloat16>({2, 3, 3, 3}, filter_id, filter.data())
+      .AddStaticTensorF32({2}, TensorType::kDense, bias_id, /*flags=*/0,
+                          bias.data())
+      .AddOutputTensorF32({1, 4, 4, 2}, output_id)
+      .AddConvolution2D(params, input_id, filter_id, bias_id, output_id)
+      .RewriteForFp16WithFailure();
+
+  EXPECT_EQ(tester.Value(output_id)->datatype, xnn_datatype_fp32);
+}
+
+TEST(SUBGRAPH_FP16, deconvolution_2d_with_shared_static_bias) {
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  ASSERT_NE(hardware_config, nullptr);
+  if (!xnn_is_f16_compatible_config(hardware_config)) {
+    GTEST_SKIP();
+  }
+
+  SubgraphTester tester(5);
+
+  const uint32_t input_id = 0;
+  const uint32_t filter_id = 1;
+  const uint32_t bias_id = 2;
+  const uint32_t output_id = 3;
+  uint32_t deconv_out_id = XNN_INVALID_VALUE_ID;
+
+  std::vector<float> filter(2 * 3 * 3 * 3 + XNN_EXTRA_BYTES / sizeof(float),
+                            1.0f);
+  std::vector<float> bias(2 + XNN_EXTRA_BYTES / sizeof(float), 0.5f);
+
+  DeconvolutionParams params{
+      Padding{1, 1, 1, 1},        Adjustment{0, 0}, Kernel{3, 3},
+      Upsampling{1, 1},           Dilation{1, 1},   /*groups=*/1,
+      /*group_input_channels=*/3,
+      /*group_output_channels=*/2};
+
+  tester.AddInputTensorF32({1, 4, 4, 3}, input_id)
+      .AddStaticTensorF32({2, 3, 3, 3}, TensorType::kDense, filter_id,
+                          /*flags=*/0, filter.data())
+      .AddStaticTensorF32({2}, TensorType::kDense, bias_id, /*flags=*/0,
+                          bias.data())
+      .AddInternalDynamicTensorF32({1, 4, 4, 2}, &deconv_out_id)
+      .AddOutputTensorF32({1, 4, 4, 2}, output_id)
+      .AddDeconvolution2D(params, input_id, filter_id, bias_id, deconv_out_id)
+      .AddAddition(deconv_out_id, bias_id, output_id);
+
+  const xnn_status status = tester.CreateRuntime(
+      /*threadpool=*/nullptr,
+      xnn_test_runtime_flags() | XNN_FLAG_FORCE_FP16_INFERENCE);
+  ASSERT_EQ(status, xnn_status_success);
+
+  std::vector<float> input(1 * 4 * 4 * 3, 1.0f);
+  std::vector<float> output(1 * 4 * 4 * 2, 0.0f);
+  tester.ReshapeExternalTensor({1, 4, 4, 3}, input.data(), input_id)
+      .ReshapeRuntime()
+      .SetupExternalTensor(output.data(), output_id)
+      .SetupRuntime();
+  ASSERT_EQ(tester.InvokeRuntime(), xnn_status_success);
+}
+
 }  // namespace xnnpack
