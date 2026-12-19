@@ -161,6 +161,33 @@ BENCHMARK_CAPTURE(
     ->UseRealTime();
 #endif
 
+#if XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+BENCHMARK_CAPTURE(
+    f16_raddstoreexpminusmax, hvx_rr1_p2_u32,
+    xnn_f16_rmax_ukernel__scalar_u2_acc2,
+    xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u32, nullptr,
+    xnn_arch_hvx)
+    ->Apply(
+        benchmark::utils::UnaryElementwiseParameters<xnn_float16, xnn_float16>)
+    ->UseRealTime();
+BENCHMARK_CAPTURE(
+    f16_raddstoreexpminusmax, hvx_rr1_p2_u64_acc2,
+    xnn_f16_rmax_ukernel__scalar_u2_acc2,
+    xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u64_acc2, nullptr,
+    xnn_arch_hvx)
+    ->Apply(
+        benchmark::utils::UnaryElementwiseParameters<xnn_float16, xnn_float16>)
+    ->UseRealTime();
+BENCHMARK_CAPTURE(
+    f16_raddstoreexpminusmax, hvx_rr1_p2_u128_acc4,
+    xnn_f16_rmax_ukernel__scalar_u2_acc2,
+    xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u128_acc4, nullptr,
+    xnn_arch_hvx)
+    ->Apply(
+        benchmark::utils::UnaryElementwiseParameters<xnn_float16, xnn_float16>)
+    ->UseRealTime();
+#endif
+
 #if XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
 BENCHMARK_CAPTURE(
     f16_raddstoreexpminusmax, neonfp16arith_rr2_p2_u16,
