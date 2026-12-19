@@ -56,7 +56,7 @@ TEST_P(XnnTestQS8, null_bias) {
       .kr(GetParam().kr)
       .sr(GetParam().sr)
       .izp(GetParam().izp)
-      .Test(GetParam().ukernel);
+      .Test_QS8(GetParam().ukernel);
 }
 
 TEST_P(XnnTestQS8, min_bias) {
@@ -71,7 +71,7 @@ TEST_P(XnnTestQS8, min_bias) {
       .kr(GetParam().kr)
       .sr(GetParam().sr)
       .izp(GetParam().izp)
-      .Test(GetParam().ukernel);
+      .Test_QS8(GetParam().ukernel);
   if (GetParam().nr > 1 && GetParam().nr_scale == 1) {
     PackWMicrokernelTester()
         .bias_offset(std::numeric_limits<int32_t>::min())
@@ -81,7 +81,7 @@ TEST_P(XnnTestQS8, min_bias) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .Test(GetParam().ukernel);
+        .Test_QS8(GetParam().ukernel);
   }
 }
 
@@ -94,7 +94,7 @@ TEST_P(XnnTestQS8, k_eq_kblock) {
       .kr(GetParam().kr)
       .sr(GetParam().sr)
       .izp(GetParam().izp)
-      .Test(GetParam().ukernel);
+      .Test_QS8(GetParam().ukernel);
 }
 
 TEST_P(XnnTestQS8, n_stride) {
@@ -107,7 +107,7 @@ TEST_P(XnnTestQS8, n_stride) {
       .kr(GetParam().kr)
       .sr(GetParam().sr)
       .izp(GetParam().izp)
-      .Test(GetParam().ukernel);
+      .Test_QS8(GetParam().ukernel);
 }
 
 TEST_P(XnnTestQS8, k_div_kblock) {
@@ -121,7 +121,7 @@ TEST_P(XnnTestQS8, k_div_kblock) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .Test(GetParam().ukernel);
+        .Test_QS8(GetParam().ukernel);
   }
 }
 
@@ -138,7 +138,7 @@ TEST_P(XnnTestQS8, k_lt_kblock) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .Test(GetParam().ukernel);
+        .Test_QS8(GetParam().ukernel);
   }
 }
 
@@ -153,7 +153,7 @@ TEST_P(XnnTestQS8, k_gt_kblock) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .Test(GetParam().ukernel);
+        .Test_QS8(GetParam().ukernel);
   }
 }
 
@@ -169,7 +169,7 @@ TEST_P(XnnTestQS8, n_eq_1) {
       .kr(GetParam().kr)
       .sr(GetParam().sr)
       .izp(GetParam().izp)
-      .Test(GetParam().ukernel);
+      .Test_QS8(GetParam().ukernel);
 }
 
 TEST_P(XnnTestQS8, n_div_nr_null_bias) {
@@ -183,7 +183,7 @@ TEST_P(XnnTestQS8, n_div_nr_null_bias) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .Test(GetParam().ukernel);
+        .Test_QS8(GetParam().ukernel);
   }
 }
 
@@ -197,7 +197,7 @@ TEST_P(XnnTestQS8, n_div_nr) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .Test(GetParam().ukernel);
+        .Test_QS8(GetParam().ukernel);
   }
 }
 
@@ -214,7 +214,7 @@ TEST_P(XnnTestQS8, n_lt_nr) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .Test(GetParam().ukernel);
+        .Test_QS8(GetParam().ukernel);
   }
 }
 
@@ -230,7 +230,7 @@ TEST_P(XnnTestQS8, n_gt_nr) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .Test(GetParam().ukernel);
+        .Test_QS8(GetParam().ukernel);
   }
 }
 
@@ -248,7 +248,7 @@ TEST_P(XnnTestQS8, extra_bytes) {
         .sr(GetParam().sr)
         .izp(GetParam().izp)
         .extra_bytes(2 * sizeof(float))
-        .Test(GetParam().ukernel);
+        .Test_QS8(GetParam().ukernel);
   }
 }
 
@@ -300,7 +300,7 @@ TEST_P(XnnTestQS8GIO, null_bias) {
       .kr(GetParam().kr)
       .sr(GetParam().sr)
       .izp(GetParam().izp)
-      .TestGIO(GetParam().ukernel);
+      .TestGIO_QS8(GetParam().ukernel);
 }
 
 TEST_P(XnnTestQS8GIO, k_eq_kblock) {
@@ -312,7 +312,7 @@ TEST_P(XnnTestQS8GIO, k_eq_kblock) {
       .kr(GetParam().kr)
       .sr(GetParam().sr)
       .izp(GetParam().izp)
-      .TestGIO(GetParam().ukernel);
+      .TestGIO_QS8(GetParam().ukernel);
 }
 
 TEST_P(XnnTestQS8GIO, k_div_kblock) {
@@ -326,7 +326,7 @@ TEST_P(XnnTestQS8GIO, k_div_kblock) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_QS8(GetParam().ukernel);
   }
 }
 
@@ -343,7 +343,7 @@ TEST_P(XnnTestQS8GIO, k_lt_kblock) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_QS8(GetParam().ukernel);
   }
 }
 
@@ -358,7 +358,7 @@ TEST_P(XnnTestQS8GIO, k_gt_kblock) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_QS8(GetParam().ukernel);
   }
 }
 
@@ -374,7 +374,7 @@ TEST_P(XnnTestQS8GIO, n_eq_1) {
       .kr(GetParam().kr)
       .sr(GetParam().sr)
       .izp(GetParam().izp)
-      .TestGIO(GetParam().ukernel);
+      .TestGIO_QS8(GetParam().ukernel);
 }
 
 TEST_P(XnnTestQS8GIO, n_div_nr_null_bias) {
@@ -388,7 +388,7 @@ TEST_P(XnnTestQS8GIO, n_div_nr_null_bias) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_QS8(GetParam().ukernel);
   }
 }
 
@@ -402,7 +402,7 @@ TEST_P(XnnTestQS8GIO, n_div_nr) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_QS8(GetParam().ukernel);
   }
 }
 
@@ -419,7 +419,7 @@ TEST_P(XnnTestQS8GIO, n_lt_nr) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_QS8(GetParam().ukernel);
   }
 }
 
@@ -435,7 +435,7 @@ TEST_P(XnnTestQS8GIO, n_gt_nr) {
         .kr(GetParam().kr)
         .sr(GetParam().sr)
         .izp(GetParam().izp)
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_QS8(GetParam().ukernel);
   }
 }
 
@@ -453,7 +453,7 @@ TEST_P(XnnTestQS8GIO, extra_bytes) {
         .sr(GetParam().sr)
         .izp(GetParam().izp)
         .extra_bytes(2 * sizeof(float))
-        .TestGIO(GetParam().ukernel);
+        .TestGIO_QS8(GetParam().ukernel);
   }
 }
 

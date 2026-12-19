@@ -260,13 +260,15 @@ class GemmMicrokernelTester {
             xnn_init_qu8_conv_minmax_params_fn init_params,
             xnn_pack_qu8_igemm_fn pack, xnn_qu8_requantize_fn requantize);
 
-  void Test(xnn_qs8_qc2w_gemm_minmax_ukernel_fn gemm,
-          xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
-          xnn_pack_qs8_qc2w_gemm_fn pack, xnn_qs8_requantize_fn requantize);
+  void Test_QS8QC2W(xnn_qs8_qc2w_gemm_minmax_ukernel_fn gemm,
+                    xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
+                    xnn_pack_qs8_qc2w_gemm_fn pack,
+                    xnn_qs8_requantize_fn requantize);
 
-  void Test(xnn_qs8_qc4w_gemm_minmax_ukernel_fn gemm,
-            xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
-            xnn_pack_qs8_qc4w_gemm_fn pack, xnn_qs8_requantize_fn requantize);
+  void Test_QS8QC4W(xnn_qs8_qc4w_gemm_minmax_ukernel_fn gemm,
+                    xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
+                    xnn_pack_qs8_qc4w_gemm_fn pack,
+                    xnn_qs8_requantize_fn requantize);
 
   void Test(xnn_qs8_qc8w_gemm_minmax_ukernel_fn gemm,
             xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
@@ -339,13 +341,13 @@ class GemmMicrokernelTester {
             xnn_init_qs8_conv_minmax_params_fn init_params,
             xnn_pack_qs8_igemm_fn pack, xnn_qs8_requantize_fn requantize) const;
 
-  void Test(xnn_bf16_f32_gemm_minmax_ukernel_fn gemm_minmax,
-            xnn_init_f32_minmax_params_fn init_params,
-            xnn_pack_bf16_f32_gemm_fn pack) const;
+  void Test_BF16F32(xnn_bf16_f32_gemm_minmax_ukernel_fn gemm_minmax,
+                    xnn_init_f32_minmax_params_fn init_params,
+                    xnn_pack_bf16_f32_gemm_fn pack) const;
 
-  void Test(xnn_bf16_f32_igemm_minmax_ukernel_fn igemm_minmax,
-            xnn_init_f32_minmax_params_fn init_params,
-            xnn_pack_bf16_f32_igemm_fn pack) const;
+  void Test_BF16F32(xnn_bf16_f32_igemm_minmax_ukernel_fn igemm_minmax,
+                    xnn_init_f32_minmax_params_fn init_params,
+                    xnn_pack_bf16_f32_igemm_fn pack) const;
 
   void Test(xnn_bf16_gemm_minmax_ukernel_fn gemm_minmax,
             xnn_init_bf16_minmax_params_fn init_params,
@@ -373,18 +375,18 @@ class GemmMicrokernelTester {
             xnn_init_f32_qc4w_minmax_params_fn init_params,
             xnn_pack_f32_qc4w_gemm_fn pack) const;
 
-  void Test(xnn_f32_qc8w_gemm_ukernel_fn gemm,
-            xnn_pack_f32_qs8w_gemm_fn pack) const;
+  void Test_F32QC8W(xnn_f32_qc8w_gemm_ukernel_fn gemm,
+                    xnn_pack_f32_qs8w_gemm_fn pack) const;
 
-  void Test(xnn_f32_qc8w_gemm_minmax_ukernel_fn gemm_minmax,
-            xnn_init_f32_minmax_params_fn init_params,
-            xnn_pack_f32_qs8w_gemm_fn pack) const;
+  void Test_F32QC8W(xnn_f32_qc8w_gemm_minmax_ukernel_fn gemm_minmax,
+                    xnn_init_f32_minmax_params_fn init_params,
+                    xnn_pack_f32_qs8w_gemm_fn pack) const;
 
-  void Test(xnn_f32_qc8w_gemm_minmax_ukernel_fn gemm_minmax,
-            xnn_init_f32_minmax_params_fn init_params,
-            xnn_x8_packw_gemm_goi_ukernel_fn pack) const {
-    Test(gemm_minmax, init_params,
-         reinterpret_cast<xnn_pack_f32_qs8w_gemm_fn>(pack));
+  void Test_F32QC8W(xnn_f32_qc8w_gemm_minmax_ukernel_fn gemm_minmax,
+                    xnn_init_f32_minmax_params_fn init_params,
+                    xnn_x8_packw_gemm_goi_ukernel_fn pack) const {
+    Test_F32QC8W(gemm_minmax, init_params,
+                 reinterpret_cast<xnn_pack_f32_qs8w_gemm_fn>(pack));
   }
 
   void Test(xnn_f32_igemm_ukernel_fn igemm, xnn_pack_f32_igemm_fn pack) const;

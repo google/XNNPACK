@@ -480,8 +480,8 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
       $for M in range(0, MR):
         $for N in range(0, NR, 4):
           float32x4_t vout${M}x${ABC[N:N+4]} = vcvtq_f32_s32(vacc${M}x${ABC[N:N+4]});
-
     $if DATATYPE in ["QC2_F16", "QC2_F32"]:
+
       const float32x4_t vtwo = vdupq_n_f32(2.0f);
       $for N in range(0, NR, 4):
         const float32x4_t kernel_zero_points_${ABC[N:N+4]} = vld1q_f32(kzp); kzp = (const float*) kzp + 4;
