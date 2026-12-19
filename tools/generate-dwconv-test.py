@@ -243,7 +243,7 @@ INSTANTIATE_TEST_SUITE_P(
         c_block, is_pipelined, cr, kr,
         [](DWConvMicrokernelTester& tester) {
           TEST_REQUIRES_ARCH_FLAGS(arch_flags);
-          tester.Test(${", ".join(TEST_ARGS)});
+          tester.${TEST_FUN}(${", ".join(TEST_ARGS)});
         })),
     [](const testing::TestParamInfo<DWConvTest::ParamType>& info) {
       return info.param.test_name;
@@ -553,10 +553,15 @@ namespace {{
         "xnn_%s_requantize_%s" % (requantization_datatype, requantization)
     )
 
+  test_fun = {
+      "bf16-f32-dwconv-minmax": "Test_BF16F32",
+      "f32-dwconv": "Test_F32Linear",
+  }.get(ukernel, "Test")
   tests += xnncommon.make_multiline_macro(
       xngen.preprocess(
           TEST_TEMPLATE,
           {
+              "TEST_FUN": test_fun,
               "TEST_ARGS": test_args,
           },
       )

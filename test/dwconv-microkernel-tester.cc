@@ -579,7 +579,7 @@ void DWConvMicrokernelTester::Test(
   }
 }
 
-void DWConvMicrokernelTester::Test(
+void DWConvMicrokernelTester::Test_BF16F32(
     xnn_bf16_f32_dwconv_minmax_ukernel_fn dwconv_minmax,
     xnn_init_f32_minmax_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
@@ -678,8 +678,8 @@ void DWConvMicrokernelTester::Test(
   }
 }
 
-void DWConvMicrokernelTester::Test(xnn_f32_dwconv_unipass_ukernel_fn dwconv,
-                                   const void*) const {
+void DWConvMicrokernelTester::Test_F32Linear(
+    xnn_f32_dwconv_unipass_ukernel_fn dwconv, const void*) const {
   xnnpack::ReplicableRandomDevice rng;
   std::uniform_real_distribution<float> f32dist;
 
