@@ -36,7 +36,7 @@ XNN_INIT_ONCE_GUARD(qu8_dwconv);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_DWCONV_UKERNEL(ukernel) \
-  (xnn_dwconv_ukernel_fn) ukernel;       \
+  ukernel;       \
   xnn_log_info("Using dwconv microkernel '%s'.", #ukernel);
 
 static void clear_dwconv_config(struct xnn_dwconv_config* config,

@@ -280,16 +280,21 @@ static void f32_dwconv_9p1vc_sme_width_outer(
 void xnn_f32_dwconv_minmax_ukernel_9p1vc__sme(
     size_t channels,
     size_t output_width,
-    const float** input,
-    const float* weights,
-    float* output,
+    const void** input_ptr,
+    const void* weights_ptr,
+    void* output_ptr,
     intptr_t input_stride,
     size_t output_increment,
     size_t input_offset,
     size_t input_pixel_stride,
-    const float* zero,
-    const struct xnn_f32_minmax_params* restrict params)
+    const void* zero_ptr,
+    const void* restrict params_ptr)
 {
+  const float** input = (const float**) input_ptr;
+  const float* weights = (const float*) weights_ptr;
+  float* output = (float*) output_ptr;
+  const float* zero = (const float*) zero_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   if XNN_UNLIKELY(channels == 0 || output_width == 0) {
     return;
   }

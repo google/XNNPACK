@@ -22,16 +22,20 @@
 void xnn_qs8_qc8w_dwconv_minmax_fp32_ukernel_9p8c__neonv8_mla8_ld64(
     size_t channels,
     size_t output_width,
-    const int8_t** input,
+    const void** input_ptr,
     const void* weights,
-    int8_t* output,
+    void* output_ptr,
     intptr_t input_stride,
     size_t output_increment,
     size_t input_offset,
     size_t input_pixel_stride,
-    const int8_t* zero,
-    const union xnn_qs8_qc8w_conv_minmax_params* restrict params) XNN_OOB_READS
+    const void* zero_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const int8_t** input = (const int8_t**) input_ptr;
+  int8_t* output = (int8_t*) output_ptr;
+  const int8_t* zero = (const int8_t*) zero_ptr;
+  const union xnn_qs8_qc8w_conv_minmax_params* params = (const union xnn_qs8_qc8w_conv_minmax_params*) params_ptr;
   assert(channels != 0);
   assert(output_width != 0);
 
