@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <type_traits>
 
 #include <gtest/gtest.h>
 #include "src/xnnpack/buffer.h"
@@ -185,34 +186,102 @@ class VBinaryMicrokernelTester {
 
   size_t iterations() const { return this->iterations_; }
 
-  void Test(xnn_bf16_vbinary_ukernel_fn vbinary, OpType op_type,
-            xnn_init_bf16_default_params_fn init_params = nullptr) const;
+  void Test_BF16(
+      xnn_bf16_vbinary_ukernel_fn vbinary, OpType op_type,
+      xnn_init_bf16_default_params_fn init_params = nullptr) const;
 
-  void Test(xnn_f16_vbinary_ukernel_fn vbinary, OpType op_type,
-            xnn_init_f16_default_params_fn init_params = nullptr) const;
+  void Test_F16(
+      xnn_f16_vbinary_ukernel_fn vbinary, OpType op_type,
+      xnn_init_f16_default_params_fn init_params = nullptr) const;
 
-  void Test(xnn_f32_vbinary_ukernel_fn vbinary, OpType op_type,
-            xnn_init_f32_default_params_fn init_params = nullptr) const;
+  void Test_F32(xnn_f32_vbinary_ukernel_fn vbinary, OpType op_type,
+                xnn_init_f32_default_params_fn init_params = nullptr) const;
 
-  void Test(xnn_qu8_vadd_minmax_ukernel_fn vadd_minmax,
-            xnn_init_qu8_add_minmax_params_fn init_params) const;
+  template <typename UKernelFn>
+  void Test_QU8(UKernelFn vbinary, OpType op_type,
+                xnn_init_binary_params_fn init_params) const {
+    switch (op_type) {
+      case OpType::Add:
+        if constexpr (std::is_same_v<UKernelFn,
+                                     xnn_qu8_vadd_minmax_ukernel_fn>) {
+          TestQu8Add(vbinary, init_params);
+        } else {
+          FAIL() << "Unexpected uint8_t add microkernel type";
+        }
+        break;
+      case OpType::Mul:
+        if constexpr (std::is_same_v<UKernelFn,
+                                     xnn_qu8_vmul_minmax_ukernel_fn>) {
+          TestQu8Mul(vbinary, init_params);
+        } else {
+          FAIL() << "Unexpected uint8_t mul microkernel type";
+        }
+        break;
+      case OpType::Prelu:
+      case OpType::RPrelu:
+        if constexpr (std::is_same_v<UKernelFn, xnn_qu8_vprelu_ukernel_fn>) {
+          TestQu8Prelu(vbinary, op_type, init_params);
+        } else {
+          FAIL() << "Unexpected uint8_t prelu microkernel type";
+        }
+        break;
+      default:
+        FAIL() << "Unsupported uint8_t binary op_type";
+    }
+  }
 
-  void Test(xnn_qu8_vmul_minmax_ukernel_fn vmul_minmax,
-            xnn_init_qu8_mul_minmax_params_fn init_params) const;
-
-  void Test(xnn_qs8_vadd_minmax_ukernel_fn vadd_minmax,
-            xnn_init_qs8_add_minmax_params_fn init_params) const;
-
-  void Test(xnn_qs8_vmul_minmax_ukernel_fn vmul_minmax,
-            xnn_init_qs8_mul_minmax_params_fn init_params) const;
-  
-  void Test(xnn_qs8_vprelu_ukernel_fn vprelu, OpType op_type,
-           xnn_init_qs8_vprelu_params_fn init_params) const;
-
-  void Test(xnn_qu8_vprelu_ukernel_fn vprelu, OpType op_type,
-            xnn_init_qu8_vprelu_params_fn init_params) const;
+  template <typename UKernelFn>
+  void Test_QS8(UKernelFn vbinary, OpType op_type,
+                xnn_init_binary_params_fn init_params) const {
+    switch (op_type) {
+      case OpType::Add:
+        if constexpr (std::is_same_v<UKernelFn,
+                                     xnn_qs8_vadd_minmax_ukernel_fn>) {
+          TestQs8Add(vbinary, init_params);
+        } else {
+          FAIL() << "Unexpected int8_t add microkernel type";
+        }
+        break;
+      case OpType::Mul:
+        if constexpr (std::is_same_v<UKernelFn,
+                                     xnn_qs8_vmul_minmax_ukernel_fn>) {
+          TestQs8Mul(vbinary, init_params);
+        } else {
+          FAIL() << "Unexpected int8_t mul microkernel type";
+        }
+        break;
+      case OpType::Prelu:
+      case OpType::RPrelu:
+        if constexpr (std::is_same_v<UKernelFn, xnn_qs8_vprelu_ukernel_fn>) {
+          TestQs8Prelu(vbinary, op_type, init_params);
+        } else {
+          FAIL() << "Unexpected int8_t prelu microkernel type";
+        }
+        break;
+      default:
+        FAIL() << "Unsupported int8_t binary op_type";
+    }
+  }
 
  private:
+  void TestQu8Add(xnn_qu8_vadd_minmax_ukernel_fn vadd_minmax,
+                  xnn_init_qu8_add_minmax_params_fn init_params) const;
+
+  void TestQu8Mul(xnn_qu8_vmul_minmax_ukernel_fn vmul_minmax,
+                  xnn_init_qu8_mul_minmax_params_fn init_params) const;
+
+  void TestQs8Add(xnn_qs8_vadd_minmax_ukernel_fn vadd_minmax,
+                  xnn_init_qs8_add_minmax_params_fn init_params) const;
+
+  void TestQs8Mul(xnn_qs8_vmul_minmax_ukernel_fn vmul_minmax,
+                  xnn_init_qs8_mul_minmax_params_fn init_params) const;
+
+  void TestQs8Prelu(xnn_qs8_vprelu_ukernel_fn vprelu, OpType op_type,
+                    xnn_init_qs8_vprelu_params_fn init_params) const;
+
+  void TestQu8Prelu(xnn_qu8_vprelu_ukernel_fn vprelu, OpType op_type,
+                    xnn_init_qu8_vprelu_params_fn init_params) const;
+
   size_t batch_size_{1};
   bool inplace_a_{false};
   bool inplace_b_{false};
@@ -229,18 +298,18 @@ class VBinaryMicrokernelTester {
 };
 
 #define XNN_TEST_BINARY_BATCH_EQ(ukernel, arch_flags, batch_tile, is_binaryc, \
-                                 datatype, ...)                               \
+                                 datatype, method, ...)                       \
   TEST(ukernel, batch_eq) {                                                   \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                     \
     const size_t batch_scale = get_batch_scale<datatype>();                   \
     VBinaryMicrokernelTester()                                                \
         .batch_size(batch_tile * batch_scale)                                 \
         .broadcast_b(is_binaryc)                                              \
-        .Test(__VA_ARGS__);                                                   \
+        .method(__VA_ARGS__);                                                 \
   }
 
 #define XNN_TEST_BINARY_BATCH_DIV(ukernel, arch_flags, batch_tile, is_binaryc, \
-                                  datatype, ...)                               \
+                                  datatype, method, ...)                       \
   TEST(ukernel, batch_div) {                                                   \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                      \
     const size_t batch_scale = get_batch_scale<datatype>();                    \
@@ -251,11 +320,11 @@ class VBinaryMicrokernelTester {
       VBinaryMicrokernelTester()                                               \
           .batch_size(batch_size)                                              \
           .broadcast_b(is_binaryc)                                             \
-          .Test(__VA_ARGS__);                                                  \
+          .method(__VA_ARGS__);                                                \
     }                                                                          \
   }
 #define XNN_TEST_BINARY_BATCH_LT(ukernel, arch_flags, batch_tile, is_binaryc, \
-                                 datatype, ...)                               \
+                                 datatype, method, ...)                       \
   TEST(ukernel, batch_lt) {                                                   \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                     \
     const size_t batch_scale = get_batch_scale<datatype>();                   \
@@ -265,12 +334,12 @@ class VBinaryMicrokernelTester {
       VBinaryMicrokernelTester()                                              \
           .batch_size(batch_size)                                             \
           .broadcast_b(is_binaryc)                                            \
-          .Test(__VA_ARGS__);                                                 \
+          .method(__VA_ARGS__);                                               \
     }                                                                         \
   }
 
 #define XNN_TEST_BINARY_BATCH_GT(ukernel, arch_flags, batch_tile, is_binaryc, \
-                                 datatype, ...)                               \
+                                 datatype, method, ...)                       \
   TEST(ukernel, batch_gt) {                                                   \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                     \
     const size_t batch_scale = get_batch_scale<datatype>();                   \
@@ -281,12 +350,12 @@ class VBinaryMicrokernelTester {
       VBinaryMicrokernelTester()                                              \
           .batch_size(batch_size)                                             \
           .broadcast_b(is_binaryc)                                            \
-          .Test(__VA_ARGS__);                                                 \
+          .method(__VA_ARGS__);                                               \
     }                                                                         \
   }
 
 #define XNN_TEST_BINARY_INPLACE_A(ukernel, arch_flags, batch_tile, is_binaryc, \
-                                  datatype, ...)                               \
+                                  datatype, method, ...)                       \
   TEST(ukernel, inplace_a) {                                                   \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                      \
     const size_t batch_scale = get_batch_scale<datatype>();                    \
@@ -296,12 +365,12 @@ class VBinaryMicrokernelTester {
           .batch_size(batch_size)                                              \
           .inplace_a(true)                                                     \
           .broadcast_b(is_binaryc)                                             \
-          .Test(__VA_ARGS__);                                                  \
+          .method(__VA_ARGS__);                                                \
     }                                                                          \
   }
 
 #define XNN_TEST_BINARY_INPLACE_B(ukernel, arch_flags, batch_tile, is_binaryc, \
-                                  datatype, ...)                               \
+                                  datatype, method, ...)                       \
   TEST(ukernel, inplace_b) {                                                   \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                      \
     const size_t batch_scale = get_batch_scale<datatype>();                    \
@@ -311,12 +380,12 @@ class VBinaryMicrokernelTester {
           .batch_size(batch_size)                                              \
           .inplace_b(true)                                                     \
           .broadcast_b(is_binaryc)                                             \
-          .Test(__VA_ARGS__);                                                  \
+          .method(__VA_ARGS__);                                                \
     }                                                                          \
   }
 
 #define XNN_TEST_BINARY_INPLACE_A_AND_B(ukernel, arch_flags, batch_tile,    \
-                                        is_binaryc, datatype, ...)          \
+                                        is_binaryc, datatype, method, ...)  \
   TEST(ukernel, inplace_a_and_b) {                                          \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                   \
     const size_t batch_scale = get_batch_scale<datatype>();                 \
@@ -327,12 +396,12 @@ class VBinaryMicrokernelTester {
           .inplace_a(true)                                                  \
           .inplace_b(true)                                                  \
           .broadcast_b(is_binaryc)                                          \
-          .Test(__VA_ARGS__);                                               \
+          .method(__VA_ARGS__);                                             \
     }                                                                       \
   }
 
 #define XNN_TEST_BINARY_A_ZERO_POINT(ukernel, arch_flags, batch_tile,       \
-                                     is_binaryc, datatype, ...)             \
+                                     is_binaryc, datatype, method, ...)     \
   TEST(ukernel, a_zero_point) {                                             \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                   \
     const size_t batch_scale = get_batch_scale<datatype>();                 \
@@ -344,13 +413,13 @@ class VBinaryMicrokernelTester {
             .batch_size(batch_size)                                         \
             .a_zero_point(a_zero_point)                                     \
             .broadcast_b(is_binaryc)                                        \
-            .Test(__VA_ARGS__);                                             \
+            .method(__VA_ARGS__);                                           \
       }                                                                     \
     }                                                                       \
   }
 
 #define XNN_TEST_BINARY_B_ZERO_POINT(ukernel, arch_flags, batch_tile,       \
-                                     is_binaryc, datatype, ...)             \
+                                     is_binaryc, datatype, method, ...)     \
   TEST(ukernel, b_zero_point) {                                             \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                   \
     const size_t batch_scale = get_batch_scale<datatype>();                 \
@@ -362,13 +431,13 @@ class VBinaryMicrokernelTester {
             .batch_size(batch_size)                                         \
             .b_zero_point(b_zero_point)                                     \
             .broadcast_b(is_binaryc)                                        \
-            .Test(__VA_ARGS__);                                             \
+            .method(__VA_ARGS__);                                           \
       }                                                                     \
     }                                                                       \
   }
 
 #define XNN_TEST_BINARY_Y_ZERO_POINT(ukernel, arch_flags, batch_tile,       \
-                                     is_binaryc, datatype, ...)             \
+                                     is_binaryc, datatype, method, ...)     \
   TEST(ukernel, y_zero_point) {                                             \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                   \
     const size_t batch_scale = get_batch_scale<datatype>();                 \
@@ -380,13 +449,13 @@ class VBinaryMicrokernelTester {
             .batch_size(batch_size)                                         \
             .y_zero_point(y_zero_point)                                     \
             .broadcast_b(is_binaryc)                                        \
-            .Test(__VA_ARGS__);                                             \
+            .method(__VA_ARGS__);                                           \
       }                                                                     \
     }                                                                       \
   }
 
 #define XNN_TEST_BINARY_A_SCALE(ukernel, arch_flags, batch_tile, is_binaryc, \
-                                datatype, ...)                               \
+                                datatype, method, ...)                       \
   TEST(ukernel, a_scale) {                                                   \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                    \
     const size_t batch_scale = get_batch_scale<datatype>();                  \
@@ -397,13 +466,13 @@ class VBinaryMicrokernelTester {
             .batch_size(batch_size)                                          \
             .a_scale(a_scale)                                                \
             .broadcast_b(is_binaryc)                                         \
-            .Test(__VA_ARGS__);                                              \
+            .method(__VA_ARGS__);                                            \
       }                                                                      \
     }                                                                        \
   }
 
 #define XNN_TEST_BINARY_B_SCALE(ukernel, arch_flags, batch_tile, is_binaryc, \
-                                datatype, ...)                               \
+                                datatype, method, ...)                       \
   TEST(ukernel, b_scale) {                                                   \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                    \
     const size_t batch_scale = get_batch_scale<datatype>();                  \
@@ -414,13 +483,13 @@ class VBinaryMicrokernelTester {
             .batch_size(batch_size)                                          \
             .b_scale(b_scale)                                                \
             .broadcast_b(is_binaryc)                                         \
-            .Test(__VA_ARGS__);                                              \
+            .method(__VA_ARGS__);                                            \
       }                                                                      \
     }                                                                        \
   }
 
 #define XNN_TEST_BINARY_Y_SCALE(ukernel, arch_flags, batch_tile, is_binaryc, \
-                                datatype, ...)                               \
+                                datatype, method, ...)                       \
   TEST(ukernel, y_scale) {                                                   \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                    \
     const size_t batch_scale = get_batch_scale<datatype>();                  \
@@ -431,13 +500,13 @@ class VBinaryMicrokernelTester {
             .batch_size(batch_size)                                          \
             .y_scale(y_scale)                                                \
             .broadcast_b(is_binaryc)                                         \
-            .Test(__VA_ARGS__);                                              \
+            .method(__VA_ARGS__);                                            \
       }                                                                      \
     }                                                                        \
   }
 
 #define XNN_TEST_BINARY_QMIN(ukernel, arch_flags, batch_tile, is_binaryc,   \
-                             datatype, ...)                                 \
+                             datatype, method, ...)                         \
   TEST(ukernel, qmin) {                                                     \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                   \
     const size_t batch_scale = get_batch_scale<datatype>();                 \
@@ -447,12 +516,12 @@ class VBinaryMicrokernelTester {
           .batch_size(batch_size)                                           \
           .qmin(128)                                                        \
           .broadcast_b(is_binaryc)                                          \
-          .Test(__VA_ARGS__);                                               \
+          .method(__VA_ARGS__);                                             \
     }                                                                       \
   }
 
 #define XNN_TEST_BINARY_QMAX(ukernel, arch_flags, batch_tile, is_binaryc,   \
-                             datatype, ...)                                 \
+                             datatype, method, ...)                         \
   TEST(ukernel, qmax) {                                                     \
     TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                   \
     const size_t batch_scale = get_batch_scale<datatype>();                 \
@@ -462,7 +531,7 @@ class VBinaryMicrokernelTester {
           .batch_size(batch_size)                                           \
           .qmax(128)                                                        \
           .broadcast_b(is_binaryc)                                          \
-          .Test(__VA_ARGS__);                                               \
+          .method(__VA_ARGS__);                                             \
     }                                                                       \
   }
 
