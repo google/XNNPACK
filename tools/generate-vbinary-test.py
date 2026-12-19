@@ -143,7 +143,7 @@ def main(args):
     broadcast_b = True
   op_type = OP_TYPES[op]
 
-  test_args = ["ukernel"]
+  test_args = [f"Test_{datatype.upper()}", "ukernel"]
   if tester in ["VBinaryMicrokernelTester"]:
     if datatype in ["qs8", "qu8"] and op in ["vprelu", "vpreluc", "vrpreluc"]:
       op_type = "Prelu" if op in ["vprelu", "vpreluc"] else "RPrelu"
