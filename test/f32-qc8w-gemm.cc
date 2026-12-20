@@ -296,7 +296,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_1x8__wasmsimd_loadsplat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -315,7 +315,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_1x8__wasmsimd_splat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -334,7 +334,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_1x8s4__wasmsimd,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -353,7 +353,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_3x8__wasmsimd_loadsplat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -372,7 +372,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_3x8__wasmsimd_splat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -391,7 +391,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_3x8s4__wasmsimd,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -410,7 +410,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_4x2c4__wasmsimd,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -429,7 +429,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_4x8__wasmsimd_loadsplat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -448,7 +448,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_4x8__wasmsimd_splat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -467,7 +467,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_4x8s4__wasmsimd,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -486,7 +486,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_5x8__wasmsimd_loadsplat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -505,7 +505,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_5x8__wasmsimd_splat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -524,7 +524,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_5x8s4__wasmsimd,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -543,7 +543,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_6x8__wasmsimd_loadsplat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -562,7 +562,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_6x8__wasmsimd_splat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -581,7 +581,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_6x8s4__wasmsimd,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -603,7 +603,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_1x8__wasmrelaxedsimd_fma_loadsplat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -622,7 +622,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_1x8__wasmrelaxedsimd_fma_splat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -641,7 +641,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_1x8s4__wasmrelaxedsimd_fma,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -660,7 +660,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_3x8__wasmrelaxedsimd_fma_loadsplat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -679,7 +679,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_3x8__wasmrelaxedsimd_fma_splat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -698,7 +698,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_3x8s4__wasmrelaxedsimd_fma,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -717,7 +717,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_4x2c4__wasmrelaxedsimd_fma,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -736,7 +736,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_4x8__wasmrelaxedsimd_fma_loadsplat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -755,7 +755,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_4x8__wasmrelaxedsimd_fma_splat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -774,7 +774,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_4x8s4__wasmrelaxedsimd_fma,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -793,7 +793,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_5x8__wasmrelaxedsimd_fma_loadsplat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -812,7 +812,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_5x8__wasmrelaxedsimd_fma_splat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -831,7 +831,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_5x8s4__wasmrelaxedsimd_fma,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -850,7 +850,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_6x8__wasmrelaxedsimd_fma_loadsplat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -869,7 +869,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_6x8__wasmrelaxedsimd_fma_splat,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -888,7 +888,7 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_F32QC8W(
                 xnn_f32_qc8w_gemm_ukernel_6x8s4__wasmrelaxedsimd_fma,
                 xnn_pack_f32_qs8w_gemm_goi_w);
           },
@@ -909,7 +909,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/1,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_F32QC8W(
               xnn_f32_qc8w_gemm_ukernel_1x4__scalar,
               xnn_pack_f32_qs8w_gemm_goi_w);
         },
@@ -929,7 +929,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/1,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_F32QC8W(
               xnn_f32_qc8w_gemm_ukernel_2x4__scalar,
               xnn_pack_f32_qs8w_gemm_goi_w);
         },
@@ -949,7 +949,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/1,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_F32QC8W(
               xnn_f32_qc8w_gemm_ukernel_4x2__scalar,
               xnn_pack_f32_qs8w_gemm_goi_w);
         },
@@ -969,7 +969,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/1,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_F32QC8W(
               xnn_f32_qc8w_gemm_ukernel_4x4__scalar,
               xnn_pack_f32_qs8w_gemm_goi_w);
         },

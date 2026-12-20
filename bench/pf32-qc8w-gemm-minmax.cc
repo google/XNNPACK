@@ -29,7 +29,7 @@ namespace {
 
 #if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
   static void pf32_qc8w_gemm_minmax_ukernel_1x32__sme2(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_PF32QC8W(
         state,
         xnn_pf32_qc8w_gemm_minmax_ukernel_1x32__sme2,
         xnn_init_f32_minmax_scalar_params,
@@ -72,7 +72,7 @@ namespace {
   BENCHMARK_GEMM(pf32_qc8w_gemm_minmax_ukernel_1x32__sme2)
 
   static void pf32_qc8w_gemm_minmax_ukernel_32x32__sme2(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_PF32QC8W(
         state,
         xnn_pf32_qc8w_gemm_minmax_ukernel_32x32__sme2,
         xnn_init_f32_minmax_scalar_params,
@@ -118,7 +118,7 @@ namespace {
 
 #if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
   static void pf32_qc8w_gemm_minmax_ukernel_1x32__sme(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_PF32QC8W(
         state,
         xnn_pf32_qc8w_gemm_minmax_ukernel_1x32__sme,
         xnn_init_f32_minmax_scalar_params,
@@ -161,7 +161,7 @@ namespace {
   BENCHMARK_GEMM(pf32_qc8w_gemm_minmax_ukernel_1x32__sme)
 
   static void pf32_qc8w_gemm_minmax_ukernel_32x32__sme(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_PF32QC8W(
         state,
         xnn_pf32_qc8w_gemm_minmax_ukernel_32x32__sme,
         xnn_init_f32_minmax_scalar_params,

@@ -342,7 +342,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/4,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_QD8F32QC2W(
               xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x1__scalar,
               xnn_init_f32_minmax_scalar_params,
               xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -363,7 +363,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/4,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_QD8F32QC2W(
               xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x2__scalar,
               xnn_init_f32_minmax_scalar_params,
               xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -384,7 +384,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/4,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_QD8F32QC2W(
               xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x4__scalar,
               xnn_init_f32_minmax_scalar_params,
               xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -405,7 +405,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/4,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_QD8F32QC2W(
               xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x8__scalar,
               xnn_init_f32_minmax_scalar_params,
               xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -426,7 +426,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/4,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_QD8F32QC2W(
               xnn_qd8_f32_qc2w_gemm_minmax_ukernel_2x2__scalar,
               xnn_init_f32_minmax_scalar_params,
               xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -447,7 +447,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/4,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_QD8F32QC2W(
               xnn_qd8_f32_qc2w_gemm_minmax_ukernel_2x4__scalar,
               xnn_init_f32_minmax_scalar_params,
               xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -468,7 +468,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/4,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_QD8F32QC2W(
               xnn_qd8_f32_qc2w_gemm_minmax_ukernel_2x8__scalar,
               xnn_init_f32_minmax_scalar_params,
               xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -489,7 +489,7 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/4,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(
+          tester.Test_QD8F32QC2W(
               xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x4__scalar,
               xnn_init_f32_minmax_scalar_params,
               xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -511,7 +511,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x8c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -531,7 +531,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_2x8c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -551,7 +551,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_3x8c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -571,7 +571,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x8c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -591,7 +591,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x8c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -611,7 +611,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_6x8c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -631,7 +631,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x8c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -651,7 +651,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x8c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -671,7 +671,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -691,7 +691,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_2x16c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -711,7 +711,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_3x16c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -731,7 +731,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x16c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -751,7 +751,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x16c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -771,7 +771,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_6x16c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -791,7 +791,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x16c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -811,7 +811,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x16c4__neondot,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -834,7 +834,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x8c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -854,7 +854,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_2x8c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -874,7 +874,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_3x8c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -894,7 +894,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x8c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -914,7 +914,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x8c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -934,7 +934,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_6x8c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -954,7 +954,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x8c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -974,7 +974,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x8c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -994,7 +994,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1014,7 +1014,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_2x16c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1034,7 +1034,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_3x16c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1054,7 +1054,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x16c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1074,7 +1074,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x16c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1094,7 +1094,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_6x16c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1114,7 +1114,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x16c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1134,7 +1134,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x16c8__neoni8mm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1157,7 +1157,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x8c8__avx2_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1177,7 +1177,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_2x8c8__avx2_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1197,7 +1197,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_3x8c8__avx2_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1217,7 +1217,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x8c8__avx2_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1237,7 +1237,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x8c8__avx2_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1257,7 +1257,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_6x8c8__avx2_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1277,7 +1277,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x8c8__avx2_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1297,7 +1297,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x8c8__avx2_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1320,7 +1320,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x8c8__avxvnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1340,7 +1340,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_2x8c8__avxvnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1360,7 +1360,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_3x8c8__avxvnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1380,7 +1380,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x8c8__avxvnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1400,7 +1400,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x8c8__avxvnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1420,7 +1420,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_6x8c8__avxvnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1440,7 +1440,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x8c8__avxvnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1460,7 +1460,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x8c8__avxvnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1483,7 +1483,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x4c8__ssse3_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1503,7 +1503,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x4c8__ssse3_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1526,7 +1526,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x4c8__avx_madd_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1546,7 +1546,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x4c8__avx_madd_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1569,7 +1569,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512skx_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1589,7 +1589,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x16c8__avx512skx_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1609,7 +1609,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x16c8__avx512skx_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1629,7 +1629,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x16c8__avx512skx_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1649,7 +1649,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_9x16c8__avx512skx_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1669,7 +1669,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_10x16c8__avx512skx_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1689,7 +1689,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_12x16c8__avx512skx_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1709,7 +1709,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_14x16c8__avx512skx_madd,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1729,7 +1729,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512skx_madd_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1749,7 +1749,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x16c8__avx512skx_madd_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1769,7 +1769,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x16c8__avx512skx_madd_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1789,7 +1789,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x16c8__avx512skx_madd_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1809,7 +1809,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_9x16c8__avx512skx_madd_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1829,7 +1829,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_10x16c8__avx512skx_madd_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1849,7 +1849,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_12x16c8__avx512skx_madd_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1869,7 +1869,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_14x16c8__avx512skx_madd_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1892,7 +1892,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512vnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1912,7 +1912,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x16c8__avx512vnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1932,7 +1932,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x16c8__avx512vnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1952,7 +1952,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x16c8__avx512vnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1972,7 +1972,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_9x16c8__avx512vnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -1992,7 +1992,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_10x16c8__avx512vnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2012,7 +2012,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_12x16c8__avx512vnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2032,7 +2032,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_14x16c8__avx512vnni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2052,7 +2052,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512vnni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2072,7 +2072,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x16c8__avx512vnni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2092,7 +2092,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x16c8__avx512vnni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2112,7 +2112,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x16c8__avx512vnni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2132,7 +2132,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_9x16c8__avx512vnni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2152,7 +2152,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_10x16c8__avx512vnni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2172,7 +2172,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_12x16c8__avx512vnni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2192,7 +2192,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_14x16c8__avx512vnni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2212,7 +2212,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x64c4__avx512vnni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2235,7 +2235,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512vnnigfni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2255,7 +2255,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x16c8__avx512vnnigfni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2275,7 +2275,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x16c8__avx512vnnigfni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2295,7 +2295,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x16c8__avx512vnnigfni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2315,7 +2315,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_9x16c8__avx512vnnigfni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2335,7 +2335,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_10x16c8__avx512vnnigfni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2355,7 +2355,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_12x16c8__avx512vnnigfni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2375,7 +2375,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_14x16c8__avx512vnnigfni,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2395,7 +2395,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512vnnigfni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2415,7 +2415,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_5x16c8__avx512vnnigfni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2435,7 +2435,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_7x16c8__avx512vnnigfni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2455,7 +2455,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_8x16c8__avx512vnnigfni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2475,7 +2475,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_9x16c8__avx512vnnigfni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2495,7 +2495,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_10x16c8__avx512vnnigfni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2515,7 +2515,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_12x16c8__avx512vnnigfni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2535,7 +2535,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_14x16c8__avx512vnnigfni_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2558,7 +2558,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x64c4__avx512amx,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2578,7 +2578,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_16x64c4__avx512amx,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2598,7 +2598,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_16x64c4__avx512amx_prfm,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2621,7 +2621,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x128c4__hvx,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);
@@ -2641,7 +2641,7 @@ INSTANTIATE_TEST_SUITE_P(
           /*unsigned_inputs=*/false,
           /*planes=*/4,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(
+            tester.Test_QD8F32QC2W(
                 xnn_qd8_f32_qc2w_gemm_minmax_ukernel_4x128c4__hvx,
                 xnn_init_f32_minmax_scalar_params,
                 xnn_pack_qd8_qc2w_gemm_goi_w);

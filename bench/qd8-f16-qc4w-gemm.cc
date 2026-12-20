@@ -29,7 +29,7 @@ namespace {
 
 #if XNN_ENABLE_ARM_I8MM && XNN_ARCH_ARM64
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -41,7 +41,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -53,7 +53,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x16c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x32c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x32c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -65,7 +65,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x32c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -77,7 +77,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x16c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x16c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -89,7 +89,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x16c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x32c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x32c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -101,7 +101,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x32c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -113,7 +113,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x16c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x16c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -125,7 +125,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x16c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x32c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x32c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -137,7 +137,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x32c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -149,7 +149,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x16c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x16c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -161,7 +161,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x16c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x32c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x32c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -173,7 +173,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x32c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -185,7 +185,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x16c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x16c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -197,7 +197,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x16c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x32c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x32c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -209,7 +209,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x32c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -221,7 +221,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x16c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x16c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -233,7 +233,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x16c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x32c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x32c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -245,7 +245,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x32c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -257,7 +257,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x16c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x16c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -269,7 +269,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x16c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x32c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x32c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -281,7 +281,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x32c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -293,7 +293,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -305,7 +305,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x16c8__neoni8mm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x32c8__neoni8mm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x32c8__neoni8mm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -320,7 +320,7 @@ namespace {
 
 #if XNN_ENABLE_AVX256VNNIGFNI && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnnigfni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnnigfni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -332,7 +332,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnnigfni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnnigfni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnnigfni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -344,7 +344,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnnigfni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnnigfni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnnigfni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -356,7 +356,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnnigfni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnnigfni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnnigfni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -368,7 +368,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnnigfni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnnigfni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnnigfni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -380,7 +380,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnnigfni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnnigfni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnnigfni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -392,7 +392,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnnigfni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnnigfni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnnigfni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -404,7 +404,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnnigfni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256vnnigfni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256vnnigfni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -416,7 +416,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256vnnigfni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnnigfni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnnigfni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -428,7 +428,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnnigfni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnnigfni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnnigfni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -440,7 +440,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnnigfni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnnigfni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnnigfni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -452,7 +452,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnnigfni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnnigfni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnnigfni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -464,7 +464,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnnigfni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnnigfni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnnigfni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -476,7 +476,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnnigfni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnnigfni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnnigfni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -488,7 +488,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnnigfni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnnigfni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnnigfni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -500,7 +500,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnnigfni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256vnnigfni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256vnnigfni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -515,7 +515,7 @@ namespace {
 
 #if XNN_ENABLE_AVX256VNNI && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -527,7 +527,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -539,7 +539,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -551,7 +551,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -563,7 +563,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -575,7 +575,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -587,7 +587,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -599,7 +599,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256vnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256vnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -611,7 +611,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256vnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -623,7 +623,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256vnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -635,7 +635,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256vnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -647,7 +647,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256vnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -659,7 +659,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256vnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -671,7 +671,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256vnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -683,7 +683,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256vnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -695,7 +695,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256vnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256vnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256vnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -710,7 +710,7 @@ namespace {
 
 #if XNN_ENABLE_AVX256SKX && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256skx_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256skx_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -722,7 +722,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256skx_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256skx_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256skx_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -734,7 +734,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256skx_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256skx_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256skx_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -746,7 +746,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256skx_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256skx_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256skx_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -758,7 +758,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256skx_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256skx_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256skx_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -770,7 +770,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256skx_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256skx_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256skx_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -782,7 +782,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256skx_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256skx_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256skx_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -794,7 +794,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256skx_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256skx_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256skx_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -806,7 +806,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256skx_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256skx_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256skx_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -818,7 +818,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256skx_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256skx_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256skx_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -830,7 +830,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256skx_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256skx_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256skx_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -842,7 +842,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256skx_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256skx_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256skx_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -854,7 +854,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256skx_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256skx_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256skx_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -866,7 +866,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_9x8c8__avx256skx_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256skx_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256skx_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -878,7 +878,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_10x8c8__avx256skx_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256skx_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256skx_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -890,7 +890,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_12x8c8__avx256skx_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256skx_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256skx_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -902,7 +902,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_14x8c8__avx256skx_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256skx(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256skx,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -914,7 +914,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx256skx)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx256skx(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx256skx,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -926,7 +926,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx256skx)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx256skx(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx256skx,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -938,7 +938,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx256skx)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx256skx(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx256skx,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -950,7 +950,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx256skx)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256skx(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256skx,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -962,7 +962,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx256skx)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx256skx(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx256skx,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -974,7 +974,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx256skx)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256skx(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256skx,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -986,7 +986,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx256skx)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256skx(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx256skx,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1001,7 +1001,7 @@ namespace {
 
 #if XNN_ENABLE_AVXVNNI && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avxvnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avxvnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1013,7 +1013,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avxvnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avxvnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avxvnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1025,7 +1025,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avxvnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avxvnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avxvnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1037,7 +1037,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avxvnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avxvnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avxvnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1049,7 +1049,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avxvnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avxvnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avxvnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1061,7 +1061,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avxvnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avxvnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avxvnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1073,7 +1073,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avxvnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avxvnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avxvnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1085,7 +1085,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avxvnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avxvnni(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avxvnni,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1097,7 +1097,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avxvnni)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avxvnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avxvnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1109,7 +1109,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avxvnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avxvnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avxvnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1121,7 +1121,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avxvnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avxvnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avxvnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1133,7 +1133,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avxvnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avxvnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avxvnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1145,7 +1145,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avxvnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avxvnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avxvnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1157,7 +1157,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avxvnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avxvnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avxvnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1169,7 +1169,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avxvnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avxvnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avxvnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1181,7 +1181,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avxvnni_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avxvnni_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avxvnni_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1196,7 +1196,7 @@ namespace {
 
 #if XNN_ENABLE_AVX2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx2_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx2_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1208,7 +1208,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx2_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx2_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx2_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1220,7 +1220,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx2_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx2_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx2_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1232,7 +1232,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx2_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx2_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx2_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1244,7 +1244,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx2_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx2_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx2_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1256,7 +1256,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx2_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx2_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx2_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1268,7 +1268,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx2_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx2_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx2_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1280,7 +1280,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx2_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx2_madd(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx2_madd,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1292,7 +1292,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx2_madd)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx2_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx2_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1304,7 +1304,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx2_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx2_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx2_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1316,7 +1316,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx2_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx2_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx2_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1328,7 +1328,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx2_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx2_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx2_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1340,7 +1340,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx2_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx2_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx2_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1352,7 +1352,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx2_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx2_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx2_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1364,7 +1364,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx2_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx2_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx2_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1376,7 +1376,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx2_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx2_madd_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx2_madd_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1388,7 +1388,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx2_madd_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx2(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx2,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1400,7 +1400,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c8__avx2)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx2(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx2,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1412,7 +1412,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x8c8__avx2)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx2(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx2,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1424,7 +1424,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x8c8__avx2)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx2(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx2,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1436,7 +1436,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x8c8__avx2)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx2(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx2,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1448,7 +1448,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c8__avx2)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx2(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx2,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1460,7 +1460,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x8c8__avx2)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx2(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx2,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1472,7 +1472,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c8__avx2)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx2(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c8__avx2,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1487,7 +1487,7 @@ namespace {
 
 #if XNN_ENABLE_ARM_DOTPROD && XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x8c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x8c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1499,7 +1499,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x8c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x8c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x8c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1511,7 +1511,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x8c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x8c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x8c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1523,7 +1523,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x8c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x8c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x8c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1535,7 +1535,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x8c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x8c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x8c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1547,7 +1547,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x8c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x8c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x8c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1559,7 +1559,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x8c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x8c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x8c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1571,7 +1571,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x8c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x8c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x8c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1583,7 +1583,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_8x8c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x16c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x16c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1595,7 +1595,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x16c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x16c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x16c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1607,7 +1607,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x16c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x16c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x16c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1619,7 +1619,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x16c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x16c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x16c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1631,7 +1631,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x16c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_5x16c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_5x16c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1643,7 +1643,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_5x16c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x16c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x16c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1655,7 +1655,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x16c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x16c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x16c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1667,7 +1667,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_7x16c4__neondotfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_8x16c4__neondotfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_8x16c4__neondotfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1682,7 +1682,7 @@ namespace {
 
 #if XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x16__neonfp16arith_mlal_lane(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x16__neonfp16arith_mlal_lane,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1694,7 +1694,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x16__neonfp16arith_mlal_lane)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x16__neonfp16arith_mlal_lane_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x16__neonfp16arith_mlal_lane_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1706,7 +1706,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x16__neonfp16arith_mlal_lane_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x16__neonfp16arith_mlal_lane(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x16__neonfp16arith_mlal_lane,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1718,7 +1718,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x16__neonfp16arith_mlal_lane)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_2x16__neonfp16arith_mlal_lane_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_2x16__neonfp16arith_mlal_lane_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1730,7 +1730,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_2x16__neonfp16arith_mlal_lane_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x16__neonfp16arith_mlal_lane(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x16__neonfp16arith_mlal_lane,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1742,7 +1742,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x16__neonfp16arith_mlal_lane)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_3x16__neonfp16arith_mlal_lane_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_3x16__neonfp16arith_mlal_lane_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1754,7 +1754,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_3x16__neonfp16arith_mlal_lane_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x16__neonfp16arith_mlal_lane(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x16__neonfp16arith_mlal_lane,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1766,7 +1766,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x16__neonfp16arith_mlal_lane)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x16__neonfp16arith_mlal_lane_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x16__neonfp16arith_mlal_lane_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1778,7 +1778,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x16__neonfp16arith_mlal_lane_prfm)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x16__neonfp16arith_mlal_lane(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x16__neonfp16arith_mlal_lane,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1790,7 +1790,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_6x16__neonfp16arith_mlal_lane)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_6x16__neonfp16arith_mlal_lane_prfm(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_6x16__neonfp16arith_mlal_lane_prfm,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1805,7 +1805,7 @@ namespace {
 
 #if XNN_ENABLE_RISCV_FP16_VECTOR && XNN_ARCH_RISCV
   static void qd8_f16_qc4w_gemm_minmax_ukernel_1x2v__rvvfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_1x2v__rvvfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1817,7 +1817,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_1x2v__rvvfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_4x2v__rvvfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_4x2v__rvvfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
@@ -1829,7 +1829,7 @@ namespace {
   BENCHMARK_GEMM(qd8_f16_qc4w_gemm_minmax_ukernel_4x2v__rvvfp16arith)
 
   static void qd8_f16_qc4w_gemm_minmax_ukernel_7x2v__rvvfp16arith(benchmark::State& state) {
-    GEMMBenchmark(
+    GEMMBenchmark_QD8F16QC4W(
         state,
         xnn_qd8_f16_qc4w_gemm_minmax_ukernel_7x2v__rvvfp16arith,
         xnn_init_f16_qc4w_minmax_scalar_params,
