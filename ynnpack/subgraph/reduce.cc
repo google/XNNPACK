@@ -133,8 +133,12 @@ auto make_unary_reduce_impl(const ynn_node::reduce& op, reduce_kernel kernel) {
     }
 
     // Slice off the "channel" dimension if any.
-    slinky::index_t c_stride_m = c.dim(op.channel_dim).stride();
-    c.slice(op.channel_dim);
+    slinky::index_t c_stride_m = 0;
+    if (op.channel_dim != max_tensor_rank) {
+      assert(c.rank > 0);
+      c_stride_m = c.dim(c.rank - 1).stride();
+      c.slice(c.rank - 1);
+    }
 
     // Conceptually, a reduction is c = f(c, a) for all indices of a. We need to
     // do a few things to implement this:
@@ -828,6 +832,19 @@ void define_reduce(ynn_subgraph& subgraph, ynn_node& node,
     if (allow_in_place(input_c.id, output.id, *runtime.subgraph)) {
       attrs.allow_in_place = (1 << 1);
     }
+    {
+      int max_k_dim = -1;
+      for (size_t d = 0; d < op.k_dims.size(); ++d) {
+        if (op.k_dims[d]) max_k_dim = static_cast<int>(d);
+      }
+      const int in_batch_start = max_k_dim + 1;
+      const int out_batch_start =
+          op.keep_dims ? in_batch_start
+                       : in_batch_start - static_cast<int>(op.k_dims.count());
+      attrs.output_min_ranks = {out_batch_start,
+                                std::numeric_limits<int>::max()};
+      attrs.input_min_ranks = {in_batch_start, out_batch_start};
+    }
 
     // Schedule the computed reduction loops innermost. A reduction loop is
     // always serial, so leaving it outside the parallel pure loops re-enters
@@ -966,6 +983,19 @@ void define_multiply_reduce(ynn_subgraph& subgraph, ynn_node& node,
     attrs.name = node.to_string();
     if (allow_in_place(input_c.id, output.id, *runtime.subgraph)) {
       attrs.allow_in_place = (1 << 2);
+    }
+    {
+      int max_k_dim = -1;
+      for (size_t d = 0; d < op.k_dims.size(); ++d) {
+        if (op.k_dims[d]) max_k_dim = static_cast<int>(d);
+      }
+      const int in_batch_start = max_k_dim + 1;
+      const int out_batch_start =
+          op.keep_dims ? in_batch_start
+                       : in_batch_start - static_cast<int>(op.k_dims.count());
+      attrs.output_min_ranks = {out_batch_start,
+                                std::numeric_limits<int>::max()};
+      attrs.input_min_ranks = {in_batch_start, in_batch_start, out_batch_start};
     }
 
     const slinky::index_t min_reduction_elems =
