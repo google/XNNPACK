@@ -13,6 +13,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <random>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -54,8 +56,19 @@ class VCMulMicrokernelTester {
 
   size_t iterations() const { return this->iterations_; }
 
-  void Test(xnn_f16_vbinary_ukernel_fn vcmul,
-            xnn_init_f16_default_params_fn init_params = nullptr) const {
+  template <typename T, typename... Args>
+  void Test(Args&&... args) const {
+    if constexpr (std::is_same_v<T, xnn_float16>) {
+      Test_F16(std::forward<Args>(args)...);
+    } else if constexpr (std::is_same_v<T, float>) {
+      Test_F32(std::forward<Args>(args)...);
+    } else {
+      static_assert(!std::is_same_v<T, T>, "Unsupported datatype");
+    }
+  }
+
+  void Test_F16(xnn_f16_vbinary_ukernel_fn vcmul,
+                xnn_init_f16_default_params_fn init_params = nullptr) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32rdist(1.0f, 10.0f);
     std::uniform_real_distribution<float> f32idist(0.01f, 0.1f);
@@ -111,8 +124,8 @@ class VCMulMicrokernelTester {
     }
   }
 
-  void Test(xnn_f32_vbinary_ukernel_fn vcmul,
-            xnn_init_f32_default_params_fn init_params = nullptr) const {
+  void Test_F32(xnn_f32_vbinary_ukernel_fn vcmul,
+                xnn_init_f32_default_params_fn init_params = nullptr) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32rdist(1.0f, 10.0f);
     std::uniform_real_distribution<float> f32idist(0.01f, 0.1f);
@@ -181,7 +194,7 @@ class VCMulMicrokernelTester {
     const size_t batch_scale = get_batch_scale<datatype>();                   \
     VCMulMicrokernelTester()                                                  \
         .batch_size(batch_tile * batch_scale)                                 \
-        .Test(__VA_ARGS__);                                                   \
+        .Test<datatype>(__VA_ARGS__);                                         \
   }
 
 #define XNN_TEST_BINARY_BATCH_DIV(ukernel, arch_flags, batch_tile, is_binaryc, \
@@ -193,7 +206,9 @@ class VCMulMicrokernelTester {
     for (size_t batch_size = batch_tile * batch_scale * 2;                     \
          batch_size < batch_tile * batch_scale * 10;                           \
          batch_size += batch_tile * batch_scale) {                             \
-      VCMulMicrokernelTester().batch_size(batch_size).Test(__VA_ARGS__);       \
+      VCMulMicrokernelTester()                                                 \
+          .batch_size(batch_size)                                              \
+          .Test<datatype>(__VA_ARGS__);                                        \
     }                                                                          \
   }
 #define XNN_TEST_BINARY_BATCH_LT(ukernel, arch_flags, batch_tile, is_binaryc, \
@@ -204,7 +219,9 @@ class VCMulMicrokernelTester {
     if (batch_tile == 1 && batch_scale == 1) return;                          \
     for (size_t batch_size = batch_scale;                                     \
          batch_size < batch_tile * batch_scale; batch_size++) {               \
-      VCMulMicrokernelTester().batch_size(batch_size).Test(__VA_ARGS__);      \
+      VCMulMicrokernelTester()                                                \
+          .batch_size(batch_size)                                             \
+          .Test<datatype>(__VA_ARGS__);                                       \
     }                                                                         \
   }
 
@@ -217,7 +234,9 @@ class VCMulMicrokernelTester {
     const size_t batch_step = batch_scale == 1 ? 1 : batch_tile * 2;          \
     for (size_t batch_size = batch_tile + 1; batch_size < batch_end;          \
          batch_size += batch_step) {                                          \
-      VCMulMicrokernelTester().batch_size(batch_size).Test(__VA_ARGS__);      \
+      VCMulMicrokernelTester()                                                \
+          .batch_size(batch_size)                                             \
+          .Test<datatype>(__VA_ARGS__);                                       \
     }                                                                         \
   }
 
@@ -231,7 +250,7 @@ class VCMulMicrokernelTester {
       VCMulMicrokernelTester()                                                 \
           .batch_size(batch_size)                                              \
           .inplace_a(true)                                                     \
-          .Test(__VA_ARGS__);                                                  \
+          .Test<datatype>(__VA_ARGS__);                                        \
     }                                                                          \
   }
 
@@ -245,7 +264,7 @@ class VCMulMicrokernelTester {
       VCMulMicrokernelTester()                                                 \
           .batch_size(batch_size)                                              \
           .inplace_b(true)                                                     \
-          .Test(__VA_ARGS__);                                                  \
+          .Test<datatype>(__VA_ARGS__);                                        \
     }                                                                          \
   }
 
@@ -260,7 +279,7 @@ class VCMulMicrokernelTester {
           .batch_size(batch_size)                                           \
           .inplace_a(true)                                                  \
           .inplace_b(true)                                                  \
-          .Test(__VA_ARGS__);                                               \
+          .Test<datatype>(__VA_ARGS__);                                     \
     }                                                                       \
   }
 
