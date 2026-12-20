@@ -27,16 +27,22 @@ $PARAMS = {"LINEAR": "struct xnn_f32_default_params", "RELU": "struct xnn_f32_re
 void xnn_f32_dwconv${ACTIVATION_SUFFIX}_ukernel_${KERNEL_TILE}p${CHANNEL_TILE}c__${ISA}${ARCH_SUFFIX}${"" if ACCUMULATORS == 1 else "_acc%d" % ACCUMULATORS}(
     size_t channels,
     size_t output_width,
-    const float** input,
-    const float* weights,
-    float* output,
+    const void** input_ptr,
+    const void* weights_ptr,
+    void* output_ptr,
     intptr_t input_stride,
     size_t output_increment,
     size_t input_offset,
     size_t input_pixel_stride,
-    const float* zero,
-    const ${PARAMS}* restrict params) XNN_OOB_READS
+    const void* zero_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const float** input = (const float**) input_ptr;
+  const float* weights = (const float*) weights_ptr;
+  float* output = (float*) output_ptr;
+  const float* zero = (const float*) zero_ptr;
+  const ${PARAMS}* params = (const ${PARAMS}*) params_ptr;
+  (void) params;
   assert(channels != 0);
   assert(output_width != 0);
 

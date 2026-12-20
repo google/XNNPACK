@@ -130,7 +130,8 @@ static void bench_impl(uint64_t arch_flags, benchmark::State& state,
 
     for (size_t y = 0; y < output_height; y++) {
       dwconv(channels, output_width,
-             i.data() + buffer_index * i_elements + step_height * y,
+             reinterpret_cast<const void**>(
+                 i.data() + buffer_index * i_elements + step_height * y),
              w.data() + buffer_index * w_elements,
              c.data() + buffer_index * c_elements + y * output_width * channels,
              kernel_height * step_width * sizeof(void*), 0, 0, 0, z.data(),
