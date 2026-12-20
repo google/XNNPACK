@@ -8,6 +8,14 @@
 
 // clang-format off
 
+#if defined(__ASSEMBLER__) && defined(__aarch64__) && defined(_WIN32)
+// Windows ARM64 is excluded from the aarch64 defaults (CMakeLists.txt), so no
+// -march flags reach the integrated assembler there. Declare the full feature
+// union so the generated kernels assemble; kernels only emit written mnemonics,
+// and runtime dispatch still gates execution on detected CPU features.
+.arch armv8.2-a+fp16+dotprod+i8mm+bf16
+#endif
+
 #ifdef __wasm__
   .macro BEGIN_FUNCTION name
     .text
