@@ -39,13 +39,17 @@ void xnn_qs8_packw_gemm_goi_ukernel_x64c4__avx256vnni_prfm(
   size_t kr,
   size_t sr,
   size_t n_stride,
-  const int8_t* weights,
-  const int32_t* bias,
+  const void* weights_ptr,
+  const void* bias_ptr,
   const void* scale,
-  int8_t* packed_weights,
+  void* packed_weights_ptr,
   size_t extra_bytes,
-  const void* params)
+  const void* params_ptr)
 {
+  const int8_t* weights = (const int8_t*) weights_ptr;
+  const int32_t* bias = (const int32_t*) bias_ptr;
+  int8_t* packed_weights = (int8_t*) packed_weights_ptr;
+  const void* params = (const void*) params_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);
@@ -54,7 +58,7 @@ void xnn_qs8_packw_gemm_goi_ukernel_x64c4__avx256vnni_prfm(
   assert(sr == 1);
   assert(weights != NULL);
   assert(packed_weights != NULL);
-  assert(params != NULL);
+  assert(params_ptr != NULL);
 
   int8_t* out = (int8_t*) packed_weights;
   const int32_t* b = (const int32_t*) bias;

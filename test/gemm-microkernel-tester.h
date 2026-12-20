@@ -318,28 +318,6 @@ class GemmMicrokernelTester {
                        xnn_init_f32_qc4w_minmax_params_fn init_params,
                        xnn_pack_qs8_qc4w_gemm_fn pack) const;
 
-  void Test_QS8QC8W(xnn_qs8_qc8w_gemm_minmax_ukernel_fn gemm,
-                    xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
-                    xnn_qs8_packw_gemm_goi_ukernel_fn pack,
-                    xnn_qs8_requantize_fn requantize) const {
-    Test_QS8QC8W(gemm, init_params,
-                 reinterpret_cast<xnn_pack_qs8_gemm_fn>(pack), requantize);
-  }
-
-  void Test_QD8F16QC8W(xnn_qd8_f16_qc8w_gemm_ukernel_fn gemm,
-                       xnn_init_f16_minmax_params_fn init_params,
-                       xnn_qs8_packw_gemm_goi_ukernel_fn pack) const {
-    Test_QD8F16QC8W(gemm, init_params,
-                    reinterpret_cast<xnn_pack_qs8_gemm_fn>(pack));
-  }
-
-  void Test_QD8F32QC8W(xnn_qd8_f32_qc8w_gemm_ukernel_fn gemm,
-                       xnn_init_f32_minmax_params_fn init_params,
-                       xnn_qs8_packw_gemm_goi_ukernel_fn pack) const {
-    Test_QD8F32QC8W(gemm, init_params,
-                    reinterpret_cast<xnn_pack_qs8_gemm_fn>(pack));
-  }
-
   void Test_QD8F32QB4W(xnn_qd8_f32_qb4w_gemm_ukernel_fn gemm,
                        xnn_init_f32_qb4w_minmax_params_fn init_params,
                        xnn_pack_qs8_qb4w_gemm_fn pack) const;
@@ -389,13 +367,6 @@ class GemmMicrokernelTester {
   void Test_F32QC8W(xnn_f32_qc8w_gemm_minmax_ukernel_fn gemm_minmax,
                     xnn_init_f32_minmax_params_fn init_params,
                     xnn_pack_f32_qs8w_gemm_fn pack) const;
-
-  void Test_F32QC8W(xnn_f32_qc8w_gemm_minmax_ukernel_fn gemm_minmax,
-                    xnn_init_f32_minmax_params_fn init_params,
-                    xnn_x8_packw_gemm_goi_ukernel_fn pack) const {
-    Test_F32QC8W(gemm_minmax, init_params,
-                 reinterpret_cast<xnn_pack_f32_qs8w_gemm_fn>(pack));
-  }
 
   void Test_F32(xnn_f32_igemm_ukernel_fn igemm,
                 xnn_pack_f32_igemm_fn pack) const;

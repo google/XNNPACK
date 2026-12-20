@@ -140,13 +140,16 @@ void xnn_qd8_qc2w_packw_gemm_goi_ukernel_x8c4__neon_prfm(
   size_t kr,
   size_t sr,
   size_t n_stride,
-  const uint8_t* weights,
-  const int32_t* bias,
-  const float* scale,
+  const void* weights_ptr,
+  const void* bias_ptr,
+  const void* scale,
   void* packed_weights,
   size_t extra_bytes,
-  const struct xnn_qd8_qc2w_packing_params* params)
+  const void* params_ptr)
 {
+  const uint8_t* weights = (const uint8_t*) weights_ptr;
+  const int32_t* bias = (const int32_t*) bias_ptr;
+  const struct xnn_qd8_qc2w_packing_params* params = (const struct xnn_qd8_qc2w_packing_params*) params_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);

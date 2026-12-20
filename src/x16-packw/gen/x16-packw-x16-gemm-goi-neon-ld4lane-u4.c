@@ -25,13 +25,16 @@ void xnn_x16_packw_gemm_goi_ukernel_x16__neon_ld4lane_u4(
   size_t kr,
   size_t sr,
   size_t n_stride,
-  const uint16_t* weights,
-  const uint16_t* bias,
+  const void* weights_ptr,
+  const void* bias_ptr,
   const void* scale,
-  uint16_t* packed_weights,
+  void* packed_weights_ptr,
   size_t extra_bytes,
   const void* params)
 {
+  const uint16_t* weights = (const uint16_t*) weights_ptr;
+  const uint16_t* bias = (const uint16_t*) bias_ptr;
+  uint16_t* packed_weights = (uint16_t*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);
