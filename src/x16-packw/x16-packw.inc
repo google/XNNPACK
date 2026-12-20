@@ -70,3 +70,8 @@ XNN_GIO_UKERNEL(xnn_arch_x86_avx512skx, xnn_x16_packw_gemm_gio_ukernel_x32c2__av
 XNN_GIO_UKERNEL(xnn_arch_x86_avx512skx, xnn_x16_packw_gemm_gio_ukernel_x64c2__avx512skx_u2, 64, 2, 1, 2, 1)
 XNN_GIO_UKERNEL(xnn_arch_x86_avx512skx, xnn_x16_packw_gemm_gio_ukernel_x64c2__avx512skx_u2_prfm, 64, 2, 1, 2, 1)
 #endif  // XNN_ENABLE_AVX512SKX && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+
+#if XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+XNN_UKERNEL(xnn_arch_hvx, xnn_x16_packw_gemm_goi_ukernel_x64c2__hvx, 64, 2, 1, 2, 1)
+XNN_GIO_UKERNEL(xnn_arch_hvx, xnn_x16_packw_gemm_gio_ukernel_x64c2__hvx, 64, 2, 1, 2, 1)
+#endif  // XNN_ARCH_HEXAGON && XNN_ENABLE_HVX

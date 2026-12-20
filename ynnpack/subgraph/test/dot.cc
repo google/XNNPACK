@@ -995,6 +995,78 @@ TEST_P(Dot, BroadcastAM) {
   });
 }
 
+// Test a dot that is large enough for us to promote its operands to wider
+// types, if the cost models estimate that makes the dot faster on this target.
+template <typename A, typename B, typename C>
+void TestPromoteOperands(A, B, C) {
+  ReplicableRandomDevice rng;
+
+  const float max_abs_value = 10.0f;
+  const std::vector<size_t> a_shape = {1024, 256};
+  const std::vector<size_t> b_shape = {256, 1024};
+  const std::vector<size_t> c_shape = {1024, 1024};
+
+  Tensor<A> a(a_shape);
+  Tensor<B> b(b_shape);
+  fill_random(a.data(), a.size(), rng, -max_abs_value, max_abs_value);
+  fill_random(b.data(), b.size(), rng, -max_abs_value, max_abs_value);
+
+  TestScheduler scheduler(3);
+
+  for (bool static_b : {false, true}) {
+    for (bool transpose_b : {false, true}) {
+      // `Tensor::transpose` doesn't support type_element_count != 1.
+      if (transpose_b && type_element_count(type_of<B>()) != 1) continue;
+      Tensor<B> b_input = transpose_b ? b.transpose({1, 0}).deep_copy() : b;
+
+      SubgraphBuilder subgraph(3);
+      const uint32_t a_id = 0;
+      const uint32_t b_id = 1;
+      const uint32_t output_id = 2;
+      subgraph.AddInput(type_of<A>(), a_shape, a_id)
+          .AddOutput(type_of<C>(), c_shape, output_id);
+      if (static_b) {
+        subgraph.AddTensor(b_input, b_id);
+      } else {
+        subgraph.AddInput(type_of<B>(), b_input.shape(), b_id);
+      }
+
+      uint32_t b_tr_id = b_id;
+      if (transpose_b) {
+        b_tr_id = YNN_INVALID_VALUE_ID;
+        subgraph.AddTensor(type_of<B>(), b_shape.size(), b_tr_id);
+        subgraph.AddTranspose({1, 0}, b_id, b_tr_id);
+      }
+      subgraph.AddDot(/*num_k_dims=*/1, a_id, b_tr_id, YNN_INVALID_VALUE_ID,
+                      output_id);
+
+      Runtime runtime(subgraph.GetSubgraph(), &scheduler);
+      ASSERT_EQ(runtime.Status(), ynn_status_success);
+
+      Tensor<C> c(c_shape);
+      runtime.SetupExternalTensor(a.data(), a_id);
+      if (!static_b) {
+        runtime.SetupExternalTensor(b_input.data(), b_id);
+      }
+      runtime.SetupExternalTensor(c.data(), output_id)
+          .ReshapeRuntime()
+          .InvokeRuntime();
+      ASSERT_EQ(runtime.Status(), ynn_status_success);
+
+      Tensor<C> expected(c_shape);
+      expected.fill(static_cast<C>(0));
+      VerifyDotResults(a, b, c, expected, /*batch_dims=*/{}, a_shape, b_shape,
+                       /*num_k_dims=*/1, max_abs_value);
+    }
+  }
+}
+
+TEST_P(Dot, PromoteOperands) {
+  SwitchThreeTypes(GetParam(), [&](auto a_type, auto b_type, auto c_type) {
+    TestPromoteOperands(a_type, b_type, c_type);
+  });
+}
+
 multi_type dot_types[] = {
 #ifdef YNN_ENABLE_FP64
     multi_type::fp64,

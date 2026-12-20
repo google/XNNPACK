@@ -90,7 +90,7 @@ void xnn_f32_ppmm_minmax_ukernel_${MR}x${LMUL}v__rvv(
       vacc${M} = __riscv_vfmin_vf_f32m${LMUL}(vacc${M}, vmax, vl);
 
     // Store results.
-    $for M in range(MR):
+    $for M in reversed(range(MR)):
       __riscv_vse32_v_f32m${LMUL}(c${M}, vacc${M}, vl);
       c${M} = (float*) ((uintptr_t) c${M} + cn_stride);
 

@@ -21,7 +21,7 @@ XNN_INIT_ONCE_GUARD(x32_unpool);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_UNPOOL_UKERNEL(ukernel) \
-  (xnn_unpool_ukernel_fn) ukernel;       \
+  ukernel;       \
   xnn_log_info("Using unpool microkernel '%s'.", #ukernel);
 
 static void init_x32_unpool_config(void) {

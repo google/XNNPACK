@@ -20,13 +20,15 @@
 #include "src/xnnpack/transpose.h"
 
 void xnn_x32_transposec_ukernel__8x8_reuse_mov_avx(
-    const uint32_t* input,
-    uint32_t* output,
+    const void* input_ptr,
+    void* output_ptr,
     size_t input_stride,
     size_t output_stride,
     size_t block_width,
     size_t block_height) XNN_OOB_READS
 {
+  const uint32_t* input = (const uint32_t*) input_ptr;
+  uint32_t* output = (uint32_t*) output_ptr;
   static const int32_t mask_table[15] = {-1, -1, -1, -1, -1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0};
 
   assert(block_width == 1 || output_stride >= block_height * sizeof(float));

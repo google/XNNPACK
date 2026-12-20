@@ -20,12 +20,15 @@
 
 void xnn_f16_raddstoreexpminusmax_ukernel__neonfp16arith_rr2_p2_u32(
     size_t batch,
-    const xnn_float16* input,
-    const xnn_float16* max,
-    xnn_float16* output,
+    const void* input_ptr,
+    const void* max_ptr,
+    void* output_ptr,
     float* sum,
     const void* params) XNN_OOB_READS
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  const xnn_float16* max = (const xnn_float16*) max_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);

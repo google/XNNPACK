@@ -18,14 +18,18 @@
 void xnn_f32_spmm_minmax_ukernel_4x1__wasmsimd_x86_u2(
     size_t mc,
     size_t nc,
-    const float* input,
-    const float* weights,
+    const void* input_ptr,
+    const void* weights_ptr,
     const int32_t* widx_dmap,
     const uint32_t* nidx_nnzmap,
-    float* output,
+    void* output_ptr,
     size_t output_stride,
-    const struct xnn_f32_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const float* input = (const float*) input_ptr;
+  const float* weights = (const float*) weights_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(mc != 0);
   assert(mc % sizeof(float) == 0);
   assert(nc != 0);

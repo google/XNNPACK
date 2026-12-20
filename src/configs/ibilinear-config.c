@@ -28,7 +28,7 @@ XNN_INIT_ONCE_GUARD(u8_ibilinear);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_IBILINEAR_UKERNEL(ukernel) \
-  (xnn_ibilinear_ukernel_fn) ukernel;       \
+  ukernel;       \
   xnn_log_info("Using ibilinear microkernel '%s'.", #ukernel);
 
 static void init_f16_ibilinear_config(void) {
@@ -61,7 +61,7 @@ static void init_f16_ibilinear_config(void) {
   #endif
   f16_ibilinear_config.log2_data_element_size = XNN_LOG2_SIZEOF_FLOAT16;
   f16_ibilinear_config.log2_weight_element_size = XNN_LOG2_SIZEOF_FLOAT16;
-  f16_ibilinear_config.indirection_init = (xnn_indirection_init_resize_bilinear2d_hwc_fn) xnn_indirection_init_resize_bilinear2d_hwc_f16;
+  f16_ibilinear_config.indirection_init = xnn_indirection_init_resize_bilinear2d_hwc_f16;
 }
 
 static void init_f32_ibilinear_config(void) {
@@ -106,8 +106,7 @@ static void init_f32_ibilinear_config(void) {
   f32_ibilinear_config.pixel_tile = 1;
   f32_ibilinear_config.log2_data_element_size = XNN_LOG2_SIZEOF_FLOAT;
   f32_ibilinear_config.log2_weight_element_size = XNN_LOG2_SIZEOF_FLOAT;
-  f32_ibilinear_config.indirection_init =
-      (xnn_indirection_init_resize_bilinear2d_hwc_fn) xnn_indirection_init_resize_bilinear2d_hwc_f32;
+  f32_ibilinear_config.indirection_init = xnn_indirection_init_resize_bilinear2d_hwc_f32;
 }
 
 static void init_s8_ibilinear_config(void) {
@@ -147,8 +146,7 @@ static void init_s8_ibilinear_config(void) {
   s8_ibilinear_config.pixel_tile = 1;
   s8_ibilinear_config.log2_data_element_size = XNN_LOG2_SIZEOF_INT8_T;
   s8_ibilinear_config.log2_weight_element_size = XNN_LOG2_SIZEOF_INT16_T;
-  s8_ibilinear_config.indirection_init =
-      (xnn_indirection_init_resize_bilinear2d_hwc_fn) xnn_indirection_init_resize_bilinear2d_hwc_q11;
+  s8_ibilinear_config.indirection_init = xnn_indirection_init_resize_bilinear2d_hwc_q11;
 }
 
 static void init_u8_ibilinear_config(void) {
@@ -188,8 +186,7 @@ static void init_u8_ibilinear_config(void) {
   u8_ibilinear_config.pixel_tile = 1;
   u8_ibilinear_config.log2_data_element_size = XNN_LOG2_SIZEOF_UINT8_T;
   u8_ibilinear_config.log2_weight_element_size = XNN_LOG2_SIZEOF_INT16_T;
-  u8_ibilinear_config.indirection_init =
-      (xnn_indirection_init_resize_bilinear2d_hwc_fn) xnn_indirection_init_resize_bilinear2d_hwc_q11;
+  u8_ibilinear_config.indirection_init = xnn_indirection_init_resize_bilinear2d_hwc_q11;
 }
 
 const struct xnn_ibilinear_config* xnn_init_f16_ibilinear_config() {

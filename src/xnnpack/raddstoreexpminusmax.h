@@ -16,9 +16,9 @@
 extern "C" {
 #endif
 
-#define DECLARE_F16_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(fn_name)       \
-  XNN_INTERNAL void fn_name(size_t n, const xnn_float16* input,          \
-                            const xnn_float16* max, xnn_float16* output, \
+#define DECLARE_F16_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(fn_name)             \
+  XNN_INTERNAL void fn_name(size_t n, const void* input,                       \
+                            const void* max, void* output,                     \
                             float* sum, const void* params);
 
 DECLARE_F16_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(
@@ -108,9 +108,9 @@ DECLARE_F16_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(
 DECLARE_F16_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(
     xnn_f16_f32acc_raddstoreexpminusmax_ukernel__avx512f_rr1_p2_u64_acc4)
 
-#define DECLARE_F32_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(fn_name)          \
-  XNN_INTERNAL void fn_name(size_t n, const float* input, const float* max, \
-                            float* output, float* sum, const void* params);
+#define DECLARE_F32_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(fn_name)             \
+  XNN_INTERNAL void fn_name(size_t n, const void* input, const void* max,      \
+                            void* output, float* sum, const void* params);
 
 DECLARE_F32_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(
     xnn_f32_raddstoreexpminusmax_ukernel__neon_rr2_p5_u4)

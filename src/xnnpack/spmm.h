@@ -18,10 +18,10 @@ extern "C" {
 
 #define XNN_UKERNEL(arch_flags, ukernel, mr, nr, k_block, vector_tile,         \
                     pipelined, datatype, params_type, init_params)             \
-  XNN_INTERNAL void ukernel(size_t mc, size_t nc, const datatype* input,       \
-                            const datatype* weights, const int32_t* widx_dmap, \
-                            const uint32_t* nidx_nnzmap, datatype* output,     \
-                            size_t output_stride, const params_type* params);
+  XNN_INTERNAL void ukernel(size_t mc, size_t nc, const void* input,           \
+                            const void* weights, const int32_t* widx_dmap,     \
+                            const uint32_t* nidx_nnzmap, void* output,         \
+                            size_t output_stride, const void* params);
 #include "src/f16-spmm/f16-spmm-minmax.inc"
 #include "src/f32-spmm/f32-spmm-minmax.inc"
 #undef XNN_UKERNEL

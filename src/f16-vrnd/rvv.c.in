@@ -46,6 +46,7 @@ void xnn_f16_v${OP.lower()}_ukernel__rvvfp16arith_u${LMUL}v(
 
     vint16m${LMUL}_t x_rnd_i16v = __riscv_vfcvt_x(x_f16v, ${ROUND_MODE}, vl);
     vfloat16m${LMUL}_t out_f16v = __riscv_vfcvt_f(x_rnd_i16v, vl);
+    out_f16v = __riscv_vfsgnj(out_f16v, x_f16v, vl);
     out_f16v = __riscv_vmerge(out_f16v, x_f16v, mask_bv, vl);
     __riscv_vse16(output, out_f16v, vl); output += vl;
     batch -= vl;

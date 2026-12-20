@@ -20,17 +20,22 @@ $DATATYPE_SPEC = {"F32": "f32", "QC8": "f32_qc8w"}[DATATYPE]
 void xnn_${DATATYPE_SPEC}_spmm_minmax_ukernel_${MR}x${NR}__scalar${"_x" + str(UNROLL) if UNROLL > 1 else ""}(
     size_t mc,
     size_t nc,
-    const float* input,
+    const void* input_ptr,
     $if DATATYPE == "F32":
-      const float* weights,
+      const void* weights_ptr,
     $else:
       const void* weights,
     const int32_t* widx_dmap,
     const uint32_t* nidx_nnzmap,
-    float* output,
+    void* output_ptr,
     size_t output_stride,
-    const struct xnn_f32_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const float* input = (const float*) input_ptr;
+  $if DATATYPE == "F32":
+    const float* weights = (const float*) weights_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(mc != 0);
   assert(mc % sizeof(float) == 0);
   assert(nc != 0);

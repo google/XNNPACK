@@ -679,6 +679,9 @@ void xnn_value_copy(struct xnn_value* dst_value,
 void xnn_runtime_value_copy(struct xnn_runtime_value* dst_value,
                             const struct xnn_value* src_value);
 
+XNN_INTERNAL void xnn_init_silu_node(struct xnn_node* node, uint32_t input_id,
+                                     uint32_t output_id);
+
 void xnn_init_convert_node(struct xnn_node* node, uint32_t input_id,
                            uint32_t output_id, uint32_t flags);
 

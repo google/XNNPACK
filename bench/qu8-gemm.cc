@@ -128,20 +128,20 @@ static void GEMMBenchmark(benchmark::State& state,
 
 #ifdef BENCHMARK_GEMMLOWP
 struct GemmlowpOutputPipeline {
-  typedef gemmlowp::VectorMap<const int32_t, gemmlowp::VectorShape::Col>
-      ColVectorMap;
+  typedef gemmlowp::VectorMap<const int32_t, gemmlowp::VectorShape::Row>
+      RowVectorMap;
   typedef std::tuple<
-      gemmlowp::OutputStageBiasAddition<ColVectorMap>,
+      gemmlowp::OutputStageBiasAddition<RowVectorMap>,
       gemmlowp::OutputStageQuantizeDownInt32ToUint8ScaleByFixedPoint,
       gemmlowp::OutputStageClamp, gemmlowp::OutputStageSaturatingCastToUint8>
       Pipeline;
 
-  static Pipeline Make(const int32_t* bias_data, int output_rows,
+  static Pipeline Make(const int32_t* bias_data, int output_cols,
                        int32_t output_offset, int32_t output_multiplier,
                        int output_shift, int32_t output_activation_min,
                        int32_t output_activation_max) {
-    ColVectorMap bias_vector(bias_data, output_rows);
-    gemmlowp::OutputStageBiasAddition<ColVectorMap> bias_addition_stage;
+    RowVectorMap bias_vector(bias_data, output_cols);
+    gemmlowp::OutputStageBiasAddition<RowVectorMap> bias_addition_stage;
     bias_addition_stage.bias_vector = bias_vector;
     gemmlowp::OutputStageQuantizeDownInt32ToUint8ScaleByFixedPoint
         quantize_down_stage;

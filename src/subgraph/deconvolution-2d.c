@@ -61,13 +61,32 @@ static enum xnn_status create_deconvolution_operator(
   const enum xnn_datatype input_datatype =
       (node->flags & XNN_FLAG_INLINE_LHS_PACKING) ? node->packed_input_datatype
                                                   : values[input_id].datatype;
-  const enum xnn_datatype filter_datatype = values[filter_id].datatype;
-  const enum xnn_datatype bias_datatype = bias_id != XNN_INVALID_VALUE_ID
-                                              ? values[bias_id].datatype
-                                              : xnn_datatype_invalid;
+  const enum xnn_datatype filter_datatype = values[filter_id].fp32_data != NULL
+                                                ? xnn_datatype_fp32
+                                                : values[filter_id].datatype;
+  const enum xnn_datatype bias_datatype =
+      bias_id != XNN_INVALID_VALUE_ID
+          ? (values[bias_id].fp32_data != NULL ? xnn_datatype_fp32
+                                               : values[bias_id].datatype)
+          : xnn_datatype_invalid;
   const enum xnn_datatype output_datatype = values[output_id].datatype;
   switch (output_datatype) {
     case xnn_datatype_fp16: {
+      if ((input_datatype != xnn_datatype_fp16 &&
+           input_datatype != xnn_datatype_pfp16) ||
+          (filter_datatype != xnn_datatype_fp16 &&
+           filter_datatype != xnn_datatype_fp32) ||
+          (use_bias && bias_datatype != filter_datatype)) {
+        xnn_log_error(
+            "failed to create %s operator with unsupported datatypes: "
+            "input=%s, filter=%s, bias=%s, output=%s",
+            xnn_node_type_to_string(xnn_node_type_deconvolution_2d),
+            xnn_datatype_to_string(input_datatype),
+            xnn_datatype_to_string(filter_datatype),
+            xnn_datatype_to_string(bias_datatype),
+            xnn_datatype_to_string(output_datatype));
+        return xnn_status_unsupported_parameter;
+      }
       uint32_t flags = node->flags;
       if (filter_datatype == xnn_datatype_fp32) {
         flags |= XNN_FLAG_FP32_STATIC_WEIGHTS;

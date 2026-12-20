@@ -37,63 +37,64 @@ enum xnn_status create_nchw_convolution(
                                               ? values[bias_id].datatype
                                               : xnn_datatype_invalid;
   const enum xnn_datatype output_datatype = values[output_id].datatype;
-  switch (filter_datatype) {
-    case xnn_datatype_fp16:
-      switch (output_datatype) {
-        case xnn_datatype_fp32: {
-          if (!(values[input_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW)) {
-            flags |= XNN_FLAG_INPUT_NHWC;
-          }
-          if (bias_datatype == xnn_datatype_fp32) {
-            flags |= XNN_FLAG_FP32_STATIC_BIASES;
-          }
-          status = xnn_create_convolution2d_nchw_f32_f16(
-              input_padding_top, input_padding_right, input_padding_bottom,
-              input_padding_left, kernel_height, kernel_width,
-              subsampling_height, subsampling_width, dilation_height,
-              dilation_width, groups, group_input_channels,
-              group_output_channels,
-              group_input_channels * groups /* input_pixel_stride */,
-              group_output_channels * groups /* output_pixel_stride */,
-              filter_data, bias_data, output_min, output_max, flags,
-              weights_cache, &opdata->operator_objects[0]);
-          break;
+  const bool has_fp32_weights =
+      (filter_datatype == xnn_datatype_fp32) ||
+      (values[filter_id].fp32_data != NULL);
+  const bool has_fp32_biases =
+      (bias_id != XNN_INVALID_VALUE_ID) &&
+      ((bias_datatype == xnn_datatype_fp32) ||
+       (values[bias_id].fp32_data != NULL));
+  if (has_fp32_weights && bias_id != XNN_INVALID_VALUE_ID && !has_fp32_biases) {
+    xnn_log_error(
+        "failed to create %s operator: FP32 weights require FP32 biases",
+        xnn_node_type_to_string(xnn_node_type_convolution_2d));
+    return xnn_status_unsupported_parameter;
+  }
+  if (!(values[input_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW)) {
+    flags |= XNN_FLAG_INPUT_NHWC;
+  }
+  switch (output_datatype) {
+    case xnn_datatype_fp32:
+      if (has_fp32_weights) {
+        status = xnn_create_convolution2d_nchw_f32(
+            input_padding_top, input_padding_right, input_padding_bottom,
+            input_padding_left, kernel_height, kernel_width,
+            subsampling_height, subsampling_width, dilation_height,
+            dilation_width, groups, group_input_channels, group_output_channels,
+            group_input_channels * groups /* input_pixel_stride */,
+            group_output_channels * groups /* output_pixel_stride */,
+            filter_data, bias_data, output_min, output_max, flags,
+            weights_cache, &opdata->operator_objects[0]);
+      } else {
+        if (has_fp32_biases) {
+          flags |= XNN_FLAG_FP32_STATIC_BIASES;
         }
-        case xnn_datatype_fp16:
-          status = xnn_create_convolution2d_nchw_f16(
-              input_padding_top, input_padding_right, input_padding_bottom,
-              input_padding_left, kernel_height, kernel_width,
-              subsampling_height, subsampling_width, dilation_height,
-              dilation_width, groups, group_input_channels,
-              group_output_channels,
-              group_input_channels * groups /* input_pixel_stride */,
-              group_output_channels * groups /* output_pixel_stride */,
-              filter_data, bias_data, output_min, output_max,
-              flags |
-                  (values[input_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW
-                       ? 0
-                       : XNN_FLAG_INPUT_NHWC) |
-                  XNN_FLAG_FP32_STATIC_WEIGHTS,
-              weights_cache, &opdata->operator_objects[0]);
-          break;
-        default:
-          XNN_UNREACHABLE;
-          break;
+        status = xnn_create_convolution2d_nchw_f32_f16(
+            input_padding_top, input_padding_right, input_padding_bottom,
+            input_padding_left, kernel_height, kernel_width,
+            subsampling_height, subsampling_width, dilation_height,
+            dilation_width, groups, group_input_channels, group_output_channels,
+            group_input_channels * groups /* input_pixel_stride */,
+            group_output_channels * groups /* output_pixel_stride */,
+            filter_data, bias_data, output_min, output_max, flags,
+            weights_cache, &opdata->operator_objects[0]);
       }
       break;
-    case xnn_datatype_fp32:
-      status = xnn_create_convolution2d_nchw_f32(
+    case xnn_datatype_fp16:
+      if (has_fp32_weights) {
+        flags |= XNN_FLAG_FP32_STATIC_WEIGHTS;
+      } else if (has_fp32_biases) {
+        flags |= XNN_FLAG_FP32_STATIC_BIASES;
+      }
+      status = xnn_create_convolution2d_nchw_f16(
           input_padding_top, input_padding_right, input_padding_bottom,
           input_padding_left, kernel_height, kernel_width, subsampling_height,
           subsampling_width, dilation_height, dilation_width, groups,
           group_input_channels, group_output_channels,
           group_input_channels * groups /* input_pixel_stride */,
           group_output_channels * groups /* output_pixel_stride */, filter_data,
-          bias_data, output_min, output_max,
-          flags | (values[input_id].flags & XNN_VALUE_FLAG_LAYOUT_NCHW
-                       ? 0
-                       : XNN_FLAG_INPUT_NHWC),
-          weights_cache, &opdata->operator_objects[0]);
+          bias_data, output_min, output_max, flags, weights_cache,
+          &opdata->operator_objects[0]);
       break;
     default:
       XNN_UNREACHABLE;
@@ -258,6 +259,15 @@ static enum xnn_status create_convolution_operator(
             break;
           }
           case xnn_datatype_fp32:
+            if (bias_id != XNN_INVALID_VALUE_ID &&
+                bias_datatype != xnn_datatype_fp32 &&
+                values[bias_id].fp32_data == NULL) {
+              xnn_log_error(
+                  "failed to create %s operator: FP32 weights require FP32 "
+                  "biases",
+                  xnn_node_type_to_string(xnn_node_type_convolution_2d));
+              return xnn_status_unsupported_parameter;
+            }
             switch (input_datatype) {
               case xnn_datatype_fp32:
                 status = xnn_create_convolution2d_nhwc_f32(
@@ -377,10 +387,23 @@ static enum xnn_status create_convolution_operator(
         break;
       case xnn_datatype_fp16: {
         uint32_t flags = node->flags;
-        if (filter_datatype == xnn_datatype_fp32) {
-          flags |= XNN_FLAG_FP32_STATIC_WEIGHTS;
+        const bool has_fp32_weights =
+            (filter_datatype == xnn_datatype_fp32) ||
+            (values[filter_id].fp32_data != NULL);
+        const bool has_fp32_biases =
+            (bias_id != XNN_INVALID_VALUE_ID) &&
+            ((bias_datatype == xnn_datatype_fp32) ||
+             (values[bias_id].fp32_data != NULL));
+        if (has_fp32_weights && bias_id != XNN_INVALID_VALUE_ID &&
+            !has_fp32_biases) {
+          xnn_log_error(
+              "failed to create %s operator: FP32 weights require FP32 biases",
+              xnn_node_type_to_string(xnn_node_type_convolution_2d));
+          return xnn_status_unsupported_parameter;
         }
-        if (bias_datatype == xnn_datatype_fp32 && filter_datatype == xnn_datatype_fp16) {
+        if (has_fp32_weights) {
+          flags |= XNN_FLAG_FP32_STATIC_WEIGHTS;
+        } else if (has_fp32_biases) {
           flags |= XNN_FLAG_FP32_STATIC_BIASES;
         }
 

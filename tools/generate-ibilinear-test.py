@@ -57,7 +57,7 @@ TEST(${TEST_NAME}, channels_eq_${CHANNEL_TILE}${CHANNEL_SUFFIX}) {
   IBilinearMicrokernelTester()
     .pixels(${PIXEL_TILE})
     .channels(${CHANNEL_SCALED_TILE})
-    .Test(${TEST_FUNC});
+    .Test_${DATATYPE.upper()}(${TEST_FUNC});
 }
 
 $if CHANNEL_TILE > 1 or CHANNEL_SCALED_TILE != CHANNEL_TILE:
@@ -69,7 +69,7 @@ $if CHANNEL_TILE > 1 or CHANNEL_SCALED_TILE != CHANNEL_TILE:
         IBilinearMicrokernelTester()
           .pixels(${PIXEL_TILE})
           .channels(channels)
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
     $else:
       const size_t channel_tile = ${CHANNEL_SCALED_TILE};
@@ -77,7 +77,7 @@ $if CHANNEL_TILE > 1 or CHANNEL_SCALED_TILE != CHANNEL_TILE:
         IBilinearMicrokernelTester()
           .pixels(${PIXEL_TILE})
           .channels(channels)
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
   }
 
@@ -89,7 +89,7 @@ $if CHANNEL_TILE > 1 or CHANNEL_SCALED_TILE != CHANNEL_TILE:
         IBilinearMicrokernelTester()
           .pixels(${PIXEL_TILE})
           .channels(channels)
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
     $else:
       const size_t channel_tile = ${CHANNEL_SCALED_TILE};
@@ -97,7 +97,7 @@ $if CHANNEL_TILE > 1 or CHANNEL_SCALED_TILE != CHANNEL_TILE:
         IBilinearMicrokernelTester()
           .pixels(${PIXEL_TILE})
           .channels(channels)
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
   }
 
@@ -109,7 +109,7 @@ TEST(${TEST_NAME}, channels_gt_${CHANNEL_TILE}${CHANNEL_SUFFIX}) {
       IBilinearMicrokernelTester()
         .pixels(${PIXEL_TILE})
         .channels(channels)
-        .Test(${TEST_FUNC});
+        .Test_${DATATYPE.upper()}(${TEST_FUNC});
     }
   $else:
     const size_t channel_tile = ${CHANNEL_SCALED_TILE};
@@ -117,7 +117,7 @@ TEST(${TEST_NAME}, channels_gt_${CHANNEL_TILE}${CHANNEL_SUFFIX}) {
       IBilinearMicrokernelTester()
         .pixels(${PIXEL_TILE})
         .channels(channels)
-        .Test(${TEST_FUNC});
+        .Test_${DATATYPE.upper()}(${TEST_FUNC});
     }
 }
 
@@ -130,7 +130,7 @@ $if PIXEL_TILE > 1:
         IBilinearMicrokernelTester()
           .pixels(pixels)
           .channels(channels)
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
     }
   }
@@ -143,7 +143,7 @@ $if PIXEL_TILE > 1:
         IBilinearMicrokernelTester()
           .pixels(pixels)
           .channels(channels)
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
     }
   }
@@ -157,7 +157,7 @@ TEST(${TEST_NAME}, pixels_gt_${PIXEL_TILE}) {
         IBilinearMicrokernelTester()
           .pixels(pixels)
           .channels(channels)
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
     }
   $else:
@@ -167,7 +167,7 @@ TEST(${TEST_NAME}, pixels_gt_${PIXEL_TILE}) {
         IBilinearMicrokernelTester()
           .pixels(pixels)
           .channels(channels)
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
     }
 }
@@ -182,7 +182,7 @@ TEST(${TEST_NAME}, input_offset) {
           .pixels(pixels)
           .channels(channels)
           .input_offset(${next_prime(CHANNEL_TILE * 5 + 1)})
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
     }
   $else:
@@ -193,7 +193,7 @@ TEST(${TEST_NAME}, input_offset) {
           .pixels(pixels)
           .channels(channels)
           .input_offset(channel_tile * 5 + 1)
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
     }
 }
@@ -208,7 +208,7 @@ TEST(${TEST_NAME}, output_stride) {
           .pixels(pixels)
           .channels(channels)
           .output_stride(${next_prime(CHANNEL_TILE * 5 + 1)})
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
     }
   $else:
@@ -219,7 +219,7 @@ TEST(${TEST_NAME}, output_stride) {
           .pixels(pixels)
           .channels(channels)
           .output_stride(channel_tile * 5 + 1)
-          .Test(${TEST_FUNC});
+          .Test_${DATATYPE.upper()}(${TEST_FUNC});
       }
     }
 }

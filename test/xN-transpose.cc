@@ -82,12 +82,6 @@ transpose_ukernel make_ukernel_wrapper(xnn_transposec_ukernel_fn ukernel) {
   };
 }
 
-template <typename UKernelFn>
-transpose_ukernel make_ukernel_wrapper(UKernelFn ukernel) {
-  return make_ukernel_wrapper(
-      reinterpret_cast<xnn_transposec_ukernel_fn>(ukernel));
-}
-
 transpose_ukernel make_ukernel_wrapper(xnn_transposev_ukernel_fn ukernel) {
   return ukernel;
 }

@@ -26,6 +26,8 @@ cc_library(
         "//litert/tensor:datatypes",
         "//litert/tensor/backends/common_nnpack:graph",
         "//litert/tensor/utils:macros",
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/container:flat_hash_set",
         "@abseil-cpp//absl/status",
     ],
 )

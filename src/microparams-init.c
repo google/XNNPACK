@@ -406,9 +406,10 @@ void xnn_init_qs8_qc8w_scale_fp32_params(
   size_t channels,
   size_t channels_tile,
   size_t stride,
-  const float* scale,
+  const void* scale_ptr,
   void* packed_w)
 {
+  const float* scale = (const float*) scale_ptr;
   for (size_t tile_start = 0; tile_start < channels; tile_start += channels_tile) {
     const size_t tile_size = min(channels - tile_start, channels_tile);
     for (size_t tile_offset = 0; tile_offset < tile_size; tile_offset++) {
@@ -422,9 +423,10 @@ void xnn_init_qs8_to_qs8_qc8w_scale_fp32_params(
   size_t channels,
   size_t channels_tile,
   size_t stride,
-  const float* scale,
+  const void* scale_ptr,
   void* packed_w)
 {
+  const float* scale = (const float*) scale_ptr;
   for (size_t tile_start = 0; tile_start < channels; tile_start += channels_tile) {
     const size_t tile_size = min(channels - tile_start, channels_tile);
     for (size_t tile_offset = 0; tile_offset < tile_size; tile_offset++) {

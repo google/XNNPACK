@@ -9,6 +9,8 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include "ynnpack/include/ynnpack.h"
+#include "ynnpack/kernels/binary/binary.h"
+#include "ynnpack/kernels/ternary/ternary.h"
 #include "ynnpack/subgraph/subgraph.h"
 #include "ynnpack/subgraph/test/matchers.h"
 #include "ynnpack/subgraph/test/subgraph_builder.h"
@@ -1048,7 +1050,20 @@ TEST(fusion, reduce_min_max_of_gather) {
               IsReduce(ynn_reduce_min_max));
 }
 
+namespace {
+
+bool HasInt32Fp32MultiplyAddKernels() {
+  return get_binary_kernel(ynn_binary_multiply, ynn_type_int32, ynn_type_fp32,
+                           ynn_type_fp32) != nullptr &&
+         get_ternary_kernel(ternary_op::multiply_add, ynn_type_int32,
+                            ynn_type_fp32, ynn_type_fp32,
+                            ynn_type_fp32) != nullptr;
+}
+
+}  // namespace
+
 TEST(fusion, reduce_sum_of_multiply_int32_fp32) {
+  if (!HasInt32Fp32MultiplyAddKernels()) GTEST_SKIP();
   const uint32_t a_id = 0;
   const uint32_t b_id = 1;
   const uint32_t y_id = 2;
@@ -1074,6 +1089,7 @@ TEST(fusion, reduce_sum_of_multiply_int32_fp32) {
 }
 
 TEST(fusion, reduce_sum_of_multiply_no_fast_math) {
+  if (!HasInt32Fp32MultiplyAddKernels()) GTEST_SKIP();
   const uint32_t a_id = 0;
   const uint32_t b_id = 1;
   const uint32_t y_id = 2;
@@ -1096,6 +1112,7 @@ TEST(fusion, reduce_sum_of_multiply_no_fast_math) {
 }
 
 TEST(fusion, reduce_sum_of_multiply_innermost_not_fused) {
+  if (!HasInt32Fp32MultiplyAddKernels()) GTEST_SKIP();
   const uint32_t a_id = 0;
   const uint32_t b_id = 1;
   const uint32_t y_id = 2;

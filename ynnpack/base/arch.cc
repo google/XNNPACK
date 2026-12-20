@@ -67,6 +67,7 @@ uint64_t get_supported_arch_flags() {
     if (cpuinfo_has_x86_avx512dq()) result |= arch_flag::avx512dq;
     if (cpuinfo_has_x86_avx512bf16()) result |= arch_flag::avx512bf16;
     if (cpuinfo_has_x86_avx512fp16()) result |= arch_flag::avx512fp16;
+    if (cpuinfo_has_x86_avx512vbmi()) result |= arch_flag::avx512vbmi;
     if (cpuinfo_has_x86_avx512vnni()) {
       result |= arch_flag::avx512vnni;
       if (cpuinfo_has_x86_gfni()) result |= arch_flag::avx512vnnigfni;
@@ -109,6 +110,12 @@ uint64_t get_supported_arch_flags() {
     if (cpuinfo_has_arm_sve()) result |= arch_flag::sve;
 #endif  //  YNN_COMPILER_HAS_FEATURE(memory_sanitizer)
 #endif  // YNN_ARCH_ARM
+#ifdef YNN_ARCH_RISCV
+    if (cpuinfo_has_riscv_v()) {
+      result |= arch_flag::rvv;
+      if (cpuinfo_has_riscv_zvfh()) result |= arch_flag::zvfh;
+    }
+#endif  // YNN_ARCH_RISCV
 #endif  // YNN_ENABLE_CPUINFO
 #ifdef YNN_ARCH_HEXAGON
     result |= arch_flag::hvx;

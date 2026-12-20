@@ -21,12 +21,15 @@ extern XNN_INTERNAL const float xnn_table_exp2_k_over_64[64];
 
 void xnn_f32_raddstoreexpminusmax_ukernel__neonfma_rr1_lut64_p2_u16_acc2(
     size_t batch,
-    const float* input,
-    const float* max,
-    float* output,
+    const void* input_ptr,
+    const void* max_ptr,
+    void* output_ptr,
     float* sum,
     const void* params) XNN_OOB_READS
 {
+  const float* input = (const float*) input_ptr;
+  const float* max = (const float*) max_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

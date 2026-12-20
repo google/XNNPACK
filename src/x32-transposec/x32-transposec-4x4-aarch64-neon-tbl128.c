@@ -12,13 +12,15 @@
 #include "src/xnnpack/transpose.h"
 
 void xnn_x32_transposec_ukernel__4x4_aarch64_neon_tbl128(
-    const uint32_t* input,
-    uint32_t* output,
+    const void* input_ptr,
+    void* output_ptr,
     size_t input_stride,
     size_t output_stride,
     size_t block_width,
     size_t block_height) XNN_OOB_READS
 {  
+  const uint32_t* input = (const uint32_t*) input_ptr;
+  uint32_t* output = (uint32_t*) output_ptr;
   static const uint8_t pos0[16] = {0, 1, 2, 3, 16, 17, 18, 19, 32, 33, 34, 35, 48, 49, 50, 51};
   static const uint8_t pos1[16] = {4, 5, 6, 7, 20, 21, 22, 23, 36, 37, 38, 39, 52, 53, 54, 55};
   static const uint8_t pos2[16] = {8, 9, 10, 11, 24, 25, 26, 27, 40, 41, 42, 43, 56, 57, 58, 59};

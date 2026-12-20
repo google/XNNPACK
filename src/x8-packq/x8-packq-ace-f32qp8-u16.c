@@ -181,9 +181,10 @@ static void xnn_packq_block16(size_t rows, size_t k, size_t k_internal,
 void xnn_x8_packq_f32qp8_ukernel__ace_u16(size_t m, size_t k, size_t mr,
                                           size_t kr, size_t sr,
                                           size_t m_idx_start,
-                                          const float* XNN_RESTRICT lhs,
+                                          const void* XNN_RESTRICT lhs_ptr,
                                           size_t lhs_stride,
                                           void* XNN_RESTRICT lhs_packed) {
+  const float* lhs = (const float*) lhs_ptr;
   assert(kr % sr == 0);
   assert(kr / sr <= 32);
   if (m == 0 || k == 0) {

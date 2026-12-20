@@ -38,6 +38,7 @@ enum {
   amxint8 = 1 << 17,
   ace = 1 << 18,
   avx512vnnigfni = 1 << 19,
+  avx512vbmi = 1 << 20,
 
   avx2_fma3 = avx2 | fma3,
   sse2_fma = sse2,
@@ -57,6 +58,10 @@ enum {
   sme2 = 1 << 10,
   sve = 1 << 11,
 #endif
+#ifdef YNN_ARCH_RISCV
+  rvv = 1 << 0,
+  zvfh = 1 << 1,
+#endif  // YNN_ARCH_RISCV
 #ifdef YNN_ARCH_HEXAGON
   hvx = 1 << 0,
 #endif  // YNN_ARCH_HEXAGON

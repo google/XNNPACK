@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -185,7 +186,8 @@ class subgraph_candidate {
 // ending at `node`.
 subgraph_candidate find_subgraph_for_unary_lut(
     const ynn_subgraph& subgraph, const ynn_node& node,
-    const subgraph_analysis& analysis) {
+    const subgraph_analysis& analysis,
+    const std::map<const ynn_node*, size_t>& node_order) {
   subgraph_candidate candidate;
   if (node.outputs.empty()) {
     return candidate;
@@ -218,17 +220,24 @@ subgraph_candidate find_subgraph_for_unary_lut(
   };
 
   auto has_path_to_output = [&](uint32_t& value_id) -> const ynn_node* {
-    // Find a value in the frontier that is ready to be expanded.
+    // Expand the frontier in reverse topological order so all branches of a
+    // diamond converge on their shared input before traversing past it.
+    const ynn_node* latest_producer = nullptr;
+    size_t latest_order = 0;
     for (uint32_t id : inputs_to_traverse) {
       if (const ynn_node* p = analysis.producer_of(id)) {
-        std::set<uint32_t> next_inputs = get_variable_inputs(subgraph, *p);
-        if (!next_inputs.empty()) {
-          value_id = id;
-          return p;
+        if (!get_variable_inputs(subgraph, *p).empty()) {
+          auto it = node_order.find(p);
+          if (it != node_order.end() &&
+              (!latest_producer || it->second > latest_order)) {
+            latest_producer = p;
+            latest_order = it->second;
+            value_id = id;
+          }
         }
       }
     }
-    return nullptr;
+    return latest_producer;
   };
 
   maybe_update_best_candidate(candidate);
@@ -260,6 +269,13 @@ subgraph_candidate find_subgraph_for_unary_lut(
 
 bool rewrite_subgraph_for_unary_lut(ynn_subgraph& subgraph,
                                     subgraph_analysis& analysis) {
+  std::map<const ynn_node*, size_t> node_order;
+  for (size_t i = 0; i < subgraph.nodes.size(); ++i) {
+    if (subgraph.nodes[i].is_valid()) {
+      node_order[&subgraph.nodes[i]] = i;
+    }
+  }
+
   // Find the longest subgraph that can be optimized with a unary LUT.
   // We iterate through the nodes in reverse order since
   // `find_subgraph_for_unary_lut` traverses the nodes in reverse order.
@@ -268,7 +284,7 @@ bool rewrite_subgraph_for_unary_lut(ynn_subgraph& subgraph,
     ynn_node& node = *it;
     if (!node.is_valid()) continue;
     subgraph_candidate candidate =
-        find_subgraph_for_unary_lut(subgraph, node, analysis);
+        find_subgraph_for_unary_lut(subgraph, node, analysis, node_order);
     if (candidate.is_valid() && candidate.size() > best_candidate.size()) {
       best_candidate = candidate;
     }

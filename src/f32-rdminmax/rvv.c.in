@@ -45,7 +45,7 @@ void xnn_f32_rd${OP.lower()}_ukernel_${ACCUMULATORS}p${ACCUMULATORS}x__rvv_u${LM
     $if EMIT_MAX:
       vfloat32m${LMUL}_t vmax = __riscv_vle32_v_f32m${LMUL}(output, vl);
 
-    for (int r = rows; r > 0; r -= ${ACCUMULATORS}) {
+    for (intptr_t r = rows; r > 0; r -= ${ACCUMULATORS}) {
       $for ACC in range(1, ACCUMULATORS):
         if XNN_UNPREDICTABLE(r < ${ACC+1}) {
           i${ACC} = i${ACC - 1};

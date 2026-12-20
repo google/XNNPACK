@@ -265,7 +265,7 @@ static enum xnn_status setup_packing_params_qx8_f32_qc8w(
   }
   context->packing_params = &context->packing_params_;
   context->init_scale_b =
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params;
+      xnn_init_qs8_qc8w_scale_fp32_params;
   context->scale_b_size = sizeof(float);
   context->extra_weights_bytes = sizeof(float);
 
@@ -291,7 +291,7 @@ static enum xnn_status setup_packing_params_qx8_f32_qc8w(
 static enum xnn_status setup_packing_params_f32_qc8w(
     const struct bmm_variant* variant, struct bmm_context* context) {
   context->init_scale_b =
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params;
+      xnn_init_qs8_qc8w_scale_fp32_params;
   context->scale_b_size = sizeof(float);
   context->extra_weights_bytes = 0;
   return xnn_status_success;
@@ -334,7 +334,7 @@ static enum xnn_status setup_packing_params_qs8(
     }
     context->packing_params = &context->packing_params_;
     context->init_scale_b =
-        (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params;
+        xnn_init_qs8_qc8w_scale_fp32_params;
     context->scale_b = scale_params;
     context->scale_b_size = sizeof(float);
   } else {  // Non const weights.
@@ -646,7 +646,7 @@ enum xnn_status xnn_create_batch_matrix_multiply_nc_f16_const_weights(
     xnn_operator_t* batch_matrix_multiply_op_out) {
   struct bmm_context context = {
       .flags = flags,
-      .gemm_config = xnn_init_f16_gemm_config(),
+      .gemm_config = xnn_init_f16_gemm_config(flags),
       .operator_type = xnn_operator_type_batch_matrix_multiply_nc_f16,
       .batch_size_b = batch_size_b,
       .k = k,
@@ -1230,11 +1230,24 @@ reshape_batch_matrix_multiply_nc(
   memset(&gemm_context->pack_lh, 0, sizeof(struct pack_lh_context));
   if (packed_lh_config) {
     ga_stride = packed_lh_config->size_fn(m, k, mr_packed, kr, sr);
+    if (ga_stride == SIZE_MAX) {
+      xnn_log_error(
+          "failed to reshape %s operator: ga_stride overflows size_t",
+          xnn_operator_type_to_string_v2(batch_matrix_multiply_op));
+      return xnn_status_out_of_memory;
+    }
     log2_input_a_element_size = packed_lh_config->log2_packed_element_size;
     if (inline_lhs_packing) {
       assert(workspace_size);
       const size_t per_thread_workspace_size =
           packed_lh_config->size_fn(mr, k, mr_packed, kr, sr);
+      if (per_thread_workspace_size == SIZE_MAX) {
+        xnn_log_error(
+            "failed to reshape %s operator: per-thread workspace size overflows "
+            "size_t",
+            xnn_operator_type_to_string_v2(batch_matrix_multiply_op));
+        return xnn_status_out_of_memory;
+      }
 
       // If the batch size of the LHS is smaller than that of the output, then
       // it does not make sense to inline the LHS packing, as this would mean
@@ -1257,12 +1270,13 @@ reshape_batch_matrix_multiply_nc(
           /*cn_stride=*/1 << log2_output_element_size, /*mc=*/m,
           /*nc=*/n);
 
-      if (packed_lh_config->gemv_noop && mr == 1) {
+      if (packed_lh_config->gemv_noop && mr == 1 && m == 1) {
         xnn_log_debug(
             "Skipping inline packing for %s with batch_size=%zu, m=%zu, n=%zu, "
             "and k=%zu since it is a no-op for GEMV.",
             xnn_operator_type_to_string(batch_matrix_multiply_op->type),
             batch_size_c, m, n, k);
+        inline_lhs_packing = false;
       } else if (batch_size_a < batch_size_c || !should_inline_lhs_packing ||
                  num_threads * mr > round_up(batch_size_a, mr)) {
         xnn_log_debug(
@@ -1596,7 +1610,7 @@ enum xnn_status xnn_reshape_batch_matrix_multiply_nc_qs8(
       &batch_matrix_multiply_op->params.qs8_qc8w_conv_minmax,
       sizeof(batch_matrix_multiply_op->params.qs8_qc8w_conv_minmax),
       &batch_matrix_multiply_op->extra_params->qs8_packing,
-      (xnn_init_scale_params_fn)xnn_init_qs8_to_qs8_qc8w_scale_fp32_params,
+      xnn_init_qs8_to_qs8_qc8w_scale_fp32_params,
       &batch_matrix_multiply_op->extra_params->qs8_packing.scale_multiplier,
       /*extra_weights_bytes=*/sizeof(float), /*scale_b_batch_stride=*/0,
       /*scale_b_channel_stride=*/0, pthreadpool_get_threads_count(threadpool));
@@ -1637,7 +1651,7 @@ enum xnn_status xnn_reshape_batch_matrix_multiply_nc_qd8_f32_qc8w(
       &batch_matrix_multiply_op->params.f32_minmax,
       sizeof(batch_matrix_multiply_op->params.f32_minmax),
       &batch_matrix_multiply_op->extra_params->qs8_packing,
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
+      xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
       /*extra_weights_bytes=*/2 * sizeof(float),
       /*scale_b_batch_stride=*/n * sizeof(float),
       /*scale_b_channel_stride=*/sizeof(float),
@@ -1660,7 +1674,7 @@ enum xnn_status xnn_reshape_batch_matrix_multiply_nc_f32_qc8w(
       &batch_matrix_multiply_op->params.f32_minmax,
       sizeof(batch_matrix_multiply_op->params.f32_minmax),
       /*packing_params=*/NULL,
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
+      xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
       /*extra_weights_bytes=*/sizeof(float),
       /*scale_b_batch_stride=*/n * sizeof(float),
       /*scale_b_channel_stride=*/sizeof(float),
@@ -1721,7 +1735,7 @@ enum xnn_status xnn_reshape_batch_matrix_multiply_nc_qp8_f32_qc8w(
       &batch_matrix_multiply_op->params.f32_minmax,
       sizeof(batch_matrix_multiply_op->params.f32_minmax),
       &batch_matrix_multiply_op->extra_params->qs8_packing,
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
+      xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
       /*extra_weights_bytes=*/2 * sizeof(float),
       /*scale_b_batch_stride=*/n * sizeof(float),
       /*scale_b_channel_stride=*/sizeof(float),
@@ -1763,7 +1777,7 @@ enum xnn_status xnn_reshape_batch_matrix_multiply_nc_qdu8_f32_qc8w(
       &batch_matrix_multiply_op->params.f32_minmax,
       sizeof(batch_matrix_multiply_op->params.f32_minmax),
       &batch_matrix_multiply_op->extra_params->qs8_packing,
-      (xnn_init_scale_params_fn)xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
+      xnn_init_qs8_qc8w_scale_fp32_params, scale_b,
       /*extra_weights_bytes=*/2 * sizeof(float),
       /*scale_b_batch_stride=*/n * sizeof(float),
       /*scale_b_channel_stride=*/sizeof(float),

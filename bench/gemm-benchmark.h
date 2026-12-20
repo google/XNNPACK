@@ -213,7 +213,7 @@ void IGEMMBenchmark(benchmark::State& state,
 typedef void (*xnn_x32_pack_lh_ukernel_fn)(size_t m, size_t k, size_t mr,
                                            size_t kr, size_t sr,
                                            size_t m_idx_start,
-                                           const float* lhs,
+                                           const void* lhs,
                                            size_t lhs_stride,
                                            void* lhs_packed);
 
@@ -225,7 +225,7 @@ typedef void (*xnn_pqs8_qc8w_gemm_minmax_ukernel_fn)(
 typedef void (*xnn_x8_pack_lh_ukernel_fn)(size_t m, size_t k, size_t mr,
                                           size_t kr, size_t sr,
                                           size_t m_idx_start,
-                                          const int8_t* lhs,
+                                          const void* lhs,
                                           size_t lhs_stride,
                                           void* lhs_packed);
 
@@ -255,7 +255,7 @@ void GEMMBenchmark(benchmark::State& state,
 typedef void (*xnn_x16_pack_lh_ukernel_fn)(size_t m, size_t k, size_t mr,
                                            size_t kr, size_t sr,
                                            size_t m_idx_start,
-                                           const xnn_float16* lhs,
+                                           const void* lhs,
                                            size_t lhs_stride,
                                            void* lhs_packed);
 

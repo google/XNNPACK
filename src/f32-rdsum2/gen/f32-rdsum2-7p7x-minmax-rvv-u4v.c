@@ -56,7 +56,7 @@ void xnn_f32_rdsum2_ukernel_7p7x__rvv_u4v(
         const float* i6 = (const float*) ((uintptr_t) i5 + input_stride1);
         vfloat32m4_t acc_f32v = __riscv_vfmv_v_f_f32m4(0.f, n);
 
-        for (int r = k1; r > 0; r -= 7) {
+        for (intptr_t r = k1; r > 0; r -= 7) {
           if XNN_UNPREDICTABLE(r < 2) {
             i1 = zero;
           }

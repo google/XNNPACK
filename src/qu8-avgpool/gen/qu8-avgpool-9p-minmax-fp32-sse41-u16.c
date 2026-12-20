@@ -25,16 +25,21 @@ void xnn_qu8_avgpool_minmax_fp32_ukernel_9p__sse41_u16(
     size_t output_pixels,
     size_t kernel_elements,
     size_t channels,
-    const uint8_t** input,
+    const void** input_ptr,
     size_t input_offset,
     size_t input_pixel_stride,
-    const uint8_t* zero,
-    const float* multiplier,
-    uint8_t* output,
+    const void* zero_ptr,
+    const void* multiplier_ptr,
+    void* output_ptr,
     size_t input_increment,
     size_t output_increment,
-    const struct xnn_qu8_avgpool_minmax_params* restrict params) XNN_OOB_READS
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const uint8_t** input = (const uint8_t**) input_ptr;
+  const uint8_t* zero = (const uint8_t*) zero_ptr;
+  const float* multiplier = (const float*) multiplier_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
+  const struct xnn_qu8_avgpool_minmax_params* params = (const struct xnn_qu8_avgpool_minmax_params*) params_ptr;
   assert(output_pixels != 0);
   assert(kernel_elements != 0);
   assert(channels != 0);

@@ -14,16 +14,21 @@ void xnn_f32_conv_hwc2chw_ukernel_3x3s2p1c3x4__scalar_1x1(
     size_t input_width,
     size_t output_y_start,
     size_t output_y_end,
-    const float* input,
-    const float* zero,
-    const float* weights,
-    float* output,
+    const void* input_ptr,
+    const void* zero_ptr,
+    const void* weights_ptr,
+    void* output_ptr,
     size_t input_padding_top,
     size_t output_channels,
     size_t output_height_stride,
     size_t output_channel_stride,
-    const struct xnn_f32_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const float* input = (const float*) input_ptr;
+  const float* zero = (const float*) zero_ptr;
+  const float* weights = (const float*) weights_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(input_width != 0);
   assert(output_y_end > output_y_start);
   assert(input_padding_top <= 1);

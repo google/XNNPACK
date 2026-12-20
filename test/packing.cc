@@ -1035,6 +1035,577 @@ TEST(PACK_KAI_QS8_QC8W_WEIGHTS_AND_BIASES_SME, null_scale) {
 #endif  // XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) &&
         // (XNN_ENABLE_KLEIDIAI || XNN_ENABLE_ARM_SME_ACLE)
 
+#if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME_ACLE && \
+    (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2)
+TEST(PACK_QS8_QB4W_WEIGHTS_AND_BIASES_SME, stride_invalid_and_overflow) {
+  struct xnn_gemm_config gemm_config = {};
+  gemm_config.nr = 16;
+  gemm_config.log2_kr = 3;
+  gemm_config.log2_sr = 1;
+
+  EXPECT_EQ(xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+                nullptr, /*k=*/64, /*block_size=*/32, /*k_stride=*/64,
+                /*extra_bytes=*/0),
+            SIZE_MAX);
+  EXPECT_EQ(xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+                &gemm_config, /*k=*/64, /*block_size=*/32, /*k_stride=*/64,
+                /*extra_bytes=*/0),
+            2 * (16 + sizeof(uint16_t)) + 2 * sizeof(float));
+  EXPECT_EQ(xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+                &gemm_config, /*k=*/48, /*block_size=*/32, /*k_stride=*/48,
+                /*extra_bytes=*/0),
+            SIZE_MAX);
+  EXPECT_EQ(xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+                &gemm_config, /*k=*/64, /*block_size=*/16, /*k_stride=*/64,
+                /*extra_bytes=*/0),
+            SIZE_MAX);
+  EXPECT_EQ(xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+                &gemm_config, /*k=*/SIZE_MAX & ~size_t{31}, /*block_size=*/32,
+                /*k_stride=*/0, /*extra_bytes=*/0),
+            SIZE_MAX);
+
+  struct xnn_gemm_config bad_nr = gemm_config;
+  bad_nr.nr = 6;
+  EXPECT_EQ(xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+                &bad_nr, /*k=*/64, /*block_size=*/32, /*k_stride=*/64,
+                /*extra_bytes=*/0),
+            SIZE_MAX);
+
+  struct xnn_gemm_config bad_kr = gemm_config;
+  bad_kr.log2_kr = 2;
+  EXPECT_EQ(xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+                &bad_kr, /*k=*/64, /*block_size=*/32, /*k_stride=*/64,
+                /*extra_bytes=*/0),
+            SIZE_MAX);
+
+  struct xnn_gemm_config bad_sr = gemm_config;
+  bad_sr.log2_sr = 0;
+  EXPECT_EQ(xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+                &bad_sr, /*k=*/64, /*block_size=*/32, /*k_stride=*/64,
+                /*extra_bytes=*/0),
+            SIZE_MAX);
+}
+
+TEST(PACK_QS8_QB4W_WEIGHTS_AND_BIASES_SME,
+     nxk_matches_kxn_unsigned_and_signed) {
+  constexpr size_t nr = 16;
+  constexpr size_t groups = 2;
+  constexpr size_t nc = 21;
+  constexpr size_t kc = 96;
+  constexpr size_t bl = 32;
+  constexpr size_t num_blocks = kc / bl;
+  struct xnn_gemm_config gemm_config = {};
+  gemm_config.nr = nr;
+  gemm_config.log2_kr = 3;
+  gemm_config.log2_sr = 1;
+
+  const size_t stride = xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+      &gemm_config, kc, bl, /*k_stride=*/kc, /*extra_bytes=*/0);
+  ASSERT_NE(stride, SIZE_MAX);
+  const size_t panel_stride = nr * stride;
+  const size_t num_panels = divide_round_up(nc, nr);
+  const size_t packed_size = groups * num_panels * panel_stride;
+
+  xnnpack::Buffer<uint8_t> weights_nxk(groups * nc * (kc / 2));
+  const size_t kxn_row_bytes = divide_round_up(nc, 2);
+  xnnpack::Buffer<uint8_t> weights_kxn(groups * kc * kxn_row_bytes, 0);
+  xnnpack::Buffer<uint16_t> scales(groups * nc * num_blocks);
+  xnnpack::Buffer<float> biases(groups * nc);
+
+  for (size_t g = 0; g < groups; ++g) {
+    for (size_t n = 0; n < nc; ++n) {
+      biases[g * nc + n] = static_cast<float>((g + 1) * 0.5f - n * 0.25f);
+      for (size_t b = 0; b < num_blocks; ++b) {
+        const float s = 0.25f + 0.125f * static_cast<float>((g + n + b) % 7);
+        scales[(g * nc + n) * num_blocks + b] = math_cvt_bf16_fp32(s);
+      }
+      for (size_t k = 0; k < kc; k += 2) {
+        const uint8_t q0 = static_cast<uint8_t>((g * 5 + n * 3 + k) & 0x0F);
+        const uint8_t q1 =
+            static_cast<uint8_t>((g * 5 + n * 3 + k + 1) & 0x0F);
+        weights_nxk[(g * nc + n) * (kc / 2) + k / 2] =
+            static_cast<uint8_t>(q0 | (q1 << 4));
+        const size_t col_byte = n >> 1;
+        const uint32_t col_shift = static_cast<uint32_t>((n & 1) * 4);
+        weights_kxn[(g * kc + k) * kxn_row_bytes + col_byte] |=
+            static_cast<uint8_t>(q0 << col_shift);
+        weights_kxn[(g * kc + k + 1) * kxn_row_bytes + col_byte] |=
+            static_cast<uint8_t>(q1 << col_shift);
+      }
+    }
+  }
+
+  for (uint8_t kernel_zp : {uint8_t{8}, uint8_t{0}}) {
+    const xnn_qs8_qc4w_packing_params params = {
+        /*input_zero_point=*/-1, /*kernel_zero_point=*/kernel_zp};
+    xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_nxk(packed_size);
+    xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_kxn(packed_size);
+
+    xnn_pack_qs8_qb4w_weights_and_biases_sme(
+        /*flags=*/0, &gemm_config, kc, nc, groups, bl, /*k_stride=*/kc,
+        biases.data(), weights_nxk.data(), /*init_extra_data0_fn=*/nullptr,
+        /*extra_data0=*/nullptr, /*extra_data0_element_size=*/0,
+        /*init_extra_data1_fn=*/nullptr, scales.data(), sizeof(uint16_t),
+        packed_nxk.data(), &params);
+    xnn_pack_qs8_qb4w_weights_and_biases_sme(
+        XNN_FLAG_TRANSPOSE_WEIGHTS, &gemm_config, kc, nc, groups, bl,
+        /*k_stride=*/nc, biases.data(), weights_kxn.data(),
+        /*init_extra_data0_fn=*/nullptr, /*extra_data0=*/nullptr,
+        /*extra_data0_element_size=*/0, /*init_extra_data1_fn=*/nullptr,
+        scales.data(), sizeof(uint16_t), packed_kxn.data(), &params);
+
+    EXPECT_TRUE(std::equal(packed_nxk.begin(), packed_nxk.end(),
+                           packed_kxn.begin()))
+        << "NxK vs KxN mismatch for kernel_zp=" << static_cast<int>(kernel_zp);
+
+    // Verify packed trailer (row_sums, biases) and zero-padded tail columns.
+    const size_t block_stride = nr * (bl / 2) + nr * sizeof(uint16_t);
+    for (size_t g = 0; g < groups; ++g) {
+      for (size_t p = 0; p < num_panels; ++p) {
+        const uint8_t* panel =
+            packed_nxk.data() + (g * num_panels + p) * panel_stride;
+        const uint8_t* row_sums_ptr = panel + num_blocks * block_stride;
+        const uint8_t* bias_ptr = row_sums_ptr + nr * sizeof(float);
+        for (size_t col = 0; col < nr; ++col) {
+          const size_t n = p * nr + col;
+          float got_rsum = 0.0f;
+          float got_bias = 0.0f;
+          std::memcpy(&got_rsum, row_sums_ptr + col * sizeof(float),
+                      sizeof(float));
+          std::memcpy(&got_bias, bias_ptr + col * sizeof(float), sizeof(float));
+          if (n < nc) {
+            float expected_rsum = 0.0f;
+            for (size_t b = 0; b < num_blocks; ++b) {
+              int32_t ksum = 0;
+              for (size_t k_in = 0; k_in < bl; ++k_in) {
+                const size_t k = b * bl + k_in;
+                const uint8_t packed_byte =
+                    weights_nxk[(g * nc + n) * (kc / 2) + k / 2];
+                const uint8_t q =
+                    (k & 1) ? (packed_byte >> 4) : (packed_byte & 0x0F);
+                const int32_t s =
+                    (kernel_zp == 8)
+                        ? static_cast<int32_t>(q) - 8
+                        : static_cast<int32_t>((q ^ 0x08) - 8);
+                ksum += s;
+              }
+              const uint16_t bf16 = scales[(g * nc + n) * num_blocks + b];
+              expected_rsum +=
+                  math_cvt_fp32_bf16(bf16) * static_cast<float>(ksum);
+            }
+            expected_rsum *= static_cast<float>(params.input_zero_point);
+            EXPECT_FLOAT_EQ(got_rsum, expected_rsum);
+            EXPECT_FLOAT_EQ(got_bias, biases[g * nc + n]);
+          } else {
+            EXPECT_FLOAT_EQ(got_rsum, 0.0f);
+            EXPECT_FLOAT_EQ(got_bias, 0.0f);
+            for (size_t b = 0; b < num_blocks; ++b) {
+              const uint8_t* block = panel + b * block_stride;
+              uint16_t got_scale = 0xFFFF;
+              std::memcpy(&got_scale,
+                          block + nr * (bl / 2) + col * sizeof(uint16_t),
+                          sizeof(uint16_t));
+              EXPECT_EQ(got_scale, 0u);
+              for (size_t k_in = 0; k_in < bl; k_in += 8) {
+                for (size_t s = 0; s < 4; ++s) {
+                  EXPECT_EQ(block[(k_in / 2) * nr + col * 4 + s], 0u);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST(PACK_QS8_QB4W_WEIGHTS_AND_BIASES_SME, unaligned_packed_weights) {
+  constexpr size_t nr = 16;
+  constexpr size_t nc = 19;
+  constexpr size_t kc = 64;
+  constexpr size_t bl = 32;
+  constexpr size_t num_blocks = kc / bl;
+  struct xnn_gemm_config gemm_config = {};
+  gemm_config.nr = nr;
+  gemm_config.log2_kr = 3;
+  gemm_config.log2_sr = 1;
+
+  const size_t stride = xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+      &gemm_config, kc, bl, /*k_stride=*/kc, /*extra_bytes=*/0);
+  const size_t packed_size = round_up(nc, nr) * stride;
+
+  xnnpack::Buffer<uint8_t> weights(nc * (kc / 2));
+  std::iota(weights.begin(), weights.end(), uint8_t{1});
+  xnnpack::Buffer<uint16_t> scales(nc * num_blocks, math_cvt_bf16_fp32(1.5f));
+  xnnpack::Buffer<float> biases(nc);
+  std::iota(biases.begin(), biases.end(), -5.0f);
+  const xnn_qs8_qc4w_packing_params params = {
+      /*input_zero_point=*/1, /*kernel_zero_point=*/8};
+
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> aligned_buf(packed_size);
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> unaligned_buf(
+      packed_size + 4);
+  std::fill(unaligned_buf.begin(), unaligned_buf.end(), uint8_t{0x55});
+
+  xnn_pack_qs8_qb4w_weights_and_biases_sme(
+      /*flags=*/0, &gemm_config, kc, nc, /*groups=*/1, bl, /*k_stride=*/kc,
+      biases.data(), weights.data(), /*init_extra_data0_fn=*/nullptr,
+      /*extra_data0=*/nullptr, /*extra_data0_element_size=*/0,
+      /*init_extra_data1_fn=*/nullptr, scales.data(), sizeof(uint16_t),
+      aligned_buf.data(), &params);
+  xnn_pack_qs8_qb4w_weights_and_biases_sme(
+      /*flags=*/0, &gemm_config, kc, nc, /*groups=*/1, bl, /*k_stride=*/kc,
+      biases.data(), weights.data(), /*init_extra_data0_fn=*/nullptr,
+      /*extra_data0=*/nullptr, /*extra_data0_element_size=*/0,
+      /*init_extra_data1_fn=*/nullptr, scales.data(), sizeof(uint16_t),
+      unaligned_buf.data() + 1, &params);
+
+  EXPECT_EQ(unaligned_buf[0], 0x55);
+  EXPECT_EQ(unaligned_buf[1 + packed_size], 0x55);
+  EXPECT_TRUE(std::equal(aligned_buf.begin(), aligned_buf.end(),
+                         unaligned_buf.begin() + 1));
+}
+
+TEST(PACK_QS8_QB4W_WEIGHTS_AND_BIASES_SME, null_bias_and_zero_dims) {
+  constexpr size_t nr = 16;
+  constexpr size_t nc = 5;
+  constexpr size_t kc = 32;
+  constexpr size_t bl = 32;
+  struct xnn_gemm_config gemm_config = {};
+  gemm_config.nr = nr;
+  gemm_config.log2_kr = 3;
+  gemm_config.log2_sr = 1;
+
+  const size_t stride = xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+      &gemm_config, kc, bl, /*k_stride=*/kc, /*extra_bytes=*/0);
+  const size_t packed_size = round_up(nc, nr) * stride;
+
+  xnnpack::Buffer<uint8_t> weights(nc * (kc / 2), uint8_t{0x88});
+  xnnpack::Buffer<uint16_t> scales(nc, math_cvt_bf16_fp32(1.0f));
+  const xnn_qs8_qc4w_packing_params params = {
+      /*input_zero_point=*/1, /*kernel_zero_point=*/8};
+
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed(packed_size);
+  xnn_pack_qs8_qb4w_weights_and_biases_sme(
+      /*flags=*/0, &gemm_config, kc, nc, /*groups=*/1, bl, /*k_stride=*/kc,
+      /*accumulator_init=*/nullptr, weights.data(),
+      /*init_extra_data0_fn=*/nullptr, /*extra_data0=*/nullptr,
+      /*extra_data0_element_size=*/0, /*init_extra_data1_fn=*/nullptr,
+      scales.data(), sizeof(uint16_t), packed.data(), &params);
+
+  const uint8_t* bias_ptr =
+      packed.data() + nr * (bl / 2 + sizeof(uint16_t) + sizeof(float));
+  for (size_t col = 0; col < nr; ++col) {
+    float got_bias = -1.0f;
+    std::memcpy(&got_bias, bias_ptr + col * sizeof(float), sizeof(float));
+    EXPECT_FLOAT_EQ(got_bias, 0.0f);
+  }
+
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> sentinel(64);
+  std::fill(sentinel.begin(), sentinel.end(), uint8_t{0xA5});
+  xnn_pack_qs8_qb4w_weights_and_biases_sme(
+      /*flags=*/0, &gemm_config, kc, /*output_channels=*/0, /*groups=*/1, bl,
+      /*k_stride=*/kc, /*accumulator_init=*/nullptr, /*weights=*/nullptr,
+      /*init_extra_data0_fn=*/nullptr, /*extra_data0=*/nullptr,
+      /*extra_data0_element_size=*/0, /*init_extra_data1_fn=*/nullptr,
+      /*extra_data1=*/nullptr, /*extra_data1_element_size=*/0, sentinel.data(),
+      &params);
+  EXPECT_TRUE(std::all_of(sentinel.begin(), sentinel.end(),
+                          [](uint8_t v) { return v == 0xA5; }));
+}
+
+TEST(PACK_QS8_QB4W_WEIGHTS_AND_BIASES_SME, strided_k_and_bl64_nr8) {
+  constexpr size_t nr = 8;
+  constexpr size_t nc = 11;
+  constexpr size_t kc = 128;
+  constexpr size_t bl = 64;
+  constexpr size_t num_blocks = kc / bl;
+  constexpr size_t nxk_k_stride = kc + 16;
+  constexpr size_t kxn_k_stride = nc + 5;
+  struct xnn_gemm_config gemm_config = {};
+  gemm_config.nr = nr;
+  gemm_config.log2_kr = 3;
+  gemm_config.log2_sr = 1;
+
+  const size_t stride = xnn_packed_stride_qs8_qb4w_weights_and_biases_sme(
+      &gemm_config, kc, bl, /*k_stride=*/nxk_k_stride, /*extra_bytes=*/0);
+  ASSERT_NE(stride, SIZE_MAX);
+  const size_t packed_size = round_up(nc, nr) * stride;
+
+  const size_t nxk_row_bytes = divide_round_up(nxk_k_stride, 2);
+  const size_t kxn_row_bytes = divide_round_up(kxn_k_stride, 2);
+  xnnpack::Buffer<uint8_t> weights_nxk(nc * nxk_row_bytes, uint8_t{0xA5});
+  xnnpack::Buffer<uint8_t> weights_kxn(kc * kxn_row_bytes, uint8_t{0x00});
+  xnnpack::Buffer<uint16_t> scales(nc * num_blocks);
+  xnnpack::Buffer<float> biases(nc);
+
+  for (size_t n = 0; n < nc; ++n) {
+    biases[n] = -1.25f + 0.5f * static_cast<float>(n);
+    for (size_t b = 0; b < num_blocks; ++b) {
+      scales[n * num_blocks + b] =
+          math_cvt_bf16_fp32(0.5f + 0.25f * static_cast<float>((n + b) % 5));
+    }
+    for (size_t k = 0; k < kc; k += 2) {
+      const uint8_t q0 = static_cast<uint8_t>((n * 7 + k) & 0x0F);
+      const uint8_t q1 = static_cast<uint8_t>((n * 7 + k + 1) & 0x0F);
+      weights_nxk[n * nxk_row_bytes + k / 2] =
+          static_cast<uint8_t>(q0 | (q1 << 4));
+      const size_t col_byte = n >> 1;
+      const uint32_t col_shift = static_cast<uint32_t>((n & 1) * 4);
+      weights_kxn[k * kxn_row_bytes + col_byte] |=
+          static_cast<uint8_t>(q0 << col_shift);
+      weights_kxn[(k + 1) * kxn_row_bytes + col_byte] |=
+          static_cast<uint8_t>(q1 << col_shift);
+    }
+  }
+
+  const xnn_qs8_qc4w_packing_params params = {
+      /*input_zero_point=*/2, /*kernel_zero_point=*/0};
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_nxk(packed_size);
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_kxn(packed_size);
+
+  xnn_pack_qs8_qb4w_weights_and_biases_sme(
+      /*flags=*/0, &gemm_config, kc, nc, /*groups=*/1, bl,
+      /*k_stride=*/nxk_k_stride, biases.data(), weights_nxk.data(),
+      /*init_extra_data0_fn=*/nullptr, /*extra_data0=*/nullptr,
+      /*extra_data0_element_size=*/0, /*init_extra_data1_fn=*/nullptr,
+      scales.data(), sizeof(uint16_t), packed_nxk.data(), &params);
+  xnn_pack_qs8_qb4w_weights_and_biases_sme(
+      XNN_FLAG_TRANSPOSE_WEIGHTS, &gemm_config, kc, nc, /*groups=*/1, bl,
+      /*k_stride=*/kxn_k_stride, biases.data(), weights_kxn.data(),
+      /*init_extra_data0_fn=*/nullptr, /*extra_data0=*/nullptr,
+      /*extra_data0_element_size=*/0, /*init_extra_data1_fn=*/nullptr,
+      scales.data(), sizeof(uint16_t), packed_kxn.data(), &params);
+
+  EXPECT_TRUE(
+      std::equal(packed_nxk.begin(), packed_nxk.end(), packed_kxn.begin()));
+}
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME_ACLE &&
+        // (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2)
+
+#if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
+TEST(PACK_KAI_QB4_WEIGHTS_AND_BIASES, nxk_matches_kxn_nrx8_and_nrx4) {
+  struct Config {
+    uint32_t nr;
+    uint32_t log2_kr;
+    uint32_t log2_sr;
+    size_t bl;
+    size_t kc;
+  };
+  const std::array<Config, 4> configs = {{
+      {/*nr=*/4, /*log2_kr=*/4, /*log2_sr=*/1, /*bl=*/32, /*kc=*/96},
+      {/*nr=*/8, /*log2_kr=*/4, /*log2_sr=*/1, /*bl=*/64, /*kc=*/128},
+      {/*nr=*/4, /*log2_kr=*/3, /*log2_sr=*/1, /*bl=*/32, /*kc=*/96},
+      {/*nr=*/8, /*log2_kr=*/3, /*log2_sr=*/1, /*bl=*/64, /*kc=*/128},
+  }};
+
+  for (const Config& cfg : configs) {
+    struct xnn_gemm_config gemm_config = {};
+    gemm_config.nr = cfg.nr;
+    gemm_config.log2_kr = cfg.log2_kr;
+    gemm_config.log2_sr = cfg.log2_sr;
+    gemm_config.planes = 2;
+
+    const size_t num_blocks = cfg.kc / cfg.bl;
+    const size_t stride = xnn_packed_stride_kai_qb4_weights_and_biases(
+        &gemm_config, cfg.kc, cfg.bl, /*k_stride=*/cfg.kc, /*extra_bytes=*/0);
+    ASSERT_GT(stride, 0u);
+
+    for (const size_t nc : {size_t{1}, size_t{3}, size_t{5}, size_t{8},
+                            size_t{19}}) {
+      const size_t packed_size = round_up(nc, cfg.nr) * stride;
+      const size_t nxk_row_bytes = cfg.kc / 2;
+      const size_t kxn_row_bytes = divide_round_up(nc, 2);
+
+      xnnpack::Buffer<uint8_t> weights_nxk_unsigned(nc * nxk_row_bytes);
+      xnnpack::Buffer<uint8_t> weights_nxk_signed(nc * nxk_row_bytes);
+      xnnpack::Buffer<uint8_t> weights_kxn_unsigned(cfg.kc * kxn_row_bytes, 0);
+      xnnpack::Buffer<uint16_t> scales(nc * num_blocks);
+      xnnpack::Buffer<float> biases(nc);
+
+      // Use power-of-two BF16 scales so floating-point row-sum accumulation
+      // matches KleidiAI's KxN scalar reference bit-for-bit across all
+      // accumulation orders.
+      const std::array<float, 4> scale_vals = {{0.25f, 0.5f, 1.0f, 2.0f}};
+      for (size_t n = 0; n < nc; ++n) {
+        biases[n] = -1.5f + 0.25f * static_cast<float>(n);
+        for (size_t b = 0; b < num_blocks; ++b) {
+          scales[n * num_blocks + b] =
+              math_cvt_bf16_fp32(scale_vals[(n + b) % scale_vals.size()]);
+        }
+        for (size_t k = 0; k < cfg.kc; k += 2) {
+          const uint8_t q0 = static_cast<uint8_t>((n * 5 + k * 3 + 1) & 0x0F);
+          const uint8_t q1 = static_cast<uint8_t>((n * 5 + k * 3 + 4) & 0x0F);
+          const uint8_t byte_u = static_cast<uint8_t>(q0 | (q1 << 4));
+          weights_nxk_unsigned[n * nxk_row_bytes + k / 2] = byte_u;
+          weights_nxk_signed[n * nxk_row_bytes + k / 2] =
+              static_cast<uint8_t>(byte_u ^ 0x88);
+          const size_t col_byte = n >> 1;
+          const uint32_t col_shift = static_cast<uint32_t>((n & 1) * 4);
+          weights_kxn_unsigned[k * kxn_row_bytes + col_byte] |=
+              static_cast<uint8_t>(q0 << col_shift);
+          weights_kxn_unsigned[(k + 1) * kxn_row_bytes + col_byte] |=
+              static_cast<uint8_t>(q1 << col_shift);
+          // KleidiAI's KxN scalar packer selects low/high nibble using unclamped
+          // (n0_idx % 2) even after clamping n0_valid_idx = min(n0_idx, nc - 1).
+          // Replicate the last column into its padding high nibble when nc is
+          // odd so KxN's clamped tail matches NxK bit-for-bit.
+          if ((nc & 1) != 0 && n == nc - 1) {
+            weights_kxn_unsigned[k * kxn_row_bytes + col_byte] |=
+                static_cast<uint8_t>(q0 << 4);
+            weights_kxn_unsigned[(k + 1) * kxn_row_bytes + col_byte] |=
+                static_cast<uint8_t>(q1 << 4);
+          }
+        }
+      }
+
+      for (const bool with_bias : {true, false}) {
+        const float* bias_ptr = with_bias ? biases.data() : nullptr;
+        const xnn_qs8_qc4w_packing_params unsigned_params = {
+            /*input_zero_point=*/1, /*kernel_zero_point=*/8};
+        const xnn_qs8_qc4w_packing_params signed_params = {
+            /*input_zero_point=*/1, /*kernel_zero_point=*/0};
+
+        xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_kxn(
+            packed_size, uint8_t{0xCC});
+        xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_nxk_u(
+            packed_size, uint8_t{0xAA});
+        xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_nxk_s(
+            packed_size, uint8_t{0x55});
+
+        xnn_pack_kai_qb4_weights_and_biases(
+            XNN_FLAG_TRANSPOSE_WEIGHTS, &gemm_config, cfg.kc, nc, /*groups=*/1,
+            cfg.bl, /*k_stride=*/nc, bias_ptr, weights_kxn_unsigned.data(),
+            /*init_extra_data0_fn=*/nullptr, /*extra_data0=*/nullptr,
+            /*extra_data0_element_size=*/0, /*init_extra_data1_fn=*/nullptr,
+            scales.data(), sizeof(uint16_t), packed_kxn.data(),
+            &unsigned_params);
+        xnn_pack_kai_qb4_weights_and_biases(
+            /*flags=*/0, &gemm_config, cfg.kc, nc, /*groups=*/1, cfg.bl,
+            /*k_stride=*/cfg.kc, bias_ptr, weights_nxk_unsigned.data(),
+            /*init_extra_data0_fn=*/nullptr, /*extra_data0=*/nullptr,
+            /*extra_data0_element_size=*/0, /*init_extra_data1_fn=*/nullptr,
+            scales.data(), sizeof(uint16_t), packed_nxk_u.data(),
+            &unsigned_params);
+        xnn_pack_kai_qb4_weights_and_biases(
+            /*flags=*/0, &gemm_config, cfg.kc, nc, /*groups=*/1, cfg.bl,
+            /*k_stride=*/cfg.kc, bias_ptr, weights_nxk_signed.data(),
+            /*init_extra_data0_fn=*/nullptr, /*extra_data0=*/nullptr,
+            /*extra_data0_element_size=*/0, /*init_extra_data1_fn=*/nullptr,
+            scales.data(), sizeof(uint16_t), packed_nxk_s.data(),
+            &signed_params);
+
+        EXPECT_TRUE(std::equal(packed_nxk_u.begin(), packed_nxk_u.end(),
+                               packed_kxn.begin()))
+            << "Unsigned NxK mismatch for nr=" << cfg.nr
+            << " log2_kr=" << cfg.log2_kr << " bl=" << cfg.bl << " nc=" << nc
+            << " with_bias=" << with_bias;
+        EXPECT_TRUE(std::equal(packed_nxk_s.begin(), packed_nxk_s.end(),
+                               packed_kxn.begin()))
+            << "Signed NxK mismatch for nr=" << cfg.nr
+            << " log2_kr=" << cfg.log2_kr << " bl=" << cfg.bl << " nc=" << nc
+            << " with_bias=" << with_bias;
+      }
+    }
+  }
+}
+
+TEST(PACK_KAI_QB4_WEIGHTS_AND_BIASES,
+     unaligned_strided_k_zero_dims_and_extra_data0) {
+  constexpr uint32_t nr = 4;
+  constexpr size_t nc = 7;
+  constexpr size_t kc = 64;
+  constexpr size_t bl = 32;
+  constexpr size_t k_stride = kc + 16;
+  constexpr size_t num_blocks = kc / bl;
+  struct xnn_gemm_config gemm_config = {};
+  gemm_config.nr = nr;
+  gemm_config.log2_kr = 4;
+  gemm_config.log2_sr = 1;
+  gemm_config.planes = 2;
+
+  const size_t stride = xnn_packed_stride_kai_qb4_weights_and_biases(
+      &gemm_config, kc, bl, /*k_stride=*/kc, /*extra_bytes=*/0);
+  const size_t packed_size = round_up(nc, nr) * stride;
+  const size_t strided_row_bytes = k_stride / 2;
+
+  xnnpack::Buffer<uint8_t> weights_tight(nc * (kc / 2));
+  xnnpack::Buffer<uint8_t> weights_strided(nc * strided_row_bytes,
+                                           uint8_t{0xA5});
+  xnnpack::Buffer<uint16_t> scales(nc * num_blocks);
+  xnnpack::Buffer<float> biases(nc);
+  xnnpack::Buffer<float> extra_data0(nc, -99.0f);
+  for (size_t n = 0; n < nc; ++n) {
+    biases[n] = 0.5f * static_cast<float>(n) - 1.0f;
+    for (size_t b = 0; b < num_blocks; ++b) {
+      scales[n * num_blocks + b] =
+          math_cvt_bf16_fp32(0.375f + 0.125f * static_cast<float>((n + b) % 5));
+    }
+    for (size_t k = 0; k < kc / 2; ++k) {
+      const uint8_t v = static_cast<uint8_t>((n * 13 + k * 7) & 0xFF);
+      weights_tight[n * (kc / 2) + k] = v;
+      weights_strided[n * strided_row_bytes + k] = v;
+    }
+  }
+
+  const xnn_qs8_qc4w_packing_params params = {/*input_zero_point=*/1,
+                                              /*kernel_zero_point=*/0};
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> aligned_buf(packed_size);
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> unaligned_buf(
+      packed_size + 4, uint8_t{0x55});
+
+  xnn_pack_kai_qb4_weights_and_biases(
+      /*flags=*/0, &gemm_config, kc, nc, /*groups=*/1, bl, /*k_stride=*/kc,
+      biases.data(), weights_tight.data(), /*init_extra_data0_fn=*/nullptr,
+      /*extra_data0=*/nullptr, /*extra_data0_element_size=*/0,
+      /*init_extra_data1_fn=*/nullptr, scales.data(), sizeof(uint16_t),
+      aligned_buf.data(), &params);
+  xnn_pack_kai_qb4_weights_and_biases(
+      /*flags=*/0, &gemm_config, kc, nc, /*groups=*/1, bl,
+      /*k_stride=*/k_stride, biases.data(), weights_strided.data(),
+      /*init_extra_data0_fn=*/nullptr, /*extra_data0=*/nullptr,
+      /*extra_data0_element_size=*/0, /*init_extra_data1_fn=*/nullptr,
+      scales.data(), sizeof(uint16_t), unaligned_buf.data() + 1, &params);
+
+  EXPECT_EQ(unaligned_buf[0], 0x55);
+  EXPECT_EQ(unaligned_buf[1 + packed_size], 0x55);
+  EXPECT_TRUE(std::equal(aligned_buf.begin(), aligned_buf.end(),
+                         unaligned_buf.begin() + 1));
+
+  // Verify accumulator_init overrides extra_data0 when both are non-null.
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> both_buf(packed_size);
+  xnn_pack_kai_qb4_weights_and_biases(
+      /*flags=*/0, &gemm_config, kc, nc, /*groups=*/1, bl, /*k_stride=*/kc,
+      biases.data(), weights_tight.data(), /*init_extra_data0_fn=*/nullptr,
+      extra_data0.data(), sizeof(float), /*init_extra_data1_fn=*/nullptr,
+      scales.data(), sizeof(uint16_t), both_buf.data(), &params);
+  const size_t panel_stride = nr * stride;
+  for (size_t n = 0; n < nc; ++n) {
+    const size_t panel = n / nr;
+    const size_t col = n % nr;
+    float got_bias = 0.0f;
+    std::memcpy(&got_bias,
+                both_buf.data() + panel * panel_stride +
+                    nr * (stride - sizeof(float)) + col * sizeof(float),
+                sizeof(float));
+    EXPECT_FLOAT_EQ(got_bias, biases[n]);
+  }
+
+  // Zero output_channels should be a no-op.
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> sentinel(64,
+                                                              uint8_t{0xA5});
+  xnn_pack_kai_qb4_weights_and_biases(
+      /*flags=*/0, &gemm_config, kc, /*output_channels=*/0, /*groups=*/1, bl,
+      /*k_stride=*/kc, /*accumulator_init=*/nullptr, /*weights=*/nullptr,
+      /*init_extra_data0_fn=*/nullptr, /*extra_data0=*/nullptr,
+      /*extra_data0_element_size=*/0, /*init_extra_data1_fn=*/nullptr,
+      /*extra_data1=*/nullptr, /*extra_data1_element_size=*/0, sentinel.data(),
+      &params);
+  EXPECT_TRUE(std::all_of(sentinel.begin(), sentinel.end(),
+                          [](uint8_t v) { return v == 0xA5; }));
+}
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
+
 TEST(PACK_QD8_F32_QC4W_GEMM_GOI_W, kr_eq_4_nr_eq_2) {
   size_t g = 1;
   size_t nc = 2;

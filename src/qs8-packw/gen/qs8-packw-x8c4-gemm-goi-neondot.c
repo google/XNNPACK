@@ -55,7 +55,7 @@ void xnn_qs8_packw_gemm_goi_ukernel_x8c4__neondot(
   assert(weights != NULL);
   assert(packed_weights != NULL);
 
-  const int32_t izp = (int32_t) (params ? (((const struct xnn_qs8_packw_params*) params)->input_zero_point): 0);
+  const uint32_t izp = (uint32_t) (params ? (((const struct xnn_qs8_packw_params*) params)->input_zero_point): 0);
   const int8x16_t vones = vdupq_n_s8(1);
   const size_t mock_kc = kc;
 
@@ -285,21 +285,21 @@ void xnn_qs8_packw_gemm_goi_ukernel_x8c4__neondot(
         out += 8 * rem_step;
       }
 
-      const int32_t ksum0 = horizontal_add_s32(vacc0) + rem_ksum0;
+      const uint32_t ksum0 = (uint32_t) horizontal_add_s32(vacc0) + (uint32_t) rem_ksum0;
       packed_b[0] -= ksum0 * izp;
-      const int32_t ksum1 = horizontal_add_s32(vacc1) + rem_ksum1;
+      const uint32_t ksum1 = (uint32_t) horizontal_add_s32(vacc1) + (uint32_t) rem_ksum1;
       packed_b[1] -= ksum1 * izp;
-      const int32_t ksum2 = horizontal_add_s32(vacc2) + rem_ksum2;
+      const uint32_t ksum2 = (uint32_t) horizontal_add_s32(vacc2) + (uint32_t) rem_ksum2;
       packed_b[2] -= ksum2 * izp;
-      const int32_t ksum3 = horizontal_add_s32(vacc3) + rem_ksum3;
+      const uint32_t ksum3 = (uint32_t) horizontal_add_s32(vacc3) + (uint32_t) rem_ksum3;
       packed_b[3] -= ksum3 * izp;
-      const int32_t ksum4 = horizontal_add_s32(vacc4) + rem_ksum4;
+      const uint32_t ksum4 = (uint32_t) horizontal_add_s32(vacc4) + (uint32_t) rem_ksum4;
       packed_b[4] -= ksum4 * izp;
-      const int32_t ksum5 = horizontal_add_s32(vacc5) + rem_ksum5;
+      const uint32_t ksum5 = (uint32_t) horizontal_add_s32(vacc5) + (uint32_t) rem_ksum5;
       packed_b[5] -= ksum5 * izp;
-      const int32_t ksum6 = horizontal_add_s32(vacc6) + rem_ksum6;
+      const uint32_t ksum6 = (uint32_t) horizontal_add_s32(vacc6) + (uint32_t) rem_ksum6;
       packed_b[6] -= ksum6 * izp;
-      const int32_t ksum7 = horizontal_add_s32(vacc7) + rem_ksum7;
+      const uint32_t ksum7 = (uint32_t) horizontal_add_s32(vacc7) + (uint32_t) rem_ksum7;
       packed_b[7] -= ksum7 * izp;
 
       out = (int8_t*) ((uintptr_t) out + extra_bytes);
@@ -549,35 +549,35 @@ void xnn_qs8_packw_gemm_goi_ukernel_x8c4__neondot(
       }
 
       if (0 < n) {
-        const int32_t ksum0 = horizontal_add_s32(vacc0) + rem_ksum0;
+        const uint32_t ksum0 = (uint32_t) horizontal_add_s32(vacc0) + (uint32_t) rem_ksum0;
         packed_b[0] -= ksum0 * izp;
       }
       if (1 < n) {
-        const int32_t ksum1 = horizontal_add_s32(vacc1) + rem_ksum1;
+        const uint32_t ksum1 = (uint32_t) horizontal_add_s32(vacc1) + (uint32_t) rem_ksum1;
         packed_b[1] -= ksum1 * izp;
       }
       if (2 < n) {
-        const int32_t ksum2 = horizontal_add_s32(vacc2) + rem_ksum2;
+        const uint32_t ksum2 = (uint32_t) horizontal_add_s32(vacc2) + (uint32_t) rem_ksum2;
         packed_b[2] -= ksum2 * izp;
       }
       if (3 < n) {
-        const int32_t ksum3 = horizontal_add_s32(vacc3) + rem_ksum3;
+        const uint32_t ksum3 = (uint32_t) horizontal_add_s32(vacc3) + (uint32_t) rem_ksum3;
         packed_b[3] -= ksum3 * izp;
       }
       if (4 < n) {
-        const int32_t ksum4 = horizontal_add_s32(vacc4) + rem_ksum4;
+        const uint32_t ksum4 = (uint32_t) horizontal_add_s32(vacc4) + (uint32_t) rem_ksum4;
         packed_b[4] -= ksum4 * izp;
       }
       if (5 < n) {
-        const int32_t ksum5 = horizontal_add_s32(vacc5) + rem_ksum5;
+        const uint32_t ksum5 = (uint32_t) horizontal_add_s32(vacc5) + (uint32_t) rem_ksum5;
         packed_b[5] -= ksum5 * izp;
       }
       if (6 < n) {
-        const int32_t ksum6 = horizontal_add_s32(vacc6) + rem_ksum6;
+        const uint32_t ksum6 = (uint32_t) horizontal_add_s32(vacc6) + (uint32_t) rem_ksum6;
         packed_b[6] -= ksum6 * izp;
       }
       if (7 < n) {
-        const int32_t ksum7 = horizontal_add_s32(vacc7) + rem_ksum7;
+        const uint32_t ksum7 = (uint32_t) horizontal_add_s32(vacc7) + (uint32_t) rem_ksum7;
         packed_b[7] -= ksum7 * izp;
       }
 

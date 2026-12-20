@@ -714,6 +714,7 @@ uint32_t xnn_check_nchw_compatibility(xnn_subgraph_t subgraph,
             xnn_node_type_to_string(node->type));
         return 0;
       }
+    case xnn_node_type_silu:
     case xnn_node_type_unary_elementwise:
       assert(node->num_inputs == 1);
       assert(node->num_outputs == 1);
@@ -1061,6 +1062,80 @@ static bool all_values_fp32_or_pfp32(xnn_subgraph_t subgraph,
   return true;
 }
 
+static bool is_convolution_2d_fp16_compatible(xnn_subgraph_t subgraph,
+                                              const struct xnn_node* node) {
+  const enum xnn_datatype input_datatype =
+      subgraph->values[node->inputs[0]].datatype;
+  const enum xnn_datatype filter_datatype =
+      subgraph->values[node->inputs[1]].datatype;
+  const enum xnn_datatype bias_datatype =
+      node->num_inputs > 2 ? subgraph->values[node->inputs[2]].datatype
+                           : xnn_datatype_invalid;
+  const enum xnn_datatype output_datatype =
+      subgraph->values[node->outputs[0]].datatype;
+  if (input_datatype == xnn_datatype_qdint8) {
+    return filter_datatype == xnn_datatype_qcint8 &&
+           (bias_datatype == xnn_datatype_invalid ||
+            bias_datatype == xnn_datatype_fp32) &&
+           (output_datatype == xnn_datatype_fp32 ||
+            output_datatype == xnn_datatype_fp16);
+  }
+  return (input_datatype == xnn_datatype_fp32 ||
+          input_datatype == xnn_datatype_fp16) &&
+         (filter_datatype == xnn_datatype_fp32 ||
+          filter_datatype == xnn_datatype_fp16) &&
+         (bias_datatype == xnn_datatype_invalid ||
+          bias_datatype == xnn_datatype_fp32 ||
+          (bias_datatype == xnn_datatype_fp16 &&
+           filter_datatype == xnn_datatype_fp16)) &&
+         (output_datatype == xnn_datatype_fp32 ||
+          output_datatype == xnn_datatype_fp16);
+}
+
+static bool is_deconvolution_2d_fp16_compatible(xnn_subgraph_t subgraph,
+                                                const struct xnn_node* node) {
+  const enum xnn_datatype input_datatype =
+      subgraph->values[node->inputs[0]].datatype;
+  const enum xnn_datatype filter_datatype =
+      subgraph->values[node->inputs[1]].datatype;
+  const enum xnn_datatype bias_datatype =
+      node->num_inputs > 2 ? subgraph->values[node->inputs[2]].datatype
+                           : xnn_datatype_invalid;
+  const enum xnn_datatype output_datatype =
+      subgraph->values[node->outputs[0]].datatype;
+  return (input_datatype == xnn_datatype_fp32 ||
+          input_datatype == xnn_datatype_fp16) &&
+         (filter_datatype == xnn_datatype_fp32 ||
+          filter_datatype == xnn_datatype_fp16) &&
+         (bias_datatype == xnn_datatype_invalid ||
+          bias_datatype == filter_datatype) &&
+         (output_datatype == xnn_datatype_fp32 ||
+          output_datatype == xnn_datatype_fp16);
+}
+
+static bool is_depthwise_convolution_2d_fp16_compatible(
+    xnn_subgraph_t subgraph, const struct xnn_node* node) {
+  const enum xnn_datatype input_datatype =
+      subgraph->values[node->inputs[0]].datatype;
+  const enum xnn_datatype filter_datatype =
+      subgraph->values[node->inputs[1]].datatype;
+  const enum xnn_datatype bias_datatype =
+      node->num_inputs > 2 ? subgraph->values[node->inputs[2]].datatype
+                           : xnn_datatype_invalid;
+  const enum xnn_datatype output_datatype =
+      subgraph->values[node->outputs[0]].datatype;
+  return (input_datatype == xnn_datatype_fp32 ||
+          input_datatype == xnn_datatype_fp16) &&
+         (filter_datatype == xnn_datatype_fp32 ||
+          filter_datatype == xnn_datatype_fp16) &&
+         (bias_datatype == xnn_datatype_invalid ||
+          bias_datatype == xnn_datatype_fp32 ||
+          (bias_datatype == xnn_datatype_fp16 &&
+           filter_datatype == xnn_datatype_fp16)) &&
+         (output_datatype == xnn_datatype_fp32 ||
+          output_datatype == xnn_datatype_fp16);
+}
+
 bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
   xnn_log_info("Analyzing subgraph for FP16 compatibility");
 
@@ -1092,16 +1167,58 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
       return false;
     }
     switch (node->type) {
+      case xnn_node_type_convolution_2d:
+        if (!is_convolution_2d_fp16_compatible(subgraph, node)) {
+          xnn_log_warning(
+              "FP16 rewrite aborted: node #%" PRIu32
+              " (%s). Invalid compute type (input=%s, weights=%s, output=%s)",
+              n, xnn_node_type_to_string(node->type),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[0]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[1]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->outputs[0]].datatype));
+          return false;
+        }
+        break;
+      case xnn_node_type_deconvolution_2d:
+        if (!is_deconvolution_2d_fp16_compatible(subgraph, node)) {
+          xnn_log_warning(
+              "FP16 rewrite aborted: node #%" PRIu32
+              " (%s). Invalid compute type (input=%s, weights=%s, output=%s)",
+              n, xnn_node_type_to_string(node->type),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[0]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[1]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->outputs[0]].datatype));
+          return false;
+        }
+        break;
+      case xnn_node_type_depthwise_convolution_2d:
+        if (!is_depthwise_convolution_2d_fp16_compatible(subgraph, node)) {
+          xnn_log_warning(
+              "FP16 rewrite aborted: node #%" PRIu32
+              " (%s). Invalid compute type (input=%s, weights=%s, output=%s)",
+              n, xnn_node_type_to_string(node->type),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[0]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[1]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->outputs[0]].datatype));
+          return false;
+        }
+        break;
       case xnn_node_type_average_pooling_2d:
       case xnn_node_type_batch_matrix_multiply:
       case xnn_node_type_binary_elementwise:
       case xnn_node_type_concatenate:
       case xnn_node_type_convert:
-      case xnn_node_type_convolution_2d:
       case xnn_node_type_copy:
-      case xnn_node_type_deconvolution_2d:
       case xnn_node_type_depth_to_space_2d:
-      case xnn_node_type_depthwise_convolution_2d:
       case xnn_node_type_even_split:
       case xnn_node_type_fully_connected:
       case xnn_node_type_global_average_pooling_2d:
@@ -1143,18 +1260,13 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
   for (uint32_t n = 0; n < subgraph->num_nodes; n++) {
     struct xnn_node* node = &subgraph->nodes[n];
     switch (node->type) {
+      case xnn_node_type_convolution_2d:
       case xnn_node_type_deconvolution_2d:
       case xnn_node_type_depthwise_convolution_2d:
         if (subgraph->values[node->inputs[0]].datatype == xnn_datatype_fp32) {
           subgraph->values[node->inputs[0]].fp16_rewrite.fp16_compatible = true;
         }
-        subgraph->values[node->outputs[0]].fp16_rewrite.fp16_compatible = true;
-        break;
-      case xnn_node_type_convolution_2d:
-        if (subgraph->values[node->inputs[0]].datatype == xnn_datatype_qdint8) {
-          subgraph->values[node->outputs[0]].fp16_rewrite.fp16_compatible = true;
-        } else {
-          subgraph->values[node->inputs[0]].fp16_rewrite.fp16_compatible = true;
+        if (subgraph->values[node->outputs[0]].datatype == xnn_datatype_fp32) {
           subgraph->values[node->outputs[0]].fp16_rewrite.fp16_compatible = true;
         }
         break;
@@ -1506,7 +1618,7 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
     }
   }
 
-  struct xnn_node* output_node = &subgraph->nodes[subgraph->num_nodes - 1];
+  uint32_t output_node_idx = subgraph->num_nodes;
   for (uint32_t n = num_original_nodes; n != 0; n--) {
     const struct xnn_node* node = &subgraph->nodes[n - 1];
     // Insert Convert nodes for outputs
@@ -1518,21 +1630,24 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
         xnn_log_debug("Inserted FP16->FP32 Convert Node from tensor #%" PRIu32
                       " to output tensor #%" PRIu32,
                       value->id, fp32_id);
+        assert(output_node_idx > 0);
+        output_node_idx -= 1;
+        struct xnn_node* output_node = &subgraph->nodes[output_node_idx];
         const uint32_t output_node_id = output_node->id;
-        assert(output_node >= subgraph->nodes);
         xnn_node_clear(output_node);
         output_node->id = output_node_id;
         xnn_init_convert_node(output_node, value->id, fp32_id, 0 /* flags */);
-        output_node -= 1;
       }
     }
     // Move the Node to the new location
-    if (output_node != node) {
+    assert(output_node_idx > 0);
+    output_node_idx -= 1;
+    if (output_node_idx != n - 1) {
+      struct xnn_node* output_node = &subgraph->nodes[output_node_idx];
       const uint32_t output_node_id = output_node->id;
-      assert(output_node >= subgraph->nodes);
       memcpy(output_node, node, sizeof(struct xnn_node));
       output_node->id = output_node_id;
-      output_node -= 1;
+      node = output_node;
     }
     // Insert Convert nodes for inputs
     for (uint32_t i = 0; i < node->num_inputs; i++) {
@@ -1550,12 +1665,13 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
           xnn_log_debug("Inserted FP32->FP16 Convert Node from tensor #%" PRIu32
                         " to tensor #%" PRIu32,
                         fp32_id, value->id);
+          assert(output_node_idx > 0);
+          output_node_idx -= 1;
+          struct xnn_node* output_node = &subgraph->nodes[output_node_idx];
           const uint32_t output_node_id = output_node->id;
-          assert(output_node >= subgraph->nodes);
           xnn_node_clear(output_node);
           output_node->id = output_node_id;
           xnn_init_convert_node(output_node, fp32_id, value->id, 0 /* flags */);
-          output_node -= 1;
         }
       }
     }
@@ -2342,6 +2458,9 @@ enum xnn_status xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
     xnn_log_error("failed to allocate nodes_map scratch buffer");
     return xnn_status_out_of_memory;
   }
+  for (uint32_t i = 0; i < subgraph->num_nodes; i++) {
+    nodes_map[i] = XNN_INVALID_NODE_ID;
+  }
   bool* values_ready = (bool*)&nodes_map[subgraph->num_nodes];
   for (uint32_t i = 0; i < subgraph->num_values; i++) {
     struct xnn_value* value = &subgraph->values[i];
@@ -2393,7 +2512,12 @@ enum xnn_status xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
       }
     }
     if (left == old_left) {
-      xnn_log_error("Failed to schedule all nodes in subgraph (possible cycle).");
+      if (left + num_invalid_nodes < subgraph->num_nodes) {
+        xnn_log_error(
+            "Failed to schedule all nodes in subgraph (possible cycle).");
+        xnn_release_memory(nodes_map);
+        return xnn_status_invalid_state;
+      }
       break;
     }
   }
@@ -2402,10 +2526,15 @@ enum xnn_status xnn_subgraph_clean_up(xnn_subgraph_t subgraph) {
   if (changes) {
     for (uint32_t i = 0; i < subgraph->num_values; i++) {
       struct xnn_value* value = &subgraph->values[i];
+      if (value->type == xnn_value_type_invalid) {
+        continue;
+      }
       if (value->producer != XNN_INVALID_NODE_ID) {
+        assert(value->producer < subgraph->num_nodes);
         value->producer = nodes_map[value->producer];
       }
       if (value->first_consumer != XNN_INVALID_NODE_ID) {
+        assert(value->first_consumer < subgraph->num_nodes);
         value->first_consumer = nodes_map[value->first_consumer];
       }
     }
@@ -2670,6 +2799,55 @@ static struct xnn_node* move_last_node_to(xnn_subgraph_t subgraph,
   *node = subgraph->nodes[--subgraph->num_nodes];
   node->id = node_id;
   return node;
+}
+
+static bool fuse_silu(xnn_subgraph_t subgraph, uint32_t node_id) {
+  struct xnn_node* mul = &subgraph->nodes[node_id];
+  if (mul->type != xnn_node_type_binary_elementwise ||
+      mul->binary_operator != xnn_binary_multiply || mul->flags != 0) {
+    return false;
+  }
+  const enum xnn_datatype datatype = subgraph->values[mul->outputs[0]].datatype;
+  if (!((datatype == xnn_datatype_fp16 && xnn_init_f16_silu_config() != NULL) ||
+        (datatype == xnn_datatype_fp32 &&
+         xnn_init_f32_silu_config() != NULL))) {
+    return false;
+  }
+  for (size_t i = 0; i < 2; i++) {
+    const struct xnn_value* intermediate = &subgraph->values[mul->inputs[i]];
+    if (intermediate->allocation_type != xnn_allocation_type_workspace ||
+        intermediate->producer == XNN_INVALID_NODE_ID ||
+        intermediate->num_consumers != 1 ||
+        xnn_value_is_external(intermediate->flags)) {
+      continue;
+    }
+    const uint32_t input_id = mul->inputs[1 - i];
+    const struct xnn_node* sigmoid = &subgraph->nodes[intermediate->producer];
+    if (sigmoid->type == xnn_node_type_unary_elementwise &&
+        sigmoid->unary_operator == xnn_unary_sigmoid && sigmoid->flags == 0 &&
+        sigmoid->inputs[0] == input_id) {
+      xnn_init_silu_node(mul, input_id, mul->outputs[0]);
+      return true;
+    }
+  }
+  return false;
+}
+
+static enum xnn_status expand_silu(xnn_subgraph_t subgraph, uint32_t node_id) {
+  const struct xnn_node* node = &subgraph->nodes[node_id];
+  const uint32_t input_id = node->inputs[0];
+  const uint32_t output_id = node->outputs[0];
+  const struct xnn_shape shape = subgraph->values[input_id].shape;
+  uint32_t sigmoid_id;
+  XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
+  XNN_RETURN_IF_ERROR(xnn_define_tensor_value(
+      subgraph, subgraph->values[input_id].datatype, shape.num_dims, shape.dim,
+      NULL, XNN_INVALID_VALUE_ID, 0, &sigmoid_id));
+  XNN_RETURN_IF_ERROR(xnn_define_unary(subgraph, xnn_unary_sigmoid, NULL,
+                                       input_id, sigmoid_id, 0));
+  move_last_node_to(subgraph, node_id);
+  return xnn_define_binary(subgraph, xnn_binary_multiply, NULL, input_id,
+                           sigmoid_id, output_id, 0);
 }
 
 // Replace `mul(x, x)` with `sqr(x)` for consistency.
@@ -3014,7 +3192,7 @@ static enum xnn_status optimize_common_subgraphs_reduce_sqrdiff_to_square(
   if (num_dims > 0 && !reduced[num_dims - 1]) {
     const struct xnn_reduce_config* reduce_config =
         sqrdiff_value->datatype == xnn_datatype_fp16
-            ? xnn_init_f16_f32acc_rsum2_config()
+            ? xnn_init_f16_f32acc_rsum2_config(node->flags)
             : xnn_init_f32_rsum2_config();
     if (reduce_config == NULL || reduce_config->rd_width == 0) {
       reduce_config = xnn_init_f32_rsum2_config();
@@ -3392,12 +3570,14 @@ static enum xnn_status optimize_common_subgraphs_min_max_to_clamp(
   struct xnn_value* arg_value = &subgraph->values[node->inputs[1]];
 
   const bool input_is_static_scalar =
-      xnn_value_is_const(input_value->flags) ||
-      (xnn_shape_multiply_all_dims(&input_value->shape) == 1 &&
+      (input_value->flags & XNN_VALUE_FLAG_SHAPE_IS_STATIC) &&
+      xnn_shape_multiply_all_dims(&input_value->shape) == 1 &&
+      (xnn_value_is_const(input_value->flags) ||
        xnn_value_is_static(input_value->allocation_type));
   const bool arg_is_static_scalar =
-      xnn_value_is_const(arg_value->flags) ||
-      (xnn_shape_multiply_all_dims(&arg_value->shape) == 1 &&
+      (arg_value->flags & XNN_VALUE_FLAG_SHAPE_IS_STATIC) &&
+      xnn_shape_multiply_all_dims(&arg_value->shape) == 1 &&
+      (xnn_value_is_const(arg_value->flags) ||
        xnn_value_is_static(arg_value->allocation_type));
 
   if (input_is_static_scalar) {
@@ -3577,6 +3757,7 @@ static void propagate_constants(xnn_subgraph_t subgraph, uint32_t node_id) {
     } break;
 
     // Operations that propagate some constants.
+    case xnn_node_type_silu:
     case xnn_node_type_static_sum_squared:
     case xnn_node_type_static_sum:
       if (subgraph->values[node->inputs[0]].flags & XNN_VALUE_FLAG_IS_ZERO) {
@@ -4173,6 +4354,7 @@ static enum xnn_status optimize_common_subgraphs_iter(
     if (all_input_shapes_are_static) {
       // Propagate static shapes for nodes for which we know how to do so.
       switch (node->type) {
+        case xnn_node_type_silu:
         case xnn_node_type_unary_elementwise:
           // Unary elementwise ops output always have the same shape as their
           // input.
@@ -4211,6 +4393,11 @@ static enum xnn_status optimize_common_subgraphs_iter(
         // have a use case for these yet.
         // XNN_RETURN_IF_ERROR(optimize_common_subgraphs_binary_to_const(
         //     subgraph, node_id, changes));
+
+        if (fuse_silu(subgraph, node_id)) {
+          (*changes)++;
+          break;
+        }
 
         // Widen fp16 accumulators for `mul(reduce_sum(x), y)` or
         // `div(reduce_sum(x), y)`. This is a bit of a hack to make subgraphs
@@ -5375,6 +5562,17 @@ enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
   }
 
   XNN_RETURN_IF_ERROR(xnn_subgraph_pack_static_values_to_fp16(subgraph));
+
+  // A previous runtime may have fused this graph with different flags.
+  if (optimization_flags &
+      (XNN_FLAG_FORCE_FP16_INFERENCE | XNN_FLAG_HINT_FP16_INFERENCE |
+       XNN_FLAG_NO_OPERATOR_FUSION | XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC)) {
+    for (uint32_t i = 0; i < subgraph->num_nodes; ++i) {
+      if (subgraph->nodes[i].type == xnn_node_type_silu) {
+        XNN_RETURN_IF_ERROR(expand_silu(subgraph, i));
+      }
+    }
+  }
 
   // Start with a clean and ordered subgraph.
   XNN_RETURN_IF_ERROR(xnn_subgraph_clean_up(subgraph));

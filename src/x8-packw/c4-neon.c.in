@@ -68,11 +68,11 @@ void xnn_${DATATYPE_SPEC}_packw_gemm_goi_ukernel_x${NR}c4__${ISA}(
     const int8_t kzp = (int8_t) params->kernel_zero_point;
     assert(kzp == 0 || kzp == 8);
     const uint8x8_t vkzp = vdup_n_u8(kzp * 0x11);
-    const int32_t izp = (int32_t) params->input_zero_point;
+    const uint32_t izp = (uint32_t) params->input_zero_point;
     const int8x16_t vones = vdupq_n_s8(1);
     const size_t mock_kc = kc >> 1;
   $elif DATATYPE == "QS8":
-    const int32_t izp = (int32_t) (params ? (((const struct xnn_qs8_packw_params*) params)->input_zero_point): 0);
+    const uint32_t izp = (uint32_t) (params ? (((const struct xnn_qs8_packw_params*) params)->input_zero_point): 0);
     const int8x16_t vones = vdupq_n_s8(1);
     const size_t mock_kc = kc;
   $else:
@@ -231,7 +231,7 @@ void xnn_${DATATYPE_SPEC}_packw_gemm_goi_ukernel_x${NR}c4__${ISA}(
 
       $if DATATYPE in ["QS8", "QS4"]:
         $for N in range(NR):
-          const int32_t ksum${N} = horizontal_add_s32(vacc${N}) + rem_ksum${N};
+          const uint32_t ksum${N} = (uint32_t) horizontal_add_s32(vacc${N}) + (uint32_t) rem_ksum${N};
           $if DATATYPE == "QS4":
             packed_b[${N}] -= ksum${N} * izp * 16;
           $else:
@@ -398,7 +398,7 @@ void xnn_${DATATYPE_SPEC}_packw_gemm_goi_ukernel_x${NR}c4__${ISA}(
       $if DATATYPE in ["QS8", "QS4"]:
         $for N in range(NR):
           if (${N} < n) {
-            const int32_t ksum${N} = horizontal_add_s32(vacc${N}) + rem_ksum${N};
+            const uint32_t ksum${N} = (uint32_t) horizontal_add_s32(vacc${N}) + (uint32_t) rem_ksum${N};
             $if DATATYPE == "QS4":
               packed_b[${N}] -= ksum${N} * izp * 16;
             $else:

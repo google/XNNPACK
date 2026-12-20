@@ -158,6 +158,7 @@ cc_test(
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/strings:string_view",
         "@abseil-cpp//absl/types:optional",
+        "@abseil-cpp//absl/types:span",
         "@com_google_googletest//:gtest",
         "@com_google_googletest//:gtest_main",  # gunit
     ],

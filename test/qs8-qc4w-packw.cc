@@ -201,6 +201,25 @@ TEST_P(XnnTest, n_gt_nr) {
   }
 }
 
+TEST_P(XnnTest, extra_bytes) {
+  TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
+  const size_t nr = GetParam().nr * GetParam().nr_scale;
+  const size_t rem = nr > 3 ? 3 : 1;
+  for (size_t n : {rem, nr, nr * 2 + rem}) {
+    PackWMicrokernelTester()
+        .g(2)
+        .n(n)
+        .k(xnnpack::NextPrime(GetParam().kblock + 1))
+        .nr(nr)
+        .kr(GetParam().kr)
+        .sr(GetParam().sr)
+        .izp(GetParam().izp)
+        .unsigned_weight(GetParam().unsigned_weight)
+        .extra_bytes(2 * sizeof(float))
+        .Test(GetParam().ukernel);
+  }
+}
+
 INSTANTIATE_TEST_SUITE_P(qs8_qc4w_packw, XnnTest,
                          testing::ValuesIn(xnn_test_qs8_qc4w_params),
                          GetTestName);

@@ -115,6 +115,9 @@ SET(PROD_RVV_MICROKERNEL_SRCS
   src/qs8-vlrelu/gen/qs8-vlrelu-rvv-u2v.c
   src/qs8-vmul/gen/qs8-vmul-minmax-f32-rvv-u2v.c
   src/qs8-vmulc/gen/qs8-vmulc-minmax-f32-rvv-u2v.c
+  src/qs8-vprelu/gen/qs8-vprelu-rvv-u8v.c
+  src/qs8-vpreluc/gen/qs8-vpreluc-rvv-u8v.c
+  src/qs8-vrpreluc/gen/qs8-vrpreluc-rvv-u8v.c
   src/qu8-avgpool/gen/qu8-avgpool-9p-minmax-fp32-rvv-u2v.c
   src/qu8-dwconv/gen/qu8-dwconv-9p8vc-minmax-fp32-rvv.c
   src/qu8-dwconv/gen/qu8-dwconv-25p8vc-minmax-fp32-rvv.c
@@ -350,15 +353,12 @@ SET(NON_PROD_RVV_MICROKERNEL_SRCS
   src/qs8-vprelu/gen/qs8-vprelu-rvv-u1v.c
   src/qs8-vprelu/gen/qs8-vprelu-rvv-u2v.c
   src/qs8-vprelu/gen/qs8-vprelu-rvv-u4v.c
-  src/qs8-vprelu/gen/qs8-vprelu-rvv-u8v.c
   src/qs8-vpreluc/gen/qs8-vpreluc-rvv-u1v.c
   src/qs8-vpreluc/gen/qs8-vpreluc-rvv-u2v.c
   src/qs8-vpreluc/gen/qs8-vpreluc-rvv-u4v.c
-  src/qs8-vpreluc/gen/qs8-vpreluc-rvv-u8v.c
   src/qs8-vrpreluc/gen/qs8-vrpreluc-rvv-u1v.c
   src/qs8-vrpreluc/gen/qs8-vrpreluc-rvv-u2v.c
   src/qs8-vrpreluc/gen/qs8-vrpreluc-rvv-u4v.c
-  src/qs8-vrpreluc/gen/qs8-vrpreluc-rvv-u8v.c
   src/qu8-f32-vcvt/gen/qu8-f32-vcvt-rvv-u1v.c
   src/qu8-gemm/gen/qu8-gemm-7x1v-minmax-fp32-rvv.c
   src/qu8-igemm/gen/qu8-igemm-7x1v-minmax-fp32-rvv.c

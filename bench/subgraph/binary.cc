@@ -109,6 +109,7 @@ static void RegisterBenchmarks() {
     };
     static const std::pair<const char*, void (*)(benchmark::State&)>
         datatypes[] = {{"FP32Binary/", Binary<float>},
+                       {"FP16Binary/", Binary<xnn_float16>},
                        {"BF16Binary/", Binary<xnn_bfloat16>}};
 
     for (auto op : real_ops) {

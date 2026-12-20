@@ -76,7 +76,6 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_7x4v__rvv(
   const size_t nr = __riscv_vsetvlmax_e32m4();
   size_t vl = nr;
 
-  kc = round_up_po2(kc, 2);
   do {
     if XNN_UNLIKELY(nc < nr) {
       vl = __riscv_vsetvl_e32m4(nc);
@@ -157,6 +156,40 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_7x4v__rvv(
       vacc6 = __riscv_vwadd_wv(vacc6, va6bc0, vl);
       vint16m2_t va6bc1 = __riscv_vwmul(vbc1, va6c1, vl);
       vacc6 = __riscv_vwadd_wv(vacc6, va6bc1, vl);
+    }
+    if XNN_UNLIKELY(k != 0) {
+      const int8_t va0c0 = a0[0];
+      a0 += 1;
+      const int8_t va1c0 = a1[0];
+      a1 += 1;
+      const int8_t va2c0 = a2[0];
+      a2 += 1;
+      const int8_t va3c0 = a3[0];
+      a3 += 1;
+      const int8_t va4c0 = a4[0];
+      a4 += 1;
+      const int8_t va5c0 = a5[0];
+      a5 += 1;
+      const int8_t va6c0 = a6[0];
+      a6 += 1;
+      const vint8m1_t vbi = __riscv_vle8_v_i8m1((const int8_t*) w, vl);
+      w = (const uint8_t*) w + nr;
+      const vint8m1_t vbc0 = __riscv_vsll(vbi, 4, vl);
+
+      vint16m2_t va0bc0 = __riscv_vwmul(vbc0, va0c0, vl);
+      vacc0 = __riscv_vwadd_wv(vacc0, va0bc0, vl);
+      vint16m2_t va1bc0 = __riscv_vwmul(vbc0, va1c0, vl);
+      vacc1 = __riscv_vwadd_wv(vacc1, va1bc0, vl);
+      vint16m2_t va2bc0 = __riscv_vwmul(vbc0, va2c0, vl);
+      vacc2 = __riscv_vwadd_wv(vacc2, va2bc0, vl);
+      vint16m2_t va3bc0 = __riscv_vwmul(vbc0, va3c0, vl);
+      vacc3 = __riscv_vwadd_wv(vacc3, va3bc0, vl);
+      vint16m2_t va4bc0 = __riscv_vwmul(vbc0, va4c0, vl);
+      vacc4 = __riscv_vwadd_wv(vacc4, va4bc0, vl);
+      vint16m2_t va5bc0 = __riscv_vwmul(vbc0, va5c0, vl);
+      vacc5 = __riscv_vwadd_wv(vacc5, va5bc0, vl);
+      vint16m2_t va6bc0 = __riscv_vwmul(vbc0, va6c0, vl);
+      vacc6 = __riscv_vwadd_wv(vacc6, va6bc0, vl);
     }
 
     vacc0 = __riscv_vsra(vacc0, 4, vl);

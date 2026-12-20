@@ -17,16 +17,21 @@ void xnn_f16_conv_hwc2chw_ukernel_3x3s2p1c3x4__neonfp16arith_2x2(
     size_t input_width,
     size_t output_y_start,
     size_t output_y_end,
-    const xnn_float16* input,
-    const xnn_float16* zero,
-    const xnn_float16* weights,
-    xnn_float16* output,
+    const void* input_ptr,
+    const void* zero_ptr,
+    const void* weights_ptr,
+    void* output_ptr,
     size_t input_padding_top,
     size_t output_channels,
     size_t output_height_stride,
     size_t output_channel_stride,
-    const struct xnn_f16_minmax_params* restrict params) XNN_OOB_READS
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  const xnn_float16* zero = (const xnn_float16*) zero_ptr;
+  const xnn_float16* weights = (const xnn_float16*) weights_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   assert(input_width != 0);
   assert(output_y_end > output_y_start);
   assert(input_padding_top <= 1);

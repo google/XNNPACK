@@ -29,11 +29,14 @@ PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS = [
     "src/f32-qc4w-gemm/gen/f32-qc4w-gemm-4x8-minmax-aarch64-neonfma-lane-ld128.c",
     "src/f32-qc4w-gemm/gen/f32-qc4w-gemm-6x8-minmax-aarch64-neonfma-lane-ld128-fmagic.c",
     "src/f32-qc4w-gemm/gen/f32-qc4w-gemm-6x8-minmax-aarch64-neonfma-lane-ld128.c",
-    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-1x8-minmax-aarch64-neonfma-lane-ld64.c",
-    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-6x8-minmax-aarch64-neonfma-lane-ld64.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-1x8-minmax-aarch64-neonfma-lane-ld128-acc4.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-1x8-minmax-aarch64-neonfma-lane-ld128-fmagic-acc4.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-8x8-minmax-aarch64-neonfma-lane-ld128-fmagic.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-8x8-minmax-aarch64-neonfma-lane-ld128.c",
     "src/f32-spmm/gen/f32-spmm-32x2-minmax-aarch64-neonfma.c",
     "src/f32-spmm/gen/f32-spmm-32x4-minmax-aarch64-neonfma.c",
     "src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u16.c",
+    "src/f32-vsilu/gen/f32-vsilu-aarch64-neonfma-rr1-p5-div-u16.c",
 ]
 
 NON_PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS = [
@@ -117,14 +120,21 @@ NON_PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS = [
     "src/f32-qc4w-gemm/gen/f32-qc4w-gemm-6x8-minmax-aarch64-neonfma-lane-ld64.c",
     "src/f32-qc4w-gemm/gen/f32-qc4w-gemm-8x8-minmax-aarch64-neonfma-lane-ld128-fmagic.c",
     "src/f32-qc4w-gemm/gen/f32-qc4w-gemm-8x8-minmax-aarch64-neonfma-lane-ld128.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-1x8-minmax-aarch64-neonfma-lane-ld64.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-1x8-minmax-aarch64-neonfma-lane-ld128-fmagic.c",
     "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-1x8-minmax-aarch64-neonfma-lane-ld128.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-1x16-minmax-aarch64-neonfma-lane-ld128-fmagic.c",
     "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-1x16-minmax-aarch64-neonfma-lane-ld128.c",
     "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-4x2-minmax-aarch64-neonfma-lane-ld64.c",
     "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-4x8-minmax-aarch64-neonfma-lane-ld64.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-4x8-minmax-aarch64-neonfma-lane-ld128-fmagic.c",
     "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-4x8-minmax-aarch64-neonfma-lane-ld128.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-4x16-minmax-aarch64-neonfma-lane-ld128-fmagic.c",
     "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-4x16-minmax-aarch64-neonfma-lane-ld128.c",
     "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-5x8-minmax-aarch64-neonfma-lane-ld64.c",
     "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-6x2-minmax-aarch64-neonfma-lane-ld64.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-6x8-minmax-aarch64-neonfma-lane-ld64.c",
+    "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-6x8-minmax-aarch64-neonfma-lane-ld128-fmagic.c",
     "src/f32-qc8w-gemm/gen/f32-qc8w-gemm-6x8-minmax-aarch64-neonfma-lane-ld128.c",
     "src/f32-spmm/gen/f32-spmm-4x2-minmax-aarch64-neonfma.c",
     "src/f32-spmm/gen/f32-spmm-4x4-minmax-aarch64-neonfma.c",
@@ -145,6 +155,8 @@ NON_PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS = [
     "src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u4.c",
     "src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u8.c",
     "src/f32-vsigmoid/gen/f32-vsigmoid-aarch64-neonfma-rr1-p5-div-u12.c",
+    "src/f32-vsilu/gen/f32-vsilu-aarch64-neonfma-rr1-p5-div-u4.c",
+    "src/f32-vsilu/gen/f32-vsilu-aarch64-neonfma-rr1-p5-div-u8.c",
 ]
 
 ALL_NEONFMA_AARCH64_MICROKERNEL_SRCS = PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS + NON_PROD_NEONFMA_AARCH64_MICROKERNEL_SRCS

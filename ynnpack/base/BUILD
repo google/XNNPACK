@@ -109,6 +109,14 @@ cc_library(
             "YNN_ARCH_ARM",
             "YNN_ARCH_ARM32",
         ],
+        "//ynnpack:riscv32": [
+            "YNN_ARCH_RISCV",
+            "YNN_ARCH_RISCV32",
+        ],
+        "//ynnpack:riscv64": [
+            "YNN_ARCH_RISCV",
+            "YNN_ARCH_RISCV64",
+        ],
         "//ynnpack:hexagon": [
             "YNN_ARCH_HEXAGON",
         ],

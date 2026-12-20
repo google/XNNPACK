@@ -20,12 +20,15 @@ $VMULADDQ_F32 = "vfmaq_f32" if FMA else "vmlaq_f32"
 $PARAMS_STRUCT = "neonfma_rr1_p5" if FMA else "neon_rr2_p5"
 void xnn_f32_raddstoreexpminusmax_ukernel__${"neonfma" if FMA else "neon"}_rr${1 if FMA else 2}_p5_u${BATCH_TILE}${"" if ACCUMULATORS == 1 else "_acc%d" % ACCUMULATORS}(
     size_t batch,
-    const float* input,
-    const float* max,
-    float* output,
+    const void* input_ptr,
+    const void* max_ptr,
+    void* output_ptr,
     float* sum,
     const void* params) XNN_OOB_READS
 {
+  const float* input = (const float*) input_ptr;
+  const float* max = (const float*) max_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

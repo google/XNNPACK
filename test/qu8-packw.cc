@@ -160,6 +160,20 @@ TEST_P(XnnTestQU8, n_gt_nr) {
   }
 }
 
+TEST_P(XnnTestQU8, extra_bytes) {
+  TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
+  const size_t nr = GetParam().nr * GetParam().nr_scale;
+  const size_t rem = nr > 3 ? 3 : 1;
+  for (size_t n : {rem, nr, nr * 2 + rem}) {
+    Tester(GetParam())
+        .g(2)
+        .n(n)
+        .k(xnnpack::NextPrime(GetParam().kblock + 1))
+        .extra_bytes(2 * sizeof(float))
+        .Test(GetParam().ukernel);
+  }
+}
+
 INSTANTIATE_TEST_SUITE_P(qu8_packw, XnnTestQU8,
                          testing::ValuesIn(xnn_test_qu8_params),
                          GetTestQU8Name);

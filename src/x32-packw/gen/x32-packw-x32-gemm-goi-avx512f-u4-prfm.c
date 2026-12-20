@@ -1104,6 +1104,7 @@ void xnn_x32_packw_gemm_goi_ukernel_x32__avx512f_u4_prfm(
           packed_w += 32;
         }
       }
+      packed_w = (float*) ((uintptr_t) packed_w + extra_bytes);
     }
     weights += nc * n_stride;
   } while (--g != 0);

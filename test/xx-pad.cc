@@ -183,27 +183,34 @@ struct TestParams {
   uint64_t arch_flags;
   xnn_pad_ukernel_fn ukernel;
   size_t tile_size;
+  bool vector_tile;
 };
 
-#define XNN_PAD_UKERNEL(arch_flags, ukernel, tile_size) \
-  {#ukernel, arch_flags, ukernel, tile_size},
+#define XNN_PAD_UKERNEL(arch_flags, ukernel, tile_size, vector_tile) \
+  {#ukernel, arch_flags, ukernel, tile_size, vector_tile},
 TestParams test_params[] = {
 #include "src/xx-pad/xx-pad.inc"
 };
 #undef XNN_PAD_UKERNEL
 
-class PadTest : public testing::TestWithParam<TestParams> {};
+class PadTest : public testing::TestWithParam<TestParams> {
+ protected:
+  size_t GetTileSize() const {
+    return GetParam().tile_size *
+           (GetParam().vector_tile ? get_batch_scale<uint8_t>() : 1);
+  }
+};
 
 TEST_P(PadTest, fulltile_copy_channels_eq_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   PadMicrokernelTester().rows(1).input_channels(tile_size).Test(
       GetParam().ukernel);
 }
 
 TEST_P(PadTest, fulltile_copy_channels_div_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   for (size_t channels = tile_size * 2; channels <= tile_size * 3;
        channels += tile_size) {
     PadMicrokernelTester().rows(1).input_channels(channels).Test(
@@ -213,7 +220,7 @@ TEST_P(PadTest, fulltile_copy_channels_div_tile_size) {
 
 TEST_P(PadTest, fulltile_copy_channels_lt_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   for (size_t channels = 1; channels < tile_size; channels++) {
     PadMicrokernelTester().rows(1).input_channels(channels).Test(
         GetParam().ukernel);
@@ -222,8 +229,8 @@ TEST_P(PadTest, fulltile_copy_channels_lt_tile_size) {
 
 TEST_P(PadTest, fulltile_copy_channels_gt_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
-  for (size_t channels = 17; channels < tile_size * 2; channels++) {
+  const size_t tile_size = GetTileSize();
+  for (size_t channels = tile_size + 1; channels < tile_size * 2; channels++) {
     PadMicrokernelTester().rows(1).input_channels(channels).Test(
         GetParam().ukernel);
   }
@@ -249,14 +256,14 @@ TEST_P(PadTest, fulltile_pre_padding_eq_4) {
 
 TEST_P(PadTest, fulltile_pre_padding_eq_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   PadMicrokernelTester().rows(1).input_channels(1).pre_padding(tile_size).Test(
       GetParam().ukernel);
 }
 
 TEST_P(PadTest, fulltile_pre_padding_div_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   for (size_t pre_padding = tile_size * 2; pre_padding <= tile_size * 3;
        pre_padding += tile_size) {
     PadMicrokernelTester()
@@ -269,7 +276,7 @@ TEST_P(PadTest, fulltile_pre_padding_div_tile_size) {
 
 TEST_P(PadTest, fulltile_pre_padding_lt_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   for (size_t pre_padding = 1; pre_padding < tile_size; pre_padding++) {
     PadMicrokernelTester()
         .rows(1)
@@ -281,8 +288,9 @@ TEST_P(PadTest, fulltile_pre_padding_lt_tile_size) {
 
 TEST_P(PadTest, fulltile_pre_padding_gt_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
-  for (size_t pre_padding = 17; pre_padding < tile_size * 2; pre_padding++) {
+  const size_t tile_size = GetTileSize();
+  for (size_t pre_padding = tile_size + 1; pre_padding < tile_size * 2;
+       pre_padding++) {
     PadMicrokernelTester()
         .rows(1)
         .input_channels(1)
@@ -311,14 +319,14 @@ TEST_P(PadTest, fulltile_post_padding_eq_4) {
 
 TEST_P(PadTest, fulltile_post_padding_eq_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   PadMicrokernelTester().rows(1).input_channels(1).post_padding(tile_size).Test(
       GetParam().ukernel);
 }
 
 TEST_P(PadTest, fulltile_post_padding_div_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   for (size_t post_padding = tile_size * 2; post_padding <= tile_size * 3;
        post_padding += tile_size) {
     PadMicrokernelTester()
@@ -331,7 +339,7 @@ TEST_P(PadTest, fulltile_post_padding_div_tile_size) {
 
 TEST_P(PadTest, fulltile_post_padding_lt_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   for (size_t post_padding = 1; post_padding < tile_size; post_padding++) {
     PadMicrokernelTester()
         .rows(1)
@@ -343,8 +351,9 @@ TEST_P(PadTest, fulltile_post_padding_lt_tile_size) {
 
 TEST_P(PadTest, fulltile_post_padding_gt_tile_size) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
-  for (size_t post_padding = 17; post_padding < tile_size * 2; post_padding++) {
+  const size_t tile_size = GetTileSize();
+  for (size_t post_padding = tile_size + 1; post_padding < tile_size * 2;
+       post_padding++) {
     PadMicrokernelTester()
         .rows(1)
         .input_channels(1)
@@ -355,7 +364,7 @@ TEST_P(PadTest, fulltile_post_padding_gt_tile_size) {
 
 TEST_P(PadTest, multitile) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   for (size_t rows = 2; rows <= 5; rows++) {
     for (size_t channels = 1; channels < tile_size * 3; channels += 3) {
       PadMicrokernelTester()
@@ -370,7 +379,7 @@ TEST_P(PadTest, multitile) {
 
 TEST_P(PadTest, multitile_with_input_stride) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   for (size_t rows = 2; rows <= 5; rows++) {
     for (size_t channels = 1; channels < tile_size * 3; channels += 3) {
       PadMicrokernelTester()
@@ -386,7 +395,7 @@ TEST_P(PadTest, multitile_with_input_stride) {
 
 TEST_P(PadTest, multitile_with_output_stride) {
   TEST_REQUIRES_ARCH_FLAGS(GetParam().arch_flags);
-  const size_t tile_size = GetParam().tile_size;
+  const size_t tile_size = GetTileSize();
   for (size_t rows = 2; rows <= 5; rows++) {
     for (size_t channels = 1; channels < tile_size * 3; channels += 3) {
       PadMicrokernelTester()

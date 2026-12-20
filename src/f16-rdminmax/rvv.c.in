@@ -45,7 +45,7 @@ void xnn_f16_rd${OP.lower()}_ukernel_${ACCUMULATORS}p${ACCUMULATORS}x__rvvfp16ar
     $if EMIT_MAX:
       vfloat16m${LMUL}_t vmax = __riscv_vle16_v_f16m${LMUL}(output, vl);
 
-    for (int r = rows; r > 0; r -= ${ACCUMULATORS}) {
+    for (intptr_t r = rows; r > 0; r -= ${ACCUMULATORS}) {
       $for ACC in range(1, ACCUMULATORS):
         if XNN_UNPREDICTABLE(r < ${ACC+1}) {
           i${ACC} = i${ACC - 1};

@@ -70,6 +70,28 @@ selects.config_setting_group(
     ],
 )
 
+selects.config_setting_group(
+    name = "riscv32",
+    match_any = [
+        "@platforms//cpu:riscv32",
+    ],
+)
+
+selects.config_setting_group(
+    name = "riscv64",
+    match_any = [
+        "@platforms//cpu:riscv64",
+    ],
+)
+
+selects.config_setting_group(
+    name = "riscv",
+    match_any = [
+        ":riscv32",
+        ":riscv64",
+    ],
+)
+
 # TODO(dsharlet): This doesn't actually do anything yet, it's just a placeholder for a proper
 # toolchain configuration.
 config_setting(
@@ -121,6 +143,7 @@ define_build_option(
     default_any = [
         ":arm",
         ":x86",
+        ":riscv",
     ],
 )
 
@@ -129,6 +152,7 @@ define_build_option(
     default_any = [
         ":x86",
         ":arm64",
+        ":riscv64",
     ],
 )
 
@@ -294,6 +318,11 @@ define_build_option(
 )
 
 define_build_option(
+    name = "ynn_enable_x86_avx512vbmi",
+    default_all = [":ynn_enable_x86_avx512"],
+)
+
+define_build_option(
     name = "ynn_enable_x86_avx512vnni",
     default_all = [":ynn_enable_x86_avx512"],
 )
@@ -347,6 +376,16 @@ define_build_option(
         ":ynn_enable_x86_amx",
         ":ace_flag_enabled",
     ],
+)
+
+define_build_option(
+    name = "ynn_enable_riscv_rvv",
+    default_all = [":riscv"],
+)
+
+define_build_option(
+    name = "ynn_enable_riscv_zvfh",
+    default_all = [":ynn_enable_riscv_rvv"],
 )
 
 define_build_option(

@@ -51,28 +51,28 @@ void xnn_f16_vrsqrt_ukernel__rvvfp16arith_rsqrt_u2v(
   batch >>= XNN_LOG2_SIZEOF_FLOAT16;
 
   vfloat16m2_t onephalf_f16v = __riscv_vfmv_v_f_f16m2(1.5f, __riscv_vsetvl_e16m2(batch));
-  vfloat16m2_t zero_f16v = __riscv_vfmv_v_f_f16m2(0.0f, __riscv_vsetvl_e16m2(batch));
 
   for (; batch > 0; ) {
     size_t n = __riscv_vsetvl_e16m2(batch); batch -= n;
     vfloat16m2_t in_f16v = __riscv_vle16_v_f16m2(input, n); input += n;
 
     vfloat16m2_t t0_f16v = __riscv_vfrsqrt7(in_f16v, n);
+    // Only refine finite positive inputs; preserve vfrsqrt7 outputs for +/-0.0
+    // (+/-Inf), +Inf (+0.0), negative inputs (NaN), and NaN.
+    vbool8_t active_bv = __riscv_vmand(
+        __riscv_vmfgt(in_f16v, 0.0f, n),
+        __riscv_vmflt(in_f16v, INFINITY, n), n);
     vfloat16m2_t in_half_f16v = __riscv_vfmul(in_f16v, 0.5f, n);
 
     // First Newton-Raphson iteration
     vfloat16m2_t t1_f16v = __riscv_vfmul(t0_f16v, t0_f16v, n);
     vfloat16m2_t t2_f16v = __riscv_vfnmsub_vv_f16m2(in_half_f16v, t1_f16v, onephalf_f16v, n);
-    t0_f16v = __riscv_vfmul(t0_f16v, t2_f16v, n);
+    t0_f16v = __riscv_vfmul_vv_f16m2_mu(active_bv, t0_f16v, t0_f16v, t2_f16v, n);
 
     // Second Newton-Raphson iteration
     t1_f16v = __riscv_vfmul(t0_f16v, t0_f16v, n);
     t2_f16v = __riscv_vfnmsub_vv_f16m2(in_half_f16v, t1_f16v, onephalf_f16v, n);
-    vfloat16m2_t y_f16v = __riscv_vfmul(t0_f16v, t2_f16v, n);
-
-    // Set output to 0 where the input is infinity (and not NaN)
-    vbool8_t inf_bv = __riscv_vmfeq(in_f16v, INFINITY, n);
-    y_f16v = __riscv_vmerge(y_f16v, zero_f16v, inf_bv, n);
+    vfloat16m2_t y_f16v = __riscv_vfmul_vv_f16m2_mu(active_bv, t0_f16v, t0_f16v, t2_f16v, n);
 
     __riscv_vse16(output, y_f16v, n); output += n;
   }

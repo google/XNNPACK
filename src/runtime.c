@@ -168,12 +168,12 @@ enum xnn_status xnn_create_weights_cache_with_size(size_t size, xnn_weights_cach
   if (status != xnn_status_success) {
     goto error;
   }
-  cache_provider->look_up = (size_t(*)(void*, const struct xnn_weights_cache_look_up_key*))xnn_internal_weights_cache_look_up;
-  cache_provider->reserve_space = (void*(*)(void*, size_t))xnn_internal_reserve_space_in_weights_cache;
-  cache_provider->look_up_or_insert = (size_t (*)(void*, const struct xnn_weights_cache_look_up_key*, void*, size_t))xnn_internal_get_or_insert_weights_cache;
-  cache_provider->is_finalized = (bool (*)(void*))xnn_internal_weights_cache_is_finalized;
-  cache_provider->offset_to_addr = (void*(*)(void*, size_t))xnn_internal_weights_cache_offset_to_addr;
-  cache_provider->delete_cache = (enum xnn_status (*)(void*))xnn_internal_delete_weights_cache;
+  cache_provider->look_up = xnn_internal_weights_cache_look_up;
+  cache_provider->reserve_space = xnn_internal_reserve_space_in_weights_cache;
+  cache_provider->look_up_or_insert = xnn_internal_get_or_insert_weights_cache;
+  cache_provider->is_finalized = xnn_internal_weights_cache_is_finalized;
+  cache_provider->offset_to_addr = xnn_internal_weights_cache_offset_to_addr;
+  cache_provider->delete_cache = xnn_internal_delete_weights_cache;
   cache_provider->alias_data = NULL;
   *weights_cache_out = cache_provider;
   return xnn_status_success;
@@ -409,6 +409,7 @@ static void optimize_tensor_allocation_for_in_place_operations(
   for (uint32_t n = 0; n < runtime->num_ops; n++) {
     const struct xnn_operator_data* node = &runtime->opdata[n];
     switch (node->type) {
+      case xnn_node_type_silu:
       case xnn_node_type_unary_elementwise:
       case xnn_node_type_binary_elementwise:
       case xnn_node_type_copy:
@@ -509,6 +510,7 @@ void propagate_rank(
       case xnn_node_type_concatenate:
       case xnn_node_type_copy:
       case xnn_node_type_even_split:
+      case xnn_node_type_silu:
       case xnn_node_type_unary_elementwise:
       case xnn_node_type_convert:
       case xnn_node_type_pack_lh:
@@ -704,6 +706,11 @@ enum xnn_status xnn_create_runtime_v4(
     xnn_runtime_value_copy(runtime->values + i, subgraph->values + i);
     // Value copy doesn't copy the id, but we want the same ID.
     runtime->values[i].id = subgraph->values[i].id;
+    // Static buffer ownership is transferred below after operator creation
+    // succeeds, so subgraph retains ownership if node creation fails.
+    if (xnn_value_is_static(runtime->values[i].allocation_type)) {
+      runtime->values[i].flags &= ~XNN_VALUE_FLAG_NEEDS_CLEANUP;
+    }
   }
   runtime->num_values = subgraph->num_values;
   // No more optimizations should be performed on subgraph at this point, since modifications on the subgraph will not
@@ -747,7 +754,8 @@ enum xnn_status xnn_create_runtime_v4(
       continue;
     }
 
-    if (value->flags & (XNN_VALUE_FLAG_FP16_COMPATIBLE | XNN_VALUE_FLAG_NEEDS_CLEANUP) &&
+    if (((value->flags & XNN_VALUE_FLAG_FP16_COMPATIBLE) ||
+         (subgraph->values[i].flags & XNN_VALUE_FLAG_NEEDS_CLEANUP)) &&
         xnn_value_is_static(value->allocation_type)) {
       // Value is static and has been converted to FP16 in a new buffer.
       value->flags |= XNN_VALUE_FLAG_NEEDS_CLEANUP;

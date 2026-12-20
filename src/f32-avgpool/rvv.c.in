@@ -20,16 +20,21 @@ void xnn_${DATATYPE}_avgpool_minmax_ukernel_9p__rvv${ISA}_u${LMUL}v(
     size_t output_pixels,
     size_t kernel_elements,
     size_t channels,
-    const ${CTYPE}** input,
+    const void** input_ptr,
     size_t input_offset,
     size_t input_pixel_stride,
-    const ${CTYPE}* zero,
-    const ${CTYPE}* multiplier,
-    ${CTYPE}* output,
+    const void* zero_ptr,
+    const void* multiplier_ptr,
+    void* output_ptr,
     size_t input_increment,
     size_t output_increment,
-    const struct xnn_${DATATYPE}_scaleminmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const ${CTYPE}** input = (const ${CTYPE}**) input_ptr;
+  const ${CTYPE}* zero = (const ${CTYPE}*) zero_ptr;
+  const ${CTYPE}* multiplier = (const ${CTYPE}*) multiplier_ptr;
+  ${CTYPE}* output = (${CTYPE}*) output_ptr;
+  const struct xnn_${DATATYPE}_scaleminmax_params* params = (const struct xnn_${DATATYPE}_scaleminmax_params*) params_ptr;
   assert(output_pixels != 0);
   assert(kernel_elements != 0);
   assert(channels != 0);

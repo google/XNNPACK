@@ -21,6 +21,7 @@ void xnn_xx_pad_ukernel__rvv_u4v(size_t rows, size_t channels,
   const size_t output_increment =
       output_stride - (pre_padding + channels + post_padding);
 
+  const size_t vlmax = __riscv_vsetvlmax_e8m4();
   const vuint8m4_t vfill = __riscv_vreinterpret_v_u32m4_u8m4(
       __riscv_vmv_v_x_u32m4(fill_pattern, __riscv_vsetvlmax_e32m4()));
 
@@ -28,9 +29,13 @@ void xnn_xx_pad_ukernel__rvv_u4v(size_t rows, size_t channels,
     // Pre-pad input channels.
     size_t l = pre_padding;
     if XNN_LIKELY (l != 0) {
-      for (size_t vl; l > 0; l -= vl, output = (uint8_t*)output + vl) {
-        vl = __riscv_vsetvl_e8m4(l);
+      for (; l >= vlmax; l -= vlmax, output = (uint8_t*)output + vlmax) {
+        __riscv_vse8_v_u8m4(output, vfill, vlmax);
+      }
+      if (l != 0) {
+        const size_t vl = __riscv_vsetvl_e8m4(l);
         __riscv_vse8_v_u8m4(output, vfill, vl);
+        output = (uint8_t*)output + vl;
       }
     }
 
@@ -46,9 +51,13 @@ void xnn_xx_pad_ukernel__rvv_u4v(size_t rows, size_t channels,
     // Post-pad input channels.
     size_t r = post_padding;
     if XNN_LIKELY (r != 0) {
-      for (size_t vl; r > 0; r -= vl, output = (uint8_t*)output + vl) {
-        vl = __riscv_vsetvl_e8m4(r);
+      for (; r >= vlmax; r -= vlmax, output = (uint8_t*)output + vlmax) {
+        __riscv_vse8_v_u8m4(output, vfill, vlmax);
+      }
+      if (r != 0) {
+        const size_t vl = __riscv_vsetvl_e8m4(r);
         __riscv_vse8_v_u8m4(output, vfill, vl);
+        output = (uint8_t*)output + vl;
       }
     }
 

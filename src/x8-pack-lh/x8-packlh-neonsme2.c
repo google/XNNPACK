@@ -22,10 +22,11 @@
 // with a name that is recognized by our tooling.
 void xnn_x8_pack_lh_ukernel__neonsme2(size_t m, size_t k, size_t mr_packed,
                                       size_t kr, size_t sr, size_t m_idx_start,
-                                      const int8_t* XNN_RESTRICT lhs,
+                                      const void* XNN_RESTRICT lhs_ptr,
                                       size_t lhs_stride,
                                       void* XNN_RESTRICT lhs_packed) {
 #if XNN_ENABLE_KLEIDIAI
+  const int8_t* lhs = (const int8_t*) lhs_ptr;
   if (mr_packed == 1) {
     for (size_t i = 0; i < m; ++i) {
       memcpy((int8_t*)lhs_packed + i * k, (const int8_t*)lhs + i * lhs_stride,

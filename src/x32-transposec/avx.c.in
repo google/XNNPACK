@@ -35,13 +35,15 @@ $CASTX = {32: "(__m64*) ", 64: ""}[SIZE]
 #include "src/xnnpack/transpose.h"
 
 void xnn_x${SIZE}_transposec_ukernel__${TILE_SIZE}x${TILE_SIZE}_${IN_PTRS.lower()}_${OUT_PTRS.lower()}_avx(
-    const uint${SIZE}_t* input,
-    uint${SIZE}_t* output,
+    const void* input_ptr,
+    void* output_ptr,
     size_t input_stride,
     size_t output_stride,
     size_t block_width,
     size_t block_height) XNN_OOB_READS
 {
+  const uint${SIZE}_t* input = (const uint${SIZE}_t*) input_ptr;
+  uint${SIZE}_t* output = (uint${SIZE}_t*) output_ptr;
   $if SIZE == 64:
     static const int64_t mask_table[7] = {-1, -1, -1, -1, 0, 0, 0};
   $else:

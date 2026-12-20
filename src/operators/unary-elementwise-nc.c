@@ -4,6 +4,7 @@
 // LICENSE file in the root directory of this source tree.
 
 #include <assert.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -89,7 +90,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_lut_op_with_config(
 
 static const struct xnn_unary_elementwise_config* get_config(
     enum xnn_unary_operator op_type, enum xnn_datatype input_datatype,
-    enum xnn_datatype output_datatype,
+    enum xnn_datatype output_datatype, const union xnn_unary_params* params,
     const struct xnn_quantization_params* input_quantization,
     const struct xnn_quantization_params* output_quantization, uint32_t flags) {
   if (input_datatype != output_datatype) {
@@ -119,6 +120,18 @@ static const struct xnn_unary_elementwise_config* get_config(
       }
     }
     return NULL;
+  }
+  if (op_type == xnn_unary_leaky_relu &&
+      (output_datatype == xnn_datatype_qint8 ||
+       output_datatype == xnn_datatype_quint8)) {
+    // The vlrelu microkernels only support these scales; use a LUT otherwise.
+    const float scale = input_quantization->scale / output_quantization->scale;
+    const float negative_scale = scale * params->leaky_relu.negative_slope;
+    if (!(scale >= 0x1.0p-8f && scale <= 0x1.0p+7f &&
+          negative_scale >= -0x1.FFFC00p+6f && negative_scale <= 0x1.0p+7f &&
+          fabsf(negative_scale) >= 0x1.0p-8f)) {
+      return NULL;
+    }
   }
   enum xnn_datatype datatype = output_datatype;
   if (datatype == xnn_datatype_bf16) {
@@ -169,7 +182,7 @@ static const struct xnn_unary_elementwise_config* get_config(
       case xnn_unary_abs:
         return xnn_init_f16_abs_config();
       case xnn_unary_approxgelu:
-        return xnn_init_f16_approxgelu_config();
+        return xnn_init_f16_approxgelu_config(flags);
       case xnn_unary_bankers_rounding:
         return xnn_init_f16_rndne_config();
       case xnn_unary_ceiling:
@@ -195,17 +208,17 @@ static const struct xnn_unary_elementwise_config* get_config(
       case xnn_unary_negate:
         return xnn_init_f16_neg_config();
       case xnn_unary_reciprocal_square_root:
-        return xnn_init_f16_rsqrt_config();
+        return xnn_init_f16_rsqrt_config(flags);
       case xnn_unary_sigmoid:
         return xnn_init_f16_sigmoid_config();
       case xnn_unary_sine:
         return xnn_init_f16_sine_config();
       case xnn_unary_square_root:
-        return xnn_init_f16_sqrt_config();
+        return xnn_init_f16_sqrt_config(flags);
       case xnn_unary_square:
         return xnn_init_f16_sqr_config();
       case xnn_unary_tanh:
-        return xnn_init_f16_tanh_config();
+        return xnn_init_f16_tanh_config(flags);
       default:
         return NULL;
     }
@@ -282,8 +295,8 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_op(
   }
 
   const struct xnn_unary_elementwise_config* config =
-      get_config(op_type, input_datatype, output_datatype, input_quantization,
-                 output_quantization, flags);
+      get_config(op_type, input_datatype, output_datatype, params,
+                 input_quantization, output_quantization, flags);
   const bool use_reference = config == NULL || config->ukernel == NULL;
   if (use_reference) {
     // Fall back to reference.
@@ -660,6 +673,21 @@ static enum xnn_status create_unary_elementwise_nc(
     operator_type, unary_elementwise_config, unary_elementwise_op);
 
   *unary_elementwise_op_out = unary_elementwise_op;
+  return xnn_status_success;
+}
+
+enum xnn_status xnn_create_silu_nc(enum xnn_datatype datatype, uint32_t flags,
+                                   xnn_operator_t* op_out) {
+  assert(datatype == xnn_datatype_fp16 || datatype == xnn_datatype_fp32);
+  const bool fp16 = datatype == xnn_datatype_fp16;
+  XNN_RETURN_IF_ERROR(create_unary_elementwise_nc(
+      flags, fp16 ? xnn_init_f16_silu_config() : xnn_init_f32_silu_config(),
+      NULL, 0,
+      fp16 ? xnn_operator_type_silu_nc_f16 : xnn_operator_type_silu_nc_f32,
+      op_out));
+  const uint32_t log2_size = xnn_datatype_log2_size_bytes(datatype);
+  (*op_out)->unary_elementwise.log2_input_size = log2_size;
+  (*op_out)->unary_elementwise.log2_output_size = log2_size;
   return xnn_status_success;
 }
 
@@ -1271,6 +1299,15 @@ enum xnn_status xnn_reshape_convert_nc_f32_qp8(xnn_operator_t convert_op,  //
   const uint32_t kr = UINT32_C(1) << gemm_config->log2_kr;
   const uint32_t sr = UINT32_C(1) << gemm_config->log2_sr;
 
+  const size_t group_stride = xnn_x8_packq_f32qp8_packed_size(
+      batch_size, channels, mr_packed, kr, sr);
+  if (group_stride == SIZE_MAX) {
+    xnn_log_error(
+        "failed to reshape %s operator: group stride overflows size_t",
+        xnn_operator_type_to_string_v2(convert_op));
+    return xnn_status_out_of_memory;
+  }
+
   convert_op->context.f32_qp8_convert = (struct f32_qp8_convert_context){
       .m = batch_size,
       .k = channels,
@@ -1278,8 +1315,7 @@ enum xnn_status xnn_reshape_convert_nc_f32_qp8(xnn_operator_t convert_op,  //
       .kr = kr,
       .sr = sr,
       .lhs_stride = input_stride * sizeof(float),
-      .group_stride = xnn_x8_packq_f32qp8_packed_size(batch_size, channels,
-                                                      mr_packed, kr, sr),
+      .group_stride = group_stride,
       .packq_ukernel = (xnn_x8_packq_f32qp8_ukernel_fn)
                            convert_op->unary_elementwise_config->ukernel,
   };

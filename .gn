@@ -7,6 +7,14 @@
 import("//build/dotfile_settings.gni")
 import("//build/strict_deps_failures.gni")
 
+# //build/strict_deps_failures.gni uses Chromium-rooted paths, which do not
+# cover standalone root targets (//:*).
+check_includes_strict_exceptions += [
+  {
+    includer = "//:*"
+  },
+]
+
 # The location of the build configuration file.
 buildconfig = "//build/config/BUILDCONFIG.gn"
 

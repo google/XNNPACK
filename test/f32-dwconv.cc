@@ -146,7 +146,7 @@ INSTANTIATE_TEST_SUITE_P(                                                       
         c_block, is_pipelined, cr, kr,                                                                                   \
         [](DWConvMicrokernelTester& tester) {                                                                            \
           TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                                                          \
-          tester.Test(ukernel, init_params);                                                                             \
+          tester.Test_F32Linear(ukernel, init_params);                                                                   \
         })),                                                                                                             \
     [](const testing::TestParamInfo<DWConvTest::ParamType>& info) {                                                      \
       return info.param.test_name;                                                                                       \

@@ -199,6 +199,7 @@ cc_library(
     deps = [
         ":graph",
         "//litert/tensor",
+        "@abseil-cpp//absl/container:flat_hash_map",
         "@abseil-cpp//absl/container:flat_hash_set",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
@@ -216,6 +217,8 @@ cc_test(
         "//litert/tensor",
         "//litert/tensor:arithmetic",
         "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:status_matchers",
+        "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/types:source_location",
         "@abseil-cpp//absl/types:span",

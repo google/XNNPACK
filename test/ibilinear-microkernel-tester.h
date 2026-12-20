@@ -84,7 +84,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void Test(xnn_f16_ibilinear_ukernel_fn ibilinear) const {
+  void Test_F16(xnn_f16_ibilinear_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32dist(0.1f, 1.0f);
 
@@ -125,7 +125,7 @@ class IBilinearMicrokernelTester {
 
       // Call optimized micro-kernel.
       ibilinear(pixels(), channels() * sizeof(xnn_float16),
-                reinterpret_cast<const xnn_float16**>(indirection.data()),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(xnn_float16), packed_weights.data(),
                 output.data(),
                 (output_stride() - channels()) * sizeof(xnn_float16));
@@ -143,7 +143,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void Test(xnn_f32_ibilinear_ukernel_fn ibilinear) const {
+  void Test_F32(xnn_f32_ibilinear_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32dist;
 
@@ -183,7 +183,8 @@ class IBilinearMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      ibilinear(pixels(), channels() * sizeof(float), indirection.data(),
+      ibilinear(pixels(), channels() * sizeof(float),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(float), packed_weights.data(),
                 output.data(), (output_stride() - channels()) * sizeof(float));
 
@@ -200,7 +201,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void Test(xnn_s8_ibilinear_ukernel_fn ibilinear) const {
+  void Test_S8(xnn_s8_ibilinear_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_int_distribution<int32_t> i8dist(
         std::numeric_limits<int8_t>::min(), std::numeric_limits<int8_t>::max());
@@ -248,7 +249,8 @@ class IBilinearMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      ibilinear(pixels(), channels() * sizeof(int8_t), indirection.data(),
+      ibilinear(pixels(), channels() * sizeof(int8_t),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(int8_t), packed_weights.data(),
                 output.data(), (output_stride() - channels()) * sizeof(int8_t));
 
@@ -264,7 +266,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void Test(xnn_u8_ibilinear_ukernel_fn ibilinear) const {
+  void Test_U8(xnn_u8_ibilinear_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_int_distribution<int32_t> u8dist(
         std::numeric_limits<uint8_t>::min(),
@@ -312,7 +314,8 @@ class IBilinearMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      ibilinear(pixels(), channels() * sizeof(uint8_t), indirection.data(),
+      ibilinear(pixels(), channels() * sizeof(uint8_t),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(uint8_t), packed_weights.data(),
                 output.data(),
                 (output_stride() - channels()) * sizeof(uint8_t));
@@ -329,7 +332,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void TestCHW(xnn_f16_ibilinear_chw_ukernel_fn ibilinear) const {
+  void TestCHW_F16(xnn_f16_ibilinear_chw_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32dist(0.1f, 1.0f);
 
@@ -380,7 +383,7 @@ class IBilinearMicrokernelTester {
 
       // Call optimized micro-kernel.
       ibilinear(pixels(), channels(),
-                reinterpret_cast<const xnn_float16**>(indirection.data()),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(xnn_float16), packed_weights.data(),
                 output.data(), input_stride() * sizeof(xnn_float16));
 
@@ -396,7 +399,7 @@ class IBilinearMicrokernelTester {
     }
   }
 
-  void TestCHW(xnn_f32_ibilinear_chw_ukernel_fn ibilinear) const {
+  void TestCHW_F32(xnn_f32_ibilinear_chw_ukernel_fn ibilinear) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_real_distribution<float> f32dist;
 
@@ -446,7 +449,8 @@ class IBilinearMicrokernelTester {
       }
 
       // Call optimized micro-kernel.
-      ibilinear(pixels(), channels(), indirection.data(),
+      ibilinear(pixels(), channels(),
+                reinterpret_cast<const void**>(indirection.data()),
                 input_offset() * sizeof(float), packed_weights.data(),
                 output.data(), input_stride() * sizeof(float));
 

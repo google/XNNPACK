@@ -23,14 +23,18 @@
 void xnn_f16_spmm_minmax_ukernel_24x1__neonfp16arith_pipelined(
     size_t mc,
     size_t nc,
-    const xnn_float16* input,
-    const xnn_float16* weights,
+    const void* input_ptr,
+    const void* weights_ptr,
     const int32_t* widx_dmap,
     const uint32_t* nidx_nnzmap,
-    xnn_float16* output,
+    void* output_ptr,
     size_t output_stride,
-    const struct xnn_f16_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  const xnn_float16* weights = (const xnn_float16*) weights_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   assert(mc != 0);
   assert(mc % sizeof(uint16_t) == 0);
   assert(nc != 0);

@@ -580,9 +580,10 @@ __arm_locally_streaming __arm_new("za") static void packq_f32qp8_mr_sme(
 
 void xnn_x8_packq_f32qp8_ukernel__sme(size_t m, size_t k, size_t mr, size_t kr,
                                       size_t sr, size_t m_idx_start,
-                                      const float* XNN_RESTRICT lhs,
+                                      const void* XNN_RESTRICT lhs_ptr,
                                       size_t lhs_stride,
                                       void* XNN_RESTRICT lhs_packed) {
+  const float* lhs = (const float*) lhs_ptr;
   if (m == 0 || k == 0) {
     return;
   }

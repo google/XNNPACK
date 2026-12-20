@@ -29,14 +29,17 @@ void xnn_s8_maxpool_minmax_ukernel_9p__neon_u16(
     size_t output_pixels,
     size_t kernel_elements,
     size_t channels,
-    const int8_t** input,
+    const void** input_ptr,
     size_t input_offset,
     size_t input_pixel_stride,
-    int8_t* output,
+    void* output_ptr,
     size_t input_increment,
     size_t output_increment,
-    const struct xnn_s8_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const int8_t** input = (const int8_t**) input_ptr;
+  int8_t* output = (int8_t*) output_ptr;
+  const struct xnn_s8_minmax_params* params = (const struct xnn_s8_minmax_params*) params_ptr;
   assert(output_pixels != 0);
   assert(channels != 0);
 

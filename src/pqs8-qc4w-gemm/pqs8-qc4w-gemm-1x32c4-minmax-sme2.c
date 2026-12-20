@@ -6,15 +6,245 @@
 #include "src/xnnpack/common.h"
 
 #if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE
+#include <arm_neon.h>
 #include <arm_sme.h>
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "src/xnnpack/gemm.h"
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/microparams.h"
+
+#if defined(__GNUC__) || defined(__clang__)
+#define XNN_PQS8_NOINLINE __attribute__((__noinline__))
+#elif defined(_MSC_VER)
+#define XNN_PQS8_NOINLINE __declspec(noinline)
+#else
+#define XNN_PQS8_NOINLINE
+#endif
+
+#if defined(__ARM_FEATURE_DOTPROD) || defined(__GNUC__) || defined(__clang__)
+#if !defined(__ARM_FEATURE_DOTPROD) && (defined(__GNUC__) || defined(__clang__))
+#define XNN_TARGET_DOTPROD __attribute__((target("+dotprod")))
+#else
+#define XNN_TARGET_DOTPROD
+#endif
+
+static XNN_TARGET_DOTPROD XNN_INLINE void xnn_pqs8_qc4w_sme2_neon_store32(
+    int32x4_t vacc0, int32x4_t vacc1, int32x4_t vacc2, int32x4_t vacc3,
+    int32x4_t vacc4, int32x4_t vacc5, int32x4_t vacc6, int32x4_t vacc7,
+    const int32_t* bias_ptr, const float* scale_ptr, int32x4_t vzp,
+    int8x16_t vmin, int8x16_t vmax, int8_t* dst, size_t nc_rem) {
+  vacc0 = vaddq_s32(vshrq_n_s32(vacc0, 4), vld1q_s32(bias_ptr + 0));
+  vacc1 = vaddq_s32(vshrq_n_s32(vacc1, 4), vld1q_s32(bias_ptr + 4));
+  vacc2 = vaddq_s32(vshrq_n_s32(vacc2, 4), vld1q_s32(bias_ptr + 8));
+  vacc3 = vaddq_s32(vshrq_n_s32(vacc3, 4), vld1q_s32(bias_ptr + 12));
+  vacc4 = vaddq_s32(vshrq_n_s32(vacc4, 4), vld1q_s32(bias_ptr + 16));
+  vacc5 = vaddq_s32(vshrq_n_s32(vacc5, 4), vld1q_s32(bias_ptr + 20));
+  vacc6 = vaddq_s32(vshrq_n_s32(vacc6, 4), vld1q_s32(bias_ptr + 24));
+  vacc7 = vaddq_s32(vshrq_n_s32(vacc7, 4), vld1q_s32(bias_ptr + 28));
+  const int32x4_t vq0 = vqaddq_s32(
+      vcvtnq_s32_f32(vmulq_f32(vcvtq_f32_s32(vacc0), vld1q_f32(scale_ptr + 0))),
+      vzp);
+  const int32x4_t vq1 = vqaddq_s32(
+      vcvtnq_s32_f32(vmulq_f32(vcvtq_f32_s32(vacc1), vld1q_f32(scale_ptr + 4))),
+      vzp);
+  const int32x4_t vq2 = vqaddq_s32(
+      vcvtnq_s32_f32(vmulq_f32(vcvtq_f32_s32(vacc2), vld1q_f32(scale_ptr + 8))),
+      vzp);
+  const int32x4_t vq3 = vqaddq_s32(
+      vcvtnq_s32_f32(
+          vmulq_f32(vcvtq_f32_s32(vacc3), vld1q_f32(scale_ptr + 12))),
+      vzp);
+  const int32x4_t vq4 = vqaddq_s32(
+      vcvtnq_s32_f32(
+          vmulq_f32(vcvtq_f32_s32(vacc4), vld1q_f32(scale_ptr + 16))),
+      vzp);
+  const int32x4_t vq5 = vqaddq_s32(
+      vcvtnq_s32_f32(
+          vmulq_f32(vcvtq_f32_s32(vacc5), vld1q_f32(scale_ptr + 20))),
+      vzp);
+  const int32x4_t vq6 = vqaddq_s32(
+      vcvtnq_s32_f32(
+          vmulq_f32(vcvtq_f32_s32(vacc6), vld1q_f32(scale_ptr + 24))),
+      vzp);
+  const int32x4_t vq7 = vqaddq_s32(
+      vcvtnq_s32_f32(
+          vmulq_f32(vcvtq_f32_s32(vacc7), vld1q_f32(scale_ptr + 28))),
+      vzp);
+  const int16x8_t vh01 = vqmovn_high_s32(vqmovn_s32(vq0), vq1);
+  const int16x8_t vh23 = vqmovn_high_s32(vqmovn_s32(vq2), vq3);
+  const int16x8_t vh45 = vqmovn_high_s32(vqmovn_s32(vq4), vq5);
+  const int16x8_t vh67 = vqmovn_high_s32(vqmovn_s32(vq6), vq7);
+  const int8x16_t vout0 =
+      vmaxq_s8(vminq_s8(vqmovn_high_s16(vqmovn_s16(vh01), vh23), vmax), vmin);
+  const int8x16_t vout1 =
+      vmaxq_s8(vminq_s8(vqmovn_high_s16(vqmovn_s16(vh45), vh67), vmax), vmin);
+  if (XNN_LIKELY(nc_rem >= 32)) {
+    vst1q_s8(dst, vout0);
+    vst1q_s8(dst + 16, vout1);
+  } else {
+    int8_t tmp[32];
+    vst1q_s8(tmp, vout0);
+    vst1q_s8(tmp + 16, vout1);
+    memcpy(dst, tmp, nc_rem);
+  }
+}
+
+static XNN_TARGET_DOTPROD XNN_PQS8_NOINLINE void
+xnn_pqs8_qc4w_gemm_1x32c4_sme2_neon_dot(
+    size_t nc, size_t kc, const int8_t* lhs_row, const void* w, int8_t* c_inc,
+    const union xnn_qs8_qc8w_conv_minmax_params* minmax_params) {
+  const size_t k_rounded_32 = ((kc + 31) / 32) * 32;
+  const size_t k_block4_rounded = k_rounded_32 / 4;
+  const size_t scale_off = 128 + k_block4_rounded * 64;
+  const size_t w_block_size = scale_off + 128;
+  // The zero-padded tail of the LHS row is the same for every N block. Build
+  // it once, before the other constants, so the loops below have no call.
+  const size_t k_tail = kc & ~(size_t)15;
+  const size_t rem4 = (kc - k_tail + 3) / 4;
+  int8x16_t va_tail = vdupq_n_s8(0);
+  if (k_tail < kc) {
+    int8_t a_tail[16] = {0};
+    memcpy(a_tail, lhs_row + k_tail, kc - k_tail);
+    va_tail = vld1q_s8(a_tail);
+  }
+  const int32x4_t vzp =
+      vdupq_n_s32(minmax_params->fp32_scalar.output_zero_point);
+  const int8x16_t vmin =
+      vdupq_n_s8((int8_t)minmax_params->fp32_scalar.output_min);
+  const int8x16_t vmax =
+      vdupq_n_s8((int8_t)minmax_params->fp32_scalar.output_max);
+  const int8x16_t vmask_f0 = vdupq_n_s8((int8_t)0xF0);
+  const uint8_t* w_cur = (const uint8_t*)w;
+
+#define XNN_QC4W_UNPACK_DOT(VACC_E, VACC_O, W_PTR, LANE)                  \
+  do {                                                                    \
+    const int8x16_t vw = vld1q_s8(W_PTR);                                 \
+    const int8x16_t vlo = vshlq_n_s8(vw, 4);                              \
+    const int8x16_t vhi = vandq_s8(vw, vmask_f0);                         \
+    VACC_E = vdotq_laneq_s32(VACC_E, vzip1q_s8(vlo, vhi), va, LANE);      \
+    VACC_O = vdotq_laneq_s32(VACC_O, vzip2q_s8(vlo, vhi), va, LANE);      \
+  } while (0)
+#define XNN_QC4W_STEP_2P(LANE)                       \
+  XNN_QC4W_UNPACK_DOT(vacc0, vacc1, w0 + 0, LANE);   \
+  XNN_QC4W_UNPACK_DOT(vacc2, vacc3, w0 + 16, LANE);  \
+  XNN_QC4W_UNPACK_DOT(vacc4, vacc5, w0 + 32, LANE);  \
+  XNN_QC4W_UNPACK_DOT(vacc6, vacc7, w0 + 48, LANE);  \
+  XNN_QC4W_UNPACK_DOT(vacc8, vacc9, w1 + 0, LANE);   \
+  XNN_QC4W_UNPACK_DOT(vacc10, vacc11, w1 + 16, LANE);\
+  XNN_QC4W_UNPACK_DOT(vacc12, vacc13, w1 + 32, LANE);\
+  XNN_QC4W_UNPACK_DOT(vacc14, vacc15, w1 + 48, LANE);\
+  w0 += 64;                                          \
+  w1 += 64;
+
+  while (nc > 32) {
+    const uint8_t* p0 = w_cur;
+    const uint8_t* p1 = p0 + w_block_size;
+    w_cur = p1 + w_block_size;
+    int32x4_t vacc0 = vdupq_n_s32(0);
+    int32x4_t vacc1 = vdupq_n_s32(0);
+    int32x4_t vacc2 = vdupq_n_s32(0);
+    int32x4_t vacc3 = vdupq_n_s32(0);
+    int32x4_t vacc4 = vdupq_n_s32(0);
+    int32x4_t vacc5 = vdupq_n_s32(0);
+    int32x4_t vacc6 = vdupq_n_s32(0);
+    int32x4_t vacc7 = vdupq_n_s32(0);
+    int32x4_t vacc8 = vdupq_n_s32(0);
+    int32x4_t vacc9 = vdupq_n_s32(0);
+    int32x4_t vacc10 = vdupq_n_s32(0);
+    int32x4_t vacc11 = vdupq_n_s32(0);
+    int32x4_t vacc12 = vdupq_n_s32(0);
+    int32x4_t vacc13 = vdupq_n_s32(0);
+    int32x4_t vacc14 = vdupq_n_s32(0);
+    int32x4_t vacc15 = vdupq_n_s32(0);
+    const int8_t* w0 = (const int8_t*)(p0 + 128);
+    const int8_t* w1 = (const int8_t*)(p1 + 128);
+    size_t k = 0;
+
+    for (; k + 16 <= kc; k += 16) {
+      const int8x16_t va = vld1q_s8(lhs_row + k);
+      XNN_QC4W_STEP_2P(0)
+      XNN_QC4W_STEP_2P(1)
+      XNN_QC4W_STEP_2P(2)
+      XNN_QC4W_STEP_2P(3)
+    }
+    if (k < kc) {
+      const int8x16_t va = va_tail;
+      XNN_QC4W_STEP_2P(0)
+      if (rem4 > 1) { XNN_QC4W_STEP_2P(1) }
+      if (rem4 > 2) { XNN_QC4W_STEP_2P(2) }
+      if (rem4 > 3) { XNN_QC4W_STEP_2P(3) }
+    }
+
+    xnn_pqs8_qc4w_sme2_neon_store32(
+        vacc0, vacc1, vacc2, vacc3, vacc4, vacc5, vacc6, vacc7,
+        (const int32_t*)(const void*)p0,
+        (const float*)(const void*)(p0 + scale_off), vzp, vmin, vmax, c_inc,
+        32);
+    xnn_pqs8_qc4w_sme2_neon_store32(
+        vacc8, vacc9, vacc10, vacc11, vacc12, vacc13, vacc14, vacc15,
+        (const int32_t*)(const void*)p1,
+        (const float*)(const void*)(p1 + scale_off), vzp, vmin, vmax,
+        c_inc + 32, nc - 32);
+    if (nc > 64) {
+      c_inc += 64;
+      nc -= 64;
+    } else {
+      return;
+    }
+  }
+#undef XNN_QC4W_STEP_2P
+
+#define XNN_QC4W_STEP_1P(LANE)                      \
+  XNN_QC4W_UNPACK_DOT(vacc0, vacc1, w0 + 0, LANE);  \
+  XNN_QC4W_UNPACK_DOT(vacc2, vacc3, w0 + 16, LANE); \
+  XNN_QC4W_UNPACK_DOT(vacc4, vacc5, w0 + 32, LANE); \
+  XNN_QC4W_UNPACK_DOT(vacc6, vacc7, w0 + 48, LANE); \
+  w0 += 64;
+
+  if (nc > 0) {
+    const uint8_t* p0 = w_cur;
+    int32x4_t vacc0 = vdupq_n_s32(0);
+    int32x4_t vacc1 = vdupq_n_s32(0);
+    int32x4_t vacc2 = vdupq_n_s32(0);
+    int32x4_t vacc3 = vdupq_n_s32(0);
+    int32x4_t vacc4 = vdupq_n_s32(0);
+    int32x4_t vacc5 = vdupq_n_s32(0);
+    int32x4_t vacc6 = vdupq_n_s32(0);
+    int32x4_t vacc7 = vdupq_n_s32(0);
+    const int8_t* w0 = (const int8_t*)(p0 + 128);
+    size_t k = 0;
+
+    for (; k + 16 <= kc; k += 16) {
+      const int8x16_t va = vld1q_s8(lhs_row + k);
+      XNN_QC4W_STEP_1P(0)
+      XNN_QC4W_STEP_1P(1)
+      XNN_QC4W_STEP_1P(2)
+      XNN_QC4W_STEP_1P(3)
+    }
+    if (k < kc) {
+      const int8x16_t va = va_tail;
+      XNN_QC4W_STEP_1P(0)
+      if (rem4 > 1) { XNN_QC4W_STEP_1P(1) }
+      if (rem4 > 2) { XNN_QC4W_STEP_1P(2) }
+      if (rem4 > 3) { XNN_QC4W_STEP_1P(3) }
+    }
+
+    xnn_pqs8_qc4w_sme2_neon_store32(
+        vacc0, vacc1, vacc2, vacc3, vacc4, vacc5, vacc6, vacc7,
+        (const int32_t*)(const void*)p0,
+        (const float*)(const void*)(p0 + scale_off), vzp, vmin, vmax, c_inc,
+        nc);
+  }
+#undef XNN_QC4W_STEP_1P
+#undef XNN_QC4W_UNPACK_DOT
+}
+#undef XNN_TARGET_DOTPROD
+#endif
 
 size_t xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme2_get_mr(void) {
   return 1;
@@ -29,7 +259,7 @@ size_t xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme2_get_nr(void) {
 #endif
 
 __arm_locally_streaming __arm_new("za", "zt0")
-void xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme2(
+static XNN_PQS8_NOINLINE void xnn_pqs8_qc4w_gemm_1x32c4_sme2_impl(
     size_t mr,
     size_t nc,
     size_t kc,
@@ -529,5 +759,37 @@ void xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme2(
 }
 
 #undef PREFETCH_W_MATRIX
+
+void xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme2(
+    size_t mr, size_t nc, size_t kc, const void* lhs_packed, const void* w,
+    void* dst, size_t dst_stride_row, size_t dst_stride_col,
+    const union xnn_qs8_qc8w_conv_minmax_params* minmax_params) {
+  if XNN_UNLIKELY (mr == 0 || nc == 0) {
+    return;
+  }
+#if defined(__ARM_FEATURE_DOTPROD) || defined(__GNUC__) || defined(__clang__)
+  // Use zero-smstart AdvSIMD dotprod for small shapes; larger shapes stay on
+  // the streaming SME2 path, which overtakes it earlier on Apple. kc <= 65536
+  // keeps the x16-scaled int32 sums from overflowing.
+#if defined(__APPLE__)
+  const size_t max_neon_elements = 16 * 1024;
+#else
+  const size_t max_neon_elements = 128 * 1024;
+#endif
+  if (2 * svcntsw() == 32 && kc != 0 && kc <= 65536 &&
+      kc <= max_neon_elements / nc) {
+    assert(mr == 1);
+    assert(dst_stride_col == sizeof(int8_t));
+    xnn_pqs8_qc4w_gemm_1x32c4_sme2_neon_dot(nc, kc, (const int8_t*)lhs_packed,
+                                            w, (int8_t*)dst, minmax_params);
+    return;
+  }
+#endif
+  xnn_pqs8_qc4w_gemm_1x32c4_sme2_impl(mr, nc, kc, lhs_packed, w, dst,
+                                      dst_stride_row, dst_stride_col,
+                                      minmax_params);
+}
+
+#undef XNN_PQS8_NOINLINE
 
 #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE

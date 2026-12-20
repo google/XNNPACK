@@ -16,11 +16,11 @@
 extern "C" {
 #endif
 
-#define XNN_UKERNEL(arch_flags, fn_name, row_tile, channel_tile, vector_tile, \
-                    datatype, params_type, init_params)                      \
-  XNN_INTERNAL void fn_name(size_t m, size_t c, const datatype* x,           \
-                            size_t x_stride, const datatype* w, datatype* y, \
-                            size_t y_stride, const params_type* params);
+#define XNN_UKERNEL(arch_flags, fn_name, row_tile, channel_tile, vector_tile,  \
+                    datatype, params_type, init_params)                        \
+  XNN_INTERNAL void fn_name(size_t m, size_t c, const void* x,                 \
+                            size_t x_stride, const void* w, void* y,           \
+                            size_t y_stride, const void* params);
 #include "src/f16-vmulcaddc/f16-vmulcaddc.inc"
 #include "src/f32-vmulcaddc/f32-vmulcaddc.inc"
 #undef XNN_UKERNEL

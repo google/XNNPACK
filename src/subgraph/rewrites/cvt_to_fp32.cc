@@ -126,15 +126,23 @@ bool IsValid(const Config* config) {
     }                                                              \
   } break
 
+#define XNN_OP_ACTION_CASE_FLAGS(prefix, op, impl)         \
+  case xnn_##prefix##_##op: {                              \
+    if (IsValid(xnn_init_f16_##impl##_config(flags))) {    \
+      return OpAction::kTransparent;                       \
+    }                                                      \
+  } break
+
 // Is this op supported when fp16 hardware is missing (allow-list).
-OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
+OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node,
+                         uint32_t flags) {
   switch (node.type) {
     case xnn_node_type_unary_elementwise:
       switch (node.unary_operator) {
         XNN_OP_ACTION_CASE(unary, abs);
         XNN_OP_ACTION_CASE(unary, clamp);
         XNN_OP_ACTION_CASE(unary, elu);
-        XNN_OP_ACTION_CASE(unary, approxgelu);
+        XNN_OP_ACTION_CASE_FLAGS(unary, approxgelu, approxgelu);
         XNN_OP_ACTION_CASE(unary, cosine);
         XNN_OP_ACTION_CASE(unary, exp);
         XNN_OP_ACTION_CASE(unary, gelu);
@@ -145,9 +153,9 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
         XNN_OP_ACTION_CASE(unary, sigmoid);
         XNN_OP_ACTION_CASE(unary, sine);
         XNN_OP_ACTION_CASE(unary, square, sqr);
-        XNN_OP_ACTION_CASE(unary, square_root, sqrt);
-        XNN_OP_ACTION_CASE(unary, tanh);
-        XNN_OP_ACTION_CASE(unary, reciprocal_square_root, rsqrt);
+        XNN_OP_ACTION_CASE_FLAGS(unary, square_root, sqrt);
+        XNN_OP_ACTION_CASE_FLAGS(unary, tanh, tanh);
+        XNN_OP_ACTION_CASE_FLAGS(unary, reciprocal_square_root, rsqrt);
         XNN_OP_ACTION_CASE(unary, ceiling, rndu);
         XNN_OP_ACTION_CASE(unary, floor, rndd);
         XNN_OP_ACTION_CASE(unary, bankers_rounding, rndne);
@@ -185,7 +193,14 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
       }
       break;
 
-      XNN_OP_ACTION_CASE(node_type, softmax, rmax, raddstoreexpminusmax, vmul);
+      XNN_OP_ACTION_CASE(node_type, silu);
+    case xnn_node_type_softmax: {
+      if (IsValid(xnn_init_f16_rmax_config()) &&
+          IsValid(xnn_init_f16_raddstoreexpminusmax_config(flags)) &&
+          IsValid(xnn_init_f16_vmul_config())) {
+        return OpAction::kTransparent;
+      }
+    } break;
       XNN_OP_ACTION_CASE(node_type, static_resize_bilinear_2d, ibilinear,
                          ibilinear_chw);
       XNN_OP_ACTION_CASE(node_type, rope, cmul);
@@ -193,18 +208,18 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
       XNN_OP_ACTION_CASE(node_type, global_average_pooling_1d, avgpool);
       XNN_OP_ACTION_CASE(node_type, global_average_pooling_2d, avgpool);
       XNN_OP_ACTION_CASE(node_type, max_pooling_2d, maxpool);
-      XNN_OP_ACTION_CASE(node_type, static_mean, f32acc_rsum);
-      XNN_OP_ACTION_CASE(node_type, static_sum, f32acc_rsum);
+      XNN_OP_ACTION_CASE_FLAGS(node_type, static_mean, f32acc_rsum);
+      XNN_OP_ACTION_CASE_FLAGS(node_type, static_sum, f32acc_rsum);
     case xnn_node_type_static_mean_squared:
     case xnn_node_type_static_sum_squared:
-      if (IsValid(xnn_init_f16_f32acc_rsum2_config()) &&
+      if (IsValid(xnn_init_f16_f32acc_rsum2_config(flags)) &&
           (subgraph->values[node.outputs[0]].datatype == xnn_datatype_fp32 ||
            IsValid(xnn_init_f32_to_f16_cvt_config()))) {
         return OpAction::kTransparent;
       }
       break;
-      XNN_OP_ACTION_CASE(node_type, global_sum_pooling_1d, f32acc_rsum);
-      XNN_OP_ACTION_CASE(node_type, global_sum_pooling_2d, f32acc_rsum);
+      XNN_OP_ACTION_CASE_FLAGS(node_type, global_sum_pooling_1d, f32acc_rsum);
+      XNN_OP_ACTION_CASE_FLAGS(node_type, global_sum_pooling_2d, f32acc_rsum);
       XNN_OP_ACTION_CASE(node_type, static_reduce_max, rmax);
       XNN_OP_ACTION_CASE(node_type, static_reduce_min, rmin);
     case xnn_node_type_fully_connected:
@@ -215,13 +230,13 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
           return OpAction::kTransparent;
         }
       } else {
-        if (IsValid(xnn_init_f16_gemm_config())) {
-          // Convert rewritten FP32 inputs back to FP16 on targets like Hexagon
-          // HMX that support f16_gemm without full native FP16 op coverage.
+        if (IsValid(xnn_init_f16_gemm_config(flags))) {
+          // Convert rewritten FP32 inputs back to FP16 so GEMMs stay in FP16
+          // when an upstream op fell back to FP32.
           if ((node.type == xnn_node_type_fully_connected ||
                node.type == xnn_node_type_batch_matrix_multiply) &&
               subgraph->values[node.inputs[1]].datatype == xnn_datatype_fp16 &&
-              !xnn_is_f16_supported_natively(xnn_init_hardware_config())) {
+              subgraph->values[node.outputs[0]].datatype == xnn_datatype_fp16) {
             return OpAction::kNeedsXF16Inputs;
           }
           return OpAction::kTransparent;
@@ -237,7 +252,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node) {
           return OpAction::kTransparent;
         }
       } else {
-        if (IsValid(xnn_init_f16_gemm_config()) &&
+        if (IsValid(xnn_init_f16_gemm_config(flags)) &&
             IsValid(xnn_init_f16_vmulcaddc_config()) &&
             IsValid(xnn_init_f16_dwconv_config())) {
           return OpAction::kTransparent;
@@ -390,7 +405,8 @@ bool IsNativeBf16FullyConnected(const xnn_subgraph_t subgraph,
 // notable exceptions are the bf16 GEMM (bf16 x bf16 -> fp32), reductions,
 // binary elementwise operators, and selected unary operators, which are kept
 // native when their configs are available.
-OpAction GetOpActionBf16(const xnn_subgraph_t subgraph, const xnn_node& node) {
+OpAction GetOpActionBf16(const xnn_subgraph_t subgraph, const xnn_node& node,
+                         uint32_t /*flags*/) {
   switch (node.type) {
     case xnn_node_type_convolution_2d:
     case xnn_node_type_depthwise_convolution_2d:
@@ -646,7 +662,8 @@ CloneValueRet CloneValue(xnn_subgraph_t subgraph, xnn_value*& value) {
 xnn_status FallbackToFp32(xnn_subgraph_t subgraph, int optimization_flags,
                           xnn_datatype from_dt,
                           OpAction (*get_op_action)(const xnn_subgraph_t,
-                                                    const xnn_node&)) {
+                                                    const xnn_node&,
+                                                    uint32_t)) {
   xnn_subgraph_analyze_consumers_and_producers(subgraph);
   // Maps `from_dt` value ids to the corresponding fp32 value id if a conversion
   // has been inserted.
@@ -679,7 +696,9 @@ xnn_status FallbackToFp32(xnn_subgraph_t subgraph, int optimization_flags,
       continue;
     }
 
-    OpAction op_action = get_op_action(subgraph, CurrentNode());
+    OpAction op_action = get_op_action(
+        subgraph, CurrentNode(),
+        CurrentNode().flags | static_cast<uint32_t>(optimization_flags));
     if (op_action == OpAction::kNone) {
       continue;
     }

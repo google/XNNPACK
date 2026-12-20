@@ -20,13 +20,15 @@
 
 
 void xnn_x64_transposec_ukernel__2x2_multi_multi_sse2(
-    const uint64_t* input,
-    uint64_t* output,
+    const void* input_ptr,
+    void* output_ptr,
     size_t input_stride,
     size_t output_stride,
     size_t block_width,
     size_t block_height) XNN_OOB_READS
 {
+  const uint64_t* input = (const uint64_t*) input_ptr;
+  uint64_t* output = (uint64_t*) output_ptr;
   assert(block_width == 1 || output_stride >= block_height * sizeof(uint64_t));
   assert(block_height == 1 || input_stride >= block_width * sizeof(uint64_t));
 

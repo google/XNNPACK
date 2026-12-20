@@ -57,7 +57,7 @@ void xnn_${DATATYPE.lower()}_rd${OP.lower()}_ukernel_${ACCUMULATORS}p${ACCUMULAT
     $if EMIT_MAX:
       ${VTYPE}m${LMUL}_t vmax = ${VLOAD}m${LMUL}(output, vl);
 
-    for (int r = rows; r > 0; r -= ${ACCUMULATORS}) {
+    for (intptr_t r = rows; r > 0; r -= ${ACCUMULATORS}) {
       $for ACC in range(1, ACCUMULATORS):
         if XNN_UNPREDICTABLE(r < ${ACC+1}) {
           i${ACC} = i${ACC - 1};

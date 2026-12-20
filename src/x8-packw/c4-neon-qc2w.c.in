@@ -1,0 +1,422 @@
+// Copyright 2026 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+// 2 bit (qc2w) weight packing for KR=4.  Each 4 byte KR block of 16 crumbs per
+// row is transposed into 4 planes where byte j holds crumbs j, j+4, j+8, j+12:
+//   out[j] = s[j] | s[j+4] << 2 | s[j+8] << 4 | s[j+12] << 6
+//
+// The main loop processes 4 rows x 4 KR blocks (64 bytes) at a time:
+// 1. Deinterleave the 4 byte planes across 4 rows with vuzpq_u8.
+// 2. Transpose 4x4 crumbs via 4-bit vsli/vsri and 2-bit vbsl.
+// 3. Fuse byte re-interleave and 4x4 KR-block transpose with vtrnq_u8/vtrnq_u16.
+// 4. Sum crumbs per row (32 bit lane) with vcntq_u8.
+$assert NR % 8 == 0
+$assert KR == 4
+$assert DATATYPE in ["QD8", "QS8"]
+
+#include <arm_neon.h>
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "src/xnnpack/common.h"
+#include "src/xnnpack/microparams.h"
+#include "src/xnnpack/packw.h"
+$if PREFETCH:
+  #include "src/xnnpack/prefetch.h"
+#include "src/xnnpack/unaligned.h"
+
+$# Number of KR blocks (4 bytes each) processed per row in the main loop.
+$KBLOCK = 8
+$# Prefetch: PRFM_LINES cache lines of each row up front, then PRFM_DIST bytes
+$# ahead in the main loop.  Tuned on the Gemma 4 shapes.
+$PRFM_LINES = 2
+$PRFM_DIST = 512
+$DATATYPE_SPEC = {"QD8": "qd8_qc2w", "QS8": "qs8_qc2w"}[DATATYPE]
+$PARAMTYPE = {"QD8": "struct xnn_qd8_qc2w_packing_params", "QS8": "struct xnn_qs8_qc2w_packing_params"}[DATATYPE]
+$if DATATYPE == "QD8":
+  // QD8 stores unsigned crumbs (raw ^ 2).  Crumbs beyond KC rounded up to 4
+  // are padded with raw 2 (unsigned 0).  Crumbs between KC and KC rounded up
+  // to 4 are raw 0 (unsigned 2).
+$else:
+  // QS8 stores signed 2 bit crumbs.  All padding crumbs are 0.
+$PAD_VALUE = {"QD8": "0xAA", "QS8": "0x00"}[DATATYPE]
+
+// Load 'n' bytes from 'address' into a uint32_t, padding the remaining bytes
+// with 'pad_value'.  If 'rem' is non-zero, one more byte is loaded, keeping
+// only its low 'rem' crumbs and clearing its upper crumbs to 0.
+XNN_INLINE static uint32_t safe_load_u32(const void* address, size_t n, size_t rem, uint8_t pad_value) {
+  uint32_t value = (uint32_t) pad_value * 0x01010101U;
+  assert(n + (rem != 0) <= sizeof(uint32_t));
+  const uint8_t* bytes = (const uint8_t*) address;
+  for (size_t i = 0; i < n; ++i) {
+    ((uint8_t*) &value)[i] = bytes[i];
+  }
+  if (rem != 0) {
+    ((uint8_t*) &value)[n] = (uint8_t) (bytes[n] & ((1u << (rem * 2)) - 1));
+  }
+  return value;
+}
+
+XNN_INLINE static uint32x4_t load4_u32(
+    const uint8_t* w0, const uint8_t* w1, const uint8_t* w2, const uint8_t* w3) {
+  uint32x4_t v = vdupq_n_u32(unaligned_load_u32(w0));
+  v = vsetq_lane_u32(unaligned_load_u32(w1), v, 1);
+  v = vsetq_lane_u32(unaligned_load_u32(w2), v, 2);
+  v = vsetq_lane_u32(unaligned_load_u32(w3), v, 3);
+  return v;
+}
+
+XNN_INLINE static uint32x4_t safe_load4_u32(
+    const uint8_t* w0, const uint8_t* w1, const uint8_t* w2, const uint8_t* w3,
+    size_t n, size_t rem, uint8_t pad_value) {
+  uint32x4_t v = vdupq_n_u32(safe_load_u32(w0, n, rem, pad_value));
+  v = vsetq_lane_u32(safe_load_u32(w1, n, rem, pad_value), v, 1);
+  v = vsetq_lane_u32(safe_load_u32(w2, n, rem, pad_value), v, 2);
+  v = vsetq_lane_u32(safe_load_u32(w3, n, rem, pad_value), v, 3);
+  return v;
+}
+
+// Convert 4 rows x 4 KR blocks (16 bytes per row) from packed crumbs to planar
+// KR blocks.  Output val[k] holds KR block k for rows 0..3 (1 row per 32 bit
+// lane).
+XNN_INLINE static uint8x16x4_t xnn_packed2planar_4x4(
+    uint8x16_t r0, uint8x16_t r1, uint8x16_t r2, uint8x16_t r3,
+    uint8x16_t v0x33) {
+  const uint8x16x2_t eo01 = vuzpq_u8(r0, r1);
+  const uint8x16x2_t eo23 = vuzpq_u8(r2, r3);
+  const uint8x16x2_t p02 = vuzpq_u8(eo01.val[0], eo23.val[0]);
+  const uint8x16x2_t p13 = vuzpq_u8(eo01.val[1], eo23.val[1]);
+  const uint8x16_t p0 = p02.val[0];
+  const uint8x16_t p2 = p02.val[1];
+  const uint8x16_t p1 = p13.val[0];
+  const uint8x16_t p3 = p13.val[1];
+
+  const uint8x16_t a0 = vsliq_n_u8(p0, p2, 4);
+  const uint8x16_t a2 = vsriq_n_u8(p2, p0, 4);
+  const uint8x16_t a1 = vsliq_n_u8(p1, p3, 4);
+  const uint8x16_t a3 = vsriq_n_u8(p3, p1, 4);
+
+  const uint8x16_t q0 = vbslq_u8(v0x33, a0, vshlq_n_u8(a1, 2));
+  const uint8x16_t q1 = vbslq_u8(v0x33, vshrq_n_u8(a0, 2), a1);
+  const uint8x16_t q2 = vbslq_u8(v0x33, a2, vshlq_n_u8(a3, 2));
+  const uint8x16_t q3 = vbslq_u8(v0x33, vshrq_n_u8(a2, 2), a3);
+
+  const uint8x16x2_t u01 = vtrnq_u8(q0, q1);
+  const uint8x16x2_t u23 = vtrnq_u8(q2, q3);
+  const uint16x8x2_t o02 = vtrnq_u16(
+      vreinterpretq_u16_u8(u01.val[0]), vreinterpretq_u16_u8(u23.val[0]));
+  const uint16x8x2_t o13 = vtrnq_u16(
+      vreinterpretq_u16_u8(u01.val[1]), vreinterpretq_u16_u8(u23.val[1]));
+
+  uint8x16x4_t res;
+  res.val[0] = vreinterpretq_u8_u16(o02.val[0]);
+  res.val[1] = vreinterpretq_u8_u16(o13.val[0]);
+  res.val[2] = vreinterpretq_u8_u16(o02.val[1]);
+  res.val[3] = vreinterpretq_u8_u16(o13.val[1]);
+  return res;
+}
+
+// Convert 1 KR block of 4 rows (1 row per 32 bit lane) with two delta swaps.
+XNN_INLINE static uint32x4_t xnn_packed2planar_u32(uint32x4_t vx) {
+  const uint32x4_t vmask6 = vdupq_n_u32(0x00CC00CC);
+  const uint32x4_t vmask12 = vdupq_n_u32(0x0000F0F0);
+  uint32x4_t vt = vandq_u32(veorq_u32(vx, vshrq_n_u32(vx, 6)), vmask6);
+  vx = veorq_u32(veorq_u32(vx, vt), vshlq_n_u32(vt, 6));
+  vt = vandq_u32(veorq_u32(vx, vshrq_n_u32(vx, 12)), vmask12);
+  vx = veorq_u32(veorq_u32(vx, vt), vshlq_n_u32(vt, 12));
+  return vx;
+}
+
+$if DATATYPE == "QD8":
+  // Per-byte sum of 16 unsigned 2 bit crumbs across 4 vectors of the same rows:
+  // sum(2*hi + lo) = popcnt(v) + popcnt(v & 0xAA), in [0, 48].
+  XNN_INLINE static uint8x16_t xnn_crumbsum_u2_4(
+      uint8x16_t a, uint8x16_t b, uint8x16_t c, uint8x16_t d,
+      uint8x16_t v0xAA) {
+    const uint8x16_t call = vaddq_u8(
+        vaddq_u8(vcntq_u8(a), vcntq_u8(b)),
+        vaddq_u8(vcntq_u8(c), vcntq_u8(d)));
+    const uint8x16_t hi01 = vbslq_u8(v0xAA, a, vshrq_n_u8(b, 1));
+    const uint8x16_t hi23 = vbslq_u8(v0xAA, c, vshrq_n_u8(d, 1));
+    return vaddq_u8(call, vaddq_u8(vcntq_u8(hi01), vcntq_u8(hi23)));
+  }
+
+void xnn_${DATATYPE_SPEC}_packw_gemm_goi_ukernel_x${NR}c${KR}__neon${"_prfm" if PREFETCH else ""}(
+  size_t g,
+  size_t nc,
+  size_t kc,
+  size_t nr,
+  size_t kr,
+  size_t sr,
+  size_t n_stride,
+  const uint8_t* weights,
+  const int32_t* bias,
+  const float* scale,
+  void* packed_weights,
+  size_t extra_bytes,
+  const ${PARAMTYPE}* params)
+{
+  assert(g != 0);
+  assert(nc != 0);
+  assert(kc != 0);
+  assert(nr == ${NR});
+  assert(kr == ${KR});
+  assert(sr == 1);
+  assert(weights != NULL);
+  assert(packed_weights != NULL);
+  assert(params != NULL);
+  assert((n_stride & 3) == 0);
+  $if DATATYPE == "QS8":
+    assert(params->kernel_zero_point == 0);
+
+  // KR=4 2 bit with 4 planes is 4 bytes.  Measure in bytes.  Rows are byte
+  // aligned, so when KC is not a multiple of 4 the last byte of each row holds
+  // 1 to 3 crumbs and its upper crumbs are padding.
+  $if DATATYPE == "QD8":
+    const size_t k4 = (kc + 3) & ~(size_t) 3;
+  const size_t kc_rem = kc & 3;
+  const size_t row_stride = n_stride >> 2;
+  kc >>= 2;
+
+  uint8_t* out = (uint8_t*) packed_weights;
+  const int32_t* b = (const int32_t*) bias;
+
+  const uint8x16_t v0x33 = vdupq_n_u8(0x33);
+  const uint8x16_t v0xAA = vdupq_n_u8(0xAA);
+  $if DATATYPE == "QD8":
+    // ksum = sum(raw ^ 2) - 2 * k4.  Crumbs beyond k4 are unsigned 0.
+    const int32x4_t vksum_bias = vdupq_n_s32((int32_t) (2 * k4));
+  const int32x4_t vzeropoint = vdupq_n_s32((int32_t) params->input_zero_point);
+
+  do {
+    $if DATATYPE == "QD8":
+      const float* kzp = params->kernel_zero_point;
+    const uint8_t* wb = weights;
+    size_t n = nc;
+    // NC main loop multiple of ${NR}, then NC remainder (1..${NR-1}) with w
+    // pointers clamped to the last row.
+    while (n != 0) {
+      const size_t nb = n < ${NR} ? n : ${NR};
+      const uint8_t* w0 = wb;
+      $for N in range(1, NR):
+        const uint8_t* w${N} = w${N-1} + row_stride;
+        if XNN_UNPREDICTABLE(nb <= ${N}) {
+          w${N} = w${N-1};
+        }
+
+      int32_t* packed_b = (int32_t*) out;
+      $if DATATYPE == "QD8":
+        float* packed_kzp = (float*) (out + ${NR} * sizeof(int32_t));
+      if XNN_LIKELY(nb == ${NR}) {
+        if XNN_LIKELY(b != NULL) {
+          $for N in range(0, NR, 4):
+            vst1q_s32(packed_b + ${N}, vld1q_s32(b + ${N}));
+        } else {
+          $for N in range(0, NR, 4):
+            vst1q_s32(packed_b + ${N}, vdupq_n_s32(0));
+        }
+        $if DATATYPE == "QD8":
+          if XNN_LIKELY(kzp != NULL) {
+            $for N in range(0, NR, 4):
+              vst1q_f32(packed_kzp + ${N}, vld1q_f32(kzp + ${N}));
+          } else {
+            $for N in range(0, NR, 4):
+              vst1q_f32(packed_kzp + ${N}, vdupq_n_f32(0.0f));
+          }
+      } else {
+        $for N in range(0, NR, 4):
+          vst1q_s32(packed_b + ${N}, vdupq_n_s32(0));
+        if XNN_LIKELY(b != NULL) {
+          for (size_t i = 0; i < nb; ++i) {
+            packed_b[i] = b[i];
+          }
+        }
+        $if DATATYPE == "QD8":
+          $for N in range(0, NR, 4):
+            vst1q_f32(packed_kzp + ${N}, vdupq_n_f32(0.0f));
+          if XNN_LIKELY(kzp != NULL) {
+            for (size_t i = 0; i < nb; ++i) {
+              packed_kzp[i] = kzp[i];
+            }
+          }
+      }
+      if XNN_LIKELY(b != NULL) {
+        b += nb;
+      }
+      $if DATATYPE == "QD8":
+        if XNN_LIKELY(kzp != NULL) {
+          kzp += nb;
+        }
+        out += ${NR} * (sizeof(int32_t) + sizeof(float));
+      $else:
+        out += ${NR} * sizeof(int32_t);
+
+      $if PREFETCH and PRFM_LINES:
+        $for OFFSET in range(0, PRFM_LINES * 64, 64):
+          $for N in range(NR):
+            xnn_prefetch_to_l1(w${N} + ${OFFSET});
+
+      $for G in range(0, NR, 4):
+        $if DATATYPE == "QD8":
+          uint32x4_t vacc${G} = vdupq_n_u32(0);
+        $else:
+          int32x4_t vacc${G} = vdupq_n_s32(0);
+
+      size_t k = kc;
+      // KC main loop multiple of ${NR}x${KBLOCK * KR} bytes
+      for (; k >= ${KBLOCK * KR}; k -= ${KBLOCK * KR}) {
+        $for B in range(0, KBLOCK, 4):
+          $for G in range(0, NR, 8):
+            $if DATATYPE == "QD8":
+              const uint8x16x4_t o${G}_${B} = xnn_packed2planar_4x4(
+                  veorq_u8(vld1q_u8(w${G} + ${B * KR}), v0xAA),
+                  veorq_u8(vld1q_u8(w${G+1} + ${B * KR}), v0xAA),
+                  veorq_u8(vld1q_u8(w${G+2} + ${B * KR}), v0xAA),
+                  veorq_u8(vld1q_u8(w${G+3} + ${B * KR}), v0xAA), v0x33);
+              const uint8x16_t s${G}_${B} = xnn_crumbsum_u2_4(
+                  o${G}_${B}.val[0], o${G}_${B}.val[1],
+                  o${G}_${B}.val[2], o${G}_${B}.val[3], v0xAA);
+              $if B == 0:
+                uint8x16_t vsum${G} = s${G}_${B};
+              $else:
+                vsum${G} = vaddq_u8(vsum${G}, s${G}_${B});
+              const uint8x16x4_t o${G+4}_${B} = xnn_packed2planar_4x4(
+                  veorq_u8(vld1q_u8(w${G+4} + ${B * KR}), v0xAA),
+                  veorq_u8(vld1q_u8(w${G+5} + ${B * KR}), v0xAA),
+                  veorq_u8(vld1q_u8(w${G+6} + ${B * KR}), v0xAA),
+                  veorq_u8(vld1q_u8(w${G+7} + ${B * KR}), v0xAA), v0x33);
+              $for J in range(4):
+                vst1q_u8(out + ${((B + J) * NR + G) * KR}, o${G}_${B}.val[${J}]);
+                vst1q_u8(out + ${((B + J) * NR + G + 4) * KR}, o${G+4}_${B}.val[${J}]);
+              const uint8x16_t s${G+4}_${B} = xnn_crumbsum_u2_4(
+                  o${G+4}_${B}.val[0], o${G+4}_${B}.val[1],
+                  o${G+4}_${B}.val[2], o${G+4}_${B}.val[3], v0xAA);
+              $if B == 0:
+                uint8x16_t vsum${G+4} = s${G+4}_${B};
+              $else:
+                vsum${G+4} = vaddq_u8(vsum${G+4}, s${G+4}_${B});
+            $else:
+              const uint8x16x4_t o${G}_${B} = xnn_packed2planar_4x4(
+                  vld1q_u8(w${G} + ${B * KR}),
+                  vld1q_u8(w${G+1} + ${B * KR}),
+                  vld1q_u8(w${G+2} + ${B * KR}),
+                  vld1q_u8(w${G+3} + ${B * KR}), v0x33);
+              const uint8x16_t ca${G}_${B} = vaddq_u8(
+                  vaddq_u8(vcntq_u8(o${G}_${B}.val[0]), vcntq_u8(o${G}_${B}.val[1])),
+                  vaddq_u8(vcntq_u8(o${G}_${B}.val[2]), vcntq_u8(o${G}_${B}.val[3])));
+              const uint8x16_t ch${G}_${B} = vaddq_u8(
+                  vcntq_u8(vbslq_u8(v0xAA, o${G}_${B}.val[0], vshrq_n_u8(o${G}_${B}.val[1], 1))),
+                  vcntq_u8(vbslq_u8(v0xAA, o${G}_${B}.val[2], vshrq_n_u8(o${G}_${B}.val[3], 1))));
+              $if B == 0:
+                uint8x16_t call${G} = ca${G}_${B};
+                uint8x16_t chi${G} = ch${G}_${B};
+              $else:
+                call${G} = vaddq_u8(call${G}, ca${G}_${B});
+                chi${G} = vaddq_u8(chi${G}, ch${G}_${B});
+              const uint8x16x4_t o${G+4}_${B} = xnn_packed2planar_4x4(
+                  vld1q_u8(w${G+4} + ${B * KR}),
+                  vld1q_u8(w${G+5} + ${B * KR}),
+                  vld1q_u8(w${G+6} + ${B * KR}),
+                  vld1q_u8(w${G+7} + ${B * KR}), v0x33);
+              $for J in range(4):
+                vst1q_u8(out + ${((B + J) * NR + G) * KR}, o${G}_${B}.val[${J}]);
+                vst1q_u8(out + ${((B + J) * NR + G + 4) * KR}, o${G+4}_${B}.val[${J}]);
+              const uint8x16_t ca${G+4}_${B} = vaddq_u8(
+                  vaddq_u8(vcntq_u8(o${G+4}_${B}.val[0]), vcntq_u8(o${G+4}_${B}.val[1])),
+                  vaddq_u8(vcntq_u8(o${G+4}_${B}.val[2]), vcntq_u8(o${G+4}_${B}.val[3])));
+              const uint8x16_t ch${G+4}_${B} = vaddq_u8(
+                  vcntq_u8(vbslq_u8(v0xAA, o${G+4}_${B}.val[0], vshrq_n_u8(o${G+4}_${B}.val[1], 1))),
+                  vcntq_u8(vbslq_u8(v0xAA, o${G+4}_${B}.val[2], vshrq_n_u8(o${G+4}_${B}.val[3], 1))));
+              $if B == 0:
+                uint8x16_t call${G+4} = ca${G+4}_${B};
+                uint8x16_t chi${G+4} = ch${G+4}_${B};
+              $else:
+                call${G+4} = vaddq_u8(call${G+4}, ca${G+4}_${B});
+                chi${G+4} = vaddq_u8(chi${G+4}, ch${G+4}_${B});
+
+        $if DATATYPE == "QD8":
+          // 8 bit sums of ${4 * KBLOCK} unsigned crumbs are in [0, ${12 * KBLOCK}].
+          $for G in range(0, NR, 4):
+            vacc${G} = vpadalq_u16(vacc${G}, vpaddlq_u8(vsum${G}));
+        $else:
+          // sum(sign_extend_int2) = popcnt(v) - 3 * popcnt(v & 0xAA), in [${-8 * KBLOCK}, ${4 * KBLOCK}].
+          $for G in range(0, NR, 4):
+            const int8x16_t vsum${G} = vreinterpretq_s8_u8(
+                vsubq_u8(vsubq_u8(call${G}, chi${G}), vshlq_n_u8(chi${G}, 1)));
+            vacc${G} = vpadalq_s16(vacc${G}, vpaddlq_s8(vsum${G}));
+
+        $if PREFETCH:
+          $for N in range(NR):
+            xnn_prefetch_to_l1(w${N} + ${PRFM_DIST});
+
+        $for N in range(NR):
+          w${N} += ${KBLOCK * KR};
+        out += ${KBLOCK * NR * KR};
+      }
+
+      // KC remainder multiple of ${NR}x${KR} bytes
+      for (; k >= ${KR}; k -= ${KR}) {
+        $for G in range(0, NR, 4):
+          $if DATATYPE == "QD8":
+            const uint8x16_t v${G} = veorq_u8(
+                vreinterpretq_u8_u32(load4_u32(w${G}, w${G+1}, w${G+2}, w${G+3})), v0xAA);
+            const uint8x16_t s${G} = vaddq_u8(vcntq_u8(v${G}), vcntq_u8(vandq_u8(v${G}, v0xAA)));
+            vacc${G} = vpadalq_u16(vacc${G}, vpaddlq_u8(s${G}));
+          $else:
+            const uint8x16_t v${G} =
+                vreinterpretq_u8_u32(load4_u32(w${G}, w${G+1}, w${G+2}, w${G+3}));
+            const uint8x16_t ch${G} = vcntq_u8(vandq_u8(v${G}, v0xAA));
+            const int8x16_t s${G} = vreinterpretq_s8_u8(
+                vsubq_u8(vsubq_u8(vcntq_u8(v${G}), ch${G}), vshlq_n_u8(ch${G}, 1)));
+            vacc${G} = vpadalq_s16(vacc${G}, vpaddlq_s8(s${G}));
+          vst1q_u8(out + ${G * KR},
+                   vreinterpretq_u8_u32(xnn_packed2planar_u32(vreinterpretq_u32_u8(v${G}))));
+
+        $for N in range(NR):
+          w${N} += ${KR};
+        out += ${NR * KR};
+      }
+
+      // KC remainder of 1..${KR} bytes, including the partial last byte
+      if (k != 0 || kc_rem != 0) {
+        assert(k + (kc_rem != 0) >= 1 && k + (kc_rem != 0) <= ${KR});
+        $for G in range(0, NR, 4):
+          $if DATATYPE == "QD8":
+            const uint8x16_t v${G} = veorq_u8(
+                vreinterpretq_u8_u32(safe_load4_u32(
+                    w${G}, w${G+1}, w${G+2}, w${G+3}, k, kc_rem, ${PAD_VALUE})),
+                v0xAA);
+            const uint8x16_t s${G} = vaddq_u8(vcntq_u8(v${G}), vcntq_u8(vandq_u8(v${G}, v0xAA)));
+            vacc${G} = vpadalq_u16(vacc${G}, vpaddlq_u8(s${G}));
+          $else:
+            const uint8x16_t v${G} = vreinterpretq_u8_u32(safe_load4_u32(
+                w${G}, w${G+1}, w${G+2}, w${G+3}, k, kc_rem, ${PAD_VALUE}));
+            const uint8x16_t ch${G} = vcntq_u8(vandq_u8(v${G}, v0xAA));
+            const int8x16_t s${G} = vreinterpretq_s8_u8(
+                vsubq_u8(vsubq_u8(vcntq_u8(v${G}), ch${G}), vshlq_n_u8(ch${G}, 1)));
+            vacc${G} = vpadalq_s16(vacc${G}, vpaddlq_s8(s${G}));
+          vst1q_u8(out + ${G * KR},
+                   vreinterpretq_u8_u32(xnn_packed2planar_u32(vreinterpretq_u32_u8(v${G}))));
+
+        out += ${NR * KR};
+      }
+
+      $for G in range(0, NR, 4):
+        $if DATATYPE == "QD8":
+          const int32x4_t vksum${G} = vsubq_s32(vreinterpretq_s32_u32(vacc${G}), vksum_bias);
+        $else:
+          const int32x4_t vksum${G} = vacc${G};
+      $for G in range(0, NR, 4):
+        vst1q_s32(packed_b + ${G}, vmlsq_s32(vld1q_s32(packed_b + ${G}), vksum${G}, vzeropoint));
+
+      out = (uint8_t*) ((uintptr_t) out + extra_bytes);
+      wb += ${NR} * row_stride;
+      n -= nb;
+    }
+
+    weights += nc * row_stride;
+  } while (--g != 0);
+}

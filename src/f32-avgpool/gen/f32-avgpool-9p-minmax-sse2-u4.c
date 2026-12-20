@@ -21,16 +21,21 @@ void xnn_f32_avgpool_minmax_ukernel_9p__sse2_u4(
     size_t output_pixels,
     size_t kernel_elements,
     size_t channels,
-    const float** input,
+    const void** input_ptr,
     size_t input_offset,
     size_t input_pixel_stride,
-    const float* zero,
-    const float* multiplier,
-    float* output,
+    const void* zero_ptr,
+    const void* multiplier_ptr,
+    void* output_ptr,
     size_t input_increment,
     size_t output_increment,
-    const struct xnn_f32_scaleminmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const float** input = (const float**) input_ptr;
+  const float* zero = (const float*) zero_ptr;
+  const float* multiplier = (const float*) multiplier_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scaleminmax_params* params = (const struct xnn_f32_scaleminmax_params*) params_ptr;
   assert(output_pixels != 0);
   assert(channels != 0);
 

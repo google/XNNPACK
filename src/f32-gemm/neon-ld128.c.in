@@ -7,7 +7,9 @@ $assert NR % 4 == 0
 $assert DATATYPE in ["F32", "QC4", "QC8"]
 $SVE = globals().get("SVE", 0)
 $ACCUMULATORS = globals().get("ACCUMULATORS", 1)
+$PREFETCH = globals().get("PREFETCH", 0)
 $assert ACCUMULATORS in [1, 2, 4]
+$assert PREFETCH in [0, 1]
 $assert not SVE or (DATATYPE == "QC8" and NR in [8, 16] and FMA and not DUP)
 $# CVT selects how QC4/QC8 integer weights are converted to f32:
 $#   SXTL   - integer widen + SCVTF (default).
@@ -17,6 +19,7 @@ $CVT = globals().get("CVT", "SXTL")
 $assert CVT in ["SXTL", "FMAGIC"]
 $assert CVT == "SXTL" or (DATATYPE in ["QC4", "QC8"] and not SVE)
 $assert CVT != "FMAGIC" or NR in [8, 16]
+$assert not PREFETCH or (DATATYPE == "QC8" and NR == 8 and ACCUMULATORS == 1 and CVT == "SXTL")
 $ABC = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 $VMULADDQ_F32 = "vfmaq_f32" if FMA else "vmlaq_f32"
 $VMULADDQ_LANE_F32 = "vfmaq_lane_f32" if FMA else "vmlaq_lane_f32"
@@ -39,14 +42,17 @@ $if SVE:
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/gemm.h"
 #include "src/xnnpack/microparams.h"
+$if PREFETCH:
+  #include "src/xnnpack/prefetch.h"
 
 
 $RANGE_MR = list(reversed(range(MR))) if INC else list(range(MR))
 $ISA = "sve2" if SVE else (("neonfma" if DUP else "aarch64_neonfma") if FMA else "neon")
 $SUFFIX = "_fmagic" if CVT == "FMAGIC" else ""
 $ACC_SUFFIX = "" if ACCUMULATORS == 1 else "_acc%d" % ACCUMULATORS
+$PRFM_SUFFIX = "_prfm" if PREFETCH else ""
 $DATATYPE_SPEC = {"F32": "f32", "QC8": "f32_qc8w", "QC4": "f32_qc4w"}[DATATYPE]
-void xnn_${DATATYPE_SPEC}_gemm${"inc" if INC else ""}_minmax_ukernel_${MR}x${NR}__${ISA}_${"dup" if DUP else "lane"}_ld128${SUFFIX}${ACC_SUFFIX}(
+void xnn_${DATATYPE_SPEC}_gemm${"inc" if INC else ""}_minmax_ukernel_${MR}x${NR}__${ISA}_${"dup" if DUP else "lane"}_ld128${SUFFIX}${ACC_SUFFIX}${PRFM_SUFFIX}(
     size_t mr,
     size_t nc,
     size_t kc,
@@ -139,94 +145,102 @@ void xnn_${DATATYPE_SPEC}_gemm${"inc" if INC else ""}_minmax_ukernel_${MR}x${NR}
           float32x4_t vacc${M}x${N//4}c1 = vmovq_n_f32(0.0f);
 
     size_t k = kc;
-    if XNN_LIKELY(k >= 4 * sizeof(float)) {
+    $K_STEP = 8 if PREFETCH else 4
+    if XNN_LIKELY(k >= ${K_STEP} * sizeof(float)) {
+      $if PREFETCH:
+        $for P in range(0, 256, 64):
+          xnn_prefetch_to_l1((const int8_t*) w + ${P});
       $for A in range(2, ACCUMULATORS):
         $for M in range(MR):
           $for N in range(0, NR, 4):
             float32x4_t vacc${M}x${N//4}c${A} = vmovq_n_f32(0.0f);
       do {
-        $for M in range(MR):
-          const float32x4_t va${M} = vld1q_f32(a${M}); a${M} += 4;
+        $for U in range(2 if PREFETCH else 1):
+          $U_SFX = "" if U == 0 else "_u%d" % U
+          $for M in range(MR):
+            const float32x4_t va${M}${U_SFX} = vld1q_f32(a${M}); a${M} += 4;
+          $if PREFETCH and U == 0:
+            xnn_prefetch_to_l1((const int8_t*) w + 256);
 
-        $for L in range(4):
-          $VGET_PART_F32 = "vget_low_f32" if L < 2 else "vget_high_f32"
-          $ACC_IDX = "" if L % ACCUMULATORS == 0 else "c%d" % (L % ACCUMULATORS)
+          $for L in range(4):
+            $VGET_PART_F32 = "vget_low_f32" if L < 2 else "vget_high_f32"
+            $ACC_IDX = "" if L % ACCUMULATORS == 0 else "c%d" % (L % ACCUMULATORS)
 
-          $if DATATYPE == "F32":
-            $for N in range(0, NR, 4):
-              const float32x4_t vb${ABC[N:N+4]}c${L} = vld1q_f32(w); w += 4;
-          $elif DATATYPE == "QC4" and CVT == "FMAGIC":
-            $if NR == 8:
-              $if L == 0:
-                const uint8x16_t vw${ABC[0:8]}c0123 = vld1q_u8(w); w = (const uint8_t*) w + 16;
-                const uint8x16_t vw${ABC[0:8]}c02 = vandq_u8(vw${ABC[0:8]}c0123, vmask);
-                const uint8x16_t vw${ABC[0:8]}c13 = vshrq_n_u8(vw${ABC[0:8]}c0123, 4);
-                const uint8x16x2_t vtbl${ABC[0:8]}c02 = { { vw${ABC[0:8]}c02, vmagic_bias } };
-                const uint8x16x2_t vtbl${ABC[0:8]}c13 = { { vw${ABC[0:8]}c13, vmagic_bias } };
+            $if DATATYPE == "F32":
               $for N in range(0, NR, 4):
-                const float32x4_t vb${ABC[N:N+4]}c${L} = vsubq_f32(vreinterpretq_f32_u8(vqtbl2q_u8(vtbl${ABC[0:8]}c${"02" if L % 2 == 0 else "13"}, vtbl_idx${(L // 2) * 2 + N//4})), vmagic_bias_f32);
-            $else:
-              $if L % 2 == 0:
-                const uint8x16_t vw${ABC[0:16]}c${L}${L+1} = vld1q_u8(w); w = (const uint8_t*) w + 16;
-                const uint8x16_t vw${ABC[0:16]}c${L} = vandq_u8(vw${ABC[0:16]}c${L}${L+1}, vmask);
-                const uint8x16_t vw${ABC[0:16]}c${L+1} = vshrq_n_u8(vw${ABC[0:16]}c${L}${L+1}, 4);
-              const uint8x16x2_t vtbl${ABC[0:16]}c${L} = { { vw${ABC[0:16]}c${L}, vmagic_bias } };
-              $for N in range(0, NR, 4):
-                const float32x4_t vb${ABC[N:N+4]}c${L} = vsubq_f32(vreinterpretq_f32_u8(vqtbl2q_u8(vtbl${ABC[0:16]}c${L}, vtbl_idx${N//4})), vmagic_bias_f32);
-          $elif DATATYPE == "QC4":
-            $if L % 4 == 0:
+                const float32x4_t vb${ABC[N:N+4]}c${L}${U_SFX} = vld1q_f32(w); w += 4;
+            $elif DATATYPE == "QC4" and CVT == "FMAGIC":
+              $if NR == 8:
+                $if L == 0:
+                  const uint8x16_t vw${ABC[0:8]}c0123${U_SFX} = vld1q_u8(w); w = (const uint8_t*) w + 16;
+                  const uint8x16_t vw${ABC[0:8]}c02${U_SFX} = vandq_u8(vw${ABC[0:8]}c0123${U_SFX}, vmask);
+                  const uint8x16_t vw${ABC[0:8]}c13${U_SFX} = vshrq_n_u8(vw${ABC[0:8]}c0123${U_SFX}, 4);
+                  const uint8x16x2_t vtbl${ABC[0:8]}c02${U_SFX} = { { vw${ABC[0:8]}c02${U_SFX}, vmagic_bias } };
+                  const uint8x16x2_t vtbl${ABC[0:8]}c13${U_SFX} = { { vw${ABC[0:8]}c13${U_SFX}, vmagic_bias } };
+                $for N in range(0, NR, 4):
+                  const float32x4_t vb${ABC[N:N+4]}c${L}${U_SFX} = vsubq_f32(vreinterpretq_f32_u8(vqtbl2q_u8(vtbl${ABC[0:8]}c${"02" if L % 2 == 0 else "13"}${U_SFX}, vtbl_idx${(L // 2) * 2 + N//4})), vmagic_bias_f32);
+              $else:
+                $if L % 2 == 0:
+                  const uint8x16_t vw${ABC[0:16]}c${L}${L+1}${U_SFX} = vld1q_u8(w); w = (const uint8_t*) w + 16;
+                  const uint8x16_t vw${ABC[0:16]}c${L}${U_SFX} = vandq_u8(vw${ABC[0:16]}c${L}${L+1}${U_SFX}, vmask);
+                  const uint8x16_t vw${ABC[0:16]}c${L+1}${U_SFX} = vshrq_n_u8(vw${ABC[0:16]}c${L}${L+1}${U_SFX}, 4);
+                const uint8x16x2_t vtbl${ABC[0:16]}c${L}${U_SFX} = { { vw${ABC[0:16]}c${L}${U_SFX}, vmagic_bias } };
+                $for N in range(0, NR, 4):
+                  const float32x4_t vb${ABC[N:N+4]}c${L}${U_SFX} = vsubq_f32(vreinterpretq_f32_u8(vqtbl2q_u8(vtbl${ABC[0:16]}c${L}${U_SFX}, vtbl_idx${N//4})), vmagic_bias_f32);
+            $elif DATATYPE == "QC4":
+              $if L % 4 == 0:
+                $for N in range(0, NR, 8):
+                  const uint8x16_t vw${ABC[N:N+8]}c0123${U_SFX} = vld1q_u8(w); w = (const uint8_t*) w + 16;
+                  const uint16x8_t vxw${ABC[N:N+8]}c01${U_SFX} = vmovl_u8(vget_low_u8(vw${ABC[N:N+8]}c0123${U_SFX}));
+                  const uint16x8_t vxw${ABC[N:N+8]}c23${U_SFX} = vmovl_u8(vget_high_u8(vw${ABC[N:N+8]}c0123${U_SFX}));
+                  const uint16x8_t vxw${ABC[N:N+8]}c0${U_SFX} = vandq_u16(vxw${ABC[N:N+8]}c01${U_SFX}, vmask);
+                  const uint16x8_t vxw${ABC[N:N+8]}c1${U_SFX} = vshrq_n_u16(vxw${ABC[N:N+8]}c01${U_SFX}, 4);
+                  const uint16x8_t vxw${ABC[N:N+8]}c2${U_SFX} = vandq_u16(vxw${ABC[N:N+8]}c23${U_SFX}, vmask);
+                  const uint16x8_t vxw${ABC[N:N+8]}c3${U_SFX} = vshrq_n_u16(vxw${ABC[N:N+8]}c23${U_SFX}, 4);
               $for N in range(0, NR, 8):
-                const uint8x16_t vw${ABC[N:N+8]}c0123 = vld1q_u8(w); w = (const uint8_t*) w + 16;
-                const uint16x8_t vxw${ABC[N:N+8]}c01 = vmovl_u8(vget_low_u8(vw${ABC[N:N+8]}c0123));
-                const uint16x8_t vxw${ABC[N:N+8]}c23 = vmovl_u8(vget_high_u8(vw${ABC[N:N+8]}c0123));
-                const uint16x8_t vxw${ABC[N:N+8]}c0 = vandq_u16(vxw${ABC[N:N+8]}c01, vmask);
-                const uint16x8_t vxw${ABC[N:N+8]}c1 = vshrq_n_u16(vxw${ABC[N:N+8]}c01, 4);
-                const uint16x8_t vxw${ABC[N:N+8]}c2 = vandq_u16(vxw${ABC[N:N+8]}c23, vmask);
-                const uint16x8_t vxw${ABC[N:N+8]}c3 = vshrq_n_u16(vxw${ABC[N:N+8]}c23, 4);
-            $for N in range(0, NR, 8):
-              const int32x4_t vxw${ABC[N:N+4]}c${L} = vaddw_s16(vminus_kernel_zero_point, vreinterpret_s16_u16(vget_low_u16(vxw${ABC[N:N+8]}c${L})));
-              const int32x4_t vxw${ABC[N+4:N+8]}c${L} = vaddw_s16(vminus_kernel_zero_point, vreinterpret_s16_u16(vget_high_u16(vxw${ABC[N:N+8]}c${L})));
-            $for N in range(0, NR, 4):
-              const float32x4_t vb${ABC[N:N+4]}c${L} = vcvtq_f32_s32(vxw${ABC[N:N+4]}c${L});
-          $elif SVE:
-            $for N in range(0, NR, 4):
-              const float32x4_t vb${ABC[N:N+4]}c${L} = svget_neonq_f32(svcvt_f32_s32_x(pg, svld1sb_s32(pg, (const int8_t*) w + ${N})));
-            w = (const int8_t*) w + ${NR};
-          $elif CVT == "FMAGIC":
-            $if NR == 16:
-              const uint8x16_t vw${ABC[0:16]}c${L} = veorq_u8(vld1q_u8(w), vsign_mask); w = (const uint8_t*) w + 16;
-              const uint8x16x2_t vtbl${ABC[0:16]}c${L} = { { vw${ABC[0:16]}c${L}, vmagic_bias } };
+                const int32x4_t vxw${ABC[N:N+4]}c${L}${U_SFX} = vaddw_s16(vminus_kernel_zero_point, vreinterpret_s16_u16(vget_low_u16(vxw${ABC[N:N+8]}c${L}${U_SFX})));
+                const int32x4_t vxw${ABC[N+4:N+8]}c${L}${U_SFX} = vaddw_s16(vminus_kernel_zero_point, vreinterpret_s16_u16(vget_high_u16(vxw${ABC[N:N+8]}c${L}${U_SFX})));
               $for N in range(0, NR, 4):
-                const float32x4_t vb${ABC[N:N+4]}c${L} = vsubq_f32(vreinterpretq_f32_u8(vqtbl2q_u8(vtbl${ABC[0:16]}c${L}, vtbl_idx${N//4})), vmagic_bias_f32);
+                const float32x4_t vb${ABC[N:N+4]}c${L}${U_SFX} = vcvtq_f32_s32(vxw${ABC[N:N+4]}c${L}${U_SFX});
+            $elif SVE:
+              $for N in range(0, NR, 4):
+                const float32x4_t vb${ABC[N:N+4]}c${L}${U_SFX} = svget_neonq_f32(svcvt_f32_s32_x(pg, svld1sb_s32(pg, (const int8_t*) w + ${N})));
+              w = (const int8_t*) w + ${NR};
+            $elif CVT == "FMAGIC":
+              $if NR == 16:
+                const uint8x16_t vw${ABC[0:16]}c${L}${U_SFX} = veorq_u8(vld1q_u8(w), vsign_mask); w = (const uint8_t*) w + 16;
+                const uint8x16x2_t vtbl${ABC[0:16]}c${L}${U_SFX} = { { vw${ABC[0:16]}c${L}${U_SFX}, vmagic_bias } };
+                $for N in range(0, NR, 4):
+                  const float32x4_t vb${ABC[N:N+4]}c${L}${U_SFX} = vsubq_f32(vreinterpretq_f32_u8(vqtbl2q_u8(vtbl${ABC[0:16]}c${L}${U_SFX}, vtbl_idx${N//4})), vmagic_bias_f32);
+              $else:
+                $if L % 2 == 0:
+                  const uint8x16_t vw${ABC[0:8]}c${L}${L+1}${U_SFX} = veorq_u8(vld1q_u8(w), vsign_mask); w = (const uint8_t*) w + 16;
+                  const uint8x16x2_t vtbl${ABC[0:8]}c${L}${L+1}${U_SFX} = { { vw${ABC[0:8]}c${L}${L+1}${U_SFX}, vmagic_bias } };
+                $for N in range(0, NR, 4):
+                  const float32x4_t vb${ABC[N:N+4]}c${L}${U_SFX} = vsubq_f32(vreinterpretq_f32_u8(vqtbl2q_u8(vtbl${ABC[0:8]}c${L - L % 2}${L - L % 2 + 1}${U_SFX}, vtbl_idx${(L % 2) * 2 + N//4})), vmagic_bias_f32);
             $else:
-              $if L % 2 == 0:
-                const uint8x16_t vw${ABC[0:8]}c${L}${L+1} = veorq_u8(vld1q_u8(w), vsign_mask); w = (const uint8_t*) w + 16;
-                const uint8x16x2_t vtbl${ABC[0:8]}c${L}${L+1} = { { vw${ABC[0:8]}c${L}${L+1}, vmagic_bias } };
+              $for N in range(0, NR, 8):
+                const int8x8_t vw${ABC[N:N+8]}c${L}${U_SFX} = vld1_s8(w); w = (const int8_t*) w + 8;
+              $for N in range(0, NR, 8):
+                const int16x8_t vbw${ABC[N:N+8]}c${L}${U_SFX} = vmovl_s8(vw${ABC[N:N+8]}c${L}${U_SFX});
+              $for N in range(0, NR, 8):
+                const int32x4_t vbi${ABC[N:N+4]}c${L}${U_SFX} = vmovl_s16(vget_low_s16(vbw${ABC[N:N+8]}c${L}${U_SFX}));
+                const int32x4_t vbi${ABC[N+4:N+8]}c${L}${U_SFX} = vmovl_s16(vget_high_s16(vbw${ABC[N:N+8]}c${L}${U_SFX}));
               $for N in range(0, NR, 4):
-                const float32x4_t vb${ABC[N:N+4]}c${L} = vsubq_f32(vreinterpretq_f32_u8(vqtbl2q_u8(vtbl${ABC[0:8]}c${L - L % 2}${L - L % 2 + 1}, vtbl_idx${(L % 2) * 2 + N//4})), vmagic_bias_f32);
-          $else:
-            $for N in range(0, NR, 8):
-              const int8x8_t vw${ABC[N:N+8]}c${L} = vld1_s8(w); w = (const int8_t*) w + 8;
-            $for N in range(0, NR, 8):
-              const int16x8_t vbw${ABC[N:N+8]}c${L} = vmovl_s8(vw${ABC[N:N+8]}c${L});
-            $for N in range(0, NR, 8):
-              const int32x4_t vbi${ABC[N:N+4]}c${L} = vmovl_s16(vget_low_s16(vbw${ABC[N:N+8]}c${L}));
-              const int32x4_t vbi${ABC[N+4:N+8]}c${L} = vmovl_s16(vget_high_s16(vbw${ABC[N:N+8]}c${L}));
-            $for N in range(0, NR, 4):
-              const float32x4_t vb${ABC[N:N+4]}c${L} = vcvtq_f32_s32(vbi${ABC[N:N+4]}c${L});
+                const float32x4_t vb${ABC[N:N+4]}c${L}${U_SFX} = vcvtq_f32_s32(vbi${ABC[N:N+4]}c${L}${U_SFX});
 
-          $if DUP:
-            $for M in range(MR):
-              const float32x4_t va${M}c${L} = vdupq_lane_f32(${VGET_PART_F32}(va${M}), ${L % 2});
-            $for N in range(0, NR, 4):
+            $if DUP:
               $for M in range(MR):
-                vacc${M}x${N//4}${ACC_IDX} = ${VMULADDQ_F32}(vacc${M}x${N//4}${ACC_IDX}, va${M}c${L}, vb${ABC[N:N+4]}c${L});
-          $else:
-            $for N in range(0, NR, 4):
-              $for M in range(MR):
-                vacc${M}x${N//4}${ACC_IDX} = ${VMULADDQ_LANE_F32}(vacc${M}x${N//4}${ACC_IDX}, vb${ABC[N:N+4]}c${L}, ${VGET_PART_F32}(va${M}), ${L % 2});
-        k -= 4 * sizeof(float);
-      } while (k >= 4 * sizeof(float));
+                const float32x4_t va${M}c${L}${U_SFX} = vdupq_lane_f32(${VGET_PART_F32}(va${M}${U_SFX}), ${L % 2});
+              $for N in range(0, NR, 4):
+                $for M in range(MR):
+                  vacc${M}x${N//4}${ACC_IDX} = ${VMULADDQ_F32}(vacc${M}x${N//4}${ACC_IDX}, va${M}c${L}${U_SFX}, vb${ABC[N:N+4]}c${L}${U_SFX});
+            $else:
+              $for N in range(0, NR, 4):
+                $for M in range(MR):
+                  vacc${M}x${N//4}${ACC_IDX} = ${VMULADDQ_LANE_F32}(vacc${M}x${N//4}${ACC_IDX}, vb${ABC[N:N+4]}c${L}${U_SFX}, ${VGET_PART_F32}(va${M}${U_SFX}), ${L % 2});
+        k -= ${K_STEP} * sizeof(float);
+      } while (k >= ${K_STEP} * sizeof(float));
       $if ACCUMULATORS == 4:
         $for M in range(MR):
           $for N in range(0, NR, 4):
@@ -235,6 +249,39 @@ void xnn_${DATATYPE_SPEC}_gemm${"inc" if INC else ""}_minmax_ukernel_${MR}x${NR}
     }
 
     if XNN_UNLIKELY(k != 0) {
+      $if PREFETCH:
+        if XNN_UNLIKELY(k & (4 * sizeof(float))) {
+          $for M in range(MR):
+            const float32x4_t va${M} = vld1q_f32(a${M}); a${M} += 4;
+
+          $for L in range(4):
+            $VGET_PART_F32 = "vget_low_f32" if L < 2 else "vget_high_f32"
+            $if SVE:
+              $for N in range(0, NR, 4):
+                const float32x4_t vb${ABC[N:N+4]}c${L} = svget_neonq_f32(svcvt_f32_s32_x(pg, svld1sb_s32(pg, (const int8_t*) w + ${N})));
+              w = (const int8_t*) w + ${NR};
+            $else:
+              $for N in range(0, NR, 8):
+                const int8x8_t vw${ABC[N:N+8]}c${L} = vld1_s8(w); w = (const int8_t*) w + 8;
+              $for N in range(0, NR, 8):
+                const int16x8_t vbw${ABC[N:N+8]}c${L} = vmovl_s8(vw${ABC[N:N+8]}c${L});
+              $for N in range(0, NR, 8):
+                const int32x4_t vbi${ABC[N:N+4]}c${L} = vmovl_s16(vget_low_s16(vbw${ABC[N:N+8]}c${L}));
+                const int32x4_t vbi${ABC[N+4:N+8]}c${L} = vmovl_s16(vget_high_s16(vbw${ABC[N:N+8]}c${L}));
+              $for N in range(0, NR, 4):
+                const float32x4_t vb${ABC[N:N+4]}c${L} = vcvtq_f32_s32(vbi${ABC[N:N+4]}c${L});
+
+            $if DUP:
+              $for M in range(MR):
+                const float32x4_t va${M}c${L} = vdupq_lane_f32(${VGET_PART_F32}(va${M}), ${L % 2});
+              $for N in range(0, NR, 4):
+                $for M in range(MR):
+                  vacc${M}x${N//4} = ${VMULADDQ_F32}(vacc${M}x${N//4}, va${M}c${L}, vb${ABC[N:N+4]}c${L});
+            $else:
+              $for N in range(0, NR, 4):
+                $for M in range(MR):
+                  vacc${M}x${N//4} = ${VMULADDQ_LANE_F32}(vacc${M}x${N//4}, vb${ABC[N:N+4]}c${L}, ${VGET_PART_F32}(va${M}), ${L % 2});
+        }
       if XNN_UNLIKELY(k & (2 * sizeof(float))) {
         $for M in range(MR):
           const float32x2_t va${M} = vld1_f32(a${M}); a${M} += 2;

@@ -87,7 +87,7 @@ static void bench_impl(uint64_t arch_flags, benchmark::State& state,
   xnnpack::Buffer<int8_t> z(channels, xnnpack::XnnExtraBytes);
   std::fill(z.begin(), z.end(), 0);
 
-  const size_t k_elements = kernel_size * c_stride;
+  const size_t k_elements = primary_tile * c_stride;
   const size_t b_elements = c_stride;
   const size_t w_size =
       k_elements * sizeof(int8_t) + b_elements * sizeof(int32_t);

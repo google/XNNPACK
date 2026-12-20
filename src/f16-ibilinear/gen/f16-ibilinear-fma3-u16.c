@@ -23,12 +23,15 @@
 void xnn_f16_ibilinear_ukernel__fma3_u16(
     size_t output_pixels,
     size_t channels,
-    const xnn_float16** restrict input,
+    const void** restrict input_ptr,
     size_t input_offset,
-    const xnn_float16* restrict weights,
-    xnn_float16* restrict output,
+    const void* restrict weights_ptr,
+    void* restrict output_ptr,
     size_t output_increment) XNN_OOB_READS
 {
+  const xnn_float16** input = (const xnn_float16**) input_ptr;
+  const xnn_float16* weights = (const xnn_float16*) weights_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(output_pixels != 0);
   assert(channels != 0);
   assert(channels % sizeof(uint16_t) == 0);

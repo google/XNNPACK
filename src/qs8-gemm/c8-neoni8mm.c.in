@@ -7,7 +7,7 @@ $ABC = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 $assert NR % 8 == 0
 $assert 8 <= NR <= 32
 $assert REQUANTIZATION in ["FP16", "FP32", "RNDNU"] or not REQUANTIZATION
-$assert DATATYPE in ["QC8", "QS8", "QS8_QC4", "QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]
+$assert DATATYPE in ["QC8", "QS8", "QS8_QC4", "QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F16", "QC2_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]
 $assert DATATYPE not in ["QC8", "QS8_QC4"] or REQUANTIZATION == "FP32"
 #include <assert.h>
 #include <stddef.h>
@@ -41,14 +41,21 @@ $if REQUANTIZATION == "FP32":
 #include "src/xnnpack/microparams.h"
 
 
-$DATATYPE_SPEC = {"QC8": "qs8_qc8w", "QS8": "qs8", "QS8_QC4": "qs8_qc4w", "QD8_F16" : "qd8_f16_qc8w", "QD8_F32": "qd8_f32_qc8w", "QC4_F16": "qd8_f16_qc4w", "QC4_F32": "qd8_f32_qc4w", "QB4_F16": "qd8_f16_qb4w", "QB4_F32": "qd8_f32_qb4w", "QB4_BF16": "qd8_bf16_qb4w"}[DATATYPE]
+$DATATYPE_SPEC = {"QC8": "qs8_qc8w", "QS8": "qs8", "QS8_QC4": "qs8_qc4w", "QD8_F16" : "qd8_f16_qc8w", "QD8_F32": "qd8_f32_qc8w", "QC4_F16": "qd8_f16_qc4w", "QC4_F32": "qd8_f32_qc4w", "QC2_F16": "qd8_f16_qc2w", "QC2_F32": "qd8_f32_qc2w", "QB4_F16": "qd8_f16_qb4w", "QB4_F32": "qd8_f32_qb4w", "QB4_BF16": "qd8_bf16_qb4w"}[DATATYPE]
 $REQUANTIZATION_SPEC = "_" + REQUANTIZATION.lower() if REQUANTIZATION else ""
 $PARAMS_STRUCT = REQUANTIZATION.lower() + "_" + ("neonv8" if REQUANTIZATION == "FP32" else "neon")
-$PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8": "union xnn_qs8_conv_minmax_params", "QS8_QC4": "union xnn_qs8_qc8w_conv_minmax_params", "QD8_F16": "struct xnn_f16_minmax_params", "QD8_F32": "struct xnn_f32_minmax_params", "QC4_F16": "struct xnn_f16_qc4w_minmax_params", "QC4_F32": "struct xnn_f32_qc4w_minmax_params", "QB4_F16": "struct xnn_f16_qb4w_minmax_params", "QB4_F32": "struct xnn_f32_qb4w_minmax_params", "QB4_BF16": "struct xnn_bf16_qb4w_minmax_params"}[DATATYPE]
-$OUT_T = {"QC8": "int8_t", "QD8_F16": "xnn_float16", "QD8_F32": "float", "QC4_F16": "xnn_float16", "QC4_F32": "float", "QB4_F16": "xnn_float16", "QB4_F32": "float", "QB4_BF16": "xnn_bfloat16", "QS8": "int8_t", "QS8_QC4": "int8_t"}[DATATYPE]
+$PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8": "union xnn_qs8_conv_minmax_params", "QS8_QC4": "union xnn_qs8_qc8w_conv_minmax_params", "QD8_F16": "struct xnn_f16_minmax_params", "QD8_F32": "struct xnn_f32_minmax_params", "QC4_F16": "struct xnn_f16_qc4w_minmax_params", "QC4_F32": "struct xnn_f32_qc4w_minmax_params", "QC2_F16": "struct xnn_f16_minmax_params", "QC2_F32": "struct xnn_f32_minmax_params", "QB4_F16": "struct xnn_f16_qb4w_minmax_params", "QB4_F32": "struct xnn_f32_qb4w_minmax_params", "QB4_BF16": "struct xnn_bf16_qb4w_minmax_params"}[DATATYPE]
+$OUT_T = {"QC8": "int8_t", "QD8_F16": "xnn_float16", "QD8_F32": "float", "QC4_F16": "xnn_float16", "QC4_F32": "float", "QC2_F16": "xnn_float16", "QC2_F32": "float", "QB4_F16": "xnn_float16", "QB4_F32": "float", "QB4_BF16": "xnn_bfloat16", "QS8": "int8_t", "QS8_QC4": "int8_t"}[DATATYPE]
 $BLOCKWISE = True if DATATYPE in ["QB4_F16", "QB4_F32", "QB4_BF16"] else False
 $ISA = "neoni8mmbf16" if DATATYPE == "QB4_BF16" else "neoni8mm"
 $PAIRED_MR = MR - MR % 2
+$ACC = 1
+$if DATATYPE in ["QC2_F16", "QC2_F32"]:
+  $ACC_REGS = ((MR + 1) // 2) * (NR // 2)
+  $if ACC_REGS <= 4:
+    $ACC = 3
+  $elif ACC_REGS <= 8:
+    $ACC = 2
 void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c8__${ISA}(
     size_t mr,
     size_t nc,
@@ -59,8 +66,10 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
     ${OUT_T}* restrict c,
     size_t cm_stride,
     size_t cn_stride,
-    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
+    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F16", "QC2_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
       const ${PARAMS_TYPE}* restrict params,
+      $if DATATYPE in ["QC2_F16", "QC2_F32"]:
+        const float* row_sum,
       const struct xnn_qd8_quantization_params* restrict quantization_params) XNN_OOB_READS
     $else:
       const ${PARAMS_TYPE}* restrict params) XNN_OOB_READS
@@ -74,6 +83,8 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
   assert(w != NULL);
   assert(c != NULL);
 
+  $if DATATYPE in ["QC2_F16", "QC2_F32"]:
+    const size_t original_kc = kc;
   kc = round_up_po2(kc, 8 * sizeof(int8_t));
   $if BLOCKWISE:
     size_t bl = params->scalar.blocksize;
@@ -81,13 +92,13 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
     assert(bl != 0);
     assert(bl % 32 == 0);
   const int8_t* a0 = a;
-  $if DATATYPE in ["QD8_F16", "QC4_F16", "QB4_F16", "QB4_BF16"]:
+  $if DATATYPE in ["QD8_F16", "QC4_F16", "QC2_F16", "QB4_F16", "QB4_BF16"]:
     uint16_t* c0 = (uint16_t*) c;
   $else:
     ${OUT_T}* c0 = c;
   $for M in range(1, MR):
     const int8_t* a${M} = (const int8_t*) ((uintptr_t) a${M-1} + a_stride);
-    $if DATATYPE in ["QD8_F16", "QC4_F16", "QB4_F16", "QB4_BF16"]:
+    $if DATATYPE in ["QD8_F16", "QC4_F16", "QC2_F16", "QB4_F16", "QB4_BF16"]:
       uint16_t* c${M} = (uint16_t*) ((uintptr_t) c${M-1} + cm_stride);
     $else:
       ${OUT_T}* c${M} = (${OUT_T}*) ((uintptr_t) c${M-1} + cm_stride);
@@ -108,6 +119,12 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
       }
   $if DATATYPE in ["QS8_QC4", "QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
     const int8x16_t vmask = vmovq_n_s8(INT8_C(0xF0));
+  $if DATATYPE in ["QC2_F16", "QC2_F32"]:
+    const uint8x16_t vmask03 = vmovq_n_u8(UINT8_C(0x03));
+    $if ACC >= 2:
+      const uint8x16_t vmask0c = vmovq_n_u8(UINT8_C(0x0C));
+    $if ACC >= 3:
+      const uint8x16_t vmask30 = vmovq_n_u8(UINT8_C(0x30));
 
   // Loop over groups of ${NR} columns.
   do {
@@ -118,7 +135,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
     $else:
       // Initialize accumulators with bias. ${NR} bias values are loaded from the
     // weight matrix, at the start of the group of ${NR} columns.
-    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
+    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F16", "QC2_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
       $for M in range(0, MR, 2):
         $if M + 1 < MR:
           $if not BLOCKWISE:
@@ -157,6 +174,17 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
               $else:
                 int32x4_t vacc${M}${M+1}x${ABC[N:N+2]} = vreinterpretq_s32_u64(vtrn1q_u64(vreinterpretq_u64_s32(vksumzp${M}x${ABC[N:N+4]}), vreinterpretq_u64_s32(vksumzp${M}x${ABC[N:N+4]})));
                 int32x4_t vacc${M}${M+1}x${ABC[N+2:N+4]} = vreinterpretq_s32_u64(vtrn2q_u64(vreinterpretq_u64_s32(vksumzp${M}x${ABC[N:N+4]}), vreinterpretq_u64_s32(vksumzp${M}x${ABC[N:N+4]})));
+        $if DATATYPE in ["QC2_F16", "QC2_F32"]:
+          const void* kzp = w;
+          w = (const float*) w + ${NR};
+          $if ACC >= 2:
+            $for M in range(0, MR, 2):
+              $for N in range(0, NR, 2):
+                int32x4_t vacc1x${M}${M+1}x${ABC[N:N+2]} = vdupq_n_s32(0);
+          $if ACC >= 3:
+            $for M in range(0, MR, 2):
+              $for N in range(0, NR, 2):
+                int32x4_t vacc2x${M}${M+1}x${ABC[N:N+2]} = vdupq_n_s32(0);
     $elif DATATYPE == "QS8_QC4":
       // The bias is added after the K loop. Initializing every pair of rows
       // from the same bias registers causes register spills in the K loop.
@@ -192,72 +220,236 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
         ${_}va${M}${M+1}x${ABC[0:16]}.val[0] = vdupq_n_u64(0);
         ${_}va${M}${M+1}x${ABC[0:16]}.val[1] = vdupq_n_u64(0);
 
-    ${_}while (k >= 16 * sizeof(int8_t)) {
-      ${_}// Load a ${MR}x16 block of activations.
-      $for M in range(0, PAIRED_MR, 2):
-        ${_}va${M}${M+1}x${ABC[0:16]} = vld2q_lane_u64((const void*) a${M}, va${M}${M+1}x${ABC[0:16]}, 0); a${M} += 16;
-      $for M in range(0, PAIRED_MR, 2):
-        $if M + 1 < MR:
-          ${_}va${M}${M+1}x${ABC[0:16]} = vld2q_lane_u64((const void*) a${M+1}, va${M}${M+1}x${ABC[0:16]}, 1); a${M+1} += 16;
-      $if PAIRED_MR < MR:
-        ${_}// Row ${MR} does not exist and its half of each SMMLA operand is ignored, so load row ${MR-1}
-        ${_}// with 64-bit loads, which zero the upper half, instead of inserting lanes.
-        ${_}const int8x16_t va${MR-1}${MR}x${ABC[0:8]} = vcombine_s8(vld1_s8(a${MR-1}), vdup_n_s8(0));
-        ${_}const int8x16_t va${MR-1}${MR}x${ABC[8:16]} = vcombine_s8(vld1_s8(a${MR-1} + 8), vdup_n_s8(0)); a${MR-1} += 16;
-      $if PAIRED_MR > 0:
+    $if DATATYPE in ["QC2_F16", "QC2_F32"]:
+      ${_}// 4x partial unrolled loop to process 32 K-elements (4 planes x 8) at a time.
+      ${_}while (k >= 32 * sizeof(int8_t)) {
+        ${_}// Load a 32x${NR} block of 2-bit weights (4 planes packed per byte).
+        $for N in range(0, NR, 2):
+          ${_}const uint8x16_t vbb${ABC[N:N+2]} = vld1q_u8(w); w = (const uint8_t*) w + 16;
 
+        ${_}// Load first ${MR}x16 block of activations (planes 0 and 1).
         $for M in range(0, PAIRED_MR, 2):
-          ${_}const int8x16_t va${M}${M+1}x${ABC[0:8]} = vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:16]}.val[0]);
-          ${_}const int8x16_t va${M}${M+1}x${ABC[8:16]} = vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:16]}.val[1]);
+          ${_}va${M}${M+1}x${ABC[0:16]} = vld2q_lane_u64((const void*) a${M}, va${M}${M+1}x${ABC[0:16]}, 0); a${M} += 16;
+        $for M in range(0, PAIRED_MR, 2):
+          $if M + 1 < MR:
+            ${_}va${M}${M+1}x${ABC[0:16]} = vld2q_lane_u64((const void*) a${M+1}, va${M}${M+1}x${ABC[0:16]}, 1); a${M+1} += 16;
+        $if PAIRED_MR < MR:
+          ${_}const int8x16_t va${MR-1}${MR}x${ABC[0:8]} = vcombine_s8(vld1_s8(a${MR-1}), vdup_n_s8(0));
+          ${_}const int8x16_t va${MR-1}${MR}x${ABC[8:16]} = vcombine_s8(vld1_s8(a${MR-1} + 8), vdup_n_s8(0)); a${MR-1} += 16;
+        $if PAIRED_MR > 0:
+          $for M in range(0, PAIRED_MR, 2):
+            ${_}const int8x16_t va${M}${M+1}x${ABC[0:8]} = vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:16]}.val[0]);
+            ${_}const int8x16_t va${M}${M+1}x${ABC[8:16]} = vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:16]}.val[1]);
 
-      ${_}// Load a 16x${NR} block of weights.
-      $if DATATYPE in ["QS8_QC4", "QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
+        ${_}// Plane 0 (bits [1:0], scale 1 -> vacc).
         $for N in range(0, NR, 2):
-          ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:16]} = vld1q_s8(w); w = (const int8_t*) w + 16;
-        $for N in range(0, NR, 2):
-          ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:8]} = vshlq_n_s8(vb${ABC[N:N+2]}x${ABC[0:16]}, 4);
-        $for N in range(0, NR, 2):
-          ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[8:16]} = vandq_s8(vb${ABC[N:N+2]}x${ABC[0:16]}, vmask);
-      $else:
-        $for N in range(0, NR, 2):
-          ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:8]} = vld1q_s8(w); w = (const int8_t*) w + 16;
-        $for N in range(0, NR, 2):
-          ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[8:16]} = vld1q_s8(w); w = (const int8_t*) w + 16;
+          ${_}const int8x16_t vb${ABC[N:N+2]}x0 = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+2]}, vmask03));
+          $for M in range(0, MR, 2):
+            ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x${ABC[0:8]}, vb${ABC[N:N+2]}x0);
 
-      ${_}// Multiply-accumulate: ${MR}x8 * 8x${NR} --> ${MR}x${NR}.
-      $for M in range(0, MR, 2):
-        $for N in range(0, NR, 2):
-          ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x${ABC[0:8]}, vb${ABC[N:N+2]}x${ABC[0:8]});
-      $for M in range(0, MR, 2):
-        $for N in range(0, NR, 2):
-          ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x${ABC[8:16]}, vb${ABC[N:N+2]}x${ABC[8:16]});
+        $if ACC >= 2:
+          ${_}// Plane 1 (bits [3:2], scale 4 -> vacc1x).
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x1 = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+2]}, vmask0c));
+            $for M in range(0, MR, 2):
+              ${_}vacc1x${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc1x${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x${ABC[8:16]}, vb${ABC[N:N+2]}x1);
+        $else:
+          ${_}// Plane 1 (bits [3:2], scale 1 -> vacc).
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x1 = vreinterpretq_s8_u8(vandq_u8(vshrq_n_u8(vbb${ABC[N:N+2]}, 2), vmask03));
+            $for M in range(0, MR, 2):
+              ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x${ABC[8:16]}, vb${ABC[N:N+2]}x1);
 
-      ${_}k -= 16 * sizeof(int8_t);
-    ${_}}
-    ${_}// Handle up to 8 final positions of `k`
-    ${_}if XNN_UNLIKELY(k != 0) {
-      ${_}// Load a ${MR}x8 block of activations.
-      $for M in range(0, MR, 2):
-        ${_}uint64x2_t va${M}${M+1}x${ABC[0:8]} = vld1q_dup_u64((const void*) a${M}); a${M} += 8;
-      $for M in range(0, MR, 2):
-        $if M + 1 < MR:
-          ${_}va${M}${M+1}x${ABC[0:8]} = vld1q_lane_u64((const void*) a${M+1}, va${M}${M+1}x${ABC[0:8]}, 1); a${M+1} += 8;
+        ${_}// Load second ${MR}x16 block of activations (planes 2 and 3).
+        $for M in range(0, PAIRED_MR, 2):
+          ${_}va${M}${M+1}x${ABC[0:16]} = vld2q_lane_u64((const void*) a${M}, va${M}${M+1}x${ABC[0:16]}, 0); a${M} += 16;
+        $for M in range(0, PAIRED_MR, 2):
+          $if M + 1 < MR:
+            ${_}va${M}${M+1}x${ABC[0:16]} = vld2q_lane_u64((const void*) a${M+1}, va${M}${M+1}x${ABC[0:16]}, 1); a${M+1} += 16;
+        $if PAIRED_MR < MR:
+          ${_}const int8x16_t va${MR-1}${MR}x2 = vcombine_s8(vld1_s8(a${MR-1}), vdup_n_s8(0));
+          ${_}const int8x16_t va${MR-1}${MR}x3 = vcombine_s8(vld1_s8(a${MR-1} + 8), vdup_n_s8(0)); a${MR-1} += 16;
+        $if PAIRED_MR > 0:
+          $for M in range(0, PAIRED_MR, 2):
+            ${_}const int8x16_t va${M}${M+1}x2 = vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:16]}.val[0]);
+            ${_}const int8x16_t va${M}${M+1}x3 = vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:16]}.val[1]);
 
-      ${_}// Load a 16x${NR} block of weights.
-      $if DATATYPE in ["QS8_QC4", "QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
-        $for N in range(0, NR, 2):
-          ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:16]} = vld1q_s8(w); w = (const int8_t*) w + 16;
-        $for N in range(0, NR, 2):
-          ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:8]} = vshlq_n_s8(vb${ABC[N:N+2]}x${ABC[0:16]}, 4);
-      $else:
-        $for N in range(0, NR, 2):
-          ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:8]} = vld1q_s8(w); w = (const int8_t*) w + 16;
+        $if ACC >= 3:
+          ${_}// Plane 2 (bits [5:4], scale 16 -> vacc2x).
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x2 = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+2]}, vmask30));
+            $for M in range(0, MR, 2):
+              ${_}vacc2x${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc2x${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x2, vb${ABC[N:N+2]}x2);
 
-      ${_}// Multiply-accumulate: ${MR}x4 * 4x${NR} --> ${MR}x${NR}.
-      $for M in range(0, MR, 2):
+          ${_}// Plane 3 (bits [7:6], unsigned >> 6, scale 1 -> vacc).
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x3 = vreinterpretq_s8_u8(vshrq_n_u8(vbb${ABC[N:N+2]}, 6));
+            $for M in range(0, MR, 2):
+              ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x3, vb${ABC[N:N+2]}x3);
+        $elif ACC == 2:
+          ${_}// Planes 2 and 3 via single >> 4 shift.
+          $for N in range(0, NR, 2):
+            ${_}const uint8x16_t vbb${ABC[N:N+2]}_hi = vshrq_n_u8(vbb${ABC[N:N+2]}, 4);
+            ${_}const int8x16_t vb${ABC[N:N+2]}x2 = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+2]}_hi, vmask03));
+            $for M in range(0, MR, 2):
+              ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x2, vb${ABC[N:N+2]}x2);
+            ${_}const int8x16_t vb${ABC[N:N+2]}x3 = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+2]}_hi, vmask0c));
+            $for M in range(0, MR, 2):
+              ${_}vacc1x${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc1x${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x3, vb${ABC[N:N+2]}x3);
+        $else:
+          ${_}// Plane 2 (bits [5:4], scale 1 -> vacc).
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x2 = vreinterpretq_s8_u8(vandq_u8(vshrq_n_u8(vbb${ABC[N:N+2]}, 4), vmask03));
+            $for M in range(0, MR, 2):
+              ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x2, vb${ABC[N:N+2]}x2);
+
+          ${_}// Plane 3 (bits [7:6], unsigned >> 6, scale 1 -> vacc).
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x3 = vreinterpretq_s8_u8(vshrq_n_u8(vbb${ABC[N:N+2]}, 6));
+            $for M in range(0, MR, 2):
+              ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x3, vb${ABC[N:N+2]}x3);
+
+        ${_}k -= 32 * sizeof(int8_t);
+      ${_}}
+      ${_}// Handle remaining 8, 16, or 24 positions of `k`.
+      ${_}if XNN_UNLIKELY(k != 0) {
         $for N in range(0, NR, 2):
-          ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:8]}), vb${ABC[N:N+2]}x${ABC[0:8]});
-    ${_}}
+          ${_}const uint8x16_t vbb${ABC[N:N+2]} = vld1q_u8(w); w = (const uint8_t*) w + 16;
+
+        ${_}if (k >= 16 * sizeof(int8_t)) {
+          $for M in range(0, PAIRED_MR, 2):
+            ${_}va${M}${M+1}x${ABC[0:16]} = vld2q_lane_u64((const void*) a${M}, va${M}${M+1}x${ABC[0:16]}, 0); a${M} += 16;
+          $for M in range(0, PAIRED_MR, 2):
+            $if M + 1 < MR:
+              ${_}va${M}${M+1}x${ABC[0:16]} = vld2q_lane_u64((const void*) a${M+1}, va${M}${M+1}x${ABC[0:16]}, 1); a${M+1} += 16;
+          $if PAIRED_MR < MR:
+            ${_}const int8x16_t va${MR-1}${MR}x${ABC[0:8]} = vcombine_s8(vld1_s8(a${MR-1}), vdup_n_s8(0));
+            ${_}const int8x16_t va${MR-1}${MR}x${ABC[8:16]} = vcombine_s8(vld1_s8(a${MR-1} + 8), vdup_n_s8(0)); a${MR-1} += 16;
+          $if PAIRED_MR > 0:
+            $for M in range(0, PAIRED_MR, 2):
+              ${_}const int8x16_t va${M}${M+1}x${ABC[0:8]} = vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:16]}.val[0]);
+              ${_}const int8x16_t va${M}${M+1}x${ABC[8:16]} = vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:16]}.val[1]);
+
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x0 = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+2]}, vmask03));
+            $for M in range(0, MR, 2):
+              ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x${ABC[0:8]}, vb${ABC[N:N+2]}x0);
+          $if ACC >= 2:
+            $for N in range(0, NR, 2):
+              ${_}const int8x16_t vb${ABC[N:N+2]}x1 = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+2]}, vmask0c));
+              $for M in range(0, MR, 2):
+                ${_}vacc1x${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc1x${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x${ABC[8:16]}, vb${ABC[N:N+2]}x1);
+          $else:
+            $for N in range(0, NR, 2):
+              ${_}const int8x16_t vb${ABC[N:N+2]}x1 = vreinterpretq_s8_u8(vandq_u8(vshrq_n_u8(vbb${ABC[N:N+2]}, 2), vmask03));
+              $for M in range(0, MR, 2):
+                ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x${ABC[8:16]}, vb${ABC[N:N+2]}x1);
+
+          ${_}k -= 16 * sizeof(int8_t);
+          ${_}if (k != 0) {
+            $for M in range(0, MR, 2):
+              ${_}uint64x2_t va${M}${M+1}x2 = vld1q_dup_u64((const void*) a${M}); a${M} += 8;
+            $for M in range(0, MR, 2):
+              $if M + 1 < MR:
+                ${_}va${M}${M+1}x2 = vld1q_lane_u64((const void*) a${M+1}, va${M}${M+1}x2, 1); a${M+1} += 8;
+            $if ACC >= 3:
+              $for N in range(0, NR, 2):
+                ${_}const int8x16_t vb${ABC[N:N+2]}x2 = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+2]}, vmask30));
+                $for M in range(0, MR, 2):
+                  ${_}vacc2x${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc2x${M}${M+1}x${ABC[N:N+2]}, vreinterpretq_s8_u64(va${M}${M+1}x2), vb${ABC[N:N+2]}x2);
+            $else:
+              $for N in range(0, NR, 2):
+                ${_}const int8x16_t vb${ABC[N:N+2]}x2 = vreinterpretq_s8_u8(vandq_u8(vshrq_n_u8(vbb${ABC[N:N+2]}, 4), vmask03));
+                $for M in range(0, MR, 2):
+                  ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, vreinterpretq_s8_u64(va${M}${M+1}x2), vb${ABC[N:N+2]}x2);
+          ${_}}
+        ${_}} else {
+          $for M in range(0, MR, 2):
+            ${_}uint64x2_t va${M}${M+1}x0 = vld1q_dup_u64((const void*) a${M}); a${M} += 8;
+          $for M in range(0, MR, 2):
+            $if M + 1 < MR:
+              ${_}va${M}${M+1}x0 = vld1q_lane_u64((const void*) a${M+1}, va${M}${M+1}x0, 1); a${M+1} += 8;
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x0 = vreinterpretq_s8_u8(vandq_u8(vbb${ABC[N:N+2]}, vmask03));
+            $for M in range(0, MR, 2):
+              ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, vreinterpretq_s8_u64(va${M}${M+1}x0), vb${ABC[N:N+2]}x0);
+        ${_}}
+      ${_}}
+      $if ACC >= 2:
+        $for M in range(0, MR, 2):
+          $for N in range(0, NR, 2):
+            ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vsraq_n_s32(vacc${M}${M+1}x${ABC[N:N+2]}, vacc1x${M}${M+1}x${ABC[N:N+2]}, 2);
+      $if ACC >= 3:
+        $for M in range(0, MR, 2):
+          $for N in range(0, NR, 2):
+            ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vsraq_n_s32(vacc${M}${M+1}x${ABC[N:N+2]}, vacc2x${M}${M+1}x${ABC[N:N+2]}, 4);
+    $else:
+      ${_}while (k >= 16 * sizeof(int8_t)) {
+        ${_}// Load a ${MR}x16 block of activations.
+        $for M in range(0, PAIRED_MR, 2):
+          ${_}va${M}${M+1}x${ABC[0:16]} = vld2q_lane_u64((const void*) a${M}, va${M}${M+1}x${ABC[0:16]}, 0); a${M} += 16;
+        $for M in range(0, PAIRED_MR, 2):
+          $if M + 1 < MR:
+            ${_}va${M}${M+1}x${ABC[0:16]} = vld2q_lane_u64((const void*) a${M+1}, va${M}${M+1}x${ABC[0:16]}, 1); a${M+1} += 16;
+        $if PAIRED_MR < MR:
+          ${_}// Row ${MR} does not exist and its half of each SMMLA operand is ignored, so load row ${MR-1}
+          ${_}// with 64-bit loads, which zero the upper half, instead of inserting lanes.
+          ${_}const int8x16_t va${MR-1}${MR}x${ABC[0:8]} = vcombine_s8(vld1_s8(a${MR-1}), vdup_n_s8(0));
+          ${_}const int8x16_t va${MR-1}${MR}x${ABC[8:16]} = vcombine_s8(vld1_s8(a${MR-1} + 8), vdup_n_s8(0)); a${MR-1} += 16;
+        $if PAIRED_MR > 0:
+
+          $for M in range(0, PAIRED_MR, 2):
+            ${_}const int8x16_t va${M}${M+1}x${ABC[0:8]} = vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:16]}.val[0]);
+            ${_}const int8x16_t va${M}${M+1}x${ABC[8:16]} = vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:16]}.val[1]);
+
+        ${_}// Load a 16x${NR} block of weights.
+        $if DATATYPE in ["QS8_QC4", "QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:16]} = vld1q_s8(w); w = (const int8_t*) w + 16;
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:8]} = vshlq_n_s8(vb${ABC[N:N+2]}x${ABC[0:16]}, 4);
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[8:16]} = vandq_s8(vb${ABC[N:N+2]}x${ABC[0:16]}, vmask);
+        $else:
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:8]} = vld1q_s8(w); w = (const int8_t*) w + 16;
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[8:16]} = vld1q_s8(w); w = (const int8_t*) w + 16;
+
+        ${_}// Multiply-accumulate: ${MR}x8 * 8x${NR} --> ${MR}x${NR}.
+        $for M in range(0, MR, 2):
+          $for N in range(0, NR, 2):
+            ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x${ABC[0:8]}, vb${ABC[N:N+2]}x${ABC[0:8]});
+        $for M in range(0, MR, 2):
+          $for N in range(0, NR, 2):
+            ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, va${M}${M+1}x${ABC[8:16]}, vb${ABC[N:N+2]}x${ABC[8:16]});
+
+        ${_}k -= 16 * sizeof(int8_t);
+      ${_}}
+      ${_}// Handle up to 8 final positions of `k`
+      ${_}if XNN_UNLIKELY(k != 0) {
+        ${_}// Load a ${MR}x8 block of activations.
+        $for M in range(0, MR, 2):
+          ${_}uint64x2_t va${M}${M+1}x${ABC[0:8]} = vld1q_dup_u64((const void*) a${M}); a${M} += 8;
+        $for M in range(0, MR, 2):
+          $if M + 1 < MR:
+            ${_}va${M}${M+1}x${ABC[0:8]} = vld1q_lane_u64((const void*) a${M+1}, va${M}${M+1}x${ABC[0:8]}, 1); a${M+1} += 8;
+
+        ${_}// Load a 16x${NR} block of weights.
+        $if DATATYPE in ["QS8_QC4", "QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:16]} = vld1q_s8(w); w = (const int8_t*) w + 16;
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:8]} = vshlq_n_s8(vb${ABC[N:N+2]}x${ABC[0:16]}, 4);
+        $else:
+          $for N in range(0, NR, 2):
+            ${_}const int8x16_t vb${ABC[N:N+2]}x${ABC[0:8]} = vld1q_s8(w); w = (const int8_t*) w + 16;
+
+        ${_}// Multiply-accumulate: ${MR}x4 * 4x${NR} --> ${MR}x${NR}.
+        $for M in range(0, MR, 2):
+          $for N in range(0, NR, 2):
+            ${_}vacc${M}${M+1}x${ABC[N:N+2]} = vmmlaq_s32(vacc${M}${M+1}x${ABC[N:N+2]}, vreinterpretq_s8_u64(va${M}${M+1}x${ABC[0:8]}), vb${ABC[N:N+2]}x${ABC[0:8]});
+      ${_}}
 
     $for M in range(0, MR, 2):
       $for N in range(0, NR, 4):
@@ -284,12 +476,33 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
         $for N in range(0, NR, 4):
           $if not BLOCKWISE:
             float32x4_t vout${M}x${ABC[N:N+4]} = vcvtq_n_f32_s32(vacc${M}x${ABC[N:N+4]}, 4);
-    $elif DATATYPE in ["QD8_F16", "QD8_F32"]:
+    $elif DATATYPE in ["QD8_F16", "QD8_F32", "QC2_F16", "QC2_F32"]:
       $for M in range(0, MR):
         $for N in range(0, NR, 4):
           float32x4_t vout${M}x${ABC[N:N+4]} = vcvtq_f32_s32(vacc${M}x${ABC[N:N+4]});
 
-    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
+    $if DATATYPE in ["QC2_F16", "QC2_F32"]:
+      const float32x4_t vtwo = vdupq_n_f32(2.0f);
+      $for N in range(0, NR, 4):
+        const float32x4_t kernel_zero_points_${ABC[N:N+4]} = vld1q_f32(kzp); kzp = (const float*) kzp + 4;
+        const float32x4_t biased_kernel_zero_points_${ABC[N:N+4]} = vaddq_f32(kernel_zero_points_${ABC[N:N+4]}, vtwo);
+
+      // Subtract out the scaled left-hand row sums.
+      $for M in range(MR):
+        const float32x4_t lh_row_sum_${M} = vld1q_dup_f32(&row_sum[${M}]);
+        $for N in range(0, NR, 4):
+          vout${M}x${ABC[N:N+4]} = vfmsq_f32(vout${M}x${ABC[N:N+4]}, biased_kernel_zero_points_${ABC[N:N+4]}, lh_row_sum_${M});
+
+      // Add the product of left/right-hand zero points and `kc`.
+      $for M in range(MR):
+        const float32x4_t vscaled_input_zero_point_${M} =
+          vdupq_n_f32((float)original_kc * quantization_params[${M}].zero_point);
+      $for M in range(MR):
+        $for N in range(0, NR, 4):
+          vout${M}x${ABC[N:N+4]} =
+            vfmaq_f32(vout${M}x${ABC[N:N+4]}, kernel_zero_points_${ABC[N:N+4]}, vscaled_input_zero_point_${M});
+
+    $if DATATYPE in ["QD8_F16", "QD8_F32", "QC4_F16", "QC4_F32", "QC2_F16", "QC2_F32", "QB4_F16", "QB4_F32", "QB4_BF16"]:
       $for M in range(0, MR, 2):
         $if M + 1 == MR:
           const float32x4_t vinput_scale${M} = vld1q_dup_f32(&quantization_params[${M}].inv_scale);
@@ -313,7 +526,7 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x${NR}c
           $else:
               vout${M}x${ABC[N:N+4]} = vaddq_f32(vbias${ABC[N:N+4]}, vout${M}x${ABC[N:N+4]});
 
-      $if DATATYPE in ["QD8_F16", "QC4_F16", "QB4_F16"]:
+      $if DATATYPE in ["QD8_F16", "QC4_F16", "QC2_F16", "QB4_F16"]:
         $for M in range(0, MR):
           $for N in range(0, NR, 8):
             float16x8_t vfp16out${M}x${ABC[N:N+8]} = vcombine_f16(vcvt_f16_f32(vout${M}x${ABC[N:N+4]}), vcvt_f16_f32(vout${M}x${ABC[N+4:N+8]}));

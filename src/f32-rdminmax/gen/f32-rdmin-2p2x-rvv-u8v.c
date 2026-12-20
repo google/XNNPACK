@@ -42,7 +42,7 @@ void xnn_f32_rdmin_ukernel_2p2x__rvv_u8v(
 
     vfloat32m8_t vmin = __riscv_vle32_v_f32m8(output, vl);
 
-    for (int r = rows; r > 0; r -= 2) {
+    for (intptr_t r = rows; r > 0; r -= 2) {
       if XNN_UNPREDICTABLE(r < 2) {
         i1 = i0;
       }

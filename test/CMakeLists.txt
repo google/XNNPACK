@@ -115,7 +115,9 @@ SET(MICROKERNEL_UNIT_TESTS
     indirection
     packing
     qb4-packw
+    qd8-qc2w-packw
     qs8-packw
+    qs8-qc2w-packw
     qs8-qc4w-packw
     qu8-packw
     qu8-vlrelu
@@ -432,6 +434,7 @@ SET(MICROKERNEL_VUNARY_TESTS
     f16-vrndz
     f16-vrsqrt
     f16-vsigmoid
+    f16-vsilu
     f16-vsin
     f16-vsqr
     f16-vsqrt
@@ -452,6 +455,7 @@ SET(MICROKERNEL_VUNARY_TESTS
     f32-vrndz
     f32-vrsqrt
     f32-vsigmoid
+    f32-vsilu
     f32-vsin
     f32-vsqr
     f32-vsqrt

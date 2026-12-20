@@ -210,6 +210,8 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_spmm_path(
 
 error:
   xnn_release_simd_memory(convolution_op->packed_weights.pointer);
+  convolution_op->packed_weights.pointer = NULL;
+  convolution_op->packed_weights.size = 0;
   return status;
 }
 
@@ -601,6 +603,7 @@ static enum xnn_status create_convolution2d_nchw(
     xnn_operator_t* convolution_op_out)
 {
   xnn_operator_t convolution_op = NULL;
+  void* allocated_bias = NULL;
   enum xnn_status status = xnn_status_uninitialized;
 
   const size_t log2_filter_element_size = variant->log2_filter_element_size;
@@ -775,6 +778,41 @@ static enum xnn_status create_convolution2d_nchw(
     goto error;
   }
 
+  if (context->operator_type == xnn_operator_type_convolution_nchw_f16 &&
+      context->bias != NULL &&
+      (context->flags & XNN_FLAG_FP32_STATIC_BIASES) &&
+      !(context->flags & XNN_FLAG_FP32_STATIC_WEIGHTS)) {
+    size_t bias_size;
+    size_t f32_bias_bytes;
+    size_t f16_bias_bytes;
+    if (!xnn_safe_mul(context->groups, context->group_output_channels, &bias_size) ||
+        !xnn_safe_mul(bias_size, sizeof(float), &f32_bias_bytes) ||
+        !xnn_safe_mul(bias_size, sizeof(xnn_float16), &f16_bias_bytes)) {
+      xnn_log_error(
+          "failed to create %s operator: bias size overflows size_t",
+          xnn_operator_type_to_string(operator_type));
+      status = xnn_status_invalid_parameter;
+      goto error;
+    }
+    if (f16_bias_bytes > 0) {
+      allocated_bias = xnn_allocate_memory(f16_bias_bytes);
+      if (allocated_bias == NULL) {
+        status = xnn_status_out_of_memory;
+        goto error;
+      }
+      const float* f32_bias = (const float*)context->bias;
+      xnn_float16* f16_bias = (xnn_float16*)allocated_bias;
+      for (size_t i = 0; i < bias_size; ++i) {
+        f16_bias[i] = xnn_float16_from_float(f32_bias[i]);
+      }
+      if (context->bias_for_cache_key == NULL) {
+        context->bias_for_cache_key = context->bias;
+      }
+      context->bias = allocated_bias;
+    }
+    context->flags &= ~XNN_FLAG_FP32_STATIC_BIASES;
+  }
+
   status = xnn_status_out_of_memory;
 
   convolution_op = xnn_allocate_zero_simd_memory(sizeof(struct xnn_operator));
@@ -880,11 +918,17 @@ static enum xnn_status create_convolution2d_nchw(
   convolution_op->ukernel.type = ukernel_type;
   convolution_op->flags = context->flags;
 
+  if (allocated_bias != NULL) {
+    xnn_release_memory(allocated_bias);
+  }
   convolution_op->state = xnn_run_state_invalid;
   *convolution_op_out = convolution_op;
   return xnn_status_success;
 
 error:
+  if (allocated_bias != NULL) {
+    xnn_release_memory(allocated_bias);
+  }
   xnn_delete_operator(convolution_op);
   return status;
 }
@@ -1176,6 +1220,13 @@ enum xnn_status xnn_create_convolution2d_nchw_f16(
     xnn_weights_cache_t weights_cache,
     xnn_operator_t* convolution_op_out)
 {
+  if ((xnn_params.init_flags & XNN_INIT_FLAG_XNNPACK) == 0) {
+    xnn_log_error(
+        "failed to create %s operator: XNNPACK is not initialized",
+        xnn_operator_type_to_string(xnn_operator_type_convolution_nchw_f16));
+    return xnn_status_uninitialized;
+  }
+
   struct convolution2d_nchw_context context = {
     .input_padding_top = input_padding_top,
     .input_padding_right = input_padding_right,
@@ -1198,6 +1249,7 @@ enum xnn_status xnn_create_convolution2d_nchw_f16(
     .output_max = output_max,
     .flags = flags,
     .weights_cache = weights_cache,
+    .bias_for_cache_key = bias,
     .operator_type = xnn_operator_type_convolution_nchw_f16,
   };
   context.fingerprint_id = get_fingerprint_id_for(&f16_conv, &context);
@@ -1277,6 +1329,12 @@ enum xnn_status xnn_create_convolution2d_nchw_f32_f16(
     float output_min, float output_max, uint32_t flags,
     xnn_weights_cache_t weights_cache,
     xnn_operator_t* convolution_op_out) {
+  if ((xnn_params.init_flags & XNN_INIT_FLAG_XNNPACK) == 0) {
+    xnn_log_error("failed to create %s operator: XNNPACK is not initialized",
+      xnn_operator_type_to_string(xnn_operator_type_convolution_nchw_f32));
+    return xnn_status_uninitialized;
+  }
+
   // Convert the `f16` kernel and bias to `f32` in temporary buffers.
   const void* bias_for_cache_key = bias;
   const void* kernel_for_cache_key = kernel;

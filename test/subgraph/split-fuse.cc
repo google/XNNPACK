@@ -232,6 +232,118 @@ TEST(SplitDims, RejectsAxisOutOfRange) {
   subgraph.ReshapeExternalTensor(input_shape, input.data(), 0).ReshapeRuntime();
   EXPECT_EQ(subgraph.Status(), xnn_status_invalid_parameter);
 }
+
+TEST(SplitDims, RejectsSplitsNotMatchingInputDim) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  Tensor<float> input({8, 3}, XnnExtraBytes);
+  Tensor<float> output({2, 2, 3});
+
+  SubgraphTester subgraph(2);
+  subgraph.AddInputTensor({4, 3}, input.data(), /*external_id=*/0)
+      .AddOutputTensor(output.shape(), output.data(), /*external_id=*/1)
+      .AddSplitDim(/*axis=*/0, /*splits=*/{2, 2}, /*input_id=*/0,
+                   /*output_id=*/1);
+  ASSERT_EQ(xnn_status_success, subgraph.CreateRuntime());
+
+  subgraph.ReshapeExternalTensor({8, 3}, input.data(), 0).ReshapeRuntime();
+  EXPECT_EQ(subgraph.Status(), xnn_status_invalid_parameter);
+}
+
+TEST(SplitDims, RejectsSplitProductOverflow) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+#if SIZE_MAX == UINT64_MAX
+  const std::vector<size_t> wrap_to_one_splits = {274177, 67280421310721};
+#elif SIZE_MAX == UINT32_MAX
+  const std::vector<size_t> wrap_to_one_splits = {641, 6700417};
+#else
+#error "Unsupported size_t width"
+#endif
+
+  // Overflow wrapping to 1 bypasses divisibility check and succeeds when the
+  // split output is an external tensor.
+  {
+    const std::vector<size_t> input_shape = {1};
+    Tensor<float> input(input_shape, XnnExtraBytes);
+    Tensor<float> output({1});
+
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(input_shape, input.data(), /*external_id=*/0)
+        .AddOutputTensor(output.shape(), output.data(), /*external_id=*/1)
+        .AddSplitDim(/*axis=*/0, wrap_to_one_splits, /*input_id=*/0,
+                     /*output_id=*/1);
+    ASSERT_EQ(xnn_status_success, subgraph.CreateRuntime());
+
+    subgraph.ReshapeExternalTensor(input_shape, input.data(), 0).ReshapeRuntime();
+    EXPECT_EQ(subgraph.Status(), xnn_status_invalid_parameter);
+  }
+
+  // Overflow wrapping to 1 with a workspace intermediate tensor (including a
+  // zero non-split dimension where tensor byte size remains 0).
+  {
+    const std::vector<size_t> input_shape = {0, 1};
+    Tensor<float> input(input_shape, XnnExtraBytes);
+    Tensor<float> output({0, 1});
+
+    SubgraphTester subgraph(3);
+    subgraph.AddInputTensor(input_shape, input.data(), /*external_id=*/0)
+        .AddOutputTensor(output.shape(), output.data(), /*external_id=*/1)
+        .AddDynamicTensor({1}, /*external_id=*/2, xnn_datatype_fp32)
+        .AddSplitDim(/*axis=*/1, wrap_to_one_splits, /*input_id=*/0,
+                     /*output_id=*/2)
+        .AddCopy(/*input_id=*/2, /*output_id=*/1);
+    ASSERT_EQ(xnn_status_success, subgraph.CreateRuntime());
+
+    subgraph.ReshapeExternalTensor(input_shape, input.data(), 0).ReshapeRuntime();
+    EXPECT_EQ(subgraph.Status(), xnn_status_invalid_parameter);
+  }
+
+  // Overflow wrapping to 0 would divide by zero in remainder calculation.
+  {
+    const size_t half_shift = sizeof(size_t) * 4;
+    const size_t factor = size_t{1} << half_shift;
+    const std::vector<size_t> wrap_to_zero_splits = {factor, factor};
+    const std::vector<size_t> input_shape = {4};
+    Tensor<float> input(input_shape, XnnExtraBytes);
+    Tensor<float> output({4});
+
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(input_shape, input.data(), /*external_id=*/0)
+        .AddOutputTensor(output.shape(), output.data(), /*external_id=*/1)
+        .AddSplitDim(/*axis=*/0, wrap_to_zero_splits, /*input_id=*/0,
+                     /*output_id=*/1);
+    ASSERT_EQ(xnn_status_success, subgraph.CreateRuntime());
+
+    subgraph.ReshapeExternalTensor(input_shape, input.data(), 0).ReshapeRuntime();
+    EXPECT_EQ(subgraph.Status(), xnn_status_invalid_parameter);
+  }
+}
+
+TEST(FuseDims, RejectsDimensionProductOverflow) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+#if SIZE_MAX == UINT64_MAX
+  const std::vector<size_t> input_shape = {0, 274177, 67280421310721};
+#elif SIZE_MAX == UINT32_MAX
+  const std::vector<size_t> input_shape = {0, 641, 6700417};
+#else
+#error "Unsupported size_t width"
+#endif
+
+  Tensor<float> input(input_shape, XnnExtraBytes);
+  Tensor<float> output({0, 1});
+
+  SubgraphTester subgraph(2);
+  subgraph.AddInputTensor(input_shape, input.data(), /*external_id=*/0)
+      .AddOutputTensor(output.shape(), output.data(), /*external_id=*/1)
+      .AddFuseDims(/*axis=*/1, /*axes_count=*/2, /*input_id=*/0,
+                   /*output_id=*/1);
+  ASSERT_EQ(xnn_status_success, subgraph.CreateRuntime());
+
+  subgraph.ReshapeExternalTensor(input_shape, input.data(), 0).ReshapeRuntime();
+  EXPECT_EQ(subgraph.Status(), xnn_status_invalid_parameter);
+}
 #endif  // XNNPACK_USE_YNNPACK
 
 TEST(FuseAndSplitQS8, test) { FuseAndSplit<quantized<int8_t>>(); }

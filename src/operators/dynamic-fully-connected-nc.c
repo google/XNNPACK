@@ -199,7 +199,7 @@ XNN_NO_SANITIZE_FUNCTION enum xnn_status create_dynamic_fully_connected_nc_f16(
 enum xnn_status xnn_create_dynamic_fully_connected_nc_f16(
     float output_min, float output_max, uint32_t flags,
     xnn_operator_t* dynamic_fully_connected_op_out) {
-  const struct xnn_gemm_config* gemm_config = xnn_init_f16_gemm_config();
+  const struct xnn_gemm_config* gemm_config = xnn_init_f16_gemm_config(flags);
   if (gemm_config == NULL) {
     xnn_log_error(
         "failed to create %s operator: unsupported hardware configuration",
@@ -403,6 +403,9 @@ reshape_dynamic_fully_connected_nc(
   }
 
   if (batch_size == 0) {
+    if (workspace_size != NULL) {
+      *workspace_size = 0;
+    }
     dynamic_fully_connected_op->state = xnn_run_state_skip;
     return xnn_status_success;
   }
@@ -567,6 +570,13 @@ reshape_dynamic_fully_connected_nc(
       assert(workspace_size);
       const size_t per_thread_workspace_size = packed_lh_config->size_fn(
           mr, /*k=*/input_channels, mr_packed, kr, sr);
+      if (per_thread_workspace_size == SIZE_MAX) {
+        xnn_log_error(
+            "failed to reshape %s operator: per-thread workspace size overflows "
+            "size_t",
+            xnn_operator_type_to_string_v2(dynamic_fully_connected_op));
+        return xnn_status_out_of_memory;
+      }
 
       // If `xnn_gemm_best_tile_size` suggests an `nc` that is smaller than `n`,
       // i.e. it suggests splitting along `output_channels`, then it's probably
@@ -584,12 +594,14 @@ reshape_dynamic_fully_connected_nc(
           /*cn_stride=*/1 << log2_output_element_size, /*mc=*/batch_size,
           /*nc=*/output_channels);
 
-      if (packed_lh_config->gemv_noop && mr == 1) {
+      if (packed_lh_config->gemv_noop && mr == 1 &&
+          (batch_size == 1 || input_stride == input_channels)) {
         xnn_log_debug(
             "Skipping inline packing for %s with m=%zu, n=%zu, and k=%zu since "
             "it is a no-op for GEMV.",
             xnn_operator_type_to_string(dynamic_fully_connected_op->type),
             batch_size, output_channels, input_channels);
+        inline_lhs_packing = false;
       } else if (!should_inline_lhs_packing ||
                  num_threads * mr > round_up(batch_size, mr)) {
         xnn_log_debug(
@@ -605,7 +617,8 @@ reshape_dynamic_fully_connected_nc(
         // Allocate a workspace for the entire LHS.
         size_t lhs_size = packed_lh_config->size_fn(
             batch_size, /*k=*/input_channels, mr_packed, kr, sr);
-        if (!xnn_safe_add(workspace_offset, lhs_size, workspace_size)) {
+        if (lhs_size == SIZE_MAX ||
+            !xnn_safe_add(workspace_offset, lhs_size, workspace_size)) {
           xnn_log_error(
               "failed to reshape %s operator: workspace size overflows size_t",
               xnn_operator_type_to_string_v2(dynamic_fully_connected_op));
@@ -655,7 +668,8 @@ reshape_dynamic_fully_connected_nc(
         const size_t per_thread_workspace_size = packed_lh_config->size_fn(
             mr, /*k=*/input_channels, mr_packed, kr, sr);
         size_t total_lh_size;
-        if (!xnn_safe_mul(num_threads, per_thread_workspace_size,
+        if (per_thread_workspace_size == SIZE_MAX ||
+            !xnn_safe_mul(num_threads, per_thread_workspace_size,
                           &total_lh_size) ||
             !xnn_safe_add(workspace_offset, total_lh_size, workspace_size)) {
           xnn_log_error(

@@ -48,7 +48,6 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_2x2__scalar(
   }
 
 
-  kc = round_up_po2(kc, 2);
   do {
     const int32_t vksum0 = unaligned_indexed_load_s32(w, 0);
     const int32_t vksum1 = unaligned_indexed_load_s32(w, 1);
@@ -85,6 +84,23 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_2x2__scalar(
       vacc0x1 += va0c1 * vb1c1;
       vacc1x0 += va1c1 * vb0c1;
       vacc1x1 += va1c1 * vb1c1;
+    }
+    if XNN_UNLIKELY(k != 0) {
+      const int32_t va0c0 = (int32_t) a0[0];
+      a0 += 1;
+      const int32_t va1c0 = (int32_t) a1[0];
+      a1 += 1;
+
+      const uint8_t vbi0 = ((const uint8_t*) w)[0];
+      const uint8_t vbi1 = ((const uint8_t*) w)[1];
+      w = (const uint8_t*) w + 2;
+      const int32_t vb0c0 = (int32_t) (int8_t) (vbi0 << 4);
+      const int32_t vb1c0 = (int32_t) (int8_t) (vbi1 << 4);
+
+      vacc0x0 += va0c0 * vb0c0;
+      vacc0x1 += va0c0 * vb1c0;
+      vacc1x0 += va1c0 * vb0c0;
+      vacc1x1 += va1c0 * vb1c0;
     }
 
     float vout0x0 = (float) math_asr_s32(vacc0x0, 4);

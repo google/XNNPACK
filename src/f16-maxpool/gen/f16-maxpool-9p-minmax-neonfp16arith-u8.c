@@ -29,14 +29,17 @@ void xnn_f16_maxpool_minmax_ukernel_9p__neonfp16arith_u8(
     size_t output_pixels,
     size_t kernel_elements,
     size_t channels,
-    const xnn_float16** input,
+    const void** input_ptr,
     size_t input_offset,
     size_t input_pixel_stride,
-    xnn_float16* output,
+    void* output_ptr,
     size_t input_increment,
     size_t output_increment,
-    const struct xnn_f16_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const xnn_float16** input = (const xnn_float16**) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   assert(output_pixels != 0);
   assert(channels != 0);
 

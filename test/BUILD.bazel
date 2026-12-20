@@ -14,6 +14,11 @@ load(
 
 package(default_visibility = ["//:__subpackages__"])
 
+# TODO(b/596000712): Remove once microkernel function pointers use void*
+# signatures. Until then, indirect calls through them need CFI pointer
+# generalization.
+CFI_GENERALIZE_POINTERS = ["cfi_icall_generalize_pointers_optin"]
+
 MICROKERNEL_TEST_DEPS = [
     ":next_prime",
     ":replicable_random_device",
@@ -62,6 +67,7 @@ xnnpack_cxx_library(
     testonly = True,
     srcs = ["gemm-microkernel-tester.cc"],
     hdrs = ["gemm-microkernel-tester.h"],
+    features = CFI_GENERALIZE_POINTERS,
     deps = MICROKERNEL_TEST_DEPS + xnnpack_test_deps_for_library() + [
         "//:XNNPACK",
         "//src/configs:config_hdrs",
@@ -88,6 +94,7 @@ xnnpack_cxx_library(
     testonly = True,
     srcs = ["vbinary-microkernel-tester.cc"],
     hdrs = ["vbinary-microkernel-tester.h"],
+    features = CFI_GENERALIZE_POINTERS,
     deps = MICROKERNEL_TEST_DEPS + xnnpack_test_deps_for_library(),
 )
 
@@ -96,6 +103,7 @@ xnnpack_cxx_library(
     testonly = True,
     srcs = ["dwconv-microkernel-tester.cc"],
     hdrs = ["dwconv-microkernel-tester.h"],
+    features = CFI_GENERALIZE_POINTERS,
     deps = MICROKERNEL_TEST_DEPS + xnnpack_test_deps_for_library() + [
         "//:microkernel_utils",
     ],
@@ -147,6 +155,7 @@ xnnpack_cxx_library(
     "f16_vrndz",
     "f16_vrsqrt",
     "f16_vsigmoid",
+    "f16_vsilu",
     "f16_vsin",
     "f16_vsqr",
     "f16_vsqrt",
@@ -172,6 +181,7 @@ xnnpack_cxx_library(
     "f32_vrndz",
     "f32_vrsqrt",
     "f32_vsigmoid",
+    "f32_vsilu",
     "f32_vsin",
     "f32_vsqr",
     "f32_vsqrt",
@@ -1053,7 +1063,9 @@ xnnpack_unit_test(
     deps = MICROKERNEL_TEST_DEPS,
 ) for kernel in [
     "qb4_packw",
+    "qd8_qc2w_packw",
     "qs8_packw",
+    "qs8_qc2w_packw",
     "qs8_qc4w_packw",
     "qu8_packw",
     "x16_packw",
@@ -1223,8 +1235,11 @@ xnnpack_unit_test(
     tags = ["no_ynnpack"],
     deps = [
         "//:common",
+        "//:math",
         "//:microfnptr_h",
         "//:microkernel_hdrs",
+        "//:microparams_h",
+        "//:xnnpack_h",
         "//src/configs:config_hdrs",
         "//src/configs:hardware_config",
         "//src/configs:microkernel_configs",

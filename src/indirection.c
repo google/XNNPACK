@@ -480,7 +480,7 @@ void xnn_indirection_init_resize_bilinear2d_hwc_f16(
   size_t output_width,
   const void* input,
   const void** indirection_buffer,
-  xnn_float16* packed_weights,
+  void* packed_weights,
   bool align_corners,
   bool tensorflow_legacy)
 {
@@ -581,10 +581,11 @@ void xnn_indirection_init_resize_bilinear2d_hwc_f32(
   size_t output_width,
   const void* input,
   const void** indirection_buffer,
-  float* packed_weights,
+  void* packed_weights_ptr,
   bool align_corners,
   bool tensorflow_legacy)
 {
+  float* packed_weights = (float*) packed_weights_ptr;
   assert(input_height != 0);
   assert(input_height < 16777216 /* 2**24 */);
   assert(input_width != 0);
@@ -682,10 +683,11 @@ void xnn_indirection_init_resize_bilinear2d_hwc_q11(
   size_t output_width,
   const void* input,
   const void** indirection_buffer,
-  int16_t* packed_weights,
+  void* packed_weights_ptr,
   bool align_corners,
   bool tensorflow_legacy)
 {
+  int16_t* packed_weights = (int16_t*) packed_weights_ptr;
   assert(input_height != 0);
   assert(input_height < 16777216 /* 2**24 */);
   assert(input_width != 0);
@@ -781,7 +783,7 @@ void xnn_indirection_init_resize_bilinear2d_chw_f16(
   size_t output_width,
   const void* input,
   const void** indirection_buffer,
-  xnn_float16* packed_weights,
+  void* packed_weights,
   bool align_corners,
   bool tensorflow_legacy)
 {
@@ -801,7 +803,7 @@ void xnn_indirection_init_resize_bilinear2d_chw_f16(
   const float height_scale =
     (float) ((int32_t) input_height - height_adjustment) / (float) ((int32_t) output_height - height_adjustment);
 
-  xnn_float16* w = packed_weights;
+  xnn_float16* w = (xnn_float16*) packed_weights;
   const uint32_t input_y_max = (uint32_t) input_height - 1;
   const uint32_t input_x_max = (uint32_t) input_width - 1;
   if (tensorflow_legacy || align_corners) {
@@ -882,10 +884,11 @@ void xnn_indirection_init_resize_bilinear2d_chw_f32(
   size_t output_width,
   const void* input,
   const void** indirection_buffer,
-  float* packed_weights,
+  void* packed_weights_ptr,
   bool align_corners,
   bool tensorflow_legacy)
 {
+  float* packed_weights = (float*) packed_weights_ptr;
   assert(input_height > 1);
   assert(input_height < 16777216 /* 2**24 */);
   assert(input_width > 1);
@@ -1018,8 +1021,9 @@ void xnn_indirection_init_pavgpool2d_f16(
   size_t padding_top,
   size_t padding_left,
   float scale,
-  xnn_float16* pixelwise_buffer)
+  void* pixelwise_buffer_ptr)
 {
+  xnn_float16* pixelwise_buffer = (xnn_float16*) pixelwise_buffer_ptr;
   for (size_t output_y = 0; output_y < output_height; output_y++) {
     const size_t input_y_start = doz(output_y * stride_height, padding_top);
     const size_t input_y_end = min(doz(output_y * stride_height + pooling_height, padding_top), input_height);
@@ -1045,8 +1049,9 @@ void xnn_indirection_init_pavgpool2d_f32(
   size_t padding_top,
   size_t padding_left,
   float scale,
-  float* pixelwise_buffer)
+  void* pixelwise_buffer_ptr)
 {
+  float* pixelwise_buffer = (float*) pixelwise_buffer_ptr;
   for (size_t output_y = 0; output_y < output_height; output_y++) {
     const size_t input_y_start = doz(output_y * stride_height, padding_top);
     const size_t input_y_end = min(doz(output_y * stride_height + pooling_height, padding_top), input_height);

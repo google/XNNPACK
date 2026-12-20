@@ -57,11 +57,9 @@ static void BenchmarkKernelSize(benchmark::Benchmark* b) {
   b->Args({1024, 1024});
 }
 
-#define XNN_TRANSPOSE_UKERNEL(arch_flags, ukernel, element_size, ...)     \
-  BENCHMARK_CAPTURE(transpose, ukernel, arch_flags,                       \
-                    reinterpret_cast<xnn_transposec_ukernel_fn>(ukernel), \
-                    element_size)                                         \
-      ->Apply(BenchmarkKernelSize)                                        \
+#define XNN_TRANSPOSE_UKERNEL(arch_flags, ukernel, element_size, ...) \
+  BENCHMARK_CAPTURE(transpose, ukernel, arch_flags, ukernel, element_size) \
+      ->Apply(BenchmarkKernelSize)                                    \
       ->UseRealTime();
 #include "src/x16-transposec/x16-transposec.inc"
 #include "src/x24-transposec/x24-transposec.inc"

@@ -303,7 +303,7 @@ xnnpack_unit_test(
     name = "static_reduce_test",
     srcs = ["static-reduce.cc"],
     shard_count = 5,
-    deps = SUBGRAPH_TEST_DEPS,
+    deps = SUBGRAPH_TEST_DEPS + [":runtime_tester"],
 )
 
 xnnpack_unit_test(
@@ -331,10 +331,14 @@ xnnpack_unit_test(
         ":runtime_tester",
         ":subgraph_tester",
         "//:buffer",
+        "//:common",
+        "//:math",
         "//:node_type",
         "//:params",
         "//:subgraph_h",
         "//:xnnpack_h",
+        "//src/configs:hardware_config",
+        "//test:unary_ops",
     ],
 )
 

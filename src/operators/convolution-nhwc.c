@@ -1879,7 +1879,7 @@ static enum xnn_status select_gemm_config(
       context->gemm_config = xnn_init_bf16_f32_igemm_config();
       break;
     case xnn_operator_type_convolution_nhwc_f16:
-      context->gemm_config = xnn_init_f16_gemm_config();
+      context->gemm_config = xnn_init_f16_gemm_config(context->flags);
       break;
     case xnn_operator_type_convolution_nhwc_pf16:
       context->gemm_config = xnn_init_pf16_gemm_config();

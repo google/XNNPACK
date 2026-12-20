@@ -440,14 +440,14 @@ typedef void (*xnn_vmulcaddc_ukernel_fn)(size_t batch, size_t channels,
                                          const void* params);
 
 typedef void (*xnn_f16_vmulcaddc_ukernel_fn)(
-    size_t batch, size_t channels, const xnn_float16* input,
-    size_t input_stride, const xnn_float16* weights, xnn_float16* output,
-    size_t output_stride, const struct xnn_f16_minmax_params* params);
+    size_t batch, size_t channels, const void* input,
+    size_t input_stride, const void* weights, void* output,
+    size_t output_stride, const void* params);
 
 typedef void (*xnn_f32_vmulcaddc_ukernel_fn)(
-    size_t batch, size_t channels, const float* input, size_t input_stride,
-    const float* weights, float* output, size_t output_stride,
-    const struct xnn_f32_minmax_params* params);
+    size_t batch, size_t channels, const void* input, size_t input_stride,
+    const void* weights, void* output, size_t output_stride,
+    const void* params);
 
 // IBILINEAR: Indirect BILINEAR interpolation
 
@@ -458,23 +458,23 @@ typedef void (*xnn_ibilinear_ukernel_fn)(size_t output_pixels, size_t channels,
                                          size_t output_increment);
 
 typedef void (*xnn_f16_ibilinear_ukernel_fn)(
-    size_t output_pixels, size_t channels, const xnn_float16** input,
-    size_t input_offset, const xnn_float16* weights, xnn_float16* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t output_increment);
 
 typedef void (*xnn_f32_ibilinear_ukernel_fn)(
-    size_t output_pixels, size_t channels, const float** input,
-    size_t input_offset, const float* weights, float* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t output_increment);
 
 typedef void (*xnn_s8_ibilinear_ukernel_fn)(
-    size_t output_pixels, size_t channels, const int8_t** input,
-    size_t input_offset, const int16_t* weights, int8_t* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t output_increment);
 
 typedef void (*xnn_u8_ibilinear_ukernel_fn)(
-    size_t output_pixels, size_t channels, const uint8_t** input,
-    size_t input_offset, const int16_t* weights, uint8_t* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t output_increment);
 
 // BILINEAR: Direct BILINEAR resampling
@@ -495,31 +495,31 @@ typedef void (*xnn_avgpool_ukernel_fn)(
 
 typedef void (*xnn_f16_avgpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const xnn_float16** input, size_t input_offset, size_t input_pixel_stride,
-    const xnn_float16* zero, const xnn_float16* multiplier, xnn_float16* output,
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    const void* zero, const void* multiplier, void* output,
     size_t input_increment, size_t output_increment,
-    const struct xnn_f16_scaleminmax_params* params);
+    const void* params);
 
 typedef void (*xnn_f32_avgpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const float** input, size_t input_offset, size_t input_pixel_stride,
-    const float* zero, const float* multiplier, float* output,
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    const void* zero, const void* multiplier, void* output,
     size_t input_increment, size_t output_increment,
-    const struct xnn_f32_scaleminmax_params* params);
+    const void* params);
 
 typedef void (*xnn_qs8_avgpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const int8_t** input, size_t input_offset, size_t input_pixel_stride,
-    const int8_t* zero, const float* multiplier, int8_t* output,
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    const void* zero, const void* multiplier, void* output,
     size_t input_increment, size_t output_increment,
-    const struct xnn_qs8_avgpool_minmax_params* params);
+    const void* params);
 
 typedef void (*xnn_qu8_avgpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const uint8_t** input, size_t input_offset, size_t input_pixel_stride,
-    const uint8_t* zero, const float* multiplier, uint8_t* output,
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    const void* zero, const void* multiplier, void* output,
     size_t input_increment, size_t output_increment,
-    const struct xnn_qu8_avgpool_minmax_params* params);
+    const void* params);
 
 // MAXPOOL: MAX POOLing
 
@@ -533,27 +533,27 @@ typedef void (*xnn_maxpool_ukernel_fn)(size_t output_pixels,
 
 typedef void (*xnn_f16_maxpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const xnn_float16** input, size_t input_offset, size_t input_pixel_stride,
-    xnn_float16* output, size_t input_increment, size_t output_increment,
-    const struct xnn_f16_minmax_params* params);
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    void* output, size_t input_increment, size_t output_increment,
+    const void* params);
 
 typedef void (*xnn_f32_maxpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const float** input, size_t input_offset, size_t input_pixel_stride,
-    float* output, size_t input_increment, size_t output_increment,
-    const struct xnn_f32_minmax_params* params);
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    void* output, size_t input_increment, size_t output_increment,
+    const void* params);
 
 typedef void (*xnn_s8_maxpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const int8_t** input, size_t input_offset, size_t input_pixel_stride,
-    int8_t* output, size_t input_increment, size_t output_increment,
-    const struct xnn_s8_minmax_params* params);
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    void* output, size_t input_increment, size_t output_increment,
+    const void* params);
 
 typedef void (*xnn_u8_maxpool_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const uint8_t** input, size_t input_offset, size_t input_pixel_stride,
-    uint8_t* output, size_t input_increment, size_t output_increment,
-    const struct xnn_u8_minmax_params* params);
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    void* output, size_t input_increment, size_t output_increment,
+    const void* params);
 
 // ARGMAXPOOL: ARG MAX POOLing single-pass
 
@@ -565,8 +565,8 @@ typedef void (*xnn_argmaxpool_unipass_ukernel_fn)(
 
 typedef void (*xnn_f32_argmaxpool_unipass_ukernel_fn)(
     size_t output_pixels, size_t kernel_elements, size_t channels,
-    const float** input, size_t input_offset, size_t input_pixel_stride,
-    float* output, uint32_t* index, size_t input_increment,
+    const void** input, size_t input_offset, size_t input_pixel_stride,
+    void* output, uint32_t* index, size_t input_increment,
     size_t output_increment, size_t index_increment);
 
 // UNPOOL: UNPOOLing
@@ -576,41 +576,11 @@ typedef void (*xnn_unpool_ukernel_fn)(size_t p, size_t c, uint32_t f,
                                       void** output);
 
 typedef void (*xnn_x32_unpool_ukernel_fn)(size_t p, size_t c, uint32_t f,
-                                          const uint32_t* input,
+                                          const void* input,
                                           const uint32_t* index,
-                                          uint32_t** output);
+                                          void** output);
 
 // TRANSPOSEC: TRANSPOSE Constant-size elements
-
-typedef void (*xnn_x8_transposec_ukernel_fn)(const uint8_t* a, uint8_t* b,
-                                             size_t input_stride,
-                                             size_t output_stride,
-                                             size_t block_width,
-                                             size_t block_height);
-
-typedef void (*xnn_x16_transposec_ukernel_fn)(const uint16_t* a, uint16_t* b,
-                                              size_t input_stride,
-                                              size_t output_stride,
-                                              size_t block_width,
-                                              size_t block_height);
-
-typedef void (*xnn_x24_transposec_ukernel_fn)(const void* a, void* b,
-                                              size_t input_stride,
-                                              size_t output_stride,
-                                              size_t block_width,
-                                              size_t block_height);
-
-typedef void (*xnn_x32_transposec_ukernel_fn)(const uint32_t* a, uint32_t* b,
-                                              size_t input_stride,
-                                              size_t output_stride,
-                                              size_t block_width,
-                                              size_t block_height);
-
-typedef void (*xnn_x64_transposec_ukernel_fn)(const uint64_t* a, uint64_t* b,
-                                              size_t input_stride,
-                                              size_t output_stride,
-                                              size_t block_width,
-                                              size_t block_height);
 
 typedef void (*xnn_transposec_ukernel_fn)(const void* input, void* output,
                                           size_t input_stride,
@@ -664,7 +634,7 @@ typedef void (*xnn_x8_packq_f32qp8_ukernel_fn)(
                 // microkernel.
     size_t sr,  // Number of `kr` splits.
     size_t m_idx_start,             // Starting index in `lhs_packed`.
-    const float* XNN_RESTRICT lhs,  // Left-hand operator to pack.
+    const void* XNN_RESTRICT lhs,  // Left-hand operator to pack.
     size_t lhs_stride,             // Stride in bytes between the rows of `lhs`.
     void* XNN_RESTRICT lhs_packed  // The quantized and packed output.
 );
@@ -714,6 +684,18 @@ typedef void (*xnn_qs8_qc4w_packw_gemm_goi_ukernel_fn)(
     size_t n_stride, const uint8_t* k, const int32_t* b, const float* scale,
     void* packed_weights, size_t extra_bytes,
     const struct xnn_qs8_qc4w_packing_params* params);
+
+typedef void (*xnn_qd8_qc2w_packw_gemm_goi_ukernel_fn)(
+    size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
+    size_t n_stride, const uint8_t* k, const int32_t* b, const float* scale,
+    void* packed_weights, size_t extra_bytes,
+    const struct xnn_qd8_qc2w_packing_params* params);
+
+typedef void (*xnn_qs8_qc2w_packw_gemm_goi_ukernel_fn)(
+    size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr,
+    size_t n_stride, const uint8_t* k, const int32_t* b, const float* scale,
+    void* packed_weights, size_t extra_bytes,
+    const struct xnn_qs8_qc2w_packing_params* params);
 
 typedef void (*xnn_qb4_packw_gemm_goi_ukernel_fn)(
     size_t g, size_t nc, size_t kc, size_t nr, size_t kr, size_t sr, size_t bl,
@@ -997,11 +979,11 @@ typedef void (*xnn_raddstoreexpminusmax_ukernel_fn)(size_t batch,
                                                     const void* params);
 
 typedef void (*xnn_f16_raddstoreexpminusmax_ukernel_fn)(
-    size_t batch, const xnn_float16* input, const xnn_float16* max,
-    xnn_float16* output, float* sum, const void* params);
+    size_t batch, const void* input, const void* max,
+    void* output, float* sum, const void* params);
 
 typedef void (*xnn_f32_raddstoreexpminusmax_ukernel_fn)(
-    size_t batch, const float* input, const float* max, float* output,
+    size_t batch, const void* input, const void* max, void* output,
     float* sum, const void* params);
 
 // VUNARY: Vector UNARY elementwise
@@ -1089,16 +1071,16 @@ typedef void (*xnn_spmm_ukernel_fn)(size_t batch_size, size_t output_channels,
                                     size_t output_stride, const void* params);
 
 typedef void (*xnn_f16_spmm_minmax_ukernel_fn)(
-    size_t batch_size, size_t output_channels, const xnn_float16* input,
-    const xnn_float16* weights, const int32_t* widx_dmap,
-    const uint32_t* nidx_nnzmap, xnn_float16* output, size_t output_stride,
-    const struct xnn_f16_minmax_params* params);
+    size_t batch_size, size_t output_channels, const void* input,
+    const void* weights, const int32_t* widx_dmap,
+    const uint32_t* nidx_nnzmap, void* output, size_t output_stride,
+    const void* params);
 
 typedef void (*xnn_f32_spmm_minmax_ukernel_fn)(
-    size_t batch_size, size_t output_channels, const float* input,
-    const float* weights, const int32_t* widx_dmap, const uint32_t* nidx_nnzmap,
-    float* output, size_t output_stride,
-    const struct xnn_f32_minmax_params* params);
+    size_t batch_size, size_t output_channels, const void* input,
+    const void* weights, const int32_t* widx_dmap, const uint32_t* nidx_nnzmap,
+    void* output, size_t output_stride,
+    const void* params);
 
 // CONV-HWC2CHW: direct CONVolution from HWC-layout tensor to CHW-layout tensor
 
@@ -1111,17 +1093,17 @@ typedef void (*xnn_conv_hwc2chw_ukernel_fn)(
 
 typedef void (*xnn_f16_conv_hwc2chw_ukernel_fn)(
     size_t input_height, size_t input_width, size_t output_y_start,
-    size_t output_y_end, const xnn_float16* input, const xnn_float16* zero,
-    const xnn_float16* weights, xnn_float16* output, size_t input_padding_top,
+    size_t output_y_end, const void* input, const void* zero,
+    const void* weights, void* output, size_t input_padding_top,
     size_t output_channels, size_t output_height_stride,
-    size_t output_channel_stride, const struct xnn_f16_minmax_params* params);
+    size_t output_channel_stride, const void* params);
 
 typedef void (*xnn_f32_conv_hwc2chw_ukernel_fn)(
     size_t input_height, size_t input_width, size_t output_y_start,
-    size_t output_y_end, const float* input, const float* zero,
-    const float* weights, float* output, size_t input_padding_top,
+    size_t output_y_end, const void* input, const void* zero,
+    const void* weights, void* output, size_t input_padding_top,
     size_t output_channels, size_t output_height_stride,
-    size_t output_channel_stride, const struct xnn_f32_minmax_params* params);
+    size_t output_channel_stride, const void* params);
 
 // DWCONV2D-CHW: direct 2D DepthWise CONVolution in CHW layout
 
@@ -1150,13 +1132,13 @@ typedef void (*xnn_ibilinear_chw_ukernel_fn)(size_t output_pixels,
                                              size_t input_increment);
 
 typedef void (*xnn_f16_ibilinear_chw_ukernel_fn)(
-    size_t output_pixels, size_t channels, const xnn_float16** input,
-    size_t input_offset, const xnn_float16* weights, xnn_float16* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t input_increment);
 
 typedef void (*xnn_f32_ibilinear_chw_ukernel_fn)(
-    size_t output_pixels, size_t channels, const float** input,
-    size_t input_offset, const float* weights, float* output,
+    size_t output_pixels, size_t channels, const void** input,
+    size_t input_offset, const void* weights, void* output,
     size_t input_increment);
 
 /********************* Experimental microkernel pointers *********************/
@@ -1371,7 +1353,7 @@ typedef void (*xnn_init_scale_params_fn)(size_t channels, size_t channels_tile,
 typedef void (*xnn_init_qs8_qc8w_scale_params_fn)(size_t channels,
                                                   size_t channels_tile,
                                                   size_t stride,
-                                                  const float* scale,
+                                                  const void* scale,
                                                   void* packed_w);
 
 struct xnn_gemm_config;

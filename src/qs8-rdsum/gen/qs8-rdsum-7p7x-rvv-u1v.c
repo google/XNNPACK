@@ -47,7 +47,7 @@ void xnn_qs8_rdsum_ukernel_7p7x__rvv_u1v(
     // 256 int8s may be summed into an int16 before overflowing
     // To prevent handling the tails of the inner 256 loop, we round 256 down to
     // the nearest integer multiple of ACCUMULATORS.
-    int r = rows;
+    size_t r = rows;
     while (r > 0) {
 
       vint16m2_t vacc16 = __riscv_vmv_v_x_i16m2(0, vl);

@@ -22,6 +22,10 @@ ADD_LIBRARY(ynnpack_base_test_fuzz INTERFACE)
 TARGET_INCLUDE_DIRECTORIES(ynnpack_base_test_fuzz INTERFACE .)
 TARGET_LINK_LIBRARIES(ynnpack_base_test_fuzz INTERFACE ynnpack_base gtest)
 
+ADD_EXECUTABLE(ynnpack_arch_test arch_test.cc)
+TARGET_LINK_LIBRARIES(ynnpack_arch_test ynnpack_base gtest gtest_main)
+ADD_TEST(NAME ynnpack_arch_test COMMAND ynnpack_arch_test)
+
 ADD_EXECUTABLE(ynnpack_random_test random_test.cc)
 TARGET_LINK_LIBRARIES(ynnpack_random_test ynnpack_base ynnpack_base_test_fuzz ynnpack_base_test_random gtest gtest_main)
 ADD_TEST(NAME ynnpack_random_test COMMAND ynnpack_random_test)

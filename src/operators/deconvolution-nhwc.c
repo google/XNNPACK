@@ -1038,7 +1038,7 @@ static enum xnn_status setup_variant_and_gemm_config(
   const struct deconv2d_variant* variant_tmp = NULL;
   switch (context->operator_type) {
     case xnn_operator_type_deconvolution_nhwc_f16:
-      context->gemm_config = xnn_init_f16_gemm_config();
+      context->gemm_config = xnn_init_f16_gemm_config(context->flags);
       variant_tmp = &f16_variant;
       break;
     case xnn_operator_type_deconvolution_nhwc_f32: {

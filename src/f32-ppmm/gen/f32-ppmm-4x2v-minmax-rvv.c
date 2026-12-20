@@ -99,14 +99,14 @@ void xnn_f32_ppmm_minmax_ukernel_4x2v__rvv(
     vacc3 = __riscv_vfmin_vf_f32m2(vacc3, vmax, vl);
 
     // Store results.
-    __riscv_vse32_v_f32m2(c0, vacc0, vl);
-    c0 = (float*) ((uintptr_t) c0 + cn_stride);
-    __riscv_vse32_v_f32m2(c1, vacc1, vl);
-    c1 = (float*) ((uintptr_t) c1 + cn_stride);
-    __riscv_vse32_v_f32m2(c2, vacc2, vl);
-    c2 = (float*) ((uintptr_t) c2 + cn_stride);
     __riscv_vse32_v_f32m2(c3, vacc3, vl);
     c3 = (float*) ((uintptr_t) c3 + cn_stride);
+    __riscv_vse32_v_f32m2(c2, vacc2, vl);
+    c2 = (float*) ((uintptr_t) c2 + cn_stride);
+    __riscv_vse32_v_f32m2(c1, vacc1, vl);
+    c1 = (float*) ((uintptr_t) c1 + cn_stride);
+    __riscv_vse32_v_f32m2(c0, vacc0, vl);
+    c0 = (float*) ((uintptr_t) c0 + cn_stride);
 
     a = (const float*) ((uintptr_t) a - kc * 4);
   } while (nc != 0);

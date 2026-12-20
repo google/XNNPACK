@@ -223,9 +223,10 @@ static void xnn_x32_packlh_sme_m32__sme2(
 }
 
 void xnn_x32_pack_lh_ukernel__sme2(
-    size_t m, size_t k, size_t mr, size_t kr, size_t sr, size_t m_idx_start, const float* restrict lhs,
+    size_t m, size_t k, size_t mr, size_t kr, size_t sr, size_t m_idx_start, const void* restrict lhs_ptr,
     size_t lhs_stride, void* restrict lhs_packed)
 {
+  const float* lhs = (const float*) lhs_ptr;
   if XNN_UNLIKELY(m == 0 || k == 0) {
     return;
   }

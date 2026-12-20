@@ -18,6 +18,8 @@
 #include "src/xnnpack/buffer.h"
 #include "src/xnnpack/datatype.h"
 #include "src/xnnpack/math.h"
+#include "src/xnnpack/node-type.h"
+#include "src/xnnpack/subgraph.h"
 #include "test/replicable_random_device.h"
 #include "test/subgraph/quantization-helpers.h"
 #include "test/subgraph/stencil.h"
@@ -812,6 +814,79 @@ TEST_F(Deconvolution2DDefine, ValidQC8) {
                    XNN_INVALID_VALUE_ID,
                    QuantizedTensor(xnn_datatype_qint8, 0, output_dims_)),
             xnn_status_success);
+}
+
+TEST(Deconvolution2D, CreateRejectsMismatchedFp16OutputWithQcint8Filter) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  DeconvolutionParams params;
+  params.padding = {0, 0, 0, 0};
+  params.adjustment = {0, 0};
+  params.kernel = {3, 3};
+  params.upsampling = {1, 1};
+  params.dilation = {1, 1};
+  params.groups = 1;
+  params.group_input_channels = 4;
+  params.group_output_channels = 8;
+
+  const uint32_t input_id = 0;
+  const uint32_t filter_id = 1;
+  const uint32_t bias_id = 2;
+  const uint32_t output_id = 3;
+  uint32_t qd_input_id = XNN_INVALID_VALUE_ID;
+
+  std::vector<int8_t> filter(8 * 3 * 3 * 4 + XNN_EXTRA_BYTES, 1);
+  std::vector<float> scales(8, 1.0f);
+  std::vector<float> bias(8 + XNN_EXTRA_BYTES / sizeof(float), 0.0f);
+
+  SubgraphTester subgraph(4);
+  subgraph.AddInputTensorF32({1, 5, 5, 4}, input_id)
+      .AddInternalDynamicallyQuantizedTensor({1, 5, 5, 4}, xnn_datatype_qdint8,
+                                             /*num_nonbatch_dims=*/3,
+                                             &qd_input_id)
+      .AddStaticTensorQS8({8, 3, 3, 4}, /*channel_dim=*/0, TensorType::kDense,
+                          scales.data(), filter_id, /*flags=*/0, filter.data())
+      .AddStaticTensorF32({8}, TensorType::kDense, bias_id, /*flags=*/0,
+                          bias.data())
+      .AddOutputTensorF32({1, 7, 7, 8}, output_id)
+      .AddConvert(input_id, qd_input_id)
+      .AddDeconvolution2D(params, qd_input_id, filter_id, bias_id, output_id);
+
+  // Force an invalid fp16 output datatype directly to verify that operator
+  // creation rejects mismatched filter/input datatypes even without FP16
+  // subgraph rewrite or fallback passes.
+  subgraph.MutableValue(output_id)->datatype = xnn_datatype_fp16;
+
+  ASSERT_EQ(subgraph.NumNodes(), 2);
+  const struct xnn_node* node = subgraph.Node(1);
+  ASSERT_EQ(node->type, xnn_node_type_deconvolution_2d);
+
+  std::vector<struct xnn_runtime_value> runtime_values(subgraph.NumValues());
+  for (size_t i = 0; i < runtime_values.size(); ++i) {
+    xnn_runtime_value_copy(&runtime_values[i], subgraph.Value(i));
+    runtime_values[i].id = subgraph.Value(i)->id;
+  }
+
+  struct xnn_operator_data opdata = {};
+  opdata.type = node->type;
+  opdata.flags = node->flags;
+  opdata.id = node->id;
+  opdata.num_inputs = node->num_inputs;
+  opdata.num_outputs = node->num_outputs;
+  for (uint32_t i = 0; i < node->num_inputs; ++i) {
+    opdata.inputs[i] = node->inputs[i];
+  }
+  for (uint32_t i = 0; i < node->num_outputs; ++i) {
+    opdata.outputs[i] = node->outputs[i];
+  }
+
+  const enum xnn_status status =
+      node->create(node, runtime_values.data(), runtime_values.size(), &opdata,
+                   /*weights_cache=*/nullptr);
+  if (opdata.operator_objects[0] != nullptr) {
+    xnn_delete_operator(opdata.operator_objects[0]);
+  }
+  EXPECT_EQ(status, xnn_status_unsupported_parameter);
 }
 #endif  // XNNPACK_USE_YNNPACK
 
