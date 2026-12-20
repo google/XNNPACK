@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 
 #include <gtest/gtest.h>
 #include "src/xnnpack/buffer.h"
@@ -15,8 +14,6 @@
 #include "src/xnnpack/microfnptr.h"
 #include "src/xnnpack/reduce.h"  // IWYU pragma: keep
 #include "test/replicable_random_device.h"
-
-struct Kernel;
 
 enum class OpType {
   Min,
@@ -36,12 +33,8 @@ class Tester {
   }
   size_t batch_size() const { return batch_size_; }
 
-  // Type deduction helper.
-  template <typename T, typename Params>
-  using UKernelFn = void (*)(size_t, const T*, T*, const Params*);
-
-  template <typename T, typename Params>
-  void Test(UKernelFn<T, Params> ukernel) const {
+  template <typename T, typename UKernelFn>
+  void Test(UKernelFn ukernel) const {
     xnnpack::ReplicableRandomDevice rng;
     xnnpack::Buffer<T> input(batch_size(), xnnpack::XnnExtraBytes);
     xnnpack::DatatypeGenerator<T> input_gen;
@@ -82,38 +75,17 @@ class Tester {
     }
   }
 
-  void Test(const Kernel& kernel) const;
+  void Test(void (*kernel)(const Tester&)) const { kernel(*this); }
 
  private:
   OpType op_type_;
   size_t batch_size_;
 };
 
-struct Kernel {
-  explicit Kernel(xnn_f32_reduce_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  explicit Kernel(xnn_bf16_reduce_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  explicit Kernel(xnn_f16_reduce_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  explicit Kernel(xnn_s8_reduce_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  explicit Kernel(xnn_u8_reduce_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  std::function<void(const Tester&)> dispatch;
-};
-
-void Tester::Test(const Kernel& kernel) const { kernel.dispatch(*this); }
-
 struct KernelInfo {
   const char* name;
   uint64_t arch_flags;
-  Kernel kernel;
+  void (*kernel)(const Tester&);
   OpType op_type;
   size_t batch_tile;
   bool vector_tile;
@@ -123,8 +95,13 @@ struct KernelInfo {
 KernelInfo kernels[] = {
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype_in, \
                     datatype_out, params_type, init_params)                    \
-  {#ukernel,   arch_flags,  Kernel{ukernel},    OpType::Max,                   \
-   batch_tile, vector_tile, sizeof(datatype_in)},
+  {#ukernel,                                                                   \
+   arch_flags,                                                                 \
+   [](const Tester& tester) { tester.Test<datatype_in>(ukernel); },            \
+   OpType::Max,                                                                \
+   batch_tile,                                                                 \
+   vector_tile,                                                                \
+   sizeof(datatype_in)},
 #include "src/bf16-rminmax/bf16-rmax.inc"
 #include "src/f16-rminmax/f16-rmax.inc"
 #include "src/f32-rminmax/f32-rmax.inc"
@@ -134,8 +111,13 @@ KernelInfo kernels[] = {
 
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype_in, \
                     datatype_out, params_type, init_params)                    \
-  {#ukernel,   arch_flags,  Kernel{ukernel},    OpType::Min,                   \
-   batch_tile, vector_tile, sizeof(datatype_in)},
+  {#ukernel,                                                                   \
+   arch_flags,                                                                 \
+   [](const Tester& tester) { tester.Test<datatype_in>(ukernel); },            \
+   OpType::Min,                                                                \
+   batch_tile,                                                                 \
+   vector_tile,                                                                \
+   sizeof(datatype_in)},
 #include "src/bf16-rminmax/bf16-rmin.inc"
 #include "src/f16-rminmax/f16-rmin.inc"
 #include "src/f32-rminmax/f32-rmin.inc"
@@ -145,8 +127,13 @@ KernelInfo kernels[] = {
 
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype_in, \
                     datatype_out, params_type, init_params)                    \
-  {#ukernel,   arch_flags,  Kernel{ukernel},    OpType::MinMax,                \
-   batch_tile, vector_tile, sizeof(datatype_in)},
+  {#ukernel,                                                                   \
+   arch_flags,                                                                 \
+   [](const Tester& tester) { tester.Test<datatype_in>(ukernel); },            \
+   OpType::MinMax,                                                             \
+   batch_tile,                                                                 \
+   vector_tile,                                                                \
+   sizeof(datatype_in)},
 #include "src/bf16-rminmax/bf16-rminmax.inc"
 #include "src/f16-rminmax/f16-rminmax.inc"
 #include "src/f32-rminmax/f32-rminmax.inc"

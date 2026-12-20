@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 
 #include <gtest/gtest.h>
 #include "src/xnnpack/buffer.h"
@@ -16,8 +15,6 @@
 #include "src/xnnpack/microparams-init.h"  // IWYU pragma: keep
 #include "src/xnnpack/reduce.h"  // IWYU pragma: keep
 #include "test/replicable_random_device.h"
-
-struct Kernel;
 
 class Tester {
  public:
@@ -33,14 +30,9 @@ class Tester {
   }
   float scale() const { return scale_; }
 
-  // Type deduction helper.
-  template <typename Input, typename Output, typename Params>
-  using UKernelFn = void (*)(size_t, const Input*, Output*, const Params*);
-
   template <typename Input, typename Output, typename Params,
-            typename InitParams>
-  void Test(UKernelFn<Input, Output, Params> ukernel,
-            InitParams init_params) const {
+            typename UKernelFn>
+  void Test(UKernelFn ukernel, size_t (*init_params)(Params*, float)) const {
     xnnpack::ReplicableRandomDevice rng;
     xnnpack::Buffer<Input> input(batch_size(), xnnpack::XnnExtraBytes);
 
@@ -80,31 +72,17 @@ class Tester {
     ASSERT_NEAR(expected, output, tolerance);
   }
 
-  void Test(const Kernel& kernel) const;
+  void Test(void (*kernel)(const Tester&)) const { kernel(*this); }
 
  private:
   size_t batch_size_;
   float scale_ = 1.0f;
 };
 
-struct Kernel {
-  explicit Kernel(xnn_f32_rsum2_ukernel_fn fn,
-                  xnn_init_f32_scale_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
-  }
-  explicit Kernel(xnn_f16_f32acc_rsum2_ukernel_fn fn,
-                  xnn_init_f16_f32acc_scale_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
-  }
-  std::function<void(const Tester&)> dispatch;
-};
-
-void Tester::Test(const Kernel& kernel) const { kernel.dispatch(*this); }
-
 struct KernelInfo {
   const char* name;
   uint64_t arch_flags;
-  Kernel kernel;
+  void (*kernel)(const Tester&);
   size_t batch_tile;
   bool vector_tile;
   size_t elem_size;
@@ -113,8 +91,15 @@ struct KernelInfo {
 KernelInfo kernels[] = {
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype_in, \
                     datatype_out, params_type, init_params)                    \
-  {#ukernel,   arch_flags,  Kernel{ukernel, init_params},                      \
-   batch_tile, vector_tile, sizeof(datatype_in)},
+  {#ukernel,                                                                   \
+   arch_flags,                                                                 \
+   [](const Tester& tester) {                                                  \
+     tester.Test<datatype_in, datatype_out, params_type>(ukernel,              \
+                                                         init_params);         \
+   },                                                                          \
+   batch_tile,                                                                 \
+   vector_tile,                                                                \
+   sizeof(datatype_in)},
 #include "src/f16-f32acc-rsum2/f16-f32acc-rsum2.inc"
 #include "src/f32-rsum2/f32-rsum2.inc"
 #undef XNN_UKERNEL

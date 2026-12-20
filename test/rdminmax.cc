@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 
 #include <gtest/gtest.h>
 #include "src/xnnpack/buffer.h"
@@ -15,8 +14,6 @@
 #include "src/xnnpack/microfnptr.h"
 #include "src/xnnpack/reduce.h"  // IWYU pragma: keep
 #include "test/replicable_random_device.h"
-
-struct Kernel;
 
 struct LoopInfo {
   size_t begin = 0;
@@ -58,13 +55,8 @@ class Tester {
   }
   size_t input_stride() const { return input_stride_; }
 
-  // Type deduction helper.
-  template <typename T, typename Params>
-  using UKernelFn = void (*)(size_t, size_t, const T*, size_t, const T*, T*,
-                             const Params*);
-
-  template <typename T, typename Params>
-  void Test(UKernelFn<T, Params> ukernel) const {
+  template <typename T, typename UKernelFn>
+  void Test(UKernelFn ukernel) const {
     xnnpack::ReplicableRandomDevice rng;
     for (size_t channels = this->channels().begin;
          channels < this->channels().end; channels += this->channels().step) {
@@ -117,7 +109,7 @@ class Tester {
     }
   }
 
-  void Test(const Kernel& kernel) const;
+  void Test(void (*kernel)(const Tester&)) const { kernel(*this); }
 
  private:
   OpType op_type_;
@@ -126,28 +118,10 @@ class Tester {
   size_t input_stride_ = -1;
 };
 
-struct Kernel {
-  explicit Kernel(xnn_f32_rdminmax_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  explicit Kernel(xnn_f16_rdminmax_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  explicit Kernel(xnn_s8_rdminmax_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  explicit Kernel(xnn_u8_rdminmax_ukernel_fn fn) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn); };
-  }
-  std::function<void(const Tester&)> dispatch;
-};
-
-void Tester::Test(const Kernel& kernel) const { kernel.dispatch(*this); }
-
 struct KernelInfo {
   const char* name;
   uint64_t arch_flags;
-  Kernel kernel;
+  void (*kernel)(const Tester&);
   OpType op_type;
   size_t row_tile;
   size_t channel_tile;
@@ -158,8 +132,14 @@ struct KernelInfo {
 KernelInfo kernels[] = {
 #define XNN_UKERNEL(arch_flags, ukernel, row_tile, channel_tile, vector_tile, \
                     datatype_in, datatype_out, params_type, init_params)      \
-  {#ukernel, arch_flags,   Kernel{ukernel}, OpType::Max,                      \
-   row_tile, channel_tile, vector_tile,     sizeof(datatype_in)},
+  {#ukernel,                                                                  \
+   arch_flags,                                                                \
+   [](const Tester& tester) { tester.Test<datatype_in>(ukernel); },           \
+   OpType::Max,                                                               \
+   row_tile,                                                                  \
+   channel_tile,                                                              \
+   vector_tile,                                                               \
+   sizeof(datatype_in)},
 #include "src/f16-rdminmax/f16-rdmax.inc"
 #include "src/f32-rdminmax/f32-rdmax.inc"
 #include "src/s8-rdminmax/s8-rdmax.inc"
@@ -168,8 +148,14 @@ KernelInfo kernels[] = {
 
 #define XNN_UKERNEL(arch_flags, ukernel, row_tile, channel_tile, vector_tile, \
                     datatype_in, datatype_out, params_type, init_params)      \
-  {#ukernel, arch_flags,   Kernel{ukernel}, OpType::Min,                      \
-   row_tile, channel_tile, vector_tile,     sizeof(datatype_in)},
+  {#ukernel,                                                                  \
+   arch_flags,                                                                \
+   [](const Tester& tester) { tester.Test<datatype_in>(ukernel); },           \
+   OpType::Min,                                                               \
+   row_tile,                                                                  \
+   channel_tile,                                                              \
+   vector_tile,                                                               \
+   sizeof(datatype_in)},
 #include "src/f16-rdminmax/f16-rdmin.inc"
 #include "src/f32-rdminmax/f32-rdmin.inc"
 #include "src/s8-rdminmax/s8-rdmin.inc"

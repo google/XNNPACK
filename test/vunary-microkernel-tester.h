@@ -77,11 +77,9 @@ class VUnaryMicrokernelTester {
   //    `float`.
   //  * `init_params`: A function that populates a given parameters data
   //    structure or returns `nullptr` if there is no default initialization.
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void Test(void (*ukernel)(size_t,
-                            const typename xnnpack::unwrap_quantized<In>::type*,
-                            typename xnnpack::unwrap_quantized<Out>::type*,
+  template <typename TestInfo, typename In, typename Out, typename UKernelIn,
+            typename UKernelOut, typename UKernelParamsType>
+  void Test(void (*ukernel)(size_t, const UKernelIn*, UKernelOut*,
                             const UKernelParamsType*),
             xnn_init_unary_uparams_fn init_params,
             const xnn_unary_params& params) const {
@@ -132,15 +130,12 @@ class VUnaryMicrokernelTester {
     }
   }
 
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void TestInPlace(
-      void (*ukernel)(size_t,
-                      const typename xnnpack::unwrap_quantized<In>::type*,
-                      typename xnnpack::unwrap_quantized<Out>::type*,
-                      const UKernelParamsType*),
-      xnn_init_unary_uparams_fn init_params,
-      const xnn_unary_params& params) const {
+  template <typename TestInfo, typename In, typename Out, typename UKernelIn,
+            typename UKernelOut, typename UKernelParamsType>
+  void TestInPlace(void (*ukernel)(size_t, const UKernelIn*, UKernelOut*,
+                                   const UKernelParamsType*),
+                   xnn_init_unary_uparams_fn init_params,
+                   const xnn_unary_params& params) const {
     using InKernel = typename xnnpack::unwrap_quantized<In>::type;
     using OutKernel = typename xnnpack::unwrap_quantized<Out>::type;
     static_assert(sizeof(InKernel) == sizeof(OutKernel), "");
@@ -193,31 +188,27 @@ class VUnaryMicrokernelTester {
     }
   }
 
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void Test(void (*ukernel)(size_t,
-                            const typename xnnpack::unwrap_quantized<In>::type*,
-                            typename xnnpack::unwrap_quantized<Out>::type*,
+  template <typename TestInfo, typename In, typename Out, typename UKernelIn,
+            typename UKernelOut, typename UKernelParamsType>
+  void Test(void (*ukernel)(size_t, const UKernelIn*, UKernelOut*,
                             const UKernelParamsType*),
             xnn_init_unary_uparams_fn init_params) const {
     Test<TestInfo, In, Out>(ukernel, init_params, TestInfo().DefaultParams());
   }
 
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void TestInPlace(
-      void (*ukernel)(size_t,
-                      const typename xnnpack::unwrap_quantized<In>::type*,
-                      typename xnnpack::unwrap_quantized<Out>::type*,
-                      const UKernelParamsType*),
-      xnn_init_unary_uparams_fn init_params) const {
+  template <typename TestInfo, typename In, typename Out, typename UKernelIn,
+            typename UKernelOut, typename UKernelParamsType>
+  void TestInPlace(void (*ukernel)(size_t, const UKernelIn*, UKernelOut*,
+                                   const UKernelParamsType*),
+                   xnn_init_unary_uparams_fn init_params) const {
     TestInPlace<TestInfo, In, Out>(ukernel, init_params,
                                    TestInfo().DefaultParams());
   }
 
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void Test(void (*ukernel)(size_t, const In*, Out*, const UKernelParamsType*),
+  template <typename TestInfo, typename In, typename Out, typename UKernelIn,
+            typename UKernelOut, typename UKernelParamsType>
+  void Test(void (*ukernel)(size_t, const UKernelIn*, UKernelOut*,
+                            const UKernelParamsType*),
             xnn_init_unary_uparams_fn init_params,
             const xnn_unary_params& params, std::vector<In> inputs,
             const std::vector<Out>& expected, int tolerance_ulp) const {
@@ -253,9 +244,10 @@ class VUnaryMicrokernelTester {
     }
   }
 
-  template <typename TestInfo, typename In, typename Out,
-            typename UKernelParamsType>
-  void Test(void (*ukernel)(size_t, const In*, Out*, const UKernelParamsType*),
+  template <typename TestInfo, typename In, typename Out, typename UKernelIn,
+            typename UKernelOut, typename UKernelParamsType>
+  void Test(void (*ukernel)(size_t, const UKernelIn*, UKernelOut*,
+                            const UKernelParamsType*),
             xnn_init_unary_uparams_fn init_params, std::vector<In> inputs,
             const std::vector<Out>& expected, int tolerance_ulp) const {
     Test<TestInfo, In, Out>(ukernel, init_params, TestInfo().DefaultParams(),
@@ -343,9 +335,10 @@ void TestInPlace(uint64_t arch_flags, size_t batch_tile, UKernelFn ukernel,
   }
 }
 
-template <typename TestInfo, typename T, typename UKernelParamsType>
+template <typename TestInfo, typename T, typename UKernelIn,
+          typename UKernelOut, typename UKernelParamsType>
 void TestNegativeZero(uint64_t arch_flags,
-                      void (*ukernel)(size_t, const T*, T*,
+                      void (*ukernel)(size_t, const UKernelIn*, UKernelOut*,
                                       const UKernelParamsType*),
                       xnn_init_unary_uparams_fn init_params) {
 #if XNN_ARCH_HEXAGON

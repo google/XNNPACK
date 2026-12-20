@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
+#include <type_traits>
 
 #include <gtest/gtest.h>
 #include "src/xnnpack/buffer.h"
@@ -18,7 +18,9 @@
 #include "src/xnnpack/reduce.h"  // IWYU pragma: keep
 #include "test/replicable_random_device.h"
 
-struct Kernel;
+template <typename Output>
+using Scale =
+    std::conditional_t<std::is_same_v<Output, xnn_float16>, xnn_float16, float>;
 
 class Tester {
  public:
@@ -42,14 +44,10 @@ class Tester {
   }
   InputFill input_fill() const { return input_fill_; }
 
-  // Type deduction helper.
-  template <typename Input, typename Output, typename Params>
-  using UKernelFn = void (*)(size_t, const Input*, Output*, const Params*);
-
   template <typename Input, typename Output, typename Params,
-            typename InitParams>
-  void Test(UKernelFn<Input, Output, Params> ukernel,
-            InitParams init_params) const {
+            typename UKernelFn>
+  void Test(UKernelFn ukernel,
+            size_t (*init_params)(Params*, Scale<Output>)) const {
     xnnpack::ReplicableRandomDevice rng;
     xnnpack::Buffer<Input> input(batch_size(), xnnpack::XnnExtraBytes);
 
@@ -96,7 +94,7 @@ class Tester {
     ASSERT_NEAR(expected, output, tolerance);
   }
 
-  void Test(const Kernel& kernel) const;
+  void Test(void (*kernel)(const Tester&)) const { kernel(*this); }
 
  private:
   size_t batch_size_;
@@ -104,36 +102,10 @@ class Tester {
   InputFill input_fill_ = InputFill::kRandom;
 };
 
-struct Kernel {
-  explicit Kernel(xnn_f32_rsum_ukernel_fn fn,
-                  xnn_init_f32_scale_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
-  }
-  explicit Kernel(xnn_f16_rsum_ukernel_fn fn,
-                  xnn_init_f16_scale_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
-  }
-  explicit Kernel(xnn_f16_f32acc_rsum_ukernel_fn fn,
-                  xnn_init_f16_f32acc_scale_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
-  }
-  explicit Kernel(xnn_qs8_rsum_ukernel_fn fn,
-                  xnn_init_qs8_rsum_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
-  }
-  explicit Kernel(xnn_qu8_rsum_ukernel_fn fn,
-                  xnn_init_qs8_rsum_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
-  }
-  std::function<void(const Tester&)> dispatch;
-};
-
-void Tester::Test(const Kernel& kernel) const { kernel.dispatch(*this); }
-
 struct KernelInfo {
   const char* name;
   uint64_t arch_flags;
-  Kernel kernel;
+  void (*kernel)(const Tester&);
   size_t batch_tile;
   bool vector_tile;
   size_t elem_size;
@@ -142,8 +114,15 @@ struct KernelInfo {
 KernelInfo kernels[] = {
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype_in, \
                     datatype_out, params_type, init_params)                    \
-  {#ukernel,   arch_flags,  Kernel{ukernel, init_params},                      \
-   batch_tile, vector_tile, sizeof(datatype_in)},
+  {#ukernel,                                                                   \
+   arch_flags,                                                                 \
+   [](const Tester& tester) {                                                  \
+     tester.Test<datatype_in, datatype_out, params_type>(ukernel,              \
+                                                         init_params);         \
+   },                                                                          \
+   batch_tile,                                                                 \
+   vector_tile,                                                                \
+   sizeof(datatype_in)},
 #include "src/f16-f32acc-rsum/f16-f32acc-rsum.inc"
 #include "src/f16-rsum/f16-rsum.inc"
 #include "src/f32-rsum/f32-rsum.inc"

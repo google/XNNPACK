@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <random>
 
 #include <gtest/gtest.h>
@@ -17,11 +16,6 @@
 #include "src/xnnpack/microparams-init.h"  // IWYU pragma: keep
 #include "src/xnnpack/reduce.h"  // IWYU pragma: keep
 #include "test/replicable_random_device.h"
-
-struct Kernel;
-// TODO(b/405244706): remove once all the datatypes and reductions are
-// supported.
-struct Kernel2;
 
 struct LoopInfo {
   size_t begin = 0;
@@ -60,15 +54,9 @@ class Tester {
   }
   float scale() const { return scale_; }
 
-  // Type deduction helper.
-  template <typename Input, typename Output, typename Params>
-  using UKernelFn = void (*)(size_t, size_t, const Input*, size_t, const Input*,
-                             Output*, const Params*);
-
   template <typename Input, typename Output, typename Params,
-            typename InitParams>
-  void Test(UKernelFn<Input, Output, Params> ukernel,
-            InitParams init_params) const {
+            typename UKernelFn>
+  void Test(UKernelFn ukernel, size_t (*init_params)(Params*, float)) const {
     xnnpack::ReplicableRandomDevice rng;
     for (size_t channels = this->channels().begin;
          channels < this->channels().end; channels += this->channels().step) {
@@ -123,7 +111,7 @@ class Tester {
     }
   }
 
-  void Test(const Kernel& kernel) const;
+  void Test(void (*kernel)(const Tester&)) const { kernel(*this); }
 
  private:
   LoopInfo channels_;
@@ -132,6 +120,8 @@ class Tester {
   float scale_ = 1.0f;
 };
 
+// TODO(b/405244706): remove once all the datatypes and reductions are
+// supported.
 class Tester2 {
  public:
   Tester2& channels(LoopInfo value) {
@@ -160,16 +150,9 @@ class Tester2 {
   }
   float scale() const { return scale_; }
 
-  // Type deduction helper.
-  template <typename Input, typename Output, typename Params>
-  using UKernelFn = void (*)(size_t, size_t, size_t, size_t, const Input*,
-                             size_t, size_t, size_t, const Input*,
-                             Output*, const Params*);
-
   template <typename Input, typename Output, typename Params,
-            typename InitParams>
-  void Test(UKernelFn<Input, Output, Params> ukernel,
-            InitParams init_params) const {
+            typename UKernelFn>
+  void Test(UKernelFn ukernel, size_t (*init_params)(Params*, float)) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_int_distribution<int32_t> size_dist(1, 2);
     const size_t k2 = size_dist(rng);
@@ -238,7 +221,7 @@ class Tester2 {
     }
   }
 
-  void Test(const Kernel2& kernel) const;
+  void Test(void (*kernel)(const Tester2&)) const { kernel(*this); }
 
  private:
   LoopInfo channels_;
@@ -247,37 +230,10 @@ class Tester2 {
   float scale_ = 1.0f;
 };
 
-struct Kernel {
-  explicit Kernel(xnn_qs8_rdsum_ukernel_fn fn,
-                  xnn_init_qs8_rsum_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
-  }
-  explicit Kernel(xnn_qu8_rdsum_ukernel_fn fn,
-                  xnn_init_qs8_rsum_params_fn init_params) {
-    dispatch = [=](const Tester& tester) { tester.Test(fn, init_params); };
-  }
-  std::function<void(const Tester&)> dispatch;
-};
-
-struct Kernel2 {
-  explicit Kernel2(xnn_f16_f32acc_rdsum_ukernel_fn fn,
-                   xnn_init_f16_f32acc_scale_params_fn init_params) {
-    dispatch = [=](const Tester2& tester) { tester.Test(fn, init_params); };
-  }
-  explicit Kernel2(xnn_f32_rdsum_ukernel_fn fn,
-                   xnn_init_f32_scale_params_fn init_params) {
-    dispatch = [=](const Tester2& tester) { tester.Test(fn, init_params); };
-  }
-  std::function<void(const Tester2&)> dispatch;
-};
-
-void Tester::Test(const Kernel& kernel) const { kernel.dispatch(*this); }
-void Tester2::Test(const Kernel2& kernel) const { kernel.dispatch(*this); }
-
 struct KernelInfo {
   const char* name;
   uint64_t arch_flags;
-  Kernel kernel;
+  void (*kernel)(const Tester&);
   size_t row_tile;
   size_t channel_tile;
   bool vector_tile;
@@ -287,7 +243,7 @@ struct KernelInfo {
 struct KernelInfo2 {
   const char* name;
   uint64_t arch_flags;
-  Kernel2 kernel;
+  void (*kernel)(const Tester2&);
   size_t row_tile;
   size_t channel_tile;
   bool vector_tile;
@@ -297,8 +253,16 @@ struct KernelInfo2 {
 KernelInfo kernels[] = {
 #define XNN_UKERNEL(arch_flags, ukernel, row_tile, channel_tile, vector_tile, \
                     datatype_in, datatype_out, params_type, init_params)      \
-  {#ukernel,     arch_flags,  Kernel{ukernel, init_params}, row_tile,         \
-   channel_tile, vector_tile, sizeof(datatype_in)},
+  {#ukernel,                                                                  \
+   arch_flags,                                                                \
+   [](const Tester& tester) {                                                 \
+     tester.Test<datatype_in, datatype_out, params_type>(ukernel,             \
+                                                         init_params);        \
+   },                                                                         \
+   row_tile,                                                                  \
+   channel_tile,                                                              \
+   vector_tile,                                                               \
+   sizeof(datatype_in)},
 #include "src/qs8-rdsum/qs8-rdsum-minmax-fp32.inc"
 #include "src/qu8-rdsum/qu8-rdsum.inc"
 #undef XNN_UKERNEL
@@ -307,8 +271,16 @@ KernelInfo kernels[] = {
 KernelInfo2 kernels2[] = {
 #define XNN_UKERNEL(arch_flags, ukernel, row_tile, channel_tile, vector_tile, \
                     datatype_in, datatype_out, params_type, init_params)      \
-  {#ukernel,     arch_flags,  Kernel2{ukernel, init_params}, row_tile,        \
-   channel_tile, vector_tile, sizeof(datatype_in)},
+  {#ukernel,                                                                  \
+   arch_flags,                                                                \
+   [](const Tester2& tester) {                                                \
+     tester.Test<datatype_in, datatype_out, params_type>(ukernel,             \
+                                                         init_params);        \
+   },                                                                         \
+   row_tile,                                                                  \
+   channel_tile,                                                              \
+   vector_tile,                                                               \
+   sizeof(datatype_in)},
 #include "src/f16-f32acc-rdsum/f16-f32acc-rdsum.inc"
 #include "src/f32-rdsum/f32-rdsum.inc"
 #undef XNN_UKERNEL
