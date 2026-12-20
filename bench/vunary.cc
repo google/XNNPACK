@@ -126,14 +126,11 @@ xnn_quantization_params OutputQuantization(int8_t) { return {-1, 0.7f}; }
 xnn_quantization_params InputQuantization(uint8_t) { return {129, 0.5f}; }
 xnn_quantization_params OutputQuantization(uint8_t) { return {127, 0.7f}; }
 
-// Microkernel function, templated on the `params` type.
-template <typename TIn, typename TOut, typename UKernelParams>
-using UKernelFn = void (*)(size_t, const TIn*, TOut*,
-                           const UKernelParams* params);
-
-template <typename TIn, typename TOut, typename UKernelParams>
+template <typename TIn, typename TOut, typename UKernelIn, typename UKernelOut,
+          typename UKernelParams>
 void vunary(benchmark::State& state, uint64_t arch_flags,
-            UKernelFn<TIn, TOut, UKernelParams> ukernel,
+            void (*ukernel)(size_t, const UKernelIn*, UKernelOut*,
+                            const UKernelParams*),
             xnn_init_unary_uparams_fn init_params,
             const xnn_unary_params* params = nullptr,
             const xnn_quantization_params& input_quantization =
@@ -161,7 +158,7 @@ void vunary(benchmark::State& state, uint64_t arch_flags,
 
   for (auto _ : state) {
     ukernel(num_elements * sizeof(TIn), x.data(), y.data(),
-            (UKernelParams*)&uparams);
+            reinterpret_cast<const UKernelParams*>(&uparams));
   }
 
   const uint64_t cpu_frequency = benchmark::utils::GetCurrentCpuFrequency();
@@ -183,7 +180,8 @@ void vunary(benchmark::State& state, uint64_t arch_flags,
 
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype, \
                     params_type, init_params)                               \
-  BENCHMARK_CAPTURE(vunary, ukernel, arch_flags, ukernel, init_params)      \
+  XNN_BENCHMARK_CAPTURE(vunary, ukernel, (datatype, datatype), arch_flags,  \
+                        ukernel, init_params)                               \
       ->Apply(                                                              \
           benchmark::utils::UnaryElementwiseParameters<datatype, datatype>) \
       ->UseRealTime();
@@ -230,18 +228,18 @@ void vunary(benchmark::State& state, uint64_t arch_flags,
 #include "src/f32-vtanh/f32-vtanh.inc"
 #undef XNN_UKERNEL
 
-template <typename TIn, typename TOut, typename UKernelParams>
-void velu(benchmark::State& state, uint64_t arch_flags,
-          UKernelFn<TIn, TOut, UKernelParams> ukernel,
+template <typename TIn, typename TOut, typename UKernelFn>
+void velu(benchmark::State& state, uint64_t arch_flags, UKernelFn ukernel,
           xnn_init_unary_uparams_fn init_params) {
   xnn_unary_params params;
   params.elu.alpha = 1.0f;
-  vunary(state, arch_flags, ukernel, init_params, &params);
+  vunary<TIn, TOut>(state, arch_flags, ukernel, init_params, &params);
 }
 
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype, \
                     params_type, init_params)                               \
-  BENCHMARK_CAPTURE(velu, ukernel, arch_flags, ukernel, init_params)        \
+  XNN_BENCHMARK_CAPTURE(velu, ukernel, (datatype, datatype), arch_flags,    \
+                        ukernel, init_params)                               \
       ->Apply(                                                              \
           benchmark::utils::UnaryElementwiseParameters<datatype, datatype>) \
       ->UseRealTime();
@@ -249,9 +247,8 @@ void velu(benchmark::State& state, uint64_t arch_flags,
 #include "src/f32-velu/f32-velu.inc"
 #undef XNN_UKERNEL
 
-template <typename TIn, typename TOut, typename UKernelParams>
-void vclamp(benchmark::State& state, uint64_t arch_flags,
-            UKernelFn<TIn, TOut, UKernelParams> ukernel,
+template <typename TIn, typename TOut, typename UKernelFn>
+void vclamp(benchmark::State& state, uint64_t arch_flags, UKernelFn ukernel,
             xnn_init_unary_uparams_fn init_params) {
   xnn_unary_params params;
   params.clamp.min = -1.0f;
@@ -259,13 +256,14 @@ void vclamp(benchmark::State& state, uint64_t arch_flags,
   // These kernels cannot handle changing quantization parameters.
   xnn_quantization_params input_quantization = {0, 1.0f};
   xnn_quantization_params output_quantization = {0, 1.0f};
-  vunary(state, arch_flags, ukernel, init_params, &params, input_quantization,
-         output_quantization);
+  vunary<TIn, TOut>(state, arch_flags, ukernel, init_params, &params,
+                    input_quantization, output_quantization);
 }
 
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype, \
                     params_type, init_params)                               \
-  BENCHMARK_CAPTURE(vclamp, ukernel, arch_flags, ukernel, init_params)      \
+  XNN_BENCHMARK_CAPTURE(vclamp, ukernel, (datatype, datatype), arch_flags,  \
+                        ukernel, init_params)                               \
       ->Apply(                                                              \
           benchmark::utils::UnaryElementwiseParameters<datatype, datatype>) \
       ->UseRealTime();
@@ -275,18 +273,18 @@ void vclamp(benchmark::State& state, uint64_t arch_flags,
 #include "src/u8-vclamp/u8-vclamp.inc"
 #undef XNN_UKERNEL
 
-template <typename TIn, typename TOut, typename UKernelParams>
-void vlrelu(benchmark::State& state, uint64_t arch_flags,
-            UKernelFn<TIn, TOut, UKernelParams> ukernel,
+template <typename TIn, typename TOut, typename UKernelFn>
+void vlrelu(benchmark::State& state, uint64_t arch_flags, UKernelFn ukernel,
             xnn_init_unary_uparams_fn init_params) {
   xnn_unary_params params;
   params.leaky_relu.negative_slope = 0.5f;
-  vunary(state, arch_flags, ukernel, init_params, &params);
+  vunary<TIn, TOut>(state, arch_flags, ukernel, init_params, &params);
 }
 
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype, \
                     params_type, init_params)                               \
-  BENCHMARK_CAPTURE(vlrelu, ukernel, arch_flags, ukernel, init_params)      \
+  XNN_BENCHMARK_CAPTURE(vlrelu, ukernel, (datatype, datatype), arch_flags,  \
+                        ukernel, init_params)                               \
       ->Apply(                                                              \
           benchmark::utils::UnaryElementwiseParameters<datatype, datatype>) \
       ->UseRealTime();
@@ -296,12 +294,12 @@ void vlrelu(benchmark::State& state, uint64_t arch_flags,
 #include "src/qu8-vlrelu/qu8-vlrelu.inc"
 #undef XNN_UKERNEL
 
-#define XNN_UKERNEL(arch_flags, ukernel, batch_tile,        \
-                                    vector_tile, datatype_in, datatype_out, \
-                                    params_type, init_params)               \
-  BENCHMARK_CAPTURE(vunary, ukernel, arch_flags, ukernel, init_params)      \
-      ->Apply(benchmark::utils::UnaryElementwiseParameters<datatype_in,     \
-                                                           datatype_out>)   \
+#define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype_in, \
+                    datatype_out, params_type, init_params)                    \
+  XNN_BENCHMARK_CAPTURE(vunary, ukernel, (datatype_in, datatype_out),          \
+                        arch_flags, ukernel, init_params)                      \
+      ->Apply(benchmark::utils::UnaryElementwiseParameters<datatype_in,        \
+                                                           datatype_out>)      \
       ->UseRealTime();
 #include "src/bf16-f32-vcvt/bf16-f32-vcvt.inc"
 #include "src/bf16-qs8-vcvt/bf16-qs8-vcvt.inc"

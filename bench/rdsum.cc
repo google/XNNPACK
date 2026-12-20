@@ -14,20 +14,10 @@
 #include "test/replicable_random_device.h"
 #include <benchmark/benchmark.h>
 
-// Microkernel function, templated on the `params` type.
-template <typename Input, typename Output, typename UKernelParams>
-using UKernelFn = void (*)(size_t, size_t, const Input*, size_t, const Input*,
-                           Output*, const UKernelParams*);
-// TODO(b/405244706): remove once all the datatypes and reductions are
-// supported.
-template <typename Input, typename Output, typename UKernelParams>
-using UKernelFn2 = void (*)(size_t, size_t, size_t, size_t, const Input*,
-                            size_t, size_t, size_t, const Input*, Output*,
-                            const UKernelParams*);
-
-template <typename Input, typename Output, typename UKernelParams>
+template <typename Input, typename Output, typename UKernelParams,
+          typename UKernelFn>
 static void reduce(benchmark::State& state, uint64_t arch_flags,
-                   UKernelFn<Input, Output, UKernelParams> ukernel) {
+                   UKernelFn ukernel) {
   if (!benchmark::utils::CheckArchFlags(state, arch_flags)) {
     return;
   }
@@ -68,9 +58,12 @@ static void reduce(benchmark::State& state, uint64_t arch_flags,
       benchmark::Counter::kIsRate);
 }
 
-template <typename Input, typename Output, typename UKernelParams>
+// TODO(b/405244706): remove once all the datatypes and reductions are
+// supported.
+template <typename Input, typename Output, typename UKernelParams,
+          typename UKernelFn>
 static void reduce2(benchmark::State& state, uint64_t arch_flags,
-                    UKernelFn2<Input, Output, UKernelParams> ukernel) {
+                    UKernelFn ukernel) {
   if (!benchmark::utils::CheckArchFlags(state, arch_flags)) {
     return;
   }
@@ -111,19 +104,23 @@ static void reduce2(benchmark::State& state, uint64_t arch_flags,
       benchmark::Counter::kIsRate);
 }
 
-#define XNN_UKERNEL(arch_flags, ukernel, row_tile, batch_tile, vector_tile, \
-                    datatype_in, datatype_out, params_type, init_params)    \
-  BENCHMARK_CAPTURE(reduce2, ukernel, arch_flags, ukernel)                  \
-      ->Apply(benchmark::utils::ReduceDiscontiguousParameters<datatype_in>) \
+#define XNN_UKERNEL(arch_flags, ukernel, row_tile, batch_tile, vector_tile,   \
+                    datatype_in, datatype_out, params_type, init_params)      \
+  XNN_BENCHMARK_CAPTURE(reduce2, ukernel,                                     \
+                        (datatype_in, datatype_out, params_type), arch_flags, \
+                        ukernel)                                              \
+      ->Apply(benchmark::utils::ReduceDiscontiguousParameters<datatype_in>)   \
       ->UseRealTime();
 #include "src/f16-f32acc-rdsum/f16-f32acc-rdsum.inc"
 #include "src/f32-rdsum/f32-rdsum.inc"
 #undef XNN_UKERNEL
 
-#define XNN_UKERNEL(arch_flags, ukernel, row_tile, batch_tile, vector_tile, \
-                    datatype_in, datatype_out, params_type, init_params)    \
-  BENCHMARK_CAPTURE(reduce, ukernel, arch_flags, ukernel)                   \
-      ->Apply(benchmark::utils::ReduceDiscontiguousParameters<datatype_in>) \
+#define XNN_UKERNEL(arch_flags, ukernel, row_tile, batch_tile, vector_tile,   \
+                    datatype_in, datatype_out, params_type, init_params)      \
+  XNN_BENCHMARK_CAPTURE(reduce, ukernel,                                      \
+                        (datatype_in, datatype_out, params_type), arch_flags, \
+                        ukernel)                                              \
+      ->Apply(benchmark::utils::ReduceDiscontiguousParameters<datatype_in>)   \
       ->UseRealTime();
 #include "src/qs8-rdsum/qs8-rdsum-minmax-fp32.inc"
 #include "src/qu8-rdsum/qu8-rdsum.inc"
