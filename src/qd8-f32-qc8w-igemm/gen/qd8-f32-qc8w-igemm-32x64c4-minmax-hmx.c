@@ -1098,12 +1098,17 @@ static void xnn_qd8_f32_qc8w_igemm_minmax_32x64c4__hmx_impl(
 #endif  // __HEXAGON_ARCH__ >= 73
 
 void xnn_qd8_f32_qc8w_igemm_minmax_ukernel_32x64c4__hmx(
-    size_t mr, size_t nc, size_t kc, size_t ks, const int8_t** restrict a,
-    const void* restrict w, float* restrict c, size_t cm_stride,
-    size_t cn_stride, size_t a_offset, const int8_t* zero,
-    const int8_t* zero_data, const struct xnn_f32_minmax_params* restrict params,
+    size_t mr, size_t nc, size_t kc, size_t ks, const void** restrict a_ptr,
+    const void* restrict w, void* restrict c_ptr, size_t cm_stride,
+    size_t cn_stride, size_t a_offset, const void* zero_ptr,
+    const void* zero_data_ptr, const void* restrict params_ptr,
     const struct xnn_qd8_quantization_params* restrict quantization_params)
       XNN_OOB_READS {
+  const int8_t** a = (const int8_t**) a_ptr;
+  float* c = (float*) c_ptr;
+  const int8_t* zero = (const int8_t*) zero_ptr;
+  const int8_t* zero_data = (const int8_t*) zero_data_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 32);
   assert(nc != 0);

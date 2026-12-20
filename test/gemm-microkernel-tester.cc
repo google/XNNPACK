@@ -293,7 +293,8 @@ void GemmMicrokernelTester::Test_QD8F16QC8W(
       a[i] ^= 0x80;
     }
   }
-  igemm(m(), n(), k(), ks() * mr() * sizeof(void*), im2col.data(),
+  igemm(m(), n(), k(), ks() * mr() * sizeof(void*),
+        reinterpret_cast<const void**>(im2col.data()),
         static_cast<const void*>(packed_w.data()), c.data(),
         cm_stride() * sizeof(xnn_float16), nr() * sizeof(xnn_float16),
         a_offset() * sizeof(uint8_t), zero_sentinel, zero_data, &params,
@@ -464,7 +465,8 @@ void GemmMicrokernelTester::Test_QD8F32QC8W(
       a[i] ^= 0x80;
     }
   }
-  igemm(m(), n(), k(), ks() * mr() * sizeof(void*), im2col.data(),
+  igemm(m(), n(), k(), ks() * mr() * sizeof(void*),
+        reinterpret_cast<const void**>(im2col.data()),
         static_cast<const void*>(packed_w.data()), c.data(),
         cm_stride() * sizeof(float), nr() * sizeof(float),
         a_offset() * sizeof(uint8_t), zero_sentinel, zero_data, &params,
@@ -687,10 +689,10 @@ void GemmMicrokernelTester::Test_QU8(
 
   const uint8_t* zero_pointer = (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
-  igemm(m(), n(), k(), ks() * mr() * sizeof(void*), im2col.data(),
-        packed_w.data(), c.data(), cm_stride() * sizeof(uint8_t),
-        nr() * sizeof(uint8_t), a_offset() * sizeof(uint8_t), zero_pointer,
-        &quantization_params);
+  igemm(m(), n(), k(), ks() * mr() * sizeof(void*),
+        reinterpret_cast<const void**>(im2col.data()), packed_w.data(),
+        c.data(), cm_stride() * sizeof(uint8_t), nr() * sizeof(uint8_t),
+        a_offset() * sizeof(uint8_t), zero_pointer, &quantization_params);
 
   for (size_t m_index = 0; m_index < m(); m_index++) {
     for (size_t n_index = 0; n_index < n(); n_index++) {
@@ -1313,10 +1315,10 @@ void GemmMicrokernelTester::Test_QS8QC8W(
 
   const int8_t* zero_pointer = (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
-  igemm(m(), n(), k(), ks() * mr() * sizeof(void*), im2col.data(),
-        packed_w.data(), c.data(), cm_stride() * sizeof(int8_t),
-        nr() * sizeof(int8_t), a_offset() * sizeof(uint8_t), zero_pointer,
-        &minmax_params);
+  igemm(m(), n(), k(), ks() * mr() * sizeof(void*),
+        reinterpret_cast<const void**>(im2col.data()), packed_w.data(),
+        c.data(), cm_stride() * sizeof(int8_t), nr() * sizeof(int8_t),
+        a_offset() * sizeof(uint8_t), zero_pointer, &minmax_params);
 
   for (size_t m_index = 0; m_index < m(); m_index++) {
     for (size_t n_index = 0; n_index < n(); n_index++) {
@@ -4683,10 +4685,10 @@ void GemmMicrokernelTester::Test_QS8(
 
   const int8_t* zero_pointer = (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
-  igemm(m(), n(), k(), ks() * mr() * sizeof(void*), im2col.data(),
-        packed_w.data(), c.data(), cm_stride() * sizeof(int8_t),
-        nr() * sizeof(int8_t), a_offset() * sizeof(uint8_t), zero_pointer,
-        &quantization_params);
+  igemm(m(), n(), k(), ks() * mr() * sizeof(void*),
+        reinterpret_cast<const void**>(im2col.data()), packed_w.data(),
+        c.data(), cm_stride() * sizeof(int8_t), nr() * sizeof(int8_t),
+        a_offset() * sizeof(uint8_t), zero_pointer, &quantization_params);
 
   for (size_t m_index = 0; m_index < m(); m_index++) {
     for (size_t n_index = 0; n_index < n(); n_index++) {
@@ -4874,11 +4876,11 @@ void GemmMicrokernelTester::Test_BF16F32(
   const xnn_bfloat16* zero_pointer =
       (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
-  igemm_minmax(
-      m(), n(), k() * sizeof(xnn_bfloat16), ks() * mr() * sizeof(void*),
-      reinterpret_cast<const xnn_bfloat16**>(im2col.data()), packed_w.data(),
-      c.data(), cm_stride() * sizeof(float), nr() * sizeof(float),
-      a_offset() * sizeof(xnn_bfloat16), zero_pointer, &params);
+  igemm_minmax(m(), n(), k() * sizeof(xnn_bfloat16),
+               ks() * mr() * sizeof(void*),
+               reinterpret_cast<const void**>(im2col.data()), packed_w.data(),
+               c.data(), cm_stride() * sizeof(float), nr() * sizeof(float),
+               a_offset() * sizeof(xnn_bfloat16), zero_pointer, &params);
 
   // The products are exact in fp32, so the error comes from the accumulation
   // order and the non-IEEE rounding of bf16 dot-product instructions.
@@ -5127,8 +5129,8 @@ void GemmMicrokernelTester::Test_F16(
       (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
   igemm_minmax(m(), n(), k() * sizeof(xnn_float16), ks() * mr() * sizeof(void*),
-               reinterpret_cast<const xnn_float16**>(im2col.data()),
-               packed_w.data(), c.data(), cm_stride() * sizeof(xnn_float16),
+               reinterpret_cast<const void**>(im2col.data()), packed_w.data(),
+               c.data(), cm_stride() * sizeof(xnn_float16),
                nr() * sizeof(xnn_float16), a_offset() * sizeof(xnn_float16),
                zero_pointer, &params);
 
@@ -5734,9 +5736,9 @@ void GemmMicrokernelTester::Test_F32(xnn_f32_igemm_ukernel_fn igemm,
   const float* zero_pointer = (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
   igemm(m(), n(), k() * sizeof(float), ks() * mr() * sizeof(void*),
-        im2col.data(), packed_w.data(), c.data(), cm_stride() * sizeof(float),
-        nr() * sizeof(float), a_offset() * sizeof(float), zero_pointer,
-        nullptr);
+        reinterpret_cast<const void**>(im2col.data()), packed_w.data(),
+        c.data(), cm_stride() * sizeof(float), nr() * sizeof(float),
+        a_offset() * sizeof(float), zero_pointer, nullptr);
 
   for (size_t i = 0; i < m(); i++) {
     for (size_t j = 0; j < n(); j++) {
@@ -5837,8 +5839,8 @@ void GemmMicrokernelTester::Test_F32(
   const float* zero_pointer = (zero_index() != SIZE_MAX) ? a.data() : nullptr;
 
   igemm_minmax(m(), n(), k() * sizeof(float), ks() * mr() * sizeof(void*),
-               im2col.data(), packed_w.data(), c.data(),
-               cm_stride() * sizeof(float), nr() * sizeof(float),
+               reinterpret_cast<const void**>(im2col.data()), packed_w.data(),
+               c.data(), cm_stride() * sizeof(float), nr() * sizeof(float),
                a_offset() * sizeof(float), zero_pointer, &params);
 
   for (size_t i = 0; i < m(); i++) {

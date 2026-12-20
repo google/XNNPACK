@@ -19,15 +19,20 @@ void xnn_f16_igemm_minmax_ukernel_8x8__wasmrelaxedsimd_splat(
     size_t nc,
     size_t kc,
     size_t ks,
-    const xnn_float16** restrict a,
-    const xnn_float16* restrict w,
-    xnn_float16* restrict c,
+    const void** restrict a_ptr,
+    const void* restrict w_ptr,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     size_t a_offset,
-    const xnn_float16* zero,
-    const struct xnn_f16_minmax_params* restrict params)
+    const void* zero_ptr,
+    const void* restrict params_ptr)
 {
+  const xnn_float16** a = (const xnn_float16**) a_ptr;
+  const xnn_float16* w = (const xnn_float16*) w_ptr;
+  xnn_float16* c = (xnn_float16*) c_ptr;
+  const xnn_float16* zero = (const xnn_float16*) zero_ptr;
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 8);
   assert(nc != 0);

@@ -27,17 +27,22 @@ void xnn_qd8_f32_qc8w_igemm_minmax_ukernel_16x32c4__ace(
     size_t nc,
     size_t kc,
     size_t ks,
-    const int8_t** restrict a,
+    const void** restrict a_ptr,
     const void* restrict w,
-    float* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     size_t a_offset,
-    const int8_t* zero,
-    const int8_t* zero_data,
-    const struct xnn_f32_minmax_params* restrict params,
+    const void* zero_ptr,
+    const void* zero_data_ptr,
+    const void* restrict params_ptr,
     const struct xnn_qd8_quantization_params* restrict quantization_params)
 {
+  const int8_t** a = (const int8_t**) a_ptr;
+  float* c = (float*) c_ptr;
+  const int8_t* zero = (const int8_t*) zero_ptr;
+  const int8_t* zero_data = (const int8_t*) zero_data_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 16);
   assert(nc != 0);

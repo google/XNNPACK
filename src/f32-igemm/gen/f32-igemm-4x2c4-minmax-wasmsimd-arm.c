@@ -20,15 +20,21 @@ void xnn_f32_igemm_minmax_ukernel_4x2c4__wasmsimd_arm(
     size_t nc,
     size_t kc,
     size_t ks,
-    const float** restrict a,
-    const float* restrict w,
-    float* restrict c,
+    const void** restrict a_ptr,
+    const void* restrict w_ptr,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     size_t a_offset,
-    const float* zero,
-    const struct xnn_f32_minmax_params* restrict params) XNN_OOB_READS
+    const void* zero_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const float** a = (const float**) a_ptr;
+  const float* w = (const float*) w_ptr;
+  float* c = (float*) c_ptr;
+  const float* zero = (const float*) zero_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
+  (void) params;
   assert(mr != 0);
   assert(mr <= 4);
   assert(nc != 0);

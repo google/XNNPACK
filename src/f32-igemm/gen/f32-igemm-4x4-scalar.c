@@ -23,15 +23,21 @@ void xnn_f32_igemm_ukernel_4x4__scalar(
     size_t nc,
     size_t kc,
     size_t ks,
-    const float** restrict a,
-    const float* restrict w,
-    float* restrict c,
+    const void** restrict a_ptr,
+    const void* restrict w_ptr,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     size_t a_offset,
-    const float* zero,
-    const struct xnn_f32_default_params* restrict params)
+    const void* zero_ptr,
+    const void* restrict params_ptr)
 {
+  const float** a = (const float**) a_ptr;
+  const float* w = (const float*) w_ptr;
+  float* c = (float*) c_ptr;
+  const float* zero = (const float*) zero_ptr;
+  const struct xnn_f32_default_params* params = (const struct xnn_f32_default_params*) params_ptr;
+  (void) params;
   assert(mr != 0);
   assert(mr <= 4);
   assert(nc != 0);

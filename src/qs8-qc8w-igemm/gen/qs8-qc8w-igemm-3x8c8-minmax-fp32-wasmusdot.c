@@ -21,15 +21,19 @@ void xnn_qs8_qc8w_igemm_minmax_fp32_ukernel_3x8c8__wasmusdot(
     size_t nc,
     size_t kc,
     size_t ks,
-    const int8_t** restrict a,
+    const void** restrict a_ptr,
     const void* restrict w,
-    int8_t* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     size_t a_offset,
-    const int8_t* zero,
-    const union xnn_qs8_qc8w_conv_minmax_params* restrict params) XNN_OOB_READS
+    const void* zero_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const int8_t** a = (const int8_t**) a_ptr;
+  int8_t* c = (int8_t*) c_ptr;
+  const int8_t* zero = (const int8_t*) zero_ptr;
+  const union xnn_qs8_qc8w_conv_minmax_params* params = (const union xnn_qs8_qc8w_conv_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 3);
   assert(nc != 0);

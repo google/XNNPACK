@@ -27,17 +27,22 @@ void xnn_qd8_f16_qc8w_igemm_minmax_ukernel_5x8c8__avxvnni_prfm(
     size_t nc,
     size_t kc,
     size_t ks,
-    const int8_t** restrict a,
+    const void** restrict a_ptr,
     const void* restrict w,
-    xnn_float16* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     size_t a_offset,
-    const int8_t* zero,
-    const int8_t* zero_data,
-    const struct xnn_f16_minmax_params* restrict params,
+    const void* zero_ptr,
+    const void* zero_data_ptr,
+    const void* restrict params_ptr,
     const struct xnn_qd8_quantization_params* restrict quantization_params) XNN_OOB_READS
 {
+  const int8_t** a = (const int8_t**) a_ptr;
+  xnn_float16* c = (xnn_float16*) c_ptr;
+  const int8_t* zero = (const int8_t*) zero_ptr;
+  const int8_t* zero_data = (const int8_t*) zero_data_ptr;
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 5);
   assert(nc != 0);
