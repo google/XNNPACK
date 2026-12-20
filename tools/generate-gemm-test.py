@@ -148,22 +148,23 @@ GEMM_BENCH_CODE = """\
 $if CPP_CHECK:
   #if ${CPP_CHECK}
 static void ${UKERNEL_NAME}(benchmark::State& state) {
-  ${BENCHMARK_FUN}(state,
-    ${GEMM},
-    $if INIT_PARAMS is not None:
-      ${INIT_PARAMS},
-    $if PACK_FN is not None:
-      ${PACK_FN},
-    $if PACKED_STRIDE_FN is not None:
-      ${PACKED_STRIDE_FN},
-    $if PACK_LH_OFFSET_FN is not None:
-      ${PACK_LH_FN},
-      ${PACK_LH_SIZE_FN},
-      ${PACK_LH_OFFSET_FN},
-    /*mr=*/${MR}, /*nr=*/${NR}${NR_SCALE}, /*kr=*/${KR}, /*sr=*/${SR},
-    $if PACKED_LHS:
-      /*mr_packed=*/${MR_PACKED},
-    /*arch_flags=*/${ARCH_FLAGS});
+  ${BENCHMARK_FUN}(
+      state,
+      ${GEMM},
+      $if INIT_PARAMS is not None:
+        ${INIT_PARAMS},
+      $if PACK_FN is not None:
+        ${PACK_FN},
+      $if PACKED_STRIDE_FN is not None:
+        ${PACKED_STRIDE_FN},
+      $if PACK_LH_OFFSET_FN is not None:
+        ${PACK_LH_FN},
+        ${PACK_LH_SIZE_FN},
+        ${PACK_LH_OFFSET_FN},
+      /*mr=*/${MR}, /*nr=*/${NR}${NR_SCALE}, /*kr=*/${KR}, /*sr=*/${SR},
+      $if PACKED_LHS:
+        /*mr_packed=*/${MR_PACKED},
+      /*arch_flags=*/${ARCH_FLAGS});
 }\n
 ${BENCHMARK_MACRO}(${UKERNEL_NAME})
 $if CPP_CHECK:
@@ -886,7 +887,8 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/${"true" if UNSIGNED_INPUTS else "false"},
         /*planes=*/${PLANES},
         [](GemmMicrokernelTester& tester) {
-          tester.${TEST_FUN}(${",\\n                      ".join(TEST_ARGS)});
+          tester.${TEST_FUN}(
+              ${",\\n              ".join(TEST_ARGS)});
         },
         ${ARCH_FLAGS})),
     [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
