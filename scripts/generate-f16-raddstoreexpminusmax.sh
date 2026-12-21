@@ -60,5 +60,8 @@ tools/xngen src/f16-f32acc-raddstoreexpminusmax/rr1-p2.c.in -D ARCH=f16c -D BATC
 tools/xngen src/f16-f32acc-raddstoreexpminusmax/rr1-p2.c.in -D ARCH=avx512f -D BATCH_TILE=16 -D ACCUMULATORS=1 -o src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-avx512f-rr1-p2-u16.c &
 tools/xngen src/f16-f32acc-raddstoreexpminusmax/rr1-p2.c.in -D ARCH=avx512f -D BATCH_TILE=32 -D ACCUMULATORS=2 -o src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-avx512f-rr1-p2-u32-acc2.c &
 tools/xngen src/f16-f32acc-raddstoreexpminusmax/rr1-p2.c.in -D ARCH=avx512f -D BATCH_TILE=64 -D ACCUMULATORS=4 -o src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-avx512f-rr1-p2-u64-acc4.c &
+tools/xngen src/f16-f32acc-raddstoreexpminusmax/rr1-p2.c.in -D ARCH=hvx -D BATCH_TILE=32 -D ACCUMULATORS=1 -o src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-hvx-rr1-p2-u32.c &
+tools/xngen src/f16-f32acc-raddstoreexpminusmax/rr1-p2.c.in -D ARCH=hvx -D BATCH_TILE=64 -D ACCUMULATORS=2 -o src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-hvx-rr1-p2-u64-acc2.c &
+tools/xngen src/f16-f32acc-raddstoreexpminusmax/rr1-p2.c.in -D ARCH=hvx -D BATCH_TILE=128 -D ACCUMULATORS=4 -o src/f16-f32acc-raddstoreexpminusmax/gen/f16-f32acc-raddstoreexpminusmax-hvx-rr1-p2-u128-acc4.c &
 
 wait

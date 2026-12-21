@@ -8,6 +8,7 @@ $  "scalar": 1,
 $  "wasmrelaxedsimd": 4,
 $  "f16c": 8,
 $  "avx512f": 16,
+$  "hvx": 32,
 $}[ARCH]
 $assert BATCH_TILE >= SIMD_SIZE
 $assert BATCH_TILE % SIMD_SIZE == 0
@@ -29,7 +30,7 @@ $if ARCH == "wasmrelaxedsimd":
   // Avoid -Wmacro-redefined: the FP16 header defines its own FMA capability.
   #undef XNN_SIMD_HAS_NATIVE_FMA
   #include "src/xnnpack/simd/f16-wasmrelaxedsimd.h"
-$elif ARCH not in ("f16c", "avx512f"):
+$elif ARCH not in ("f16c", "avx512f", "hvx"):
   #include "src/xnnpack/simd/f16-scalar.h"
 
 
@@ -48,7 +49,7 @@ static XNN_INLINE void store_f32_f16(
     xnn_float16* output, xnn_simd_f32_t value)
 {
   const xnn_simd_f16_t rounded = xnn_cvt_f16_f32(value);
-  $if ARCH == "wasmrelaxedsimd":
+  $if ARCH in ("wasmrelaxedsimd", "hvx"):
     xnn_store_tail_f16(output, rounded, xnn_simd_size_f32);
   $else:
     xnn_storeu_f16(output, rounded);
@@ -66,19 +67,49 @@ static XNN_INLINE xnn_simd_f32_t expminusmax_f32(
     xnn_simd_f32_t vx, xnn_simd_f32_t vmax)
 {
   XNN_SIMD_CONST_F32(vlog2e, 0x1.715476p+0f);
-  XNN_SIMD_CONST_F32(vmagic_bias, 0x1.8000FEp23f);
+  $if ARCH != "hvx":
+    XNN_SIMD_CONST_F32(vmagic_bias, 0x1.8000FEp23f);
   XNN_SIMD_CONST_F32(vminus_ln2, -0x1.62E43p-1f);
   XNN_SIMD_CONST_F32(vc2, 0x1.FF3A32p-2f);
   XNN_SIMD_CONST_F32(vc1, 0x1.039E10p+0f);
-  XNN_SIMD_CONST_F32(vdenorm_cutoff, -0x1.368000p+3f);
+  $if ARCH == "hvx":
+    #if __HVX_ARCH__ >= 81
+      XNN_SIMD_CONST_F32(vdenorm_cutoff, -0x1.368000p+3f);
+    #else
+      // Halfway between 0xC8DA (-9.703125) and 0xC8DB (-9.7109375) so 1-ULP
+      // Vqf32 rounding on HVX < v79 does not zero out 0xC8DA.
+      XNN_SIMD_CONST_F32(vdenorm_cutoff, -0x1.369000p+3f);
+    #endif
+  $else:
+    XNN_SIMD_CONST_F32(vdenorm_cutoff, -0x1.368000p+3f);
 
   vx = xnn_sub_f32(vx, vmax);
   const xnn_simd_f32_t vclamped = xnn_max_f32(vx, vdenorm_cutoff);
   const xnn_simd_f32_t vmask = xnn_cmpeq_f32(vclamped, vx);
   vx = vclamped;
-  xnn_simd_f32_t vn = xnn_fmadd_f32(vx, vlog2e, vmagic_bias);
-  const xnn_simd_f32_t vs = xnn_sll_f32(vn, 23);
-  vn = xnn_sub_f32(vn, vmagic_bias);
+  $if ARCH == "hvx":
+    #if __HVX_ARCH__ >= 81
+      XNN_SIMD_CONST_F32(vmagic_bias, 0x1.8000FEp23f);
+      xnn_simd_f32_t vn = xnn_fmadd_f32(vx, vlog2e, vmagic_bias);
+      const xnn_simd_f32_t vs = xnn_sll_f32(vn, 23);
+      vn = xnn_sub_f32(vn, vmagic_bias);
+    #else
+      // On HVX < v81, Vqf32 addition with vmagic_bias does not round to
+      // nearest-even; use exact float<->int32 conversion for range reduction.
+      const xnn_simd_f32_t vz = xnn_mul_f32(vx, vlog2e);
+      XNN_SIMD_CONST_F32(vhalf, 0.5f);
+      XNN_SIMD_CONST_F32(vminus_half, -0.5f);
+      const HVX_VectorPred q_neg = Q6_Q_vcmp_gt_VwVw(Q6_V_vzero(), vz);
+      const xnn_simd_f32_t vbias = Q6_V_vmux_QVV(q_neg, vminus_half, vhalf);
+      const HVX_Vector vn_int = Q6_Vw_equals_Vsf(xnn_add_f32(vz, vbias));
+      const xnn_simd_f32_t vs =
+          Q6_Vw_vasl_VwR(Q6_Vw_vadd_VwVw(vn_int, Q6_V_vsplat_R(127)), 23);
+      const xnn_simd_f32_t vn = Q6_Vsf_equals_Vw(vn_int);
+    #endif
+  $else:
+    xnn_simd_f32_t vn = xnn_fmadd_f32(vx, vlog2e, vmagic_bias);
+    const xnn_simd_f32_t vs = xnn_sll_f32(vn, 23);
+    vn = xnn_sub_f32(vn, vmagic_bias);
 
   xnn_simd_f32_t vt = xnn_fmadd_f32(vn, vminus_ln2, vx);
   const xnn_simd_f32_t vp = xnn_fmadd_f32(vc2, vt, vc1);
@@ -93,7 +124,7 @@ void xnn_f16_f32acc_raddstoreexpminusmax_ukernel__${ARCH}_rr1_p2_u${BATCH_TILE}$
     const void* max_ptr,
     void* output_ptr,
     float* sum,
-    const void* params)
+    const void* params)${" XNN_OOB_READS" if ARCH == "hvx" else ""}
 {
   const xnn_float16* input = (const xnn_float16*) input_ptr;
   const xnn_float16* max = (const xnn_float16*) max_ptr;
@@ -108,7 +139,41 @@ void xnn_f16_f32acc_raddstoreexpminusmax_ukernel__${ARCH}_rr1_p2_u${BATCH_TILE}$
   const xnn_simd_f32_t vmax = xnn_set1_f32(xnn_float16_to_float(*max));
   $for ACC in range(ACCUMULATORS):
     xnn_simd_f32_t vacc${ACC} = xnn_zero_f32();
-  $if SIMD_TILE > 1:
+  $if ARCH == "hvx" and SIMD_TILE >= 2:
+    $HVX_TILE = SIMD_TILE // 2
+    for (; batch >= ${BATCH_TILE} * sizeof(xnn_float16);
+         batch -= ${BATCH_TILE} * sizeof(xnn_float16)) {
+      $for N in range(HVX_TILE):
+        const HVX_VectorPair vw${N} =
+            xnn_cvt_w_f32_f16(xnn_loadu_f16(input + ${N * 64}));
+      input += ${BATCH_TILE};
+      $for N in range(HVX_TILE):
+        const xnn_simd_f32_t vf${2 * N} =
+            expminusmax_f32(Q6_V_lo_W(vw${N}), vmax);
+        const xnn_simd_f32_t vf${2 * N + 1} =
+            expminusmax_f32(Q6_V_hi_W(vw${N}), vmax);
+        xnn_storeu_f16(output + ${N * 64},
+                       xnn_cvt_f16_f32_f32(vf${2 * N}, vf${2 * N + 1}));
+        vacc${(2 * N) % ACCUMULATORS} =
+            xnn_add_f32(vacc${(2 * N) % ACCUMULATORS}, vf${2 * N});
+        vacc${(2 * N + 1) % ACCUMULATORS} =
+            xnn_add_f32(vacc${(2 * N + 1) % ACCUMULATORS}, vf${2 * N + 1});
+      output += ${BATCH_TILE};
+    }
+
+    $if HVX_TILE > 1:
+      if (batch >= 64 * sizeof(xnn_float16)) {
+        const HVX_VectorPair vw = xnn_cvt_w_f32_f16(xnn_loadu_f16(input));
+        input += 64;
+        const xnn_simd_f32_t vf0 = expminusmax_f32(Q6_V_lo_W(vw), vmax);
+        const xnn_simd_f32_t vf1 = expminusmax_f32(Q6_V_hi_W(vw), vmax);
+        xnn_storeu_f16(output, xnn_cvt_f16_f32_f32(vf0, vf1));
+        output += 64;
+        vacc0 = xnn_add_f32(vacc0, vf0);
+        vacc${1 % ACCUMULATORS} = xnn_add_f32(vacc${1 % ACCUMULATORS}, vf1);
+        batch -= 64 * sizeof(xnn_float16);
+      }
+  $elif SIMD_TILE > 1:
     for (; batch >= ${BATCH_TILE} * sizeof(xnn_float16);
          batch -= ${BATCH_TILE} * sizeof(xnn_float16)) {
       $for VECTOR in range(SIMD_TILE):
@@ -135,6 +200,15 @@ void xnn_f16_f32acc_raddstoreexpminusmax_ukernel__${ARCH}_rr1_p2_u${BATCH_TILE}$
       $if ACC + (1 << STEP) < ACCUMULATORS:
         vacc${ACC} = xnn_add_f32(vacc${ACC}, vacc${ACC + (1 << STEP)});
   float vsum = xnn_reduce_add_f32(vacc0);
+  $if ARCH == "hvx":
+    #if __HVX_ARCH__ < 81
+      // On HVX < v81, Vqf32 horizontal reduction of all-zero lanes can yield
+      // a tiny float32 subnormal; flush subnormals since every non-zero
+      // exp(x - max) above vdenorm_cutoff is >= 6e-5.
+      if (vsum < 0x1.0p-126f) {
+        vsum = 0.0f;
+      }
+    #endif
   $if SIMD_SIZE > 1:
     if XNN_UNLIKELY(batch != 0) {
       const size_t num_elements = batch / sizeof(xnn_float16);

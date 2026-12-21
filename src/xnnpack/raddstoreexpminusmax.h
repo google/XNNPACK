@@ -107,6 +107,12 @@ DECLARE_F16_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(
     xnn_f16_f32acc_raddstoreexpminusmax_ukernel__avx512f_rr1_p2_u32_acc2)
 DECLARE_F16_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(
     xnn_f16_f32acc_raddstoreexpminusmax_ukernel__avx512f_rr1_p2_u64_acc4)
+DECLARE_F16_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(
+    xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u32)
+DECLARE_F16_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(
+    xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u64_acc2)
+DECLARE_F16_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(
+    xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u128_acc4)
 
 #define DECLARE_F32_RADDSTOREEXPMINUSMAX_UKERNEL_FUNCTION(fn_name)             \
   XNN_INTERNAL void fn_name(size_t n, const void* input, const void* max,      \

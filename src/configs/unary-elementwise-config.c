@@ -776,6 +776,13 @@ static void init_f16_hswish_config(void) {
   #elif XNN_ARCH_WASMRELAXEDSIMD
     f16_hswish_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vhswish_ukernel__wasmrelaxedsimd_u8);
     f16_hswish_config.element_tile = 8;
+  #elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    if (hardware_config->arch_flags & xnn_arch_hvx) {
+      f16_hswish_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vhswish_ukernel__hvx_u128);
+      f16_hswish_config.element_tile = 128;
+    }
   #endif
   if (f16_hswish_config.ukernel == NULL) {
     f16_hswish_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vhswish_ukernel__scalar_u1);

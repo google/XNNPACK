@@ -59,3 +59,8 @@
 - name: xnn_f16_f32acc_raddstoreexpminusmax_ukernel__wasmrelaxedsimd_rr1_p2_u4
 - name: xnn_f16_f32acc_raddstoreexpminusmax_ukernel__wasmrelaxedsimd_rr1_p2_u8_acc2
 - name: xnn_f16_f32acc_raddstoreexpminusmax_ukernel__wasmrelaxedsimd_rr1_p2_u16_acc4
+
+# Hexagon HVX with FP32 accumulation
+- name: xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u32
+- name: xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u64_acc2
+- name: xnn_f16_f32acc_raddstoreexpminusmax_ukernel__hvx_rr1_p2_u128_acc4

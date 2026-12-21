@@ -23,4 +23,9 @@ tools/xngen src/f16-vhswish/rvv.c.in -D LMUL=8 -o src/f16-vhswish/gen/f16-vhswis
 tools/xngen src/f16-vhswish/simd.c.in -D ARCH=wasmrelaxedsimdfp16 -o src/f16-vhswish/gen/f16-vhswish-wasmrelaxedsimdfp16-u8.c &
 tools/xngen src/f16-vhswish/f16-f32acc.c.in -D ARCH=wasmrelaxedsimd -D BATCH_TILE=8 -o src/f16-vhswish/gen/f16-f32acc-vhswish-wasmrelaxedsimd-u8.c &
 
+################################## Hexagon HVX ################################
+tools/xngen src/f16-vhswish/f16-f32acc.c.in -D ARCH=hvx -D BATCH_TILE=32  -o src/f16-vhswish/gen/f16-f32acc-vhswish-hvx-u32.c &
+tools/xngen src/f16-vhswish/f16-f32acc.c.in -D ARCH=hvx -D BATCH_TILE=64  -o src/f16-vhswish/gen/f16-f32acc-vhswish-hvx-u64.c &
+tools/xngen src/f16-vhswish/f16-f32acc.c.in -D ARCH=hvx -D BATCH_TILE=128 -o src/f16-vhswish/gen/f16-f32acc-vhswish-hvx-u128.c &
+
 wait
