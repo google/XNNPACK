@@ -288,7 +288,9 @@ xnnpack_unit_test(
     tags = ["no_ynnpack"],
     deps = SUBGRAPH_TEST_DEPS + [
         "//:internal",
+        "//:operator_h",
         "//:subgraph",
+        "//src/configs:config_h",
     ],
 )
 
