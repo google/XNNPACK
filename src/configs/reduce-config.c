@@ -750,8 +750,15 @@ static void init_f16_f32acc_rsum2_config_impl(struct xnn_reduce_config* config, 
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
+    #if XNN_ENABLE_AVX10_2 && XNN_ARCH_X86_64
+      if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx10_2)) {
+        // Skip under consistent arithmetic because u128_acc4 differs from
+        // f16c_u24_acc3's reduction stride and tail order.
+        config->ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__avx10_2_u128_acc4);
+      }
+    #endif
     #if XNN_ENABLE_AVX512SKX
-      if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx512skx)) {
+      if (config->ukernel == NULL && !consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx512skx)) {
         // Skip under consistent arithmetic because u32_acc2 differs from
         // f16c_u24_acc3's reduction stride and tail order.
         config->ukernel = XNN_INIT_REDUCE_UKERNEL(xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32_acc2);
