@@ -20,14 +20,17 @@
 
 void xnn_f32_f16_vcvt_ukernel__hvx_u64(
     size_t batch,
-    const float* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const void* params) XNN_OOB_READS
 {
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const float* input = (const float*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
 
   for (; batch >= 64 * sizeof(float); batch -= 64 * sizeof(float)) {
     const xnn_simd_f32_t vx0 = xnn_loadu_f32(input + 0);

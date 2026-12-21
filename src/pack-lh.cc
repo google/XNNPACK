@@ -161,8 +161,7 @@ static XNN_NO_SANITIZE_FUNCTION void pack_lh_fx_qd(
       convert_params.scalar.scale = scale;
       convert_params.scalar.output_zero_point =
           quantization_params[row_id].zero_point;
-      convert_ukernel(k_scaled, lhs, packed_weights,
-                      (union xnn_unary_uparams*)&convert_params);
+      convert_ukernel(k_scaled, lhs, packed_weights, &convert_params);
 
       if (row_sum) {
         // Compute and store the row sum of the quantized output.

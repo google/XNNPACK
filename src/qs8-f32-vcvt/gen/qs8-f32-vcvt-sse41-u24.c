@@ -22,10 +22,13 @@
 
 void xnn_qs8_f32_vcvt_ukernel__sse41_u24(
     size_t batch,
-    const int8_t* input,
-    float* output,
-    const struct xnn_qs8_f32_cvt_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const int8_t* input = (const int8_t*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_qs8_f32_cvt_params* params = (const struct xnn_qs8_f32_cvt_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(int8_t) == 0);
   assert(input != NULL);
