@@ -131,6 +131,7 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_12x16c8__avx512skx_madd(
   const __m512 voutput_min = _mm512_cvtph_ps(_mm256_set1_epi16(*(const uint16_t*) &params->scalar.min));
   const __m512 voutput_max = _mm512_cvtph_ps(_mm256_set1_epi16(*(const uint16_t*) &params->scalar.max));
   const __m512i vmask = _mm512_set1_epi8(0x03);
+  const __m512i vminus_one = _mm512_set1_epi16(-1);
   do {
     const __m512i vksum0123456789ABCDEF = _mm512_load_epi32(w);
     __m512i vsum0x0123456789ABCDEF = _mm512_mullo_epi32(vksum0123456789ABCDEF, vinput_zero_point0);
@@ -180,172 +181,290 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_12x16c8__avx512skx_madd(
 
       const __m512i vb01234567x0 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmask);
       const __m512i vb89ABCDEFx0 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmask);
-      const __m512i va0x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a0));
-      vacc0x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc0x01234567, vb01234567x0, va0x0);
-      vacc0x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc0x89ABCDEF, vb89ABCDEFx0, va0x0);
-      const __m512i va1x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a1));
-      vacc1x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc1x01234567, vb01234567x0, va1x0);
-      vacc1x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc1x89ABCDEF, vb89ABCDEFx0, va1x0);
-      const __m512i va2x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a2));
-      vacc2x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc2x01234567, vb01234567x0, va2x0);
-      vacc2x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc2x89ABCDEF, vb89ABCDEFx0, va2x0);
-      const __m512i va3x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a3));
-      vacc3x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc3x01234567, vb01234567x0, va3x0);
-      vacc3x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc3x89ABCDEF, vb89ABCDEFx0, va3x0);
-      const __m512i va4x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a4));
-      vacc4x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc4x01234567, vb01234567x0, va4x0);
-      vacc4x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc4x89ABCDEF, vb89ABCDEFx0, va4x0);
-      const __m512i va5x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a5));
-      vacc5x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc5x01234567, vb01234567x0, va5x0);
-      vacc5x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc5x89ABCDEF, vb89ABCDEFx0, va5x0);
-      const __m512i va6x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a6));
-      vacc6x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc6x01234567, vb01234567x0, va6x0);
-      vacc6x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc6x89ABCDEF, vb89ABCDEFx0, va6x0);
-      const __m512i va7x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a7));
-      vacc7x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc7x01234567, vb01234567x0, va7x0);
-      vacc7x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc7x89ABCDEF, vb89ABCDEFx0, va7x0);
-      const __m512i va8x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a8));
-      vacc8x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc8x01234567, vb01234567x0, va8x0);
-      vacc8x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc8x89ABCDEF, vb89ABCDEFx0, va8x0);
-      const __m512i va9x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a9));
-      vacc9x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc9x01234567, vb01234567x0, va9x0);
-      vacc9x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc9x89ABCDEF, vb89ABCDEFx0, va9x0);
-      const __m512i va10x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a10));
-      vacc10x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc10x01234567, vb01234567x0, va10x0);
-      vacc10x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc10x89ABCDEF, vb89ABCDEFx0, va10x0);
-      const __m512i va11x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a11));
-      vacc11x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc11x01234567, vb01234567x0, va11x0);
-      vacc11x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc11x89ABCDEF, vb89ABCDEFx0, va11x0);
-
       const __m512i vb01234567x1 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 2), vmask);
       const __m512i vb89ABCDEFx1 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 2), vmask);
-      const __m512i va0x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a0 + 8));
-      vacc0x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc0x01234567, vb01234567x1, va0x1);
-      vacc0x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc0x89ABCDEF, vb89ABCDEFx1, va0x1);
-      const __m512i va1x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a1 + 8));
-      vacc1x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc1x01234567, vb01234567x1, va1x1);
-      vacc1x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc1x89ABCDEF, vb89ABCDEFx1, va1x1);
-      const __m512i va2x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a2 + 8));
-      vacc2x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc2x01234567, vb01234567x1, va2x1);
-      vacc2x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc2x89ABCDEF, vb89ABCDEFx1, va2x1);
-      const __m512i va3x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a3 + 8));
-      vacc3x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc3x01234567, vb01234567x1, va3x1);
-      vacc3x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc3x89ABCDEF, vb89ABCDEFx1, va3x1);
-      const __m512i va4x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a4 + 8));
-      vacc4x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc4x01234567, vb01234567x1, va4x1);
-      vacc4x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc4x89ABCDEF, vb89ABCDEFx1, va4x1);
-      const __m512i va5x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a5 + 8));
-      vacc5x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc5x01234567, vb01234567x1, va5x1);
-      vacc5x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc5x89ABCDEF, vb89ABCDEFx1, va5x1);
-      const __m512i va6x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a6 + 8));
-      vacc6x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc6x01234567, vb01234567x1, va6x1);
-      vacc6x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc6x89ABCDEF, vb89ABCDEFx1, va6x1);
-      const __m512i va7x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a7 + 8));
-      vacc7x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc7x01234567, vb01234567x1, va7x1);
-      vacc7x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc7x89ABCDEF, vb89ABCDEFx1, va7x1);
-      const __m512i va8x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a8 + 8));
-      vacc8x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc8x01234567, vb01234567x1, va8x1);
-      vacc8x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc8x89ABCDEF, vb89ABCDEFx1, va8x1);
-      const __m512i va9x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a9 + 8));
-      vacc9x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc9x01234567, vb01234567x1, va9x1);
-      vacc9x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc9x89ABCDEF, vb89ABCDEFx1, va9x1);
-      const __m512i va10x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a10 + 8));
-      vacc10x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc10x01234567, vb01234567x1, va10x1);
-      vacc10x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc10x89ABCDEF, vb89ABCDEFx1, va10x1);
-      const __m512i va11x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a11 + 8));
-      vacc11x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc11x01234567, vb01234567x1, va11x1);
-      vacc11x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc11x89ABCDEF, vb89ABCDEFx1, va11x1);
-
-
       const __m512i vb01234567x2 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 4), vmask);
       const __m512i vb89ABCDEFx2 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4), vmask);
-      const __m512i va0x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a0 + 16));
-      vacc0x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc0x01234567, vb01234567x2, va0x2);
-      vacc0x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc0x89ABCDEF, vb89ABCDEFx2, va0x2);
-      const __m512i va1x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a1 + 16));
-      vacc1x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc1x01234567, vb01234567x2, va1x2);
-      vacc1x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc1x89ABCDEF, vb89ABCDEFx2, va1x2);
-      const __m512i va2x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a2 + 16));
-      vacc2x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc2x01234567, vb01234567x2, va2x2);
-      vacc2x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc2x89ABCDEF, vb89ABCDEFx2, va2x2);
-      const __m512i va3x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a3 + 16));
-      vacc3x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc3x01234567, vb01234567x2, va3x2);
-      vacc3x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc3x89ABCDEF, vb89ABCDEFx2, va3x2);
-      const __m512i va4x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a4 + 16));
-      vacc4x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc4x01234567, vb01234567x2, va4x2);
-      vacc4x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc4x89ABCDEF, vb89ABCDEFx2, va4x2);
-      const __m512i va5x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a5 + 16));
-      vacc5x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc5x01234567, vb01234567x2, va5x2);
-      vacc5x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc5x89ABCDEF, vb89ABCDEFx2, va5x2);
-      const __m512i va6x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a6 + 16));
-      vacc6x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc6x01234567, vb01234567x2, va6x2);
-      vacc6x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc6x89ABCDEF, vb89ABCDEFx2, va6x2);
-      const __m512i va7x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a7 + 16));
-      vacc7x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc7x01234567, vb01234567x2, va7x2);
-      vacc7x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc7x89ABCDEF, vb89ABCDEFx2, va7x2);
-      const __m512i va8x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a8 + 16));
-      vacc8x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc8x01234567, vb01234567x2, va8x2);
-      vacc8x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc8x89ABCDEF, vb89ABCDEFx2, va8x2);
-      const __m512i va9x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a9 + 16));
-      vacc9x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc9x01234567, vb01234567x2, va9x2);
-      vacc9x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc9x89ABCDEF, vb89ABCDEFx2, va9x2);
-      const __m512i va10x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a10 + 16));
-      vacc10x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc10x01234567, vb01234567x2, va10x2);
-      vacc10x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc10x89ABCDEF, vb89ABCDEFx2, va10x2);
-      const __m512i va11x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a11 + 16));
-      vacc11x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc11x01234567, vb01234567x2, va11x2);
-      vacc11x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc11x89ABCDEF, vb89ABCDEFx2, va11x2);
-
       const __m512i vb01234567x3 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 6), vmask);
       const __m512i vb89ABCDEFx3 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 6), vmask);
+
+
+      const __m512i va0x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a0));
+      const __m512i va0x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a0 + 8));
+      const __m512i va0x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a0 + 16));
       const __m512i va0x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a0 + 24));
       a0 += 32;
-      vacc0x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc0x01234567, vb01234567x3, va0x3);
-      vacc0x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc0x89ABCDEF, vb89ABCDEFx3, va0x3);
+      __m512i vsum0x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va0x0),
+          _mm512_maddubs_epi16(vb01234567x1, va0x1));
+      __m512i vsum0x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va0x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va0x1));
+      vsum0x01234567 = _mm512_add_epi16(
+          vsum0x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va0x2),
+              _mm512_maddubs_epi16(vb01234567x3, va0x3)));
+      vsum0x89ABCDEF = _mm512_add_epi16(
+          vsum0x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va0x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va0x3)));
+      vacc0x01234567 = _mm512_sub_epi32(vacc0x01234567, _mm512_madd_epi16(vsum0x01234567, vminus_one));
+      vacc0x89ABCDEF = _mm512_sub_epi32(vacc0x89ABCDEF, _mm512_madd_epi16(vsum0x89ABCDEF, vminus_one));
+      const __m512i va1x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a1));
+      const __m512i va1x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a1 + 8));
+      const __m512i va1x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a1 + 16));
       const __m512i va1x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a1 + 24));
       a1 += 32;
-      vacc1x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc1x01234567, vb01234567x3, va1x3);
-      vacc1x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc1x89ABCDEF, vb89ABCDEFx3, va1x3);
+      __m512i vsum1x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va1x0),
+          _mm512_maddubs_epi16(vb01234567x1, va1x1));
+      __m512i vsum1x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va1x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va1x1));
+      vsum1x01234567 = _mm512_add_epi16(
+          vsum1x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va1x2),
+              _mm512_maddubs_epi16(vb01234567x3, va1x3)));
+      vsum1x89ABCDEF = _mm512_add_epi16(
+          vsum1x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va1x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va1x3)));
+      vacc1x01234567 = _mm512_sub_epi32(vacc1x01234567, _mm512_madd_epi16(vsum1x01234567, vminus_one));
+      vacc1x89ABCDEF = _mm512_sub_epi32(vacc1x89ABCDEF, _mm512_madd_epi16(vsum1x89ABCDEF, vminus_one));
+      const __m512i va2x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a2));
+      const __m512i va2x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a2 + 8));
+      const __m512i va2x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a2 + 16));
       const __m512i va2x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a2 + 24));
       a2 += 32;
-      vacc2x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc2x01234567, vb01234567x3, va2x3);
-      vacc2x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc2x89ABCDEF, vb89ABCDEFx3, va2x3);
+      __m512i vsum2x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va2x0),
+          _mm512_maddubs_epi16(vb01234567x1, va2x1));
+      __m512i vsum2x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va2x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va2x1));
+      vsum2x01234567 = _mm512_add_epi16(
+          vsum2x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va2x2),
+              _mm512_maddubs_epi16(vb01234567x3, va2x3)));
+      vsum2x89ABCDEF = _mm512_add_epi16(
+          vsum2x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va2x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va2x3)));
+      vacc2x01234567 = _mm512_sub_epi32(vacc2x01234567, _mm512_madd_epi16(vsum2x01234567, vminus_one));
+      vacc2x89ABCDEF = _mm512_sub_epi32(vacc2x89ABCDEF, _mm512_madd_epi16(vsum2x89ABCDEF, vminus_one));
+      const __m512i va3x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a3));
+      const __m512i va3x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a3 + 8));
+      const __m512i va3x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a3 + 16));
       const __m512i va3x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a3 + 24));
       a3 += 32;
-      vacc3x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc3x01234567, vb01234567x3, va3x3);
-      vacc3x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc3x89ABCDEF, vb89ABCDEFx3, va3x3);
+      __m512i vsum3x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va3x0),
+          _mm512_maddubs_epi16(vb01234567x1, va3x1));
+      __m512i vsum3x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va3x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va3x1));
+      vsum3x01234567 = _mm512_add_epi16(
+          vsum3x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va3x2),
+              _mm512_maddubs_epi16(vb01234567x3, va3x3)));
+      vsum3x89ABCDEF = _mm512_add_epi16(
+          vsum3x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va3x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va3x3)));
+      vacc3x01234567 = _mm512_sub_epi32(vacc3x01234567, _mm512_madd_epi16(vsum3x01234567, vminus_one));
+      vacc3x89ABCDEF = _mm512_sub_epi32(vacc3x89ABCDEF, _mm512_madd_epi16(vsum3x89ABCDEF, vminus_one));
+      const __m512i va4x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a4));
+      const __m512i va4x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a4 + 8));
+      const __m512i va4x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a4 + 16));
       const __m512i va4x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a4 + 24));
       a4 += 32;
-      vacc4x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc4x01234567, vb01234567x3, va4x3);
-      vacc4x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc4x89ABCDEF, vb89ABCDEFx3, va4x3);
+      __m512i vsum4x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va4x0),
+          _mm512_maddubs_epi16(vb01234567x1, va4x1));
+      __m512i vsum4x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va4x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va4x1));
+      vsum4x01234567 = _mm512_add_epi16(
+          vsum4x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va4x2),
+              _mm512_maddubs_epi16(vb01234567x3, va4x3)));
+      vsum4x89ABCDEF = _mm512_add_epi16(
+          vsum4x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va4x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va4x3)));
+      vacc4x01234567 = _mm512_sub_epi32(vacc4x01234567, _mm512_madd_epi16(vsum4x01234567, vminus_one));
+      vacc4x89ABCDEF = _mm512_sub_epi32(vacc4x89ABCDEF, _mm512_madd_epi16(vsum4x89ABCDEF, vminus_one));
+      const __m512i va5x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a5));
+      const __m512i va5x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a5 + 8));
+      const __m512i va5x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a5 + 16));
       const __m512i va5x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a5 + 24));
       a5 += 32;
-      vacc5x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc5x01234567, vb01234567x3, va5x3);
-      vacc5x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc5x89ABCDEF, vb89ABCDEFx3, va5x3);
+      __m512i vsum5x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va5x0),
+          _mm512_maddubs_epi16(vb01234567x1, va5x1));
+      __m512i vsum5x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va5x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va5x1));
+      vsum5x01234567 = _mm512_add_epi16(
+          vsum5x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va5x2),
+              _mm512_maddubs_epi16(vb01234567x3, va5x3)));
+      vsum5x89ABCDEF = _mm512_add_epi16(
+          vsum5x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va5x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va5x3)));
+      vacc5x01234567 = _mm512_sub_epi32(vacc5x01234567, _mm512_madd_epi16(vsum5x01234567, vminus_one));
+      vacc5x89ABCDEF = _mm512_sub_epi32(vacc5x89ABCDEF, _mm512_madd_epi16(vsum5x89ABCDEF, vminus_one));
+      const __m512i va6x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a6));
+      const __m512i va6x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a6 + 8));
+      const __m512i va6x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a6 + 16));
       const __m512i va6x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a6 + 24));
       a6 += 32;
-      vacc6x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc6x01234567, vb01234567x3, va6x3);
-      vacc6x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc6x89ABCDEF, vb89ABCDEFx3, va6x3);
+      __m512i vsum6x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va6x0),
+          _mm512_maddubs_epi16(vb01234567x1, va6x1));
+      __m512i vsum6x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va6x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va6x1));
+      vsum6x01234567 = _mm512_add_epi16(
+          vsum6x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va6x2),
+              _mm512_maddubs_epi16(vb01234567x3, va6x3)));
+      vsum6x89ABCDEF = _mm512_add_epi16(
+          vsum6x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va6x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va6x3)));
+      vacc6x01234567 = _mm512_sub_epi32(vacc6x01234567, _mm512_madd_epi16(vsum6x01234567, vminus_one));
+      vacc6x89ABCDEF = _mm512_sub_epi32(vacc6x89ABCDEF, _mm512_madd_epi16(vsum6x89ABCDEF, vminus_one));
+      const __m512i va7x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a7));
+      const __m512i va7x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a7 + 8));
+      const __m512i va7x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a7 + 16));
       const __m512i va7x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a7 + 24));
       a7 += 32;
-      vacc7x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc7x01234567, vb01234567x3, va7x3);
-      vacc7x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc7x89ABCDEF, vb89ABCDEFx3, va7x3);
+      __m512i vsum7x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va7x0),
+          _mm512_maddubs_epi16(vb01234567x1, va7x1));
+      __m512i vsum7x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va7x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va7x1));
+      vsum7x01234567 = _mm512_add_epi16(
+          vsum7x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va7x2),
+              _mm512_maddubs_epi16(vb01234567x3, va7x3)));
+      vsum7x89ABCDEF = _mm512_add_epi16(
+          vsum7x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va7x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va7x3)));
+      vacc7x01234567 = _mm512_sub_epi32(vacc7x01234567, _mm512_madd_epi16(vsum7x01234567, vminus_one));
+      vacc7x89ABCDEF = _mm512_sub_epi32(vacc7x89ABCDEF, _mm512_madd_epi16(vsum7x89ABCDEF, vminus_one));
+      const __m512i va8x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a8));
+      const __m512i va8x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a8 + 8));
+      const __m512i va8x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a8 + 16));
       const __m512i va8x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a8 + 24));
       a8 += 32;
-      vacc8x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc8x01234567, vb01234567x3, va8x3);
-      vacc8x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc8x89ABCDEF, vb89ABCDEFx3, va8x3);
+      __m512i vsum8x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va8x0),
+          _mm512_maddubs_epi16(vb01234567x1, va8x1));
+      __m512i vsum8x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va8x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va8x1));
+      vsum8x01234567 = _mm512_add_epi16(
+          vsum8x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va8x2),
+              _mm512_maddubs_epi16(vb01234567x3, va8x3)));
+      vsum8x89ABCDEF = _mm512_add_epi16(
+          vsum8x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va8x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va8x3)));
+      vacc8x01234567 = _mm512_sub_epi32(vacc8x01234567, _mm512_madd_epi16(vsum8x01234567, vminus_one));
+      vacc8x89ABCDEF = _mm512_sub_epi32(vacc8x89ABCDEF, _mm512_madd_epi16(vsum8x89ABCDEF, vminus_one));
+      const __m512i va9x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a9));
+      const __m512i va9x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a9 + 8));
+      const __m512i va9x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a9 + 16));
       const __m512i va9x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a9 + 24));
       a9 += 32;
-      vacc9x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc9x01234567, vb01234567x3, va9x3);
-      vacc9x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc9x89ABCDEF, vb89ABCDEFx3, va9x3);
+      __m512i vsum9x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va9x0),
+          _mm512_maddubs_epi16(vb01234567x1, va9x1));
+      __m512i vsum9x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va9x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va9x1));
+      vsum9x01234567 = _mm512_add_epi16(
+          vsum9x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va9x2),
+              _mm512_maddubs_epi16(vb01234567x3, va9x3)));
+      vsum9x89ABCDEF = _mm512_add_epi16(
+          vsum9x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va9x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va9x3)));
+      vacc9x01234567 = _mm512_sub_epi32(vacc9x01234567, _mm512_madd_epi16(vsum9x01234567, vminus_one));
+      vacc9x89ABCDEF = _mm512_sub_epi32(vacc9x89ABCDEF, _mm512_madd_epi16(vsum9x89ABCDEF, vminus_one));
+      const __m512i va10x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a10));
+      const __m512i va10x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a10 + 8));
+      const __m512i va10x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a10 + 16));
       const __m512i va10x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a10 + 24));
       a10 += 32;
-      vacc10x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc10x01234567, vb01234567x3, va10x3);
-      vacc10x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc10x89ABCDEF, vb89ABCDEFx3, va10x3);
+      __m512i vsum10x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va10x0),
+          _mm512_maddubs_epi16(vb01234567x1, va10x1));
+      __m512i vsum10x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va10x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va10x1));
+      vsum10x01234567 = _mm512_add_epi16(
+          vsum10x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va10x2),
+              _mm512_maddubs_epi16(vb01234567x3, va10x3)));
+      vsum10x89ABCDEF = _mm512_add_epi16(
+          vsum10x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va10x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va10x3)));
+      vacc10x01234567 = _mm512_sub_epi32(vacc10x01234567, _mm512_madd_epi16(vsum10x01234567, vminus_one));
+      vacc10x89ABCDEF = _mm512_sub_epi32(vacc10x89ABCDEF, _mm512_madd_epi16(vsum10x89ABCDEF, vminus_one));
+      const __m512i va11x0 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a11));
+      const __m512i va11x1 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a11 + 8));
+      const __m512i va11x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a11 + 16));
       const __m512i va11x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a11 + 24));
       a11 += 32;
-      vacc11x01234567 = _mm512_dpbusd_epi32_madd_kzp0(vacc11x01234567, vb01234567x3, va11x3);
-      vacc11x89ABCDEF = _mm512_dpbusd_epi32_madd_kzp0(vacc11x89ABCDEF, vb89ABCDEFx3, va11x3);
+      __m512i vsum11x01234567 = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb01234567x0, va11x0),
+          _mm512_maddubs_epi16(vb01234567x1, va11x1));
+      __m512i vsum11x89ABCDEF = _mm512_add_epi16(
+          _mm512_maddubs_epi16(vb89ABCDEFx0, va11x0),
+          _mm512_maddubs_epi16(vb89ABCDEFx1, va11x1));
+      vsum11x01234567 = _mm512_add_epi16(
+          vsum11x01234567,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb01234567x2, va11x2),
+              _mm512_maddubs_epi16(vb01234567x3, va11x3)));
+      vsum11x89ABCDEF = _mm512_add_epi16(
+          vsum11x89ABCDEF,
+          _mm512_add_epi16(
+              _mm512_maddubs_epi16(vb89ABCDEFx2, va11x2),
+              _mm512_maddubs_epi16(vb89ABCDEFx3, va11x3)));
+      vacc11x01234567 = _mm512_sub_epi32(vacc11x01234567, _mm512_madd_epi16(vsum11x01234567, vminus_one));
+      vacc11x89ABCDEF = _mm512_sub_epi32(vacc11x89ABCDEF, _mm512_madd_epi16(vsum11x89ABCDEF, vminus_one));
 
       w = (const int8_t*) w + 128;
       k -= 32 * sizeof(int8_t);

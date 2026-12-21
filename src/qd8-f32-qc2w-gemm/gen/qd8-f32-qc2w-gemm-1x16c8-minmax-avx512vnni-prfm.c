@@ -56,6 +56,8 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512vnni_prfm(
   const __m512 voutput_max = _mm512_set1_ps(params->scalar.max);
   const __m512i vmask = _mm512_set1_epi8(0x03);
   const __m512i vmask0c = _mm512_set1_epi8(0x0C);
+  const __m512i vmask30 = _mm512_set1_epi8(0x30);
+  const __m512i vmaskc0 = _mm512_set1_epi8((char) 0xC0);
   do {
     const __m512i vksum0123456789ABCDEF = _mm512_load_epi32(w);
     __m512i vsum0x0123456789ABCDEF = _mm512_mullo_epi32(vksum0123456789ABCDEF, vinput_zero_point0);
@@ -63,6 +65,10 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512vnni_prfm(
     __m512i vacc0x89ABCDEF = _mm512_cvtepu32_epi64(_mm512_extracti64x4_epi64(vsum0x0123456789ABCDEF, 1));
     __m512i vacc1x0x01234567 = _mm512_setzero_epi32();
     __m512i vacc1x0x89ABCDEF = _mm512_setzero_epi32();
+    __m512i vacc2x0x01234567 = _mm512_setzero_epi32();
+    __m512i vacc2x0x89ABCDEF = _mm512_setzero_epi32();
+    __m512i vacc3x0x01234567 = _mm512_setzero_epi32();
+    __m512i vacc3x0x89ABCDEF = _mm512_setzero_epi32();
     w = (const int32_t*) w + 16;
     const void* kzp = w;
     w = (const float*) w + 16;
@@ -87,20 +93,18 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512vnni_prfm(
       xnn_prefetch_to_l1((const int8_t*) w + 896);
       xnn_prefetch_to_l1((const int8_t*) w + 960);
 
-      const __m512i vbb01234567_hi = _mm512_srli_epi32(vbb01234567x0123456789ABCDEF, 4);
-      const __m512i vbb89ABCDEF_hi = _mm512_srli_epi32(vbb89ABCDEFx0123456789ABCDEF, 4);
-      const __m512i vb01234567x2 = _mm512_and_si512(vbb01234567_hi, vmask);
-      const __m512i vb89ABCDEFx2 = _mm512_and_si512(vbb89ABCDEF_hi, vmask);
+      const __m512i vb01234567x2 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmask30);
+      const __m512i vb89ABCDEFx2 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmask30);
       const __m512i va0x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a0 + 16));
-      vacc0x01234567 = _mm512_dpbusd_epi32(vacc0x01234567, vb01234567x2, va0x2);
-      vacc0x89ABCDEF = _mm512_dpbusd_epi32(vacc0x89ABCDEF, vb89ABCDEFx2, va0x2);
+      vacc2x0x01234567 = _mm512_dpbusd_epi32(vacc2x0x01234567, vb01234567x2, va0x2);
+      vacc2x0x89ABCDEF = _mm512_dpbusd_epi32(vacc2x0x89ABCDEF, vb89ABCDEFx2, va0x2);
 
-      const __m512i vb01234567x3 = _mm512_and_si512(vbb01234567_hi, vmask0c);
-      const __m512i vb89ABCDEFx3 = _mm512_and_si512(vbb89ABCDEF_hi, vmask0c);
+      const __m512i vb01234567x3 = _mm512_and_si512(vbb01234567x0123456789ABCDEF, vmaskc0);
+      const __m512i vb89ABCDEFx3 = _mm512_and_si512(vbb89ABCDEFx0123456789ABCDEF, vmaskc0);
       const __m512i va0x3 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a0 + 24));
       a0 += 32;
-      vacc1x0x01234567 = _mm512_dpbusd_epi32(vacc1x0x01234567, vb01234567x3, va0x3);
-      vacc1x0x89ABCDEF = _mm512_dpbusd_epi32(vacc1x0x89ABCDEF, vb89ABCDEFx3, va0x3);
+      vacc3x0x01234567 = _mm512_dpbusd_epi32(vacc3x0x01234567, vb01234567x3, va0x3);
+      vacc3x0x89ABCDEF = _mm512_dpbusd_epi32(vacc3x0x89ABCDEF, vb89ABCDEFx3, va0x3);
 
       w = (const int8_t*) w + 128;
       k -= 32 * sizeof(int8_t);
@@ -127,12 +131,12 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512vnni_prfm(
       w = (const int8_t*) w + 128;
       k -= 16 * sizeof(int8_t);
       if (k != 0) {
-        const __m512i vb01234567x2 = _mm512_and_si512(_mm512_srli_epi32(vbb01234567x01234567, 4), vmask);
-        const __m512i vb89ABCDEFx2 = _mm512_and_si512(_mm512_srli_epi32(vbb89ABCDEFx01234567, 4), vmask);
+        const __m512i vb01234567x2 = _mm512_and_si512(vbb01234567x01234567, vmask30);
+        const __m512i vb89ABCDEFx2 = _mm512_and_si512(vbb89ABCDEFx01234567, vmask30);
         const __m512i va0x2 = _mm512_set1_epi64((int64_t) unaligned_load_u64(a0));
         a0 += 8;
-        vacc0x01234567 = _mm512_dpbusd_epi32(vacc0x01234567, vb01234567x2, va0x2);
-        vacc0x89ABCDEF = _mm512_dpbusd_epi32(vacc0x89ABCDEF, vb89ABCDEFx2, va0x2);
+        vacc2x0x01234567 = _mm512_dpbusd_epi32(vacc2x0x01234567, vb01234567x2, va0x2);
+        vacc2x0x89ABCDEF = _mm512_dpbusd_epi32(vacc2x0x89ABCDEF, vb89ABCDEFx2, va0x2);
         k -= 8 * sizeof(int8_t);
       }
     }
@@ -157,6 +161,10 @@ void xnn_qd8_f32_qc2w_gemm_minmax_ukernel_1x16c8__avx512vnni_prfm(
     assert(k == 0);
     vacc0x01234567 = _mm512_add_epi32(vacc0x01234567, _mm512_srai_epi32(vacc1x0x01234567, 2));
     vacc0x89ABCDEF = _mm512_add_epi32(vacc0x89ABCDEF, _mm512_srai_epi32(vacc1x0x89ABCDEF, 2));
+    vacc0x01234567 = _mm512_add_epi32(vacc0x01234567, _mm512_srai_epi32(vacc2x0x01234567, 4));
+    vacc0x89ABCDEF = _mm512_add_epi32(vacc0x89ABCDEF, _mm512_srai_epi32(vacc2x0x89ABCDEF, 4));
+    vacc0x01234567 = _mm512_add_epi32(vacc0x01234567, _mm512_srai_epi32(vacc3x0x01234567, 6));
+    vacc0x89ABCDEF = _mm512_add_epi32(vacc0x89ABCDEF, _mm512_srai_epi32(vacc3x0x89ABCDEF, 6));
 
     // Add adjacent pairs
     const __m512i vidx = _mm512_set_epi32(30, 28, 26, 24, 22, 20, 18, 16, 14, 12, 10, 8, 6, 4, 2, 0);
