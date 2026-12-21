@@ -428,10 +428,9 @@ std::ptrdiff_t k1 = K1;
     def generate_k_block(k_step, b_tail):
       block_shape = self.block_shape
       self.block_shape = (self.block_shape[0], self.block_shape[1], k_step)
-      a_tail = (
-          k_step == self.tile_shape[2] and block_shape[2] != self.tile_shape[2]
+      body = self.generate_block(
+          a_tail=k_step == self.tile_shape[2], b_tail=b_tail
       )
-      body = self.generate_block(a_tail=a_tail, b_tail=b_tail)
       self.block_shape = block_shape
       return body
 
