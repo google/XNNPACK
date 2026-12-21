@@ -124,6 +124,7 @@ PROD_NEON_MICROKERNEL_SRCS = [
     "src/qd8-f32-qc8w-igemm/gen/qd8-f32-qc8w-igemm-4x8-minmax-neon-mlal-lane.c",
     "src/qd8-f32-qc8w-igemm/gen/qd8-f32-qc8w-igemm-4x16-minmax-neon-mlal-lane-prfm.c",
     "src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x8c4-gemm-goi-neon-prfm.c",
+    "src/qd8-qc2w-packw/gen/qd8-qc2w-packw-x8c8-gemm-goi-neon-prfm.c",
     "src/qs8-avgpool/gen/qs8-avgpool-9p-minmax-fp32-neon-u16.c",
     "src/qs8-dwconv/gen/qs8-dwconv-9p16c-minmax-rndnu-neon-mla8-ld64.c",
     "src/qs8-dwconv/gen/qs8-dwconv-25p8c-minmax-rndnu-neon-mla8-ld64.c",
