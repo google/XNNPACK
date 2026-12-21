@@ -20,14 +20,17 @@
 
 void xnn_f16_velu_ukernel__rvvfp16arith_rr1_p3_u1v(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_elu_params* restrict params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
 
   const xnn_float16 vprescale = params->scalar.prescale;
   const xnn_float16 valpha = params->scalar.alpha;

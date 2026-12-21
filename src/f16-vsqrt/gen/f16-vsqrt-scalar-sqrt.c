@@ -20,14 +20,17 @@
 
 void xnn_f16_vsqrt_ukernel__scalar_sqrt_u1(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f16 == 1);
 
   for (; batch >= xnn_simd_bytes_f16; batch -= xnn_simd_bytes_f16) {
@@ -43,14 +46,17 @@ void xnn_f16_vsqrt_ukernel__scalar_sqrt_u1(
 
 void xnn_f16_vsqrt_ukernel__scalar_sqrt_u2(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f16 == 1);
 
   for (; batch >= 2 * sizeof(xnn_float16); batch -= 2 * sizeof(xnn_float16)) {
@@ -78,14 +84,17 @@ void xnn_f16_vsqrt_ukernel__scalar_sqrt_u2(
 
 void xnn_f16_vsqrt_ukernel__scalar_sqrt_u4(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f16 == 1);
 
   for (; batch >= 4 * sizeof(xnn_float16); batch -= 4 * sizeof(xnn_float16)) {
@@ -119,14 +128,17 @@ void xnn_f16_vsqrt_ukernel__scalar_sqrt_u4(
 
 void xnn_f16_vsqrt_ukernel__scalar_sqrt_u8(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f16 == 1);
 
   for (; batch >= 8 * sizeof(xnn_float16); batch -= 8 * sizeof(xnn_float16)) {

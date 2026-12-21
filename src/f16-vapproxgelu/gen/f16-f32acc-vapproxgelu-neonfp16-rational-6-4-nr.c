@@ -38,8 +38,8 @@ static XNN_INLINE void xnn_simd_store_tail_f32_f16(xnn_float16* ptr, xnn_simd_f3
 
 void xnn_f16_f32acc_vapproxgelu_ukernel__neonfp16_rational_6_4_nr_u4(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input,
+    void* output,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
@@ -48,8 +48,8 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__neonfp16_rational_6_4_nr_u4(
   assert(output != NULL);
   assert(xnn_simd_size_f32 == 4);
 
-  const xnn_float16* i = input;
-  xnn_float16* o = output;
+  const xnn_float16* i = (const xnn_float16*) input;
+  xnn_float16* o = (xnn_float16*) output;
 
   // Cap the inputs to this value as `erf(x/sqrt(2))` will always be `+/-1.0f`
   // beyond this point. This value is chosen as the first floating point
@@ -134,8 +134,8 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__neonfp16_rational_6_4_nr_u4(
 
 void xnn_f16_f32acc_vapproxgelu_ukernel__neonfp16_rational_6_4_nr_u8(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input,
+    void* output,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
@@ -144,8 +144,8 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__neonfp16_rational_6_4_nr_u8(
   assert(output != NULL);
   assert(xnn_simd_size_f32 == 4);
 
-  const xnn_float16* i = input;
-  xnn_float16* o = output;
+  const xnn_float16* i = (const xnn_float16*) input;
+  xnn_float16* o = (xnn_float16*) output;
 
   // Cap the inputs to this value as `erf(x/sqrt(2))` will always be `+/-1.0f`
   // beyond this point. This value is chosen as the first floating point
@@ -280,8 +280,8 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__neonfp16_rational_6_4_nr_u8(
 
 void xnn_f16_f32acc_vapproxgelu_ukernel__neonfp16_rational_6_4_nr_u16(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input,
+    void* output,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
@@ -290,8 +290,8 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__neonfp16_rational_6_4_nr_u16(
   assert(output != NULL);
   assert(xnn_simd_size_f32 == 4);
 
-  const xnn_float16* i = input;
-  xnn_float16* o = output;
+  const xnn_float16* i = (const xnn_float16*) input;
+  xnn_float16* o = (xnn_float16*) output;
 
   // Cap the inputs to this value as `erf(x/sqrt(2))` will always be `+/-1.0f`
   // beyond this point. This value is chosen as the first floating point

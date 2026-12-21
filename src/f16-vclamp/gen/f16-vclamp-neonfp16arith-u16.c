@@ -21,8 +21,8 @@
 
 void xnn_f16_vclamp_ukernel__neonfp16arith_u16(
     size_t batch,
-    const xnn_float16* restrict input,
-    xnn_float16* restrict output,
+    const void* input,
+    void* output,
     const struct xnn_f16_minmax_params* restrict params)
 {
   assert(batch != 0);

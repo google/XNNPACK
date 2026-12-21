@@ -23,8 +23,8 @@
 
 void xnn_f16_vsqrt_ukernel__avx512skx_sqrt_u32(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input,
+    void* output,
     const struct xnn_f16_default_params* restrict params)
 {
   assert(batch != 0);

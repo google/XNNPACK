@@ -20,14 +20,17 @@
 
 void xnn_f16_vapproxgelu_ukernel__avx512fp16_rational_6_4_div_u32(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f16 == 32);
 
   // Cap the inputs to this value as `erf(x/sqrt(2))` will always be `+/-1.0f`
@@ -105,14 +108,17 @@ void xnn_f16_vapproxgelu_ukernel__avx512fp16_rational_6_4_div_u32(
 
 void xnn_f16_vapproxgelu_ukernel__avx512fp16_rational_6_4_div_u64(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
+    const void* input_ptr,
+    void* output_ptr,
     const struct xnn_f16_default_params* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f16 == 32);
 
   // Cap the inputs to this value as `erf(x/sqrt(2))` will always be `+/-1.0f`

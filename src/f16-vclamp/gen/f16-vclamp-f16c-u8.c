@@ -23,8 +23,8 @@
 
 void xnn_f16_vclamp_ukernel__f16c_u8(
     size_t batch,
-    const xnn_float16* restrict input,
-    xnn_float16* restrict output,
+    const void* input,
+    void* output,
     const struct xnn_f16_minmax_params* restrict params) XNN_OOB_READS
 {
   assert(batch != 0);
