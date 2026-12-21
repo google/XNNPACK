@@ -27,6 +27,57 @@ namespace {
 
 
 
+#if XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+  static void qd8_f16_qb4w_gemm_minmax_ukernel_1x64c4__hvx(benchmark::State& state) {
+    GEMMBenchmark_QD8F16QB4W(
+        state,
+        xnn_qd8_f16_qb4w_gemm_minmax_ukernel_1x64c4__hvx,
+        xnn_init_f16_qb4w_minmax_scalar_params,
+        xnn_pack_qs8_qb4w_gemm_goi_w,
+        /*mr=*/1, /*nr=*/64, /*kr=*/4, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_hvx);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qb4w_gemm_minmax_ukernel_1x64c4__hvx)
+
+  static void qd8_f16_qb4w_gemm_minmax_ukernel_4x64c4__hvx(benchmark::State& state) {
+    GEMMBenchmark_QD8F16QB4W(
+        state,
+        xnn_qd8_f16_qb4w_gemm_minmax_ukernel_4x64c4__hvx,
+        xnn_init_f16_qb4w_minmax_scalar_params,
+        xnn_pack_qs8_qb4w_gemm_goi_w,
+        /*mr=*/4, /*nr=*/64, /*kr=*/4, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_hvx);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qb4w_gemm_minmax_ukernel_4x64c4__hvx)
+
+  static void qd8_f16_qb4w_gemm_minmax_ukernel_1x128c4__hvx(benchmark::State& state) {
+    GEMMBenchmark_QD8F16QB4W(
+        state,
+        xnn_qd8_f16_qb4w_gemm_minmax_ukernel_1x128c4__hvx,
+        xnn_init_f16_qb4w_minmax_scalar_params,
+        xnn_pack_qs8_qb4w_gemm_goi_w,
+        /*mr=*/1, /*nr=*/128, /*kr=*/4, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_hvx);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qb4w_gemm_minmax_ukernel_1x128c4__hvx)
+
+  static void qd8_f16_qb4w_gemm_minmax_ukernel_2x128c4__hvx(benchmark::State& state) {
+    GEMMBenchmark_QD8F16QB4W(
+        state,
+        xnn_qd8_f16_qb4w_gemm_minmax_ukernel_2x128c4__hvx,
+        xnn_init_f16_qb4w_minmax_scalar_params,
+        xnn_pack_qs8_qb4w_gemm_goi_w,
+        /*mr=*/2, /*nr=*/128, /*kr=*/4, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_hvx);
+  }
+
+  BENCHMARK_GEMM(qd8_f16_qb4w_gemm_minmax_ukernel_2x128c4__hvx)
+#endif  // XNN_ENABLE_HVX && XNN_ARCH_HEXAGON
+
+
 #if XNN_ENABLE_ARM_I8MM && XNN_ARCH_ARM64
   static void qd8_f16_qb4w_gemm_minmax_ukernel_1x8c8__neoni8mm(benchmark::State& state) {
     GEMMBenchmark_QD8F16QB4W(

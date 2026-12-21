@@ -716,7 +716,6 @@ static XNN_INLINE void xnn_dequantize_and_store_row_qd8(
       Q6_V_vsplat_R((int32_t) qparams->zero_point + 128);
   const HVX_Vector vinput_scale =
       Q6_V_vsplat_R(float_as_uint32(qparams->inv_scale));
-
   const HVX_Vector vacc0 =
       Q6_Vw_vadd_VwVw(vhmx0, xnn_mul_s32(vneg_ksum0, vzp_adj));
   HVX_Vector vout0 = xnn_mul_f32(xnn_cvt_f32_s32(vacc0), vinput_scale);
@@ -1118,7 +1117,8 @@ static void xnn_qd8_f32_qc4w_gemm_minmax_32x64c4__hmx_impl(
         float* c_row = (float*) ((uintptr_t) c + m * cm_stride);
         xnn_dequantize_and_store_row_qd8(
             c_row, step_nc, vtcm_acc[m * 2 + 0], vtcm_acc[m * 2 + 1],
-            vneg_ksum0, vneg_ksum1, &quantization_params[m], vw_scale0,
+            vneg_ksum0, vneg_ksum1,
+            &quantization_params[m], vw_scale0,
             vw_scale1, vbias0, vbias1, vmin, vmax);
       }
 

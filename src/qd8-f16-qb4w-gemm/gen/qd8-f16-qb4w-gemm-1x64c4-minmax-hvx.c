@@ -1,0 +1,156 @@
+// clang-format off
+// Auto-generated file. Do not edit!
+//   Template: src/qs8-gemm/c4-hvx.c.in
+//   Generator: tools/xngen
+//
+// Copyright 2025 Google LLC
+//
+// This source code is licensed under the BSD-style license found in the
+// LICENSE file in the root directory of this source tree.
+
+#include <assert.h>
+
+#include <hexagon_types.h>
+#include <hexagon_protos.h>
+#include <hvx_hexagon_protos.h>
+
+#include "src/xnnpack/gemm.h"
+#include "src/xnnpack/intrinsics-polyfill.h"  // for Q6_V_vstu_variable
+#include "src/xnnpack/math.h"
+#include "src/xnnpack/simd/f32-hvx.h"
+#include "src/xnnpack/simd/s32-hvx.h"
+#include "src/xnnpack/unaligned.h"
+
+
+
+void xnn_qd8_f16_qb4w_gemm_minmax_ukernel_1x64c4__hvx(
+    size_t mr,
+    size_t nc,
+    size_t kc,
+    const int8_t* restrict a,
+    size_t a_stride,
+    const void* restrict w,
+    xnn_float16* restrict c,
+    size_t cm_stride,
+    size_t cn_stride,
+    const struct xnn_f16_qb4w_minmax_params* restrict params,
+    const struct xnn_qd8_quantization_params* restrict quantization_params) XNN_OOB_READS
+{
+  assert(mr != 0);
+  assert(mr <= 1);
+  assert(nc != 0);
+  assert(kc != 0);
+  assert(kc % sizeof(int8_t) == 0);
+  assert(a != NULL);
+  assert(w != NULL);
+  assert(c != NULL);
+
+  kc = round_up_po2(kc, 4 * sizeof(int8_t));
+  const int8_t* a0 = a;
+  uint16_t* c0 = (uint16_t*) c;
+
+
+  const size_t bl = params->scalar.blocksize;
+  assert(bl <= kc);
+  assert(bl != 0);
+  assert(bl % 32 == 0);
+  const uint32_t rmin = float_as_uint32(xnn_float16_to_float(params->scalar.min));
+  const uint32_t rmax = float_as_uint32(xnn_float16_to_float(params->scalar.max));
+  const HVX_Vector vmask = Q6_Vb_vsplat_R(0xF0);
+  do {
+    const float* ksum_ptr = (const float*) w;
+    w = (const float*) w + 64;
+    HVX_Vector vout0x0 = Q6_V_vzero();
+    HVX_Vector vout0x1 = Q6_V_vzero();
+
+    const HVX_VectorPair vzero_pair = Q6_W_vzero();
+    for (size_t kb = 0; kb < kc; kb += bl) {
+      HVX_Vector vacc0x0 = Q6_V_vzero();
+      HVX_Vector vacc0x1 = Q6_V_vzero();
+      HVX_Vector vacc1x0x0 = Q6_V_vzero();
+      HVX_Vector vacc1x0x1 = Q6_V_vzero();
+      size_t k = bl;
+      // Use unaligned loads if activation pointer is not 4-byte aligned.
+      if ((((uintptr_t) a) & (sizeof(int32_t) - 1)) != 0) {
+        for (; k >= 8 * sizeof(int8_t); k -= 8 * sizeof(int8_t)) {
+          const HVX_Vector va0x0123 = Q6_V_vsplat_R(unaligned_load_s32(a0));
+          const HVX_Vector va0x4567 = Q6_V_vsplat_R(unaligned_load_s32(a0 + 4)); a0 += 8;
+
+          const HVX_Vector vw0 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+          const HVX_Vector vb0x0123 = Q6_V_vand_VV(Q6_Vw_vasl_VwR(vw0, 4), vmask);
+          const HVX_Vector vb0x4567 = Q6_V_vand_VV(vw0, vmask);
+          const HVX_Vector vw1 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+          const HVX_Vector vb1x0123 = Q6_V_vand_VV(Q6_Vw_vasl_VwR(vw1, 4), vmask);
+          const HVX_Vector vb1x4567 = Q6_V_vand_VV(vw1, vmask);
+
+          vacc0x0 = Q6_Vw_vrmpyacc_VwVbVb(vacc0x0, va0x0123, vb0x0123);
+          vacc0x1 = Q6_Vw_vrmpyacc_VwVbVb(vacc0x1, va0x0123, vb1x0123);
+          vacc1x0x0 = Q6_Vw_vrmpyacc_VwVbVb(vacc1x0x0, va0x4567, vb0x4567);
+          vacc1x0x1 = Q6_Vw_vrmpyacc_VwVbVb(vacc1x0x1, va0x4567, vb1x4567);
+        }
+      } else {
+        for (; k >= 8 * sizeof(int8_t); k -= 8 * sizeof(int8_t)) {
+          const HVX_Vector va0x0123 = Q6_V_vsplat_R(*((const int32_t*) a0));
+          const HVX_Vector va0x4567 = Q6_V_vsplat_R(*((const int32_t*) (a0 + 4))); a0 += 8;
+
+          const HVX_Vector vw0 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+          const HVX_Vector vb0x0123 = Q6_V_vand_VV(Q6_Vw_vasl_VwR(vw0, 4), vmask);
+          const HVX_Vector vb0x4567 = Q6_V_vand_VV(vw0, vmask);
+          const HVX_Vector vw1 = *((const HVX_UVector*) w); w = (const int8_t*) w + 128;
+          const HVX_Vector vb1x0123 = Q6_V_vand_VV(Q6_Vw_vasl_VwR(vw1, 4), vmask);
+          const HVX_Vector vb1x4567 = Q6_V_vand_VV(vw1, vmask);
+
+          vacc0x0 = Q6_Vw_vrmpyacc_VwVbVb(vacc0x0, va0x0123, vb0x0123);
+          vacc0x1 = Q6_Vw_vrmpyacc_VwVbVb(vacc0x1, va0x0123, vb1x0123);
+          vacc1x0x0 = Q6_Vw_vrmpyacc_VwVbVb(vacc1x0x0, va0x4567, vb0x4567);
+          vacc1x0x1 = Q6_Vw_vrmpyacc_VwVbVb(vacc1x0x1, va0x4567, vb1x4567);
+        }
+      }
+      vacc0x0 = Q6_Vw_vadd_VwVw(vacc0x0, vacc1x0x0);
+      vacc0x1 = Q6_Vw_vadd_VwVw(vacc0x1, vacc1x0x1);
+
+      const HVX_Vector vbf16_0 = *((const HVX_UVector*) w); w = (const uint16_t*) w + 64;
+      const HVX_VectorPair vscale_pair_0 = Q6_Ww_vunpackoor_WwVh(vzero_pair, vbf16_0);
+      const HVX_Vector vfilter_output_scale0 = Q6_V_lo_W(vscale_pair_0);
+      const HVX_Vector vfilter_output_scale1 = Q6_V_hi_W(vscale_pair_0);
+
+      vout0x0 = xnn_fmadd_f32(xnn_cvt_f32_s32(vacc0x0), vfilter_output_scale0, vout0x0);
+      vout0x1 = xnn_fmadd_f32(xnn_cvt_f32_s32(vacc0x1), vfilter_output_scale1, vout0x1);
+    }
+
+
+    const HVX_Vector vksum0 = *((const HVX_UVector*) (ksum_ptr + 0));
+    const HVX_Vector vksum1 = *((const HVX_UVector*) (ksum_ptr + 32));
+    const HVX_Vector vinput_zero_point0 = Q6_V_vsplat_R(float_as_uint32((float) quantization_params[0].zero_point));
+    const HVX_Vector vinput_scale0 = Q6_V_vsplat_R(float_as_uint32(quantization_params[0].inv_scale));
+    vout0x0 = xnn_fmadd_f32(vksum0, vinput_zero_point0, vout0x0);
+    vout0x0 = xnn_mul_f32(vout0x0, vinput_scale0);
+    vout0x1 = xnn_fmadd_f32(vksum1, vinput_zero_point0, vout0x1);
+    vout0x1 = xnn_mul_f32(vout0x1, vinput_scale0);
+
+    const HVX_Vector vbias0 = *((const HVX_UVector*) w); w = (const float*) w + 32;
+    vout0x0 = xnn_add_f32(vout0x0, vbias0);
+    const HVX_Vector vbias1 = *((const HVX_UVector*) w); w = (const float*) w + 32;
+    vout0x1 = xnn_add_f32(vout0x1, vbias1);
+    const HVX_Vector vmin = Q6_V_vsplat_R(rmin);
+    const HVX_Vector vmax = Q6_V_vsplat_R(rmax);
+    vout0x0 = xnn_max_f32(vout0x0, vmin);
+    vout0x0 = xnn_min_f32(vout0x0, vmax);
+    vout0x1 = xnn_max_f32(vout0x1, vmin);
+    vout0x1 = xnn_min_f32(vout0x1, vmax);
+
+    const HVX_Vector vfp16out0x0 = xnn_cvt_f16_f32_f32(vout0x0, vout0x1);
+
+    if XNN_LIKELY(nc >= 64) {
+      *((HVX_UVector*) (c0 + 0)) = vfp16out0x0;
+      c0 = (uint16_t*) ((uintptr_t) c0 + cn_stride);
+      a0 = (const int8_t*) ((uintptr_t) a0 - kc);
+
+      nc -= 64;
+    } else {
+      const size_t nc_tail = min(nc, 64);
+      Q6_V_vstu_variable(c0, nc_tail * sizeof(uint16_t), vfp16out0x0);
+      nc = 0;
+    }
+  } while (nc != 0);
+}

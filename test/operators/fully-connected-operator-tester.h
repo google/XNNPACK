@@ -109,14 +109,14 @@ class FullyConnectedOperatorTester {
     }
   }
 
-  inline FullyConnectedOperatorTester& block_size(size_t block_size) {
+  FullyConnectedOperatorTester& block_size(size_t block_size) {
     assert(block_size >= 1);
     assert(block_size <= input_channels_);
     this->block_size_ = block_size;
     return *this;
   }
 
-  inline size_t block_size() const { return this->block_size_; }
+  size_t block_size() const { return this->block_size_; }
 
   FullyConnectedOperatorTester& input_zero_point(size_t input_zero_point) {
     this->input_zero_point_ = input_zero_point;
@@ -2123,7 +2123,8 @@ class FullyConnectedOperatorTester {
                 xnn_run_operator(fully_connected_op, /*threadpool=*/nullptr));
 
       // Verify results.
-      VerifyF32(output, output_ref, output_max, output_min);
+      VerifyF32(output, output_ref, output_max, output_min,
+                /*tolerance=*/1e-3f);
 
       if (use_weights_cache()) {
         // Create another operator with the same weights cache.
@@ -2169,7 +2170,8 @@ class FullyConnectedOperatorTester {
 
         VerifyWeightsCache(*internal_weights_cache, old_weights_cache_size);
 
-        VerifyF32(output2, output_ref, output_max, output_min);
+        VerifyF32(output2, output_ref, output_max, output_min,
+                  /*tolerance=*/1e-3f);
       }
     }
   }

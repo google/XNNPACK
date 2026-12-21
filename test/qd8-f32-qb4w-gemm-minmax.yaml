@@ -535,3 +535,21 @@
   pack: xnn_pack_qs8_qb4w_gemm_goi_w
   k-block: 32
   unsigned-inputs: True
+
+# Hexagon HVX
+- name: xnn_qd8_f32_qb4w_gemm_minmax_ukernel_1x64c4__hvx
+  init: xnn_init_f32_qb4w_minmax_scalar_params
+  pack: xnn_pack_qs8_qb4w_gemm_goi_w
+  k-block: 32
+- name: xnn_qd8_f32_qb4w_gemm_minmax_ukernel_4x64c4__hvx
+  init: xnn_init_f32_qb4w_minmax_scalar_params
+  pack: xnn_pack_qs8_qb4w_gemm_goi_w
+  k-block: 32
+- name: xnn_qd8_f32_qb4w_gemm_minmax_ukernel_1x128c4__hvx
+  init: xnn_init_f32_qb4w_minmax_scalar_params
+  pack: xnn_pack_qs8_qb4w_gemm_goi_w
+  k-block: 32
+- name: xnn_qd8_f32_qb4w_gemm_minmax_ukernel_2x128c4__hvx
+  init: xnn_init_f32_qb4w_minmax_scalar_params
+  pack: xnn_pack_qs8_qb4w_gemm_goi_w
+  k-block: 32
