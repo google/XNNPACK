@@ -1210,6 +1210,130 @@ void test_unary(F f, Ref ref, float epsilons,
         epsilons);                                                             \
   }
 
+// Checks what the tolerance of `test_unary` does not see in tanh: the sign of
+// zero, NaN propagation, odd symmetry, exact results on both sides of `sat_x`
+// (the first input whose tanh rounds to 1), lane consistency on uniform and
+// mixed vectors, and no downward step below `sat_x`.
+template <typename scalar, size_t N>
+void test_tanh_saturation() {
+  static_assert(std::is_same_v<scalar, float> ||
+                std::is_same_v<scalar, double>);
+  using vector = vec<scalar, N>;
+  using scalar_info = type_info<scalar>;
+  using bits_t =
+      std::conditional_t<std::is_same_v<scalar, float>, uint32_t, uint64_t>;
+
+  auto to_bits = [](scalar x) {
+    bits_t bits;
+    std::memcpy(&bits, &x, sizeof(bits));
+    return bits;
+  };
+  auto from_bits = [](bits_t bits) {
+    scalar x;
+    std::memcpy(&x, &bits, sizeof(x));
+    return x;
+  };
+  auto eval_vec = [](const scalar(&a)[vector::N], scalar(&result)[vector::N]) {
+    scoped_flush_to_zero ftz;
+    store(result, tanh(load(a, vector::N)));
+  };
+  auto eval = [&](scalar x) {
+    scalar a[vector::N];
+    std::fill_n(a, vector::N, x);
+    scalar result[vector::N];
+    eval_vec(a, result);
+    const bits_t first_bits = to_bits(result[0]);
+    for (size_t i = 1; i < vector::N; ++i) {
+      if (std::isnan(x)) {
+        EXPECT_TRUE(std::isnan(result[i])) << "lane " << i;
+      } else {
+        EXPECT_EQ(to_bits(result[i]), first_bits) << "x=" << x << " lane " << i;
+      }
+    }
+    return result[0];
+  };
+
+  constexpr scalar sat_x = []() -> scalar {
+    if constexpr (std::is_same_v<scalar, float>) {
+      return 9.010913848876953f;  // 0x1.205968p+3f
+    } else {
+      return 19.061547465398498;  // 0x1.30fc1931f09cap+4
+    }
+  }();
+  // Prime strides covering ~16k-17k IEEE-754 values in [sat_x - 1, sat_x).
+  constexpr bits_t stride = []() -> bits_t {
+    if constexpr (std::is_same_v<scalar, float>) {
+      return 61;  // 17,190 steps over 2^20 values.
+    } else {
+      return 17179869209ull;  // 16,384 steps over 2^48 values.
+    }
+  }();
+
+  const scalar zero = static_cast<scalar>(0.0);
+  const scalar neg_zero = static_cast<scalar>(-0.0);
+  const scalar one = static_cast<scalar>(1);
+  const scalar below_one = std::nextafter(one, zero);
+  const scalar prev_sat = std::nextafter(sat_x, zero);
+  const scalar qnan = std::numeric_limits<scalar>::quiet_NaN();
+
+  const scalar pos_zero_res = eval(zero);
+  ASSERT_EQ(pos_zero_res, zero);
+  ASSERT_FALSE(std::signbit(pos_zero_res));
+  const scalar neg_zero_res = eval(neg_zero);
+  ASSERT_EQ(neg_zero_res, zero);
+  ASSERT_TRUE(std::signbit(neg_zero_res));
+  ASSERT_TRUE(std::isnan(eval(qnan)));
+  ASSERT_TRUE(std::isnan(eval(-qnan)));
+  for (scalar x : {sat_x, scalar_info::max(), scalar_info::infinity()}) {
+    ASSERT_EQ(eval(x), one) << x;
+    ASSERT_EQ(eval(-x), -one) << x;
+  }
+  ASSERT_EQ(eval(prev_sat), below_one);
+  ASSERT_EQ(eval(-prev_sat), -below_one);
+
+  // Verify mixed-lane vectors match uniform evaluation across all lanes.
+  const scalar edge_values[] = {neg_zero, zero,   prev_sat, -prev_sat,
+                                sat_x,    -sat_x, qnan,     -qnan};
+  const size_t num_edges = sizeof(edge_values) / sizeof(edge_values[0]);
+  for (size_t offset = 0; offset < num_edges; offset += vector::N) {
+    scalar a[vector::N];
+    for (size_t i = 0; i < vector::N; ++i) {
+      a[i] = edge_values[(offset + i) % num_edges];
+    }
+    scalar result[vector::N];
+    eval_vec(a, result);
+    for (size_t i = 0; i < vector::N; ++i) {
+      const scalar expected = eval(a[i]);
+      if (std::isnan(expected)) {
+        ASSERT_TRUE(std::isnan(result[i])) << "lane " << i;
+      } else {
+        ASSERT_EQ(to_bits(result[i]), to_bits(expected))
+            << "x=" << a[i] << " lane " << i;
+      }
+    }
+  }
+
+  const scalar lo = sat_x - one;
+  const bits_t lo_bits = to_bits(lo);
+  const bits_t sat_bits = to_bits(sat_x);
+  scalar prev = eval(lo);
+  ASSERT_EQ(eval(-lo), -prev) << lo;
+  for (bits_t bits = lo_bits + stride; bits < sat_bits; bits += stride) {
+    const scalar x = from_bits(bits);
+    const scalar y = eval(x);
+    ASSERT_GE(y, prev) << x;
+    ASSERT_EQ(eval(-x), -y) << x;
+    prev = y;
+  }
+  ASSERT_GE(eval(prev_sat), prev);
+  ASSERT_GE(eval(sat_x), eval(prev_sat));
+}
+
+#define TEST_TANH_SATURATION(test_class, type, N)    \
+  TEST_F(test_class, tanh_saturation_##type##x##N) { \
+    test_tanh_saturation<type, N>();                 \
+  }
+
 template <typename scalar, size_t N, typename F, typename Ref>
 void test_binary(F f, Ref ref, float epsilons,
                  double min_val = -10.0, double max_val = 10.0) {

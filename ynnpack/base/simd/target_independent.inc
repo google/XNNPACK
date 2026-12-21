@@ -870,20 +870,42 @@ static vec<half, N> tanh(vec<half, N> x) {
   return cast(tanh(cast(x, float{}), precision12{}), half{});
 }
 
+namespace internal {
+
+// tanh(x) = e / (e + 2) with e = approx_expm1(2|x|) and the sign of x. For e in
+// [2^25, 2^26) (float) / [2^54, 2^55) (double), ulp(e) = 4 so e + 2 is a
+// halfway rounding tie and the quotient steps around 1 (above that, ulp(e) >= 8
+// so e + 2 == e). Clamp 2|x| 4 ULPs below ln(2^25) / ln(2^54) to guard against
+// approx_expm1 overshooting into that band; the clamped quotient is the value
+// just below 1. From sat_x on, tanh(x) rounds to 1.
+template <typename T, size_t N>
+YNN_ALWAYS_INLINE vec<T, N> tanh_impl(vec<T, N> x, T max_2x, T sat_x) {
+  auto two = broadcast<N>(static_cast<T>(2));
+  auto abs_x = abs(x);
+  auto expm1_2x = approx_expm1(min(abs_x + abs_x, max_2x));
+  auto y = expm1_2x / (expm1_2x + two);
+  y = select(abs_x >= broadcast<N>(sat_x), broadcast<N>(static_cast<T>(1)), y);
+  return copysign(y, x);
+}
+
+}  // namespace internal
+
 template <size_t N>
 static vec<float, N> tanh(vec<float, N> x) {
-  auto two = broadcast<N>(2.0f);
-  // Clamp large x to avoid Inf/Inf = NaN.
-  auto expm1_2x = approx_expm1(min(two * x, 80.0f));
-  return expm1_2x / (expm1_2x + two);
+  // 4 ULPs below ln(2^25) (0x1.15423ep+4f).
+  constexpr float max_2x = 17.328672409057617f;
+  // 0x1.205968p+3f.
+  constexpr float sat_x = 9.010913848876953f;
+  return internal::tanh_impl(x, max_2x, sat_x);
 }
 
 template <size_t N>
 static vec<double, N> tanh(vec<double, N> x) {
-  auto two = broadcast<N>(2.0);
-  // Clamp large x to avoid Inf/Inf = NaN.
-  auto expm1_2x = approx_expm1(min(two * x, 300.0));
-  return expm1_2x / (expm1_2x + two);
+  // 4 ULPs below ln(2^54) (0x1.2b708872320dep+5).
+  constexpr double max_2x = 37.42994775023702;
+  // 0x1.30fc1931f09cap+4.
+  constexpr double sat_x = 19.061547465398498;
+  return internal::tanh_impl(x, max_2x, sat_x);
 }
 
 // ~2x faster than tanh(x), ~2x worse error (~5 ULPs vs. ~2 ULPs).
