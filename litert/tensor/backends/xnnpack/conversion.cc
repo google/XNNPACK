@@ -681,6 +681,8 @@ absl::Status XnnpackBuildContext::DefineTensorValue(const graph::Tensor& tensor,
       }
       LRT_TENSOR_ASSIGN_OR_RETURN(const float* scales, channel_scales());
       LRT_TENSOR_RETURN_IF_ERROR(
+          pcq.zero_points.Validate<int32_t>(dims[pcq.quantized_dimension]));
+      LRT_TENSOR_RETURN_IF_ERROR(
           xnn_define_channelwise_quantized_tensor_value_v3(
               sg, defined_dtype, /*zero_point=*/8, scales, dims.size(),
               pcq.quantized_dimension, dims.empty() ? nullptr : dims.data(),

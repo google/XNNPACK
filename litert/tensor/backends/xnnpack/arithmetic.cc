@@ -74,6 +74,18 @@ absl::StatusOr<uint32_t> DynamicallyQuantizeInput(
   return qd_id;
 }
 
+// Returns whether `info` is an unsigned 4-bit per-channel tensor that XNNPACK
+// represents natively as `xnn_datatype_qcint4` with `zero_point == 8`.
+bool IsXnnpackNativeUnsignedInt4PerChannel(
+    const graph::TensorInformation& info,
+    const PerChannelAffineQuantization& pcq) {
+  if (info.type != Type::kU4) {
+    return false;
+  }
+  const absl::StatusOr<int32_t> scalar_zp = pcq.zero_points.Scalar<int32_t>();
+  return scalar_zp.ok() && *scalar_zp == 8;
+}
+
 // Returns whether a batch matmul can be lowered to an XNNPACK fully connected
 // operator.
 bool CanLowerBatchMatMulToFullyConnected(const graph::TensorInformation& rhs,
@@ -97,6 +109,11 @@ bool CanLowerBatchMatMulToFullyConnected(const graph::TensorInformation& rhs,
   // Int8 values with a single scale are quantized per tensor.
   if (rhs.type == Type::kI8 && pcq->scales.size() == 1) {
     return false;
+  }
+  // Unsigned 4-bit channelwise weights are native in XNNPACK only when
+  // zero_point == 8; any other zero point dequantizes them to floats.
+  if (rhs.type == Type::kU4) {
+    return IsXnnpackNativeUnsignedInt4PerChannel(rhs, *pcq);
   }
   // Non-zero (integer or float) zero points dequantize the values to floats.
   return pcq->zero_points.IsSymmetric();
