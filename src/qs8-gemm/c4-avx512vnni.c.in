@@ -32,16 +32,19 @@ void xnn_${DATATYPE_SPEC}_gemm_minmax_ukernel_${MR}x${NR}c4__avx512vnni${"_prfm"
     size_t mr,
     size_t nc,
     size_t kc,
-    const int8_t* restrict a,
+    const void* restrict a_ptr,
     size_t a_stride,
     const void* restrict w,
-    ${OUT_T}* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
-    const ${PARAMS_TYPE}* restrict params,
+    const void* restrict params_ptr,
     const float* row_sum,
     const struct xnn_qd8_quantization_params* restrict quantization_params) XNN_OOB_READS
 {
+  const int8_t* a = (const int8_t*) a_ptr;
+  ${OUT_T}* c = (${OUT_T}*) c_ptr;
+  const ${PARAMS_TYPE}* params = (const ${PARAMS_TYPE}*) params_ptr;
   assert(mr != 0);
   assert(mr <= ${MR});
   assert(nc != 0);

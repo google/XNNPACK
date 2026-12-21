@@ -21,11 +21,12 @@ void xnn_qp8_f32_qc4w_gemm_minmax_ukernel_32x32c4__sme2(
     size_t kc,
     const void* a,
     const void* w,
-    float* c,
+    void* c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     const void* params)
 {
+  float* c = (float*) c_ptr;
   const size_t vl = svcntw();
   const size_t nr = 2 * vl;
   const size_t mr_packed = 2 * vl;

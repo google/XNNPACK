@@ -41,13 +41,13 @@ void xnn_f16_gemm_minmax_ukernel_1x64c2__hvx(
     size_t mr,
     size_t nc,
     size_t kc,
-    const xnn_float16* restrict a,
+    const void* restrict a,
     size_t a_stride,
-    const xnn_float16* restrict w,
-    xnn_float16* restrict c,
+    const void* restrict w,
+    void* restrict c,
     size_t cm_stride,
     size_t cn_stride,
-    const struct xnn_f16_minmax_params* restrict params) {
+    const void* restrict params) {
   assert(mr != 0);
   assert(mr <= 1);
   assert(nc != 0);
@@ -57,8 +57,10 @@ void xnn_f16_gemm_minmax_ukernel_1x64c2__hvx(
   assert(w != NULL);
   assert(c != NULL);
 
-  const uint16_t min_bits = xnn_float16_to_bits(params->scalar.min);
-  const uint16_t max_bits = xnn_float16_to_bits(params->scalar.max);
+  const struct xnn_f16_minmax_params* restrict f16_params =
+      (const struct xnn_f16_minmax_params*) params;
+  const uint16_t min_bits = xnn_float16_to_bits(f16_params->scalar.min);
+  const uint16_t max_bits = xnn_float16_to_bits(f16_params->scalar.max);
   const HVX_Vector v_min = Q6_Vh_vsplat_R(min_bits);
   const HVX_Vector v_max = Q6_Vh_vsplat_R(max_bits);
   const HVX_Vector v_one = Q6_Vh_vsplat_R(0x3c00);
@@ -68,7 +70,7 @@ void xnn_f16_gemm_minmax_ukernel_1x64c2__hvx(
   #endif
 
   const uint8_t* a0 = (const uint8_t*) a;
-  xnn_float16* c0 = c;
+  xnn_float16* c0 = (xnn_float16*) c;
   (void) mr;
   (void) a_stride;
   (void) cm_stride;

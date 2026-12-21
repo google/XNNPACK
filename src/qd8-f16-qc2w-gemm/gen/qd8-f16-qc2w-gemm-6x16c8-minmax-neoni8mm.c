@@ -24,16 +24,19 @@ void xnn_qd8_f16_qc2w_gemm_minmax_ukernel_6x16c8__neoni8mm(
     size_t mr,
     size_t nc,
     size_t kc,
-    const int8_t* restrict a,
+    const void* restrict a_ptr,
     size_t a_stride,
     const void* restrict w,
-    xnn_float16* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
-    const struct xnn_f16_minmax_params* restrict params,
+    const void* restrict params_ptr,
     const float* row_sum,
     const struct xnn_qd8_quantization_params* restrict quantization_params) XNN_OOB_READS
 {
+  const int8_t* a = (const int8_t*) a_ptr;
+  xnn_float16* c = (xnn_float16*) c_ptr;
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 6);
   assert(nc != 0);
