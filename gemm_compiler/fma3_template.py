@@ -50,10 +50,10 @@ class Fma3(x64_template.X64):
         )
     self.increment_ptr(ptr=w_reg, step=self.register_bytes() * self.n)
 
-  def inner_loop_spill_gp(self, tail: bool = False) -> str:
+  def inner_loop_spill_gp(self, tail: bool = False) -> None:
     return self._inner_loop_spill_gp(self.n, tail)
 
-  def inner_loop_small_M_N(self, tail: bool = False) -> str:
+  def inner_loop_small_M_N(self, tail: bool = False) -> None:
     return self._inner_loop_small_M_N(self.n, tail)
 
   def register_bytes(self):

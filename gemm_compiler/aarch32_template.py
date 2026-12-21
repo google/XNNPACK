@@ -185,7 +185,7 @@ class Aarch32(arm_template.Arm):
 
     # weights
     if 'before' in self.weights_asm():
-      self.asm_string += self.weights_asm()['before']
+      self.asm_string += ''.join(self.weights_asm()['before'])
     inner_loop_label = '.Linner_loop'
     self.extend_inputs_and_weights()
 

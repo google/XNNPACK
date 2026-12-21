@@ -395,6 +395,14 @@ END_FUNCTION {function_name}.dfsan
     raise NotImplementedError
 
   @abc.abstractmethod
+  def push_min_max_to_stack(self):
+    raise NotImplementedError
+
+  @abc.abstractmethod
+  def w_register_bytes(self):
+    raise NotImplementedError
+
+  @abc.abstractmethod
   def inner_loop_small_M_N(self, tail=False):
     raise NotImplementedError
 
@@ -408,16 +416,16 @@ END_FUNCTION {function_name}.dfsan
     self.cmp_k_and_jump_if_less(label='.Linner_loop')
     self.inner_loop_tail()
 
-  def _inner_loop_small_M_N(self, n: int, tail: bool = False) -> str:
+  def _inner_loop_small_M_N(self, n: int, tail: bool = False) -> None:
     # input
     if 'before' in self.input_asm():
-      self.asm_string += self.input_asm()['before']
+      self.asm_string += ''.join(self.input_asm()['before'])
     if 'after' in self.input_asm():
-      self.asm_string += self.input_asm()['after']
+      self.asm_string += ''.join(self.input_asm()['after'])
 
     # weights
     if 'before' in self.weights_asm():
-      self.asm_string += self.weights_asm()['before']
+      self.asm_string += ''.join(self.weights_asm()['before'])
     if 'loop_2' in self.weights_asm():
       for l in self.weights_asm()['loop_2']:
         for nr in range(0, n, 2):
@@ -466,10 +474,10 @@ END_FUNCTION {function_name}.dfsan
               mask=self.mask(),
           )
 
-  def _inner_loop_spill_gp(self, n: int, tail: bool = False) -> str:
+  def _inner_loop_spill_gp(self, n: int, tail: bool = False) -> None:
     # weights
     if 'before' in self.weights_asm():
-      self.asm_string += self.weights_asm()['before']
+      self.asm_string += ''.join(self.weights_asm()['before'])
     if 'loop_2' in self.weights_asm():
       for l in self.weights_asm()['loop_2']:
         for nr in range(0, n, 2):
@@ -495,9 +503,9 @@ END_FUNCTION {function_name}.dfsan
 
     # input
     if 'before' in self.input_asm():
-      self.asm_string += self.input_asm()['before']
+      self.asm_string += ''.join(self.input_asm()['before'])
     if 'after' in self.input_asm():
-      self.asm_string += self.input_asm()['after']
+      self.asm_string += ''.join(self.input_asm()['after'])
     if 'after' in self.weights_asm():
       for l in self.weights_asm()['after']:
         self.asm_string += l.format(

@@ -186,7 +186,7 @@ BEGIN_FUNCTION {function_name}
     self.asm_string += '\n.Linner_loop:\n'
     decrement = 4 * self.unroll_factor
     if 'before' in self.input_asm():
-      self.asm_string += self.input_asm()['before']
+      self.asm_string += ''.join(self.input_asm()['before'])
     if self.unroll_factor > 1:
       for mr in range(0, self.m):
         for l in self.input_asm()['loop']:
@@ -196,11 +196,11 @@ BEGIN_FUNCTION {function_name}
               a_offset=self.k_register(),
           )
     if 'after' in self.input_asm():
-      self.asm_string += self.input_asm()['after']
+      self.asm_string += ''.join(self.input_asm()['after'])
 
     # weights
     if 'before' in self.weights_asm():
-      self.asm_string += self.weights_asm()['before']
+      self.asm_string += ''.join(self.weights_asm()['before'])
     inner_loop_label = '.Linner_loop'
     if self.unroll_factor > 1:
       for u in range(self.unroll_factor):

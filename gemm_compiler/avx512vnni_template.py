@@ -329,10 +329,10 @@ class Avx512Vnni(avx512f_template.Avx512F):
       case _:
         raise NotImplementedError
 
-  def inner_loop_spill_gp(self, tail: bool = False) -> str:
+  def inner_loop_spill_gp(self, tail: bool = False) -> None:
     return self._inner_loop_spill_gp(self._c // 4 * self.n, tail)
 
-  def inner_loop_small_M_N(self, tail: bool = False) -> str:
+  def inner_loop_small_M_N(self, tail: bool = False) -> None:
     return self._inner_loop_small_M_N(self._c // 4 * self.n, tail)
 
 
