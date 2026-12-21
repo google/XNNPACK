@@ -324,6 +324,15 @@ static inline struct xnn_hmp_dqgemm_ukernel xnn_init_hmp_dqgemm_ukernel(
   return ukernel;
 }
 
+static inline struct xnn_hmp_dqgemm_qc2w_ukernel
+xnn_init_hmp_dqgemm_qc2w_ukernel(xnn_dqgemm_qc2w_ukernel_fn function) {
+  struct xnn_hmp_dqgemm_qc2w_ukernel ukernel = {{function}};
+  for (size_t i = 1; i < XNN_MAX_UARCH_TYPES; i++) {
+    ukernel.function[i] = function;
+  }
+  return ukernel;
+}
+
 static inline struct xnn_hmp_dqgemm_bl_ukernel xnn_init_hmp_dqgemm_bl_ukernel(
     xnn_dqgemm_bl_ukernel_fn function) {
   struct xnn_hmp_dqgemm_bl_ukernel ukernel;  // = {{ function }};
