@@ -26,6 +26,7 @@
 #include <gtest/gtest.h>
 #include "ynnpack/base/arithmetic.h"
 #include "ynnpack/base/bfloat16.h"
+#include "ynnpack/base/bit_cast.h"
 #include "ynnpack/base/fp8.h"
 #include "ynnpack/base/half.h"
 #include "ynnpack/base/simd/vec.h"
@@ -1325,6 +1326,116 @@ void test_keeps_signed_zero(F f) {
 #define TEST_KEEPS_SIGNED_ZERO(test_class, op, type, N)                    \
   TEST_F(test_class, op##_signed_zero_##type##x##N) {                      \
     test_keeps_signed_zero<type, N>([](vec<type, N> x) { return op(x); }); \
+  }
+
+// Checks what the tolerance of `test_unary` does not see in tanh: the sign of
+// zero, NaN propagation, odd symmetry, exact results on both sides of `sat_x`
+// (the first input whose tanh rounds to 1), lane consistency on uniform and
+// mixed vectors, and no downward step below `sat_x`.
+template <typename scalar, size_t N>
+void test_tanh_saturation() {
+  static_assert(std::is_same_v<scalar, float> ||
+                std::is_same_v<scalar, double>);
+  using vector = vec<scalar, N>;
+  using scalar_info = type_info<scalar>;
+  using bits_t =
+      std::conditional_t<std::is_same_v<scalar, float>, uint32_t, uint64_t>;
+
+  auto eval_vec = [](const scalar(&a)[vector::N], scalar(&result)[vector::N]) {
+    scoped_flush_to_zero ftz;
+    store(result, tanh(load(a, vector::N)));
+  };
+  auto eval = [&](scalar x) {
+    scalar a[vector::N];
+    std::fill_n(a, vector::N, x);
+    scalar result[vector::N];
+    eval_vec(a, result);
+    const bits_t first_bits = ynn::bit_cast<bits_t>(result[0]);
+    for (size_t i = 1; i < vector::N; ++i) {
+      if (std::isnan(x)) {
+        EXPECT_TRUE(std::isnan(result[i])) << "lane " << i;
+      } else {
+        EXPECT_EQ(ynn::bit_cast<bits_t>(result[i]), first_bits)
+            << "x=" << x << " lane " << i;
+      }
+    }
+    return result[0];
+  };
+
+  constexpr scalar sat_x = []() -> scalar {
+    if constexpr (std::is_same_v<scalar, float>) {
+      return 9.010913848876953f;  // 0x1.205968p+3f
+    } else {
+      return 19.061547465398498;  // 0x1.30fc1931f09cap+4
+    }
+  }();
+  // Prime strides covering ~16k-17k IEEE-754 values in [sat_x - 1, sat_x).
+  constexpr bits_t stride = []() -> bits_t {
+    if constexpr (std::is_same_v<scalar, float>) {
+      return 61;  // 17,190 steps over 2^20 values.
+    } else {
+      return 17179869209ull;  // 16,384 steps over 2^48 values.
+    }
+  }();
+
+  const scalar zero = static_cast<scalar>(0.0);
+  const scalar neg_zero = static_cast<scalar>(-0.0);
+  const scalar one = static_cast<scalar>(1);
+  const scalar below_one = std::nextafter(one, zero);
+  const scalar prev_sat = std::nextafter(sat_x, zero);
+  const scalar qnan = std::numeric_limits<scalar>::quiet_NaN();
+
+  test_keeps_signed_zero<scalar, N>([](vector x) { return tanh(x); });
+  ASSERT_TRUE(std::isnan(eval(qnan)));
+  ASSERT_TRUE(std::isnan(eval(-qnan)));
+  for (scalar x : {sat_x, scalar_info::max(), scalar_info::infinity()}) {
+    ASSERT_EQ(eval(x), one) << x;
+    ASSERT_EQ(eval(-x), -one) << x;
+  }
+  ASSERT_EQ(eval(prev_sat), below_one);
+  ASSERT_EQ(eval(-prev_sat), -below_one);
+
+  // Verify mixed-lane vectors match uniform evaluation across all lanes.
+  const scalar edge_values[] = {neg_zero, zero,   prev_sat, -prev_sat,
+                                sat_x,    -sat_x, qnan,     -qnan};
+  const size_t num_edges = sizeof(edge_values) / sizeof(edge_values[0]);
+  for (size_t offset = 0; offset < num_edges; offset += vector::N) {
+    scalar a[vector::N];
+    for (size_t i = 0; i < vector::N; ++i) {
+      a[i] = edge_values[(offset + i) % num_edges];
+    }
+    scalar result[vector::N];
+    eval_vec(a, result);
+    for (size_t i = 0; i < vector::N; ++i) {
+      const scalar expected = eval(a[i]);
+      if (std::isnan(expected)) {
+        ASSERT_TRUE(std::isnan(result[i])) << "lane " << i;
+      } else {
+        ASSERT_EQ(ynn::bit_cast<bits_t>(result[i]),
+                  ynn::bit_cast<bits_t>(expected))
+            << "x=" << a[i] << " lane " << i;
+      }
+    }
+  }
+
+  const scalar lo = sat_x - one;
+  const bits_t lo_bits = ynn::bit_cast<bits_t>(lo);
+  const bits_t sat_bits = ynn::bit_cast<bits_t>(sat_x);
+  scalar prev = eval(lo);
+  ASSERT_EQ(eval(-lo), -prev) << lo;
+  for (bits_t bits = lo_bits + stride; bits < sat_bits; bits += stride) {
+    const scalar x = ynn::bit_cast<scalar>(bits);
+    const scalar y = eval(x);
+    ASSERT_GE(y, prev) << x;
+    ASSERT_EQ(eval(-x), -y) << x;
+    prev = y;
+  }
+  ASSERT_GE(below_one, prev);
+}
+
+#define TEST_TANH_SATURATION(test_class, type, N)    \
+  TEST_F(test_class, tanh_saturation_##type##x##N) { \
+    test_tanh_saturation<type, N>();                 \
   }
 
 // Test a float or double op against a higher-precision reference, on every
