@@ -20,11 +20,15 @@
 
 void xnn_qu8_vmul_minmax_rndnu_ukernel__neon_ld64_u16(
     size_t batch,
-    const uint8_t* input_a,
-    const uint8_t* input_b,
-    uint8_t* output,
-    const union xnn_qu8_mul_minmax_params* restrict params) XNN_OOB_READS
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const uint8_t* input_a = (const uint8_t*) input_a_ptr;
+  const uint8_t* input_b = (const uint8_t*) input_b_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
+  const union xnn_qu8_mul_minmax_params* params = (const union xnn_qu8_mul_minmax_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint8_t) == 0);
   assert(input_a != NULL);

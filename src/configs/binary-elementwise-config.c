@@ -86,7 +86,7 @@ XNN_INIT_ONCE_GUARD(qu8_vprelu);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_BINARY_UKERNEL(ukernel) \
-  (xnn_vbinary_ukernel_fn) ukernel;      \
+  ukernel;                               \
   xnn_log_info("Using binary microkernel '%s'.", #ukernel);
 
 static void init_bf16_vadd_config(void) {

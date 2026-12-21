@@ -23,11 +23,14 @@
 
 void xnn_f16_vpreluc_ukernel__f16c_u8(
     size_t batch,
-    const xnn_float16* restrict input_a,
-    const xnn_float16* restrict input_b,
-    xnn_float16* restrict output,
-    const struct xnn_f16_default_params* restrict params) XNN_OOB_READS
+    const void* restrict input_a_ptr,
+    const void* restrict input_b_ptr,
+    void* restrict output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const xnn_float16* input_a = (const xnn_float16*) input_a_ptr;
+  const xnn_float16* input_b = (const xnn_float16*) input_b_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input_a != NULL);

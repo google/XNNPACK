@@ -1001,57 +1001,69 @@ typedef void (*xnn_vbinary_ukernel_fn)(size_t batch, const void* input_x,
                                        const void* input_y, void* output,
                                        const void* params);
 
-typedef void (*xnn_bf16_vbinary_ukernel_fn)(
-    size_t batch, const xnn_bfloat16* input_x, const xnn_bfloat16* input_y,
-    xnn_bfloat16* output, const struct xnn_bf16_default_params* params);
+typedef void (*xnn_bf16_vbinary_ukernel_fn)(size_t batch, const void* input_x,
+                                            const void* input_y, void* output,
+                                            const void* params);
 
-typedef void (*xnn_f16_vbinary_ukernel_fn)(
-    size_t batch, const xnn_float16* input_x, const xnn_float16* input_y,
-    xnn_float16* output, const struct xnn_f16_default_params* params);
+typedef void (*xnn_f16_vbinary_ukernel_fn)(size_t batch, const void* input_x,
+                                           const void* input_y, void* output,
+                                           const void* params);
 
-typedef void (*xnn_f32_vbinary_ukernel_fn)(
-    size_t batch, const float* input_x, const float* input_y, float* output,
-    const struct xnn_f32_default_params* params);
+typedef void (*xnn_f32_vbinary_ukernel_fn)(size_t batch, const void* input_x,
+                                           const void* input_y, void* output,
+                                           const void* params);
 
 // VBINARY: Vector BINARY elementwise with Min+Max activation
 
-typedef void (*xnn_f16_vbinary_minmax_ukernel_fn)(
-    size_t batch, const xnn_float16* input_x, const xnn_float16* input_y,
-    xnn_float16* output, const struct xnn_f16_minmax_params* params);
+typedef void (*xnn_f16_vbinary_minmax_ukernel_fn)(size_t batch,
+                                                  const void* input_x,
+                                                  const void* input_y,
+                                                  void* output,
+                                                  const void* params);
 
-typedef void (*xnn_f32_vbinary_minmax_ukernel_fn)(
-    size_t batch, const float* input_x, const float* input_y, float* output,
-    const struct xnn_f32_minmax_params* params);
+typedef void (*xnn_f32_vbinary_minmax_ukernel_fn)(size_t batch,
+                                                  const void* input_x,
+                                                  const void* input_y,
+                                                  void* output,
+                                                  const void* params);
 
 // VADD: Vector ADD elementwise with Min+Max activation
 
-typedef void (*xnn_qs8_vadd_minmax_ukernel_fn)(
-    size_t batch, const int8_t* input_x, const int8_t* input_y, int8_t* output,
-    const struct xnn_qs8_add_minmax_params* params);
+typedef void (*xnn_qs8_vadd_minmax_ukernel_fn)(size_t batch,
+                                               const void* input_x,
+                                               const void* input_y,
+                                               void* output,
+                                               const void* params);
 
-typedef void (*xnn_qu8_vadd_minmax_ukernel_fn)(
-    size_t batch, const uint8_t* input_x, const uint8_t* input_y,
-    uint8_t* output, const struct xnn_qu8_add_minmax_params* params);
+typedef void (*xnn_qu8_vadd_minmax_ukernel_fn)(size_t batch,
+                                               const void* input_x,
+                                               const void* input_y,
+                                               void* output,
+                                               const void* params);
 
 // VMUL: Vector MUL elementwise with Min+Max activation
 
-typedef void (*xnn_qs8_vmul_minmax_ukernel_fn)(
-    size_t batch, const int8_t* input_x, const int8_t* input_y, int8_t* output,
-    const union xnn_qs8_mul_minmax_params* params);
+typedef void (*xnn_qs8_vmul_minmax_ukernel_fn)(size_t batch,
+                                               const void* input_x,
+                                               const void* input_y,
+                                               void* output,
+                                               const void* params);
 
-typedef void (*xnn_qu8_vmul_minmax_ukernel_fn)(
-    size_t batch, const uint8_t* input_x, const uint8_t* input_y,
-    uint8_t* output, const union xnn_qu8_mul_minmax_params* params);
+typedef void (*xnn_qu8_vmul_minmax_ukernel_fn)(size_t batch,
+                                               const void* input_x,
+                                               const void* input_y,
+                                               void* output,
+                                               const void* params);
 
 // VPRELU: Vector PRELU elementwise
 
-typedef void (*xnn_qs8_vprelu_ukernel_fn)(
-    size_t batch, const int8_t* input_x, const int8_t* input_y, int8_t* output,
-    const union xnn_qs8_vprelu_scalar_params* params);
+typedef void (*xnn_qs8_vprelu_ukernel_fn)(size_t batch, const void* input_x,
+                                          const void* input_y, void* output,
+                                          const void* params);
 
-typedef void (*xnn_qu8_vprelu_ukernel_fn)(
-    size_t batch, const uint8_t* input_x, const uint8_t* input_y,
-    uint8_t* output, const union xnn_qs8_vprelu_scalar_params* params);
+typedef void (*xnn_qu8_vprelu_ukernel_fn)(size_t batch, const void* input_x,
+                                          const void* input_y, void* output,
+                                          const void* params);
 
 /***************** Microkernel pointers for sparse inference *****************/
 

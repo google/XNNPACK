@@ -32,11 +32,14 @@ $}[OP]
 $ISA = {1: "sse", 2: "sse2", 4: "sse41"}[SSE]
 void xnn_f32_v${OP.lower()}_ukernel__${ISA}_u${BATCH_TILE}(
     size_t batch,
-    const float* input_a,
-    const float* input_b,
-    float* output,
-    const struct xnn_f32_default_params* restrict params) XNN_OOB_READS
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const float* input_a = (const float*) input_a_ptr;
+  const float* input_b = (const float*) input_b_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input_a != NULL);

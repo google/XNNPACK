@@ -20,11 +20,10 @@
 extern "C" {
 #endif
 
-#define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype, \
-                    params_type, init_params)                               \
-  XNN_INTERNAL void ukernel(size_t n, const xnn_bfloat16* a,                \
-                            const xnn_bfloat16* b, xnn_bfloat16* y,         \
-                            const params_type* params);
+#define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype,  \
+                    params_type, init_params)                                \
+  XNN_INTERNAL void ukernel(size_t n, const void* a, const void* b, void* y, \
+                            const void* params);
 #include "src/bf16-vbinary/bf16-vadd.inc"
 #include "src/bf16-vbinary/bf16-vaddc.inc"
 #include "src/bf16-vbinary/bf16-vdiv.inc"
@@ -46,11 +45,10 @@ extern "C" {
 #include "src/bf16-vbinary/bf16-vsubc.inc"
 #undef XNN_UKERNEL
 
-#define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype, \
-                    params_type, init_params)                               \
-  XNN_INTERNAL void ukernel(size_t n, const xnn_float16* a,                 \
-                            const xnn_float16* b, xnn_float16* y,           \
-                            const params_type* params);
+#define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype,  \
+                    params_type, init_params)                                \
+  XNN_INTERNAL void ukernel(size_t n, const void* a, const void* b, void* y, \
+                            const void* params);
 #include "src/f16-vbinary/f16-vadd.inc"
 #include "src/f16-vbinary/f16-vaddc.inc"
 #include "src/f16-vbinary/f16-vcmul.inc"
@@ -73,10 +71,10 @@ extern "C" {
 #include "src/f16-vbinary/f16-vsubc.inc"
 #undef XNN_UKERNEL
 
-#define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype, \
-                    params_type, init_params)                               \
-  XNN_INTERNAL void ukernel(size_t n, const float* a, const float* b,       \
-                            float* y, const params_type* params);
+#define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype,  \
+                    params_type, init_params)                                \
+  XNN_INTERNAL void ukernel(size_t n, const void* a, const void* b, void* y, \
+                            const void* params);
 #include "src/f32-vbinary/f32-vadd.inc"
 #include "src/f32-vbinary/f32-vaddc.inc"
 #include "src/f32-vbinary/f32-vcmul.inc"
@@ -104,9 +102,9 @@ extern "C" {
 
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype, \
                     params_type, init_params)                               \
-  XNN_INTERNAL void ukernel(size_t n, const uint8_t* input_a,               \
-                            const uint8_t* input_b, uint8_t* output,        \
-                            const params_type* params);
+  XNN_INTERNAL void ukernel(size_t n, const void* input_a,                  \
+                            const void* input_b, void* output,              \
+                            const void* params);
 #include "src/qu8-vadd/qu8-vadd-minmax.inc"
 #include "src/qu8-vaddc/qu8-vaddc-minmax.inc"
 #include "src/qu8-vmul/qu8-vmul-minmax-fp32.inc"
@@ -120,9 +118,9 @@ extern "C" {
 
 #define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype, \
                     params_type, init_params)                               \
-  XNN_INTERNAL void ukernel(size_t n, const int8_t* input_a,                \
-                            const int8_t* input_b, int8_t* output,          \
-                            const params_type* params);
+  XNN_INTERNAL void ukernel(size_t n, const void* input_a,                  \
+                            const void* input_b, void* output,              \
+                            const void* params);
 #include "src/qs8-vadd/qs8-vadd-minmax.inc"
 #include "src/qs8-vaddc/qs8-vaddc-minmax.inc"
 #include "src/qs8-vmul/qs8-vmul-minmax-fp32.inc"

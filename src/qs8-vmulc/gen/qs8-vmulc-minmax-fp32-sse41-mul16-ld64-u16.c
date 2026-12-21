@@ -22,11 +22,15 @@
 
 void xnn_qs8_vmulc_minmax_fp32_ukernel__sse41_mul16_ld64_u16(
     size_t batch,
-    const int8_t* input_a,
-    const int8_t* input_b,
-    int8_t* output,
-    const union xnn_qs8_mul_minmax_params* restrict params) XNN_OOB_READS
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const int8_t* input_a = (const int8_t*) input_a_ptr;
+  const int8_t* input_b = (const int8_t*) input_b_ptr;
+  int8_t* output = (int8_t*) output_ptr;
+  const union xnn_qs8_mul_minmax_params* params = (const union xnn_qs8_mul_minmax_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(int8_t) == 0);
   assert(input_a != NULL);
