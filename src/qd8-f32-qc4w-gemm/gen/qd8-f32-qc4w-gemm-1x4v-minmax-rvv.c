@@ -46,39 +46,54 @@ void xnn_qd8_f32_qc4w_gemm_minmax_ukernel_1x4v__rvv(
     }
     nc = nc - vl;
 
-    vint32m4_t vksum = __riscv_vle32_v_i32m4((const int32_t*)w, vl);
+    const vint32m4_t vksum = __riscv_vsra(__riscv_vle32_v_i32m4((const int32_t*) w, vl), 4, vl);
     const int32_t vinput_zero_point0 = quantization_params[0].zero_point;
     vint32m4_t vacc0 = __riscv_vmul(vksum, vinput_zero_point0, vl);
 
     w = (const int32_t*) w + nr;
 
     size_t k = kc;
-    for (; k >= 2 * sizeof(uint8_t); k -= 2 * sizeof(uint8_t)) {
-      const int8_t va0c0 = a0[0];
-      const int8_t va0c1 = a0[1];
-      a0 += 2;
-      const vint8m1_t vbi = __riscv_vle8_v_i8m1((const int8_t*) w, vl);
-      w = (const uint8_t*) w + nr;
-      const vint8m1_t vbc0 = __riscv_vsll(vbi, 4, vl);
-      const vint8m1_t vbc1 = __riscv_vand(vbi, 0xF0, vl);
-
-      vint16m2_t va0bc0 = __riscv_vwmul(vbc0, va0c0, vl);
-      vacc0 = __riscv_vwadd_wv(vacc0, va0bc0, vl);
-      vint16m2_t va0bc1 = __riscv_vwmul(vbc1, va0c1, vl);
-      vacc0 = __riscv_vwadd_wv(vacc0, va0bc1, vl);
+    for (; k >= 16 * sizeof(uint8_t); k -= 16 * sizeof(uint8_t)) {
+      vint16m2_t vprod_0 = __riscv_vmv_v_x_i16m2(0, vl);
+      for (size_t i = 0; i < 8; ++i) {
+        const int8_t va0c0 = a0[0];
+        const int8_t va0c1 = a0[1];
+        a0 += 2;
+        const vint8m1_t vbi = __riscv_vle8_v_i8m1((const int8_t*) w, vl);
+        w = (const uint8_t*) w + nr;
+        const vint8m1_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
+        const vint8m1_t vbc1 = __riscv_vsra(vbi, 4, vl);
+        vprod_0 = __riscv_vwmacc(vprod_0, va0c0, vbc0, vl);
+        vprod_0 = __riscv_vwmacc(vprod_0, va0c1, vbc1, vl);
+      }
+      vacc0 = __riscv_vwadd_wv(vacc0, vprod_0, vl);
+    }
+    if XNN_UNLIKELY(k >= 2 * sizeof(uint8_t)) {
+      vint16m2_t vprod_0 = __riscv_vmv_v_x_i16m2(0, vl);
+      for (; k >= 2 * sizeof(uint8_t); k -= 2 * sizeof(uint8_t)) {
+        const int8_t va0c0 = a0[0];
+        const int8_t va0c1 = a0[1];
+        a0 += 2;
+        const vint8m1_t vbi = __riscv_vle8_v_i8m1((const int8_t*) w, vl);
+        w = (const uint8_t*) w + nr;
+        const vint8m1_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
+        const vint8m1_t vbc1 = __riscv_vsra(vbi, 4, vl);
+        vprod_0 = __riscv_vwmacc(vprod_0, va0c0, vbc0, vl);
+        vprod_0 = __riscv_vwmacc(vprod_0, va0c1, vbc1, vl);
+      }
+      vacc0 = __riscv_vwadd_wv(vacc0, vprod_0, vl);
     }
     if XNN_UNLIKELY(k != 0) {
       const int8_t va0c0 = a0[0];
       a0 += 1;
       const vint8m1_t vbi = __riscv_vle8_v_i8m1((const int8_t*) w, vl);
       w = (const uint8_t*) w + nr;
-      const vint8m1_t vbc0 = __riscv_vsll(vbi, 4, vl);
+      const vint8m1_t vbc0 = __riscv_vsra(__riscv_vsll(vbi, 4, vl), 4, vl);
 
       vint16m2_t va0bc0 = __riscv_vwmul(vbc0, va0c0, vl);
       vacc0 = __riscv_vwadd_wv(vacc0, va0bc0, vl);
     }
 
-    vacc0 = __riscv_vsra(vacc0, 4, vl);
     // i32 -> f32
     vfloat32m4_t vout0 = __riscv_vfcvt_f(vacc0, vl);
 

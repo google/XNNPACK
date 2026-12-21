@@ -90,6 +90,10 @@ SET(PROD_RVV_MICROKERNEL_SRCS
   src/f32-vunary/gen/f32-vabs-rvv-u8v.c
   src/f32-vunary/gen/f32-vneg-rvv-u8v.c
   src/f32-vunary/gen/f32-vsqr-rvv-u8v.c
+  src/qd8-f32-qb4w-gemm/gen/qd8-f32-qb4w-gemm-1x4v-minmax-rvv.c
+  src/qd8-f32-qb4w-gemm/gen/qd8-f32-qb4w-gemm-4x4v-minmax-rvv.c
+  src/qd8-f32-qc2w-gemm/gen/qd8-f32-qc2w-gemm-1x4v-minmax-rvv.c
+  src/qd8-f32-qc2w-gemm/gen/qd8-f32-qc2w-gemm-4x4v-minmax-rvv.c
   src/qd8-f32-qc4w-gemm/gen/qd8-f32-qc4w-gemm-1x4v-minmax-rvv.c
   src/qd8-f32-qc4w-gemm/gen/qd8-f32-qc4w-gemm-4x4v-minmax-rvv.c
   src/qd8-f32-qc8w-gemm/gen/qd8-f32-qc8w-gemm-1x4v-minmax-rvv.c
@@ -321,6 +325,10 @@ SET(NON_PROD_RVV_MICROKERNEL_SRCS
   src/f32-vunary/gen/f32-vsqr-rvv-u1v.c
   src/f32-vunary/gen/f32-vsqr-rvv-u2v.c
   src/f32-vunary/gen/f32-vsqr-rvv-u4v.c
+  src/qd8-f32-qb4w-gemm/gen/qd8-f32-qb4w-gemm-2x4v-minmax-rvv.c
+  src/qd8-f32-qb4w-gemm/gen/qd8-f32-qb4w-gemm-3x4v-minmax-rvv.c
+  src/qd8-f32-qc2w-gemm/gen/qd8-f32-qc2w-gemm-2x4v-minmax-rvv.c
+  src/qd8-f32-qc2w-gemm/gen/qd8-f32-qc2w-gemm-3x4v-minmax-rvv.c
   src/qd8-f32-qc4w-gemm/gen/qd8-f32-qc4w-gemm-2x4v-minmax-rvv.c
   src/qd8-f32-qc4w-gemm/gen/qd8-f32-qc4w-gemm-3x4v-minmax-rvv.c
   src/qd8-f32-qc4w-gemm/gen/qd8-f32-qc4w-gemm-5x4v-minmax-rvv.c
