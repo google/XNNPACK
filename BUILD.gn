@@ -360,13 +360,13 @@ config("xnnpack_private_config") {
       "XNN_ENABLE_ARM_FP16_VECTOR=1",
     ]
   } else if (current_cpu == "x64" || current_cpu == "x86") {
-    # x64 support baseline, which is SSSE3 and below to match Chromium.
+    # SSE and SSE2 are the baseline x86/x64 instruction sets; SSSE3 is
+    # compiled in a dedicated target so core code stays within SSE3.
     defines += [
       "XNN_ENABLE_SSE=1",
       "XNN_ENABLE_SSE2=1",
       "XNN_ENABLE_SSSE3=1",
     ]
-    cflags += [ "-mssse3" ]
 
     if (xnnpack_enable_avx) {
       defines += [ "XNN_ENABLE_AVX=1" ]
@@ -1280,6 +1280,15 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     ]
   }
 
+  xnnpack_source_set("ssse3_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_SSSE3_MICROKERNEL_SRCS
+    cflags = [ "-mssse3" ]
+  }
+
   xnnpack_source_set("sse41_microkernels") {
     deps = [
       ":microkernel_defs",
@@ -1475,7 +1484,7 @@ template("xnnpack_library") {
       sources += BUILT_SSE_MICROKERNEL_SRCS
       sources += BUILT_SSE2_MICROKERNEL_SRCS
       sources += BUILT_SSE2FMA_MICROKERNEL_SRCS
-      sources += BUILT_SSSE3_MICROKERNEL_SRCS
+      deps += [ ":ssse3_microkernels" ]
       if (xnnpack_enable_sse41) {
         deps += [ ":sse41_microkernels" ]
       }
