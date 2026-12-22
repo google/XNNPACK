@@ -294,9 +294,9 @@ void TestDynamicB(xnn_datatype convert_to = xnn_datatype_invalid,
       if (xnn_datatype_is_channelwise_quantized(xnn_datatype_of<InputB>())) {
         b_shape = channelwise_b_shape;
         a_shape = random_shape(rng, input_a_rank, 1, 4);
-        if (!is_channelwise_n_big) {
-          a_shape[input_a_rank - 2] = big_dim_dist(rng);
-        }
+        a_shape[input_a_rank - 2] = (!is_k_big && !is_channelwise_n_big)
+                                        ? big_dim_dist(rng)
+                                        : dim_dist(rng);
 
         // Copy the batch dimensions from right to left.
         const size_t num_batch_dims =
