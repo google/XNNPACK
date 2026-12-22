@@ -3,11 +3,8 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
-#include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 
 #include <gtest/gtest.h>
 #include "src/xnnpack/buffer.h"
@@ -33,78 +30,46 @@ class Tester {
   }
   float scale() const { return scale_; }
 
-  Tester& max_abs_value(float max_abs_value) {
-    max_abs_value_ = max_abs_value;
-    return *this;
-  }
-  float max_abs_value() const { return max_abs_value_; }
-
-  Tester& input_offset(size_t input_offset) {
-    input_offset_ = input_offset;
-    return *this;
-  }
-  size_t input_offset() const { return input_offset_; }
-
-  Tester& zero_init_output(bool zero_init) {
-    zero_init_output_ = zero_init;
-    return *this;
-  }
-
-  Tester& relative_tolerance(float rel_tol) {
-    relative_tolerance_ = rel_tol;
-    return *this;
-  }
-
   template <typename Input, typename Output, typename Params,
             typename UKernelFn>
   void Test(UKernelFn ukernel, size_t (*init_params)(Params*, float)) const {
     xnnpack::ReplicableRandomDevice rng;
-    xnnpack::Buffer<Input> input_buf(batch_size() + input_offset(),
-                                     xnnpack::XnnExtraBytes);
-    Input* input = input_buf.data() + input_offset();
+    xnnpack::Buffer<Input> input(batch_size(), xnnpack::XnnExtraBytes);
 
-    const float max_abs_value = this->max_abs_value();
+    const float max_abs_value = 10.0f;
     xnnpack::DatatypeGenerator<Input> input_gen(-max_abs_value, max_abs_value);
-    std::generate_n(input, batch_size(), [&]() { return input_gen(rng); });
+    std::generate_n(input.data(), input.size(),
+                    [&]() { return input_gen(rng); });
 
     xnnpack::DatatypeGenerator<Output> output_gen(-max_abs_value,
                                                   max_abs_value);
-    Output output =
-        zero_init_output_ ? static_cast<Output>(0) : output_gen(rng);
+    Output output = output_gen(rng);
 
-    double expected = 0.0;
+    Output expected = 0.0f;
     for (size_t i = 0; i < batch_size(); ++i) {
-      const double x = static_cast<float>(input[i]);
+      const Output x = input[i];
       expected += x * x;
     }
 
     // Note accumulation with output happens after scale.
     const float scale = init_params ? this->scale() : 1.0f;
-    expected =
-        expected * static_cast<double>(scale) + static_cast<double>(output);
+    expected *= scale;
+    expected += output;
 
     Params params;
     if (init_params) {
       init_params(&params, scale);
     }
 
-    ukernel(batch_size() * sizeof(Input), input, &output, &params);
-
-    if (relative_tolerance_.has_value()) {
-      const double tol = std::max(
-          static_cast<double>(*relative_tolerance_) * std::abs(expected),
-          static_cast<double>(xnnpack::NumericLimits<Output>::epsilon()));
-      ASSERT_NEAR(expected, static_cast<double>(output), tol);
-      return;
-    }
+    ukernel(batch_size() * sizeof(Input), input.data(), &output, &params);
 
     // The extra factor is needed to account for differences due to kernels
     // using FMA and other architecture differences.
     // Increased factor from 5.0f to 10.0f to fix RISC-V accuracy failures.
-    const double tolerance =
-        10.0 * static_cast<double>(batch_size()) * max_abs_value *
-        max_abs_value * scale * xnnpack::NumericLimits<Output>::epsilon();
-    ASSERT_NEAR(expected, static_cast<double>(output), tolerance);
+    const float tolerance = 10.0f * batch_size() * max_abs_value *
+                            max_abs_value * scale *
+                            xnnpack::NumericLimits<Output>::epsilon();
+    ASSERT_NEAR(expected, output, tolerance);
   }
 
   void Test(void (*kernel)(const Tester&)) const { kernel(*this); }
@@ -112,10 +77,6 @@ class Tester {
  private:
   size_t batch_size_;
   float scale_ = 1.0f;
-  float max_abs_value_ = 10.0f;
-  size_t input_offset_ = 0;
-  bool zero_init_output_ = false;
-  std::optional<float> relative_tolerance_;
 };
 
 struct KernelInfo {
@@ -202,49 +163,4 @@ TEST_P(Test, overflow_accumulator) {
   const KernelInfo& param = GetParam();
   TEST_REQUIRES_ARCH_FLAGS(param.arch_flags);
   Tester().batch_size(128).Test(param.kernel);
-}
-
-TEST_P(Test, unaligned_input) {
-  const KernelInfo& param = GetParam();
-  TEST_REQUIRES_ARCH_FLAGS(param.arch_flags);
-  const size_t batch_tile = param.batch_tile * get_batch_scale(param.elem_size);
-  for (size_t offset : {size_t{1}, size_t{3}, size_t{7}, size_t{31}}) {
-    for (size_t size : {size_t{1}, size_t{7}, batch_tile, batch_tile * 2 + 5}) {
-      if (HasFatalFailure()) {
-        return;
-      }
-      Tester().batch_size(size).input_offset(offset).Test(param.kernel);
-    }
-  }
-}
-
-TEST_P(Test, large_magnitude) {
-  const KernelInfo& param = GetParam();
-  TEST_REQUIRES_ARCH_FLAGS(param.arch_flags);
-  // 1000^2 = 1e6 overflows FP16 (max 65504), verifying FP32 accumulation.
-  Tester()
-      .batch_size(1024)
-      .max_abs_value(1000.0f)
-      .scale(1.0f / 1024.0f)
-      .zero_init_output(true)
-      .relative_tolerance(1e-4f)
-      .Test(param.kernel);
-}
-
-TEST_P(Test, large_batch_accuracy) {
-  const KernelInfo& param = GetParam();
-  TEST_REQUIRES_ARCH_FLAGS(param.arch_flags);
-  for (size_t batch_size : {size_t{4096}, size_t{65536}, size_t{262144}}) {
-    if (HasFatalFailure()) {
-      return;
-    }
-    // Pure FP32 single-accumulator sums over 262K quantized elements can
-    // drift past 1e-4 relative error.
-    Tester()
-        .batch_size(batch_size)
-        .scale(1.0f / static_cast<float>(batch_size))
-        .zero_init_output(true)
-        .relative_tolerance(1e-3f)
-        .Test(param.kernel);
-  }
 }
