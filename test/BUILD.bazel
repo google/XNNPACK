@@ -14,11 +14,6 @@ load(
 
 package(default_visibility = ["//:__subpackages__"])
 
-# TODO(b/596000712): Remove once microkernel function pointers use void*
-# signatures. Until then, indirect calls through them need CFI pointer
-# generalization.
-CFI_GENERALIZE_POINTERS = ["cfi_icall_generalize_pointers_optin"]
-
 MICROKERNEL_TEST_DEPS = [
     ":next_prime",
     ":replicable_random_device",
@@ -67,7 +62,6 @@ xnnpack_cxx_library(
     testonly = True,
     srcs = ["gemm-microkernel-tester.cc"],
     hdrs = ["gemm-microkernel-tester.h"],
-    features = CFI_GENERALIZE_POINTERS,
     deps = MICROKERNEL_TEST_DEPS + xnnpack_test_deps_for_library() + [
         "//:XNNPACK",
         "//src/configs:config_hdrs",
@@ -94,7 +88,6 @@ xnnpack_cxx_library(
     testonly = True,
     srcs = ["vbinary-microkernel-tester.cc"],
     hdrs = ["vbinary-microkernel-tester.h"],
-    features = CFI_GENERALIZE_POINTERS,
     deps = MICROKERNEL_TEST_DEPS + xnnpack_test_deps_for_library(),
 )
 
@@ -103,7 +96,6 @@ xnnpack_cxx_library(
     testonly = True,
     srcs = ["dwconv-microkernel-tester.cc"],
     hdrs = ["dwconv-microkernel-tester.h"],
-    features = CFI_GENERALIZE_POINTERS,
     deps = MICROKERNEL_TEST_DEPS + xnnpack_test_deps_for_library() + [
         "//:microkernel_utils",
     ],
