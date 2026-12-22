@@ -106,6 +106,11 @@ YNN_ADD_DOT_KERNELS(x86_fp32
   x86_avx512 x86_avx512_fp32
 )
 
+YNN_ADD_DOT_KERNELS(x86_fp32_int8_fp32
+  x86_avx2_fma3 x86_avx2_fma3_fp32_int8_fp32
+  x86_avx512 x86_avx512_fp32_int8_fp32
+)
+
 YNN_ADD_DOT_KERNELS(x86_fp32_k2
   x86_avx2 x86_avx2_fp32_k2
   x86_avx2_fma3 x86_avx2_fma3_fp32_k2
@@ -193,6 +198,11 @@ YNN_ADD_DOT_SRC(x86_ace x86_ace.cc)
 
 YNN_ADD_DOT_KERNELS(arm_fp32
   arm64_neon arm64_neon_fp32
+)
+
+YNN_ADD_DOT_KERNELS(arm_fp32_int8_fp32
+  arm64_neon arm64_neon_fp32_int8_fp32
+  arm64_sve arm64_sve_fp32_int8_fp32
 )
 
 YNN_ADD_DOT_KERNELS(arm_fp64

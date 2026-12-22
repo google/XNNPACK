@@ -122,6 +122,13 @@ static constexpr dot_cost_models zen5 = {
         /*load_b_cost=*/9.90e-12f,
         /*output_c=*/1.44e-11f,
     },
+    // Ratio (predicted / actual): std=0.134, min=0.460, max=1.325 (n=260)
+    .x86_avx512_fp32_int8_fp32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/2.18e-10f,
+        /*load_b_cost=*/1.77e-11f,
+        /*output_c=*/2.06e-11f,
+    },
     // Ratio (predicted / actual): std=0.156, min=0.651, max=1.332 (n=140)
     .x86_avx512_fp32_k2 = {
         /*block_overhead=*/0.00e+00f,
@@ -216,6 +223,13 @@ static constexpr dot_cost_models zen5 = {
         /*load_a_cost=*/1.91e-10f,
         /*load_b_cost=*/2.51e-11f,
         /*output_c=*/2.80e-11f,
+    },
+    // Ratio (predicted / actual): std=0.110, min=0.630, max=1.280 (n=120)
+    .x86_avx2_fma3_fp32_int8_fp32 = {
+        /*block_overhead=*/3.26e-10f,
+        /*load_a_cost=*/2.05e-10f,
+        /*load_b_cost=*/3.47e-11f,
+        /*output_c=*/3.60e-11f,
     },
     // Ratio (predicted / actual): std=0.070, min=0.885, max=1.189 (n=40)
     .x86_avx2_fma3_fp32_k8 = {

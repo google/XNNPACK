@@ -80,6 +80,7 @@ enum class multi_type {
   fp8_e5m2_fp32,
   fp8_e4m3_fp32,
 
+  fp32_int8_fp32,
   fp16_fp16_fp32,
   bf16_bf16_fp32,
   int8_int8_int32,
@@ -136,6 +137,9 @@ inline multi_type multi_type_of(fp8_e4m3, float) {
 
 inline multi_type multi_type_of(float, float, float) {
   return multi_type::fp32;
+}
+inline multi_type multi_type_of(float, int8_t, float) {
+  return multi_type::fp32_int8_fp32;
 }
 inline multi_type multi_type_of(double, double, double) {
   return multi_type::fp64;
@@ -257,6 +261,8 @@ constexpr decltype(auto) SwitchThreeTypes(multi_type type, F&& f) {
 #endif
     case multi_type::fp32:
       return std::forward<F>(f)(float(), float(), float());
+    case multi_type::fp32_int8_fp32:
+      return std::forward<F>(f)(float(), int8_t(), float());
     case multi_type::bf16:
       return std::forward<F>(f)(bfloat16(), bfloat16(), bfloat16());
     case multi_type::fp16:
@@ -330,6 +336,8 @@ inline const char* to_string(multi_type type) {
       return "fp8_e5m2_fp32";
     case multi_type::fp8_e4m3_fp32:
       return "fp8_e4m3_fp32";
+    case multi_type::fp32_int8_fp32:
+      return "fp32_int8_fp32";
     case multi_type::fp16_fp16_fp32:
       return "fp16_fp16_fp32";
     case multi_type::bf16_bf16_fp32:

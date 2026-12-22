@@ -65,6 +65,8 @@ struct dot_cost_models {
   dot_cost_model x86_avx512_bf16_bf16_fp32_k1;
   dot_cost_model x86_avx512_fp16_fp16_fp32;
   dot_cost_model x86_avx512_fp32;
+  dot_cost_model x86_avx512_fp32_int8_fp32 = {0.0f, 1.8e-10f, 1.3e-11f,
+                                              1.5e-11f};
   dot_cost_model x86_avx512_fp32_k2;
   dot_cost_model x86_avx512_fp32_k4;
   dot_cost_model x86_avx512_fp64;
@@ -82,6 +84,8 @@ struct dot_cost_models {
 #ifdef YNN_ARCH_X86_AVX2_FMA3
   dot_cost_model x86_avx2_fma3_bf16_bf16_fp32;
   dot_cost_model x86_avx2_fma3_bf16_bf16_fp32_k1;
+  dot_cost_model x86_avx2_fma3_fp32_int8_fp32 = {0.0f, 2.0e-10f, 2.6e-11f,
+                                                 2.8e-11f};
   dot_cost_model x86_avx2_fma3_fp32_k8;
   dot_cost_model x86_avx2_fma3_fp32_k2;
 #endif  // YNN_ARCH_X86_AVX2_FMA3
@@ -140,10 +144,16 @@ struct dot_cost_models {
   dot_cost_model arm_neonbf16_bf16_bf16_fp32_k4;
   dot_cost_model arm_neonbf16_bf16_bf16_fp32_k2;
 #endif  // YNN_ARCH_ARM_NEONBF16
+#ifdef YNN_ARCH_ARM64_SVE
+  dot_cost_model arm64_sve_fp32_int8_fp32 = {0.0f, 1.0e-10f, 4.5e-11f,
+                                             4.0e-11f};
+#endif  // YNN_ARCH_ARM64_SVE
 #ifdef YNN_ARCH_ARM64_NEON
   dot_cost_model arm64_neon_fp32;
   dot_cost_model arm64_neon_fp64;
   dot_cost_model arm64_neon_bf16_bf16_fp32;
+  dot_cost_model arm64_neon_fp32_int8_fp32 = {0.0f, 1.2e-10f, 6.5e-11f,
+                                              4.0e-11f};
 #endif  // YNN_ARCH_ARM64_NEON
 
 #ifdef YNN_ARCH_ARM_NEONDOT
