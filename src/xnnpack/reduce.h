@@ -36,12 +36,6 @@ extern "C" {
 #include "src/f32-rsum2/f32-rsum2.inc"
 #include "src/qs8-rsum/qs8-rsum.inc"
 #include "src/qu8-rsum/qu8-rsum.inc"
-#undef XNN_UKERNEL
-
-#define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype_in, \
-                    datatype_out, params_type, init_params)                    \
-  XNN_INTERNAL void ukernel(size_t batch, const void* input, void* output,     \
-                            const void* params);
 #include "src/s8-rminmax/s8-rmax.inc"
 #include "src/s8-rminmax/s8-rmin.inc"
 #include "src/s8-rminmax/s8-rminmax.inc"
@@ -69,13 +63,6 @@ extern "C" {
                             void* output, const void* params);
 #include "src/qs8-rdsum/qs8-rdsum-minmax-fp32.inc"
 #include "src/qu8-rdsum/qu8-rdsum.inc"
-#undef XNN_UKERNEL
-
-#define XNN_UKERNEL(arch_flags, ukernel, row_tile, batch_tile, vector_tile,  \
-                    datatype_in, datatype_out, params_type, init_params)     \
-  XNN_INTERNAL void ukernel(size_t rows, size_t channels, const void* input, \
-                            size_t input_stride, const void* zero,           \
-                            void* output, const void* params);
 #include "src/f16-rdminmax/f16-rdmax.inc"
 #include "src/f16-rdminmax/f16-rdmin.inc"
 #include "src/f32-rdminmax/f32-rdmax.inc"
