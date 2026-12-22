@@ -148,22 +148,23 @@ GEMM_BENCH_CODE = """\
 $if CPP_CHECK:
   #if ${CPP_CHECK}
 static void ${UKERNEL_NAME}(benchmark::State& state) {
-  ${BENCHMARK_FUN}(state,
-    ${GEMM},
-    $if INIT_PARAMS is not None:
-      ${INIT_PARAMS},
-    $if PACK_FN is not None:
-      ${PACK_FN},
-    $if PACKED_STRIDE_FN is not None:
-      ${PACKED_STRIDE_FN},
-    $if PACK_LH_OFFSET_FN is not None:
-      ${PACK_LH_FN},
-      ${PACK_LH_SIZE_FN},
-      ${PACK_LH_OFFSET_FN},
-    /*mr=*/${MR}, /*nr=*/${NR}${NR_SCALE}, /*kr=*/${KR}, /*sr=*/${SR},
-    $if PACKED_LHS:
-      /*mr_packed=*/${MR_PACKED},
-    /*arch_flags=*/${ARCH_FLAGS});
+  ${BENCHMARK_FUN}(
+      state,
+      ${GEMM},
+      $if INIT_PARAMS is not None:
+        ${INIT_PARAMS},
+      $if PACK_FN is not None:
+        ${PACK_FN},
+      $if PACKED_STRIDE_FN is not None:
+        ${PACKED_STRIDE_FN},
+      $if PACK_LH_OFFSET_FN is not None:
+        ${PACK_LH_FN},
+        ${PACK_LH_SIZE_FN},
+        ${PACK_LH_OFFSET_FN},
+      /*mr=*/${MR}, /*nr=*/${NR}${NR_SCALE}, /*kr=*/${KR}, /*sr=*/${SR},
+      $if PACKED_LHS:
+        /*mr_packed=*/${MR_PACKED},
+      /*arch_flags=*/${ARCH_FLAGS});
 }\n
 ${BENCHMARK_MACRO}(${UKERNEL_NAME})
 $if CPP_CHECK:
@@ -886,7 +887,8 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/${"true" if UNSIGNED_INPUTS else "false"},
         /*planes=*/${PLANES},
         [](GemmMicrokernelTester& tester) {
-          tester.${TEST_FUN}(${",\\n                      ".join(TEST_ARGS)});
+          tester.${TEST_FUN}(
+              ${",\\n              ".join(TEST_ARGS)});
         },
         ${ARCH_FLAGS})),
     [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -1076,21 +1078,17 @@ def generate_test_cases(
         "rvv": " * xnn_init_hardware_config()->vlenb / sizeof(%s)" % nr_type,
         "rvvfp16arith": " * xnn_init_hardware_config()->vlenb / sizeof(%s)" % nr_type
     }[isa]
-  test_fun_name = "".join(ukernel.split("_")[1:4]).upper()
-  if input_datatype == "qp8" and weights_datatype == "qc2w":
-    test_fun_name = "Test_QP8F32QC2W"
-  elif input_datatype == "pqs8" and weights_datatype == "qc4w":
-    test_fun_name = "Test_PQS8QC4W"
-  elif input_datatype == "pf32" and weights_datatype == "qc8w":
-    test_fun_name = "Test_PF32_QC8W"
-  elif input_datatype == "pf32" and weights_datatype == "qc4w":
-    test_fun_name = "Test_PF32_QC4W"
-  elif test_fun_name in {"QP8F32QC8W"}:
-    test_fun_name = "_".join(["Test", test_fun_name])
-  elif input_datatype in {"pf32", "pf16", "pqs8"}:
-    test_fun_name = "_".join(["Test", input_datatype.upper()])
-  else:
-    test_fun_name = "Test"
+  unpacked_input = (
+      input_datatype[1:]
+      if input_datatype in {"pf16", "pf32", "pqs8"}
+      else input_datatype
+  )
+  datatype_suffix = input_datatype.upper()
+  if output_datatype != unpacked_input:
+    datatype_suffix += output_datatype.upper()
+  if weights_datatype not in {input_datatype, unpacked_input, output_datatype}:
+    datatype_suffix += weights_datatype.upper()
+  test_fun_name = f"Test_{datatype_suffix}"
   test_args = {
       "TEST_NAME": ukernel_name.upper().replace("UKERNEL_", ""),
       "TEST_ARGS": test_args,
@@ -1122,12 +1120,19 @@ def generate_test_cases(
 
   test_case = xngen.preprocess(GEMM_TEST_CODE, test_args)
 
+  if ukernel_type == "igemm":
+    benchmark_fun = "IGEMMBenchmark"
+  else:
+    benchmark_fun = f"GEMMBenchmark_{datatype_suffix}"
+
   benchmark = xngen.preprocess(
       GEMM_BENCH_CODE,
       {
           "UKERNEL_NAME": ukernel_name,
-          "BENCHMARK_FUN": "IGEMMBenchmark" if ukernel_type == "igemm" else "GEMMBenchmark",
-          "BENCHMARK_MACRO": "BENCHMARK_CONV" if ukernel_type == "igemm" else "BENCHMARK_GEMM",
+          "BENCHMARK_FUN": benchmark_fun,
+          "BENCHMARK_MACRO": (
+              "BENCHMARK_CONV" if ukernel_type == "igemm" else "BENCHMARK_GEMM"
+          ),
           "GEMM": ukernel,
           "WEIGHTS_DATATYPE": weights_datatype,
           "INPUT_DATATYPE": input_datatype,

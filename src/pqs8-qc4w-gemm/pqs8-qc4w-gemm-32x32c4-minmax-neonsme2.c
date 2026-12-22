@@ -10,6 +10,7 @@
 #include <stdint.h>
 
 #include "src/xnnpack/common.h"
+#include "src/xnnpack/gemm.h"
 #include "src/xnnpack/microparams.h"
 
 #if XNN_ENABLE_KLEIDIAI
@@ -48,8 +49,9 @@ void xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__neonsme2(
     size_t m, size_t n, size_t k, const void* lhs_packed,
     const void* rhs_packed, void* dst, size_t dst_stride_row,
     size_t dst_stride_col,
-    const union xnn_qs8_qc8w_conv_minmax_params* minmax_params) {
+    const void* minmax_params_ptr) {
 #if XNN_ENABLE_KLEIDIAI
+  const union xnn_qs8_qc8w_conv_minmax_params* minmax_params = (const union xnn_qs8_qc8w_conv_minmax_params*) minmax_params_ptr;
   assert(dst_stride_col == sizeof(int8_t));
 
   const int32_t output_zero_point =

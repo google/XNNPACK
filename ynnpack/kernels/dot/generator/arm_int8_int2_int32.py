@@ -159,31 +159,36 @@ c_{i+0}_{j} = vcombine_s32(vget_low_s32({c0}), vget_low_s32({c2}));
 """
 
 
-generate_dot_kernels(
-    arm_neondot_int8_int2_int32(),
-    [
-        (1, 32, 16),
-        (1, 16, 16),
-        (2, 16, 16),
-        (1, 8, 16),
-        (2, 8, 16),
-        (3, 8, 16),
-        (4, 8, 16),
-        (8, 8, 16),
-        (8, 4, 16),
-    ],
-)
-# TODO: b/570801999 - Enable this kernel once it can be rewritten to use
-# tile_k = 16, like the other int2 kernels.
-# generate_dot_kernels(
-#    arm64_neoni8mm_int8_int2_int32(),
-#    [
-#        (2, 32, 8),
-#        (4, 16, 8),
-#        (4, 8, 8),
-#        (6, 8, 8),
-#        (8, 8, 8),
-#        (10, 8, 8),
-#        (16, 4, 8),
-#    ],
-#)
+def main():
+  generate_dot_kernels(
+      arm_neondot_int8_int2_int32(),
+      [
+          (1, 32, 16),
+          (1, 16, 16),
+          (2, 16, 16),
+          (1, 8, 16),
+          (2, 8, 16),
+          (3, 8, 16),
+          (4, 8, 16),
+          (8, 8, 16),
+          (8, 4, 16),
+      ],
+  )
+  # TODO: b/570801999 - Enable this kernel once it can be rewritten to use
+  # tile_k = 16, like the other int2 kernels.
+  # generate_dot_kernels(
+  #    arm64_neoni8mm_int8_int2_int32(),
+  #    [
+  #        (2, 32, 8),
+  #        (4, 16, 8),
+  #        (4, 8, 8),
+  #        (6, 8, 8),
+  #        (8, 8, 8),
+  #        (10, 8, 8),
+  #        (16, 4, 8),
+  #    ],
+  #)
+
+
+if __name__ == "__main__":
+  main()

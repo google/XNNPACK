@@ -34,16 +34,21 @@ class hexagon_hvx_fp32_32x1(hexagon_hvx_fp32):
     super().__init__("hvx", (1, 32, 1))
 
 
-generate_dot_kernels(
-    hexagon_hvx_fp32_32x1(),
-    [
-        (1, 32, 1),
-        (1, 64, 1),
-        (1, 128, 1),
-        (2, 64, 1),
-        (4, 32, 1),
-        (4, 64, 1),
-        (6, 64, 1),
-        (8, 32, 1),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      hexagon_hvx_fp32_32x1(),
+      [
+          (1, 32, 1),
+          (1, 64, 1),
+          (1, 128, 1),
+          (2, 64, 1),
+          (4, 32, 1),
+          (4, 64, 1),
+          (6, 64, 1),
+          (8, 32, 1),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()

@@ -24,12 +24,14 @@ class arm_neon_fp64(arm_neon):
     return 8
 
   def load_a_tile(self, i, k):
-    if k % 2 == 0:
+    _, _, block_k = self.block_shape
+    if block_k == 1:
+      return f"float64x2_t a_{i}_{k} = vdupq_n_f64(*{self.a_ptr(i, k)});\n"
+    else:
+      assert block_k % 2 == 0
+      if k % 2 != 0:
+        return ""
       return f"float64x2_t a_{i}_{k} = vld1q_f64({self.a_ptr(i, k)});\n"
-    return ""
-
-  def load_a_tile_tail(self, i, k):
-    return f"float64x2_t a_{i}_{k} = vdupq_n_f64(*{self.a_ptr(i, k)});\n"
 
   def load_b_tile(self, k, j):
     return f"float64x2_t b_{k}_{j} = vld1q_f64({self.b_ptr(k, j)});\n"
@@ -56,21 +58,26 @@ class arm64_neon_fp64(arm_neon_fp64):
       return f"{c_ij} = vfmaq_laneq_f64({c_ij}, {b_kj}, {a_ik}, {k%2});\n"
 
 
-generate_dot_kernels(
-    arm64_neon_fp64(),
-    [
-        (1, 16, 2),
-        (2, 16, 2),
-        (3, 16, 2),
-        (1, 8, 2),
-        (2, 8, 2),
-        (3, 8, 2),
-        (4, 8, 2),
-        (5, 8, 2),
-        (1, 4, 2),
-        (4, 4, 2),
-        (6, 4, 2),
-        (8, 4, 2),
-        (8, 2, 2),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      arm64_neon_fp64(),
+      [
+          (1, 16, 2),
+          (2, 16, 2),
+          (3, 16, 2),
+          (1, 8, 2),
+          (2, 8, 2),
+          (3, 8, 2),
+          (4, 8, 2),
+          (5, 8, 2),
+          (1, 4, 2),
+          (4, 4, 2),
+          (6, 4, 2),
+          (8, 4, 2),
+          (8, 2, 2),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()

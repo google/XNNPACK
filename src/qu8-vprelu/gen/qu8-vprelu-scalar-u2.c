@@ -44,11 +44,15 @@
 
 void xnn_qu8_vprelu_ukernel__scalar_u2(
     size_t batch,
-    const uint8_t* input_a,
-    const uint8_t* input_b,
-    uint8_t* output,
-    const union xnn_qs8_vprelu_scalar_params* restrict params)
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const uint8_t* input_a = (const uint8_t*) input_a_ptr;
+  const uint8_t* input_b = (const uint8_t*) input_b_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
+  const union xnn_qs8_vprelu_scalar_params* params = (const union xnn_qs8_vprelu_scalar_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint8_t) == 0);
   assert(input_a != NULL);

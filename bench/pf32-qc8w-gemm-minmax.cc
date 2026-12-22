@@ -29,14 +29,15 @@ namespace {
 
 #if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
   static void pf32_qc8w_gemm_minmax_ukernel_1x32__sme2(benchmark::State& state) {
-    GEMMBenchmark(state,
-      xnn_pf32_qc8w_gemm_minmax_ukernel_1x32__sme2,
-      xnn_init_f32_minmax_scalar_params,
-      xnn_pack_f32_qs8w_gemm_goi_w,
-      xnn_x32_pack_lh_ukernel__sme2,
-      xnn_x32_pack_lh_size__sme2,
-      xnn_x32_pack_lh_offset__sme2,
-      /*mr=*/[]() -> size_t {
+    GEMMBenchmark_PF32QC8W(
+        state,
+        xnn_pf32_qc8w_gemm_minmax_ukernel_1x32__sme2,
+        xnn_init_f32_minmax_scalar_params,
+        xnn_pack_f32_qs8w_gemm_goi_w,
+        xnn_x32_pack_lh_ukernel__sme2,
+        xnn_x32_pack_lh_size__sme2,
+        xnn_x32_pack_lh_offset__sme2,
+        /*mr=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -55,7 +56,7 @@ namespace {
         }
       }
   , /*kr=*/1, /*sr=*/1,
-      /*mr_packed=*/[]() -> size_t {
+        /*mr_packed=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -65,20 +66,21 @@ namespace {
         }
       }
   ,
-      /*arch_flags=*/xnn_arch_arm_sme2);
+        /*arch_flags=*/xnn_arch_arm_sme2);
   }
 
   BENCHMARK_GEMM(pf32_qc8w_gemm_minmax_ukernel_1x32__sme2)
 
   static void pf32_qc8w_gemm_minmax_ukernel_32x32__sme2(benchmark::State& state) {
-    GEMMBenchmark(state,
-      xnn_pf32_qc8w_gemm_minmax_ukernel_32x32__sme2,
-      xnn_init_f32_minmax_scalar_params,
-      xnn_pack_f32_qs8w_gemm_goi_w,
-      xnn_x32_pack_lh_ukernel__sme2,
-      xnn_x32_pack_lh_size__sme2,
-      xnn_x32_pack_lh_offset__sme2,
-      /*mr=*/[]() -> size_t {
+    GEMMBenchmark_PF32QC8W(
+        state,
+        xnn_pf32_qc8w_gemm_minmax_ukernel_32x32__sme2,
+        xnn_init_f32_minmax_scalar_params,
+        xnn_pack_f32_qs8w_gemm_goi_w,
+        xnn_x32_pack_lh_ukernel__sme2,
+        xnn_x32_pack_lh_size__sme2,
+        xnn_x32_pack_lh_offset__sme2,
+        /*mr=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -97,7 +99,7 @@ namespace {
         }
       }
   , /*kr=*/1, /*sr=*/1,
-      /*mr_packed=*/[]() -> size_t {
+        /*mr_packed=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -107,7 +109,7 @@ namespace {
         }
       }
   ,
-      /*arch_flags=*/xnn_arch_arm_sme2);
+        /*arch_flags=*/xnn_arch_arm_sme2);
   }
 
   BENCHMARK_GEMM(pf32_qc8w_gemm_minmax_ukernel_32x32__sme2)
@@ -116,14 +118,15 @@ namespace {
 
 #if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
   static void pf32_qc8w_gemm_minmax_ukernel_1x32__sme(benchmark::State& state) {
-    GEMMBenchmark(state,
-      xnn_pf32_qc8w_gemm_minmax_ukernel_1x32__sme,
-      xnn_init_f32_minmax_scalar_params,
-      xnn_pack_f32_qs8w_gemm_goi_w,
-      xnn_x32_pack_lh_ukernel__sme,
-      xnn_x32_pack_lh_size__sme,
-      xnn_x32_pack_lh_offset__sme,
-      /*mr=*/[]() -> size_t {
+    GEMMBenchmark_PF32QC8W(
+        state,
+        xnn_pf32_qc8w_gemm_minmax_ukernel_1x32__sme,
+        xnn_init_f32_minmax_scalar_params,
+        xnn_pack_f32_qs8w_gemm_goi_w,
+        xnn_x32_pack_lh_ukernel__sme,
+        xnn_x32_pack_lh_size__sme,
+        xnn_x32_pack_lh_offset__sme,
+        /*mr=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
@@ -142,7 +145,7 @@ namespace {
         }
       }
   , /*kr=*/1, /*sr=*/1,
-      /*mr_packed=*/[]() -> size_t {
+        /*mr_packed=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
@@ -152,20 +155,21 @@ namespace {
         }
       }
   ,
-      /*arch_flags=*/xnn_arch_arm_sme);
+        /*arch_flags=*/xnn_arch_arm_sme);
   }
 
   BENCHMARK_GEMM(pf32_qc8w_gemm_minmax_ukernel_1x32__sme)
 
   static void pf32_qc8w_gemm_minmax_ukernel_32x32__sme(benchmark::State& state) {
-    GEMMBenchmark(state,
-      xnn_pf32_qc8w_gemm_minmax_ukernel_32x32__sme,
-      xnn_init_f32_minmax_scalar_params,
-      xnn_pack_f32_qs8w_gemm_goi_w,
-      xnn_x32_pack_lh_ukernel__sme,
-      xnn_x32_pack_lh_size__sme,
-      xnn_x32_pack_lh_offset__sme,
-      /*mr=*/[]() -> size_t {
+    GEMMBenchmark_PF32QC8W(
+        state,
+        xnn_pf32_qc8w_gemm_minmax_ukernel_32x32__sme,
+        xnn_init_f32_minmax_scalar_params,
+        xnn_pack_f32_qs8w_gemm_goi_w,
+        xnn_x32_pack_lh_ukernel__sme,
+        xnn_x32_pack_lh_size__sme,
+        xnn_x32_pack_lh_offset__sme,
+        /*mr=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
@@ -184,7 +188,7 @@ namespace {
         }
       }
   , /*kr=*/1, /*sr=*/1,
-      /*mr_packed=*/[]() -> size_t {
+        /*mr_packed=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
@@ -194,7 +198,7 @@ namespace {
         }
       }
   ,
-      /*arch_flags=*/xnn_arch_arm_sme);
+        /*arch_flags=*/xnn_arch_arm_sme);
   }
 
   BENCHMARK_GEMM(pf32_qc8w_gemm_minmax_ukernel_32x32__sme)

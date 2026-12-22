@@ -32,12 +32,14 @@ $XINT8_T = {"S8": "int8_t", "U8": "uint8_t"}[DATATYPE]
 void xnn_${DATATYPE.lower()}_rd${OP.lower()}_ukernel_${ACCUMULATORS}p${ACCUMULATORS}x__rvv_u${LMUL}v(
     size_t rows,
     size_t channels,
-    const ${XINT8_T}* input,
+    const void* input_ptr,
     size_t input_stride,
-    const ${XINT8_T}* zero,
-    ${XINT8_T}* output,
+    const void* zero,
+    void* output_ptr,
     const void* params)
 {
+  const ${XINT8_T}* input = (const ${XINT8_T}*) input_ptr;
+  ${XINT8_T}* output = (${XINT8_T}*) output_ptr;
   assert(rows != 0);
   assert(channels != 0);
   assert(input != NULL);

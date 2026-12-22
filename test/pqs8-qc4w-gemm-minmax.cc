@@ -607,11 +607,12 @@ std::vector<GemmTestParams> CreateTests2(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test_PQS8QC4W(xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x64c4__neonsme2,
-                        xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
-                        xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_qs8_requantize_fp32);
+            tester.Test_PQS8QC4W(
+                xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x64c4__neonsme2,
+                xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
+                xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_qs8_requantize_fp32);
           },
           xnn_arch_arm_sme2)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -657,11 +658,12 @@ std::vector<GemmTestParams> CreateTests2(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test_PQS8QC4W(xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__neonsme2,
-                        xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
-                        xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_qs8_requantize_fp32);
+            tester.Test_PQS8QC4W(
+                xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__neonsme2,
+                xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
+                xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_qs8_requantize_fp32);
           },
           xnn_arch_arm_sme2)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -711,13 +713,14 @@ std::vector<GemmTestParams> CreateTests2(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test_PQS8QC4W(xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme2,
-                        xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
-                        xnn_x8_pack_lh_ukernel__sme2,
-                        xnn_x8_pack_lh_size__sme2,
-                        xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_qs8_requantize_fp32);
+            tester.Test_PQS8QC4W(
+                xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme2,
+                xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
+                xnn_x8_pack_lh_ukernel__sme2,
+                xnn_x8_pack_lh_size__sme2,
+                xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_qs8_requantize_fp32);
           },
           xnn_arch_arm_sme2)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -762,13 +765,14 @@ std::vector<GemmTestParams> CreateTests2(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test_PQS8QC4W(xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__sme2,
-                        xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
-                        xnn_x8_pack_lh_ukernel__sme2,
-                        xnn_x8_pack_lh_size__sme2,
-                        xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_qs8_requantize_fp32);
+            tester.Test_PQS8QC4W(
+                xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__sme2,
+                xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
+                xnn_x8_pack_lh_ukernel__sme2,
+                xnn_x8_pack_lh_size__sme2,
+                xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_qs8_requantize_fp32);
           },
           xnn_arch_arm_sme2)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -816,13 +820,14 @@ std::vector<GemmTestParams> CreateTests2(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test_PQS8QC4W(xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme,
-                        xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
-                        xnn_x8_pack_lh_ukernel__sme,
-                        xnn_x8_pack_lh_size__sme,
-                        xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_qs8_requantize_fp32);
+            tester.Test_PQS8QC4W(
+                xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme,
+                xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
+                xnn_x8_pack_lh_ukernel__sme,
+                xnn_x8_pack_lh_size__sme,
+                xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_qs8_requantize_fp32);
           },
           xnn_arch_arm_sme)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -867,13 +872,14 @@ std::vector<GemmTestParams> CreateTests2(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test_PQS8QC4W(xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__sme,
-                        xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
-                        xnn_x8_pack_lh_ukernel__sme,
-                        xnn_x8_pack_lh_size__sme,
-                        xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
-                        xnn_qs8_requantize_fp32);
+            tester.Test_PQS8QC4W(
+                xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__sme,
+                xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params,
+                xnn_x8_pack_lh_ukernel__sme,
+                xnn_x8_pack_lh_size__sme,
+                xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2,
+                xnn_qs8_requantize_fp32);
           },
           xnn_arch_arm_sme)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {

@@ -30,26 +30,30 @@ void xnn_qs8_qc8w_igemm_minmax_fp32_ukernel_1x16c4__avx512amx(
     size_t nc,
     size_t kc,
     size_t ks,
-    const int8_t** restrict a,
+    const void** restrict a_ptr,
     const void* restrict w,
-    int8_t* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     size_t a_offset,
-    const int8_t* zero,
-    const union xnn_qs8_qc8w_conv_minmax_params* restrict params)
+    const void* zero_ptr,
+    const void* restrict params_ptr)
 {
   assert(mr != 0);
   assert(mr <= 1);
   assert(nc != 0);
   assert(kc != 0);
   assert(kc % sizeof(int8_t) == 0);
-  assert(a != NULL);
+  assert(a_ptr != NULL);
   assert(w != NULL);
-  assert(c != NULL);
+  assert(c_ptr != NULL);
 
 // AMX is only available for __x86_64__
 #if XNN_ARCH_X86_64
+  const int8_t** a = (const int8_t**) a_ptr;
+  int8_t* c = (int8_t*) c_ptr;
+  const int8_t* zero = (const int8_t*) zero_ptr;
+  const union xnn_qs8_qc8w_conv_minmax_params* params = (const union xnn_qs8_qc8w_conv_minmax_params*) params_ptr;
 
   // Define tile config data structure
   struct __tile_config {

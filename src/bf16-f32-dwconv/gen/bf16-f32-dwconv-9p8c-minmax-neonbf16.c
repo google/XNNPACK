@@ -28,16 +28,20 @@
 void xnn_bf16_f32_dwconv_minmax_ukernel_9p8c__neonbf16(
     size_t channels,
     size_t output_width,
-    const xnn_bfloat16** input,
+    const void** input_ptr,
     const void* weights,
-    float* output,
+    void* output_ptr,
     intptr_t input_stride,
     size_t output_increment,
     size_t input_offset,
     size_t input_pixel_stride,
-    const xnn_bfloat16* zero,
-    const struct xnn_f32_minmax_params* restrict params) XNN_OOB_READS
+    const void* zero_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const xnn_bfloat16** input = (const xnn_bfloat16**) input_ptr;
+  float* output = (float*) output_ptr;
+  const xnn_bfloat16* zero = (const xnn_bfloat16*) zero_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(channels != 0);
   assert(output_width != 0);
 

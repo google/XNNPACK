@@ -344,7 +344,9 @@ class Avx512FC(Avx512F):
   def bias_registers(self):
     return self.w_registers()
 
-  def clamp_min(self, reg, prefix, other_reg):
+  def clamp_min(self, reg, prefix, other_reg=None):
+    if other_reg is None:
+      other_reg = reg
     min_reg = self.max_register()
     self.asm_string += (
         f'vminps  {prefix}{reg}, {prefix}{min_reg}, {prefix}{other_reg}\n'
@@ -366,10 +368,10 @@ class Avx512FC(Avx512F):
             reg=acc_registers[self.m * nr + mr], prefix=self.prefix()
         )
 
-  def inner_loop_spill_gp(self, tail: bool = False) -> str:
+  def inner_loop_spill_gp(self, tail: bool = False) -> None:
     return self._inner_loop_spill_gp(self._c * self.n, tail)
 
-  def inner_loop_small_M_N(self, tail: bool = False) -> str:
+  def inner_loop_small_M_N(self, tail: bool = False) -> None:
     return self._inner_loop_small_M_N(self._c * self.n, tail)
 
   def inner_loop_tail(self):

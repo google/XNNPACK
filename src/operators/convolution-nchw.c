@@ -389,8 +389,8 @@ static XNN_NO_SANITIZE_FUNCTION void init_spmm_f32(
     xnn_analyze_spmm_w_fn* xnn_analyze_spmm, xnn_pack_spmm_w_fn* xnn_pack_spmm,
     xnn_operator_t convolution_op, float output_min, float output_max,
     int flags, const struct xnn_spmm_config* spmm_config) {
-  *xnn_analyze_spmm = (xnn_analyze_spmm_w_fn)xnn_analyze_f32_spmm_w;
-  *xnn_pack_spmm = (xnn_pack_spmm_w_fn)xnn_pack_f32_spmm_w;
+  *xnn_analyze_spmm = xnn_analyze_f32_spmm_w;
+  *xnn_pack_spmm = xnn_pack_f32_spmm_w;
   spmm_config->init.f32(&convolution_op->params.f32_minmax, output_min,
                         output_max);
 }
@@ -400,11 +400,11 @@ static XNN_NO_SANITIZE_FUNCTION void init_spmm_f16(
     xnn_operator_t convolution_op, float output_min, float output_max,
     int flags, const struct xnn_spmm_config* spmm_config) {
   if (flags & XNN_FLAG_FP32_STATIC_WEIGHTS) {
-    *xnn_analyze_spmm = (xnn_analyze_spmm_w_fn)xnn_analyze_f32_spmm_w;
-    *xnn_pack_spmm = (xnn_pack_spmm_w_fn)xnn_pack_f32_to_f16_spmm_w;
+    *xnn_analyze_spmm = xnn_analyze_f32_spmm_w;
+    *xnn_pack_spmm = xnn_pack_f32_to_f16_spmm_w;
   } else {
-    *xnn_analyze_spmm = (xnn_analyze_spmm_w_fn)xnn_analyze_f16_spmm_w;
-    *xnn_pack_spmm = (xnn_pack_spmm_w_fn)xnn_pack_f16_spmm_w;
+    *xnn_analyze_spmm = xnn_analyze_f16_spmm_w;
+    *xnn_pack_spmm = xnn_pack_f16_spmm_w;
   }
   spmm_config->init.f16(&convolution_op->params.f16_minmax,
                         xnn_float16_from_float(output_min),
@@ -416,7 +416,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_conv_hwc2chw_f32(
     const struct xnn_conv_hwc2chw_config** conv_hwc2chw_config,
     xnn_operator_t convolution_op, const int flags, const float output_min,
     const float output_max, enum xnn_operator_type operator_type) {
-  *xnn_pack_dconv_oki_w = (xnn_pack_dconv_oki_w_fn)xnn_pack_f32_dconv_oki_w;
+  *xnn_pack_dconv_oki_w = xnn_pack_f32_dconv_oki_w;
   *conv_hwc2chw_config = xnn_init_f32_conv_hwc2chw_3x3c3s2_config();
   if (*conv_hwc2chw_config == NULL) {
     xnn_log_error(
@@ -438,9 +438,9 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_conv_hwc2chw_f16(
     const float output_max, enum xnn_operator_type operator_type) {
   if (flags & XNN_FLAG_FP32_STATIC_WEIGHTS) {
     *xnn_pack_dconv_oki_w =
-        (xnn_pack_dconv_oki_w_fn)xnn_pack_f32_to_f16_dconv_oki_w;
+        xnn_pack_f32_to_f16_dconv_oki_w;
   } else {
-    *xnn_pack_dconv_oki_w = (xnn_pack_dconv_oki_w_fn)xnn_pack_f16_dconv_oki_w;
+    *xnn_pack_dconv_oki_w = xnn_pack_f16_dconv_oki_w;
   }
 
   *conv_hwc2chw_config = xnn_init_f16_conv_hwc2chw_3x3c3s2_config();
@@ -465,9 +465,9 @@ static XNN_NO_SANITIZE_FUNCTION void init_dwconv_f32(
     xnn_operator_t convolution_op, int flags, float output_min,
     float output_max) {
   *pack_chw_dwconv_hwg_w =
-      (xnn_pack_chw_dwconv_hwg_w_fn)xnn_pack_f32_chw_dwconv_hwg_w;
+      xnn_pack_f32_chw_dwconv_hwg_w;
   *pack_chw_dwconv_ghw_w =
-      (xnn_pack_chw_dwconv_ghw_w_fn)xnn_pack_f32_chw_dwconv_ghw_w;
+      xnn_pack_f32_chw_dwconv_ghw_w;
   dwconv2d_parameters->init.f32(&convolution_op->params.f32_chw, output_min,
                                 output_max);
 }
@@ -480,14 +480,14 @@ static XNN_NO_SANITIZE_FUNCTION void init_dwconv_f16(
     float output_max) {
   if (flags & XNN_FLAG_FP32_STATIC_WEIGHTS) {
     *pack_chw_dwconv_hwg_w =
-        (xnn_pack_chw_dwconv_hwg_w_fn)xnn_pack_f32_to_f16_chw_dwconv_hwg_w;
+        xnn_pack_f32_to_f16_chw_dwconv_hwg_w;
     *pack_chw_dwconv_ghw_w =
-        (xnn_pack_chw_dwconv_ghw_w_fn)xnn_pack_f32_to_f16_chw_dwconv_ghw_w;
+        xnn_pack_f32_to_f16_chw_dwconv_ghw_w;
   } else {
     *pack_chw_dwconv_hwg_w =
-        (xnn_pack_chw_dwconv_hwg_w_fn)xnn_pack_f16_chw_dwconv_hwg_w;
+        xnn_pack_f16_chw_dwconv_hwg_w;
     *pack_chw_dwconv_ghw_w =
-        (xnn_pack_chw_dwconv_ghw_w_fn)xnn_pack_f16_chw_dwconv_ghw_w;
+        xnn_pack_f16_chw_dwconv_ghw_w;
   }
   dwconv2d_parameters->init.f16(&convolution_op->params.f16_chw,
                                 xnn_float16_from_float(output_min),

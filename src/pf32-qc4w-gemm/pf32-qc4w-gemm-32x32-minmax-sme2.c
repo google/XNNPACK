@@ -625,11 +625,13 @@ void xnn_pf32_qc4w_gemm_minmax_ukernel_32x32__sme2(
     size_t kc,
     const void* a,
     const void* w,
-    float* c,
+    void* c_ptr,
     size_t cm_stride,
     size_t cn_stride,
-    const struct xnn_f32_qc4w_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  float* c = (float*) c_ptr;
+  const struct xnn_f32_qc4w_minmax_params* params = (const struct xnn_f32_qc4w_minmax_params*) params_ptr;
     if XNN_UNLIKELY(mr == 0 || nc == 0) {
       return;
     }

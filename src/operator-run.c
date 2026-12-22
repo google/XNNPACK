@@ -1680,7 +1680,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_bf16_qx8_convert(
   params.scalar.scale = bf16_scale;
   params.scalar.output_zero_point =
       context->quantization_params[batch_index].zero_point;
-  context->convert_ukernel(n, input, output, (union xnn_unary_uparams*)&params);
+  context->convert_ukernel(n, input, output, &params);
 
   if (context->rsum_ukernel) {
     // Compute and store the row sum of the quantized output.
@@ -1736,7 +1736,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_f16_qx8_convert(
   params.scalar.scale = f16_scale;
   params.scalar.output_zero_point =
       context->quantization_params[batch_index].zero_point;
-  context->convert_ukernel(n, input, output, (union xnn_unary_uparams*)&params);
+  context->convert_ukernel(n, input, output, &params);
 
   if (context->rsum_ukernel) {
     // Compute and store the row sum of the quantized output.
@@ -1791,7 +1791,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_f32_qx8_convert(
   params.scalar.scale = scale;
   params.scalar.output_zero_point =
       context->quantization_params[batch_index].zero_point;
-  context->convert_ukernel(n, input, output, (union xnn_unary_uparams*)&params);
+  context->convert_ukernel(n, input, output, &params);
 
   if (context->rsum_ukernel) {
     // Compute and store the row sum of the quantized output.

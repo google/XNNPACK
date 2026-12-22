@@ -28,3 +28,9 @@ XNN_UKERNEL(xnn_arch_none, xnn_f16_vhswish_ukernel__wasmrelaxedsimdfp16_u8, 8, f
 #if XNN_ARCH_WASMRELAXEDSIMD
 XNN_UKERNEL(xnn_arch_none, xnn_f16_f32acc_vhswish_ukernel__wasmrelaxedsimd_u8, 8, false, xnn_float16, struct xnn_f16_default_params, NULL)
 #endif  // XNN_ARCH_WASMRELAXEDSIMD
+
+#if XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+XNN_UKERNEL(xnn_arch_hvx, xnn_f16_f32acc_vhswish_ukernel__hvx_u32, 32, false, xnn_float16, struct xnn_f16_default_params, NULL)
+XNN_UKERNEL(xnn_arch_hvx, xnn_f16_f32acc_vhswish_ukernel__hvx_u64, 64, false, xnn_float16, struct xnn_f16_default_params, NULL)
+XNN_UKERNEL(xnn_arch_hvx, xnn_f16_f32acc_vhswish_ukernel__hvx_u128, 128, false, xnn_float16, struct xnn_f16_default_params, NULL)
+#endif  // XNN_ARCH_HEXAGON && XNN_ENABLE_HVX

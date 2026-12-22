@@ -903,7 +903,8 @@ std::vector<uint16_t> RunF16Igemm(const xnn_gemm_config& config, size_t m,
     auto igemm_fn = reinterpret_cast<xnn_f16_igemm_minmax_ukernel_fn>(
         config.minmax.igemm[mr_tile - 1].function[XNN_UARCH_DEFAULT]);
     igemm_fn(mr_step, n, k_per_tap * sizeof(xnn_float16),
-             ks_taps * mr_tile * sizeof(void*), a_ptrs.data(), packed_w.get(),
+             ks_taps * mr_tile * sizeof(void*),
+             reinterpret_cast<const void**>(a_ptrs.data()), packed_w.get(),
              c.data() + m_idx * n, n * sizeof(xnn_float16),
              nr * sizeof(xnn_float16), /*a_offset=*/0, zero.data(), &params);
     m_idx += mr_step;

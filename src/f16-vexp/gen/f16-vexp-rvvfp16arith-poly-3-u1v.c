@@ -17,6 +17,7 @@
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/microparams.h"
+#include "src/xnnpack/vunary.h"
 
 
 static XNN_INLINE vfloat16m1_t xnn_setexp_f16(vfloat16m1_t vx, size_t vl) {
@@ -41,14 +42,17 @@ static XNN_INLINE vfloat16m1_t xnn_qd_round_f16(vfloat16m1_t vx, size_t vl) {
 
 void xnn_f16_vexp_ukernel__rvvfp16arith_poly_3_u1v(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
 
   batch >>= XNN_LOG2_SIZEOF_FLOAT16;
 

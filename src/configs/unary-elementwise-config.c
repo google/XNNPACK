@@ -161,7 +161,7 @@ XNN_INIT_ONCE_GUARD(xx_copy);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_UNARY_UKERNEL(ukernel) \
-  (xnn_vunary_ukernel_fn) ukernel;      \
+  ukernel;                              \
   xnn_log_info("Using unary microkernel '%s'.", #ukernel);
 
 static void init_bf16_to_f32_cvt_config(void) {
@@ -776,6 +776,13 @@ static void init_f16_hswish_config(void) {
   #elif XNN_ARCH_WASMRELAXEDSIMD
     f16_hswish_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vhswish_ukernel__wasmrelaxedsimd_u8);
     f16_hswish_config.element_tile = 8;
+  #elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+    const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+    assert(hardware_config != NULL);
+    if (hardware_config->arch_flags & xnn_arch_hvx) {
+      f16_hswish_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_f32acc_vhswish_ukernel__hvx_u128);
+      f16_hswish_config.element_tile = 128;
+    }
   #endif
   if (f16_hswish_config.ukernel == NULL) {
     f16_hswish_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_f16_vhswish_ukernel__scalar_u1);
@@ -3131,8 +3138,7 @@ static void init_f32_sigmoid_config() {
 const struct xnn_unary_elementwise_config* xnn_init_f16_silu_config(void) {
 #if XNN_ENABLE_ARM_FP16_VECTOR && XNN_ARCH_ARM64
   static const struct xnn_unary_elementwise_config config = {
-      .ukernel = (xnn_vunary_ukernel_fn)
-          xnn_f16_vsilu_ukernel__neonfp16arith_rr2_p2_nr1fma_u32,
+      .ukernel = xnn_f16_vsilu_ukernel__neonfp16arith_rr2_p2_nr1fma_u32,
       .element_tile = 32,
   };
   const struct xnn_hardware_config* hardware_config =
@@ -3148,8 +3154,7 @@ const struct xnn_unary_elementwise_config* xnn_init_f16_silu_config(void) {
 const struct xnn_unary_elementwise_config* xnn_init_f32_silu_config(void) {
 #if XNN_ARCH_ARM64
   static const struct xnn_unary_elementwise_config config = {
-      .ukernel = (xnn_vunary_ukernel_fn)
-          xnn_f32_vsilu_ukernel__aarch64_neonfma_rr1_p5_div_u16,
+      .ukernel = xnn_f32_vsilu_ukernel__aarch64_neonfma_rr1_p5_div_u16,
       .element_tile = 16,
   };
   return &config;
@@ -3746,10 +3751,10 @@ static void init_f32_to_bf16_cvt_config(void) {
 
 static void init_f32_to_qp8_cvt_config(void) {
 #if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
-  f32_to_qp8_cvt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_x8_packq_f32qp8_ukernel__aarch64_neon_u2);
+  f32_to_qp8_cvt_config.ukernel = (xnn_vunary_ukernel_fn) XNN_INIT_UNARY_UKERNEL(xnn_x8_packq_f32qp8_ukernel__aarch64_neon_u2);
   f32_to_qp8_cvt_config.element_tile = 2;
 #else
-  f32_to_qp8_cvt_config.ukernel = XNN_INIT_UNARY_UKERNEL(xnn_x8_packq_f32qp8_ukernel__scalar_u1);
+  f32_to_qp8_cvt_config.ukernel = (xnn_vunary_ukernel_fn) XNN_INIT_UNARY_UKERNEL(xnn_x8_packq_f32qp8_ukernel__scalar_u1);
   f32_to_qp8_cvt_config.element_tile = 1;
 #endif
 }
@@ -4034,7 +4039,7 @@ static void init_qs8_cvt_config(void) {
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
-      qs8_cvt_config.ukernel = (xnn_vunary_ukernel_fn) xnn_qs8_vcvt_ukernel__rvv_u4v;
+      qs8_cvt_config.ukernel = xnn_qs8_vcvt_ukernel__rvv_u4v;
       qs8_cvt_config.element_tile = 4 * hardware_config->vlenb / sizeof(int8_t);
       qs8_cvt_config.init = (xnn_init_unary_uparams_fn) xnn_init_qs8_cvt_scalar_params;
     } else {

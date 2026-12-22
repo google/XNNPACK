@@ -21,10 +21,13 @@
 
 void xnn_f16_f32acc_rsum_ukernel__neonfp16arith_u32_acc2(
     size_t batch,
-    const xnn_float16* input,
-    float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);

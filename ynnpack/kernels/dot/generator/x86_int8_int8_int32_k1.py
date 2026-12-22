@@ -35,18 +35,21 @@ YNN_INTRINSIC int16_t unaligned_load_int8x2(const int8_t* ptr) {
 """
 
   def load_a_tile(self, i, k):
-    if k % 2 != 0:
-      return ""
+    _, _, block_k = self.block_shape
     mm = self._mm()
     bits = self.bits
-    if self.block_shape[2] % 2 == 0:
+    if block_k == 1:
+      # Convert to int16 while we load
+      return f"__m{bits}i a_{i}_{k} = {mm}_set1_epi16(*{self.a_ptr(i, k)});\n"
+    else:
+      assert block_k % 2 == 0
+      if k % 2 != 0:
+        return ""
       a = f"unaligned_load_int8x2({self.a_ptr(i, k)})"
       return (
           f"__m{bits}i a_{i}_{k} ="
           f" {mm}_cvtepi8_epi16({self._mm(bits//2)}_set1_epi16({a}));\n"
       )
-    # Convert to int16 while we load
-    return f"__m{bits}i a_{i}_{k} = {mm}_set1_epi16(*{self.a_ptr(i, k)});\n"
 
   def load_b_tile(self, k, j):
     if k % 2 != 0:
@@ -180,28 +183,33 @@ __m512i {c0}_perm = _mm512_shuffle_i64x2({c0}, {c1}, 0x44);
 """
 
 
-generate_dot_kernels(
-    x86_avx2_int8_int8_int32_k1(),
-    [
-        (1, 32, 2),
-        (2, 32, 2),
-        (1, 16, 2),
-        (3, 16, 2),
-        (4, 16, 2),
-        (5, 16, 2),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      x86_avx2_int8_int8_int32_k1(),
+      [
+          (1, 32, 2),
+          (2, 32, 2),
+          (1, 16, 2),
+          (3, 16, 2),
+          (4, 16, 2),
+          (5, 16, 2),
+      ],
+  )
 
-generate_dot_kernels(
-    x86_avx512_int8_int8_int32_k1(),
-    [
-        (1, 64, 2),
-        (2, 64, 2),
-        (3, 64, 2),
-        (1, 32, 2),
-        (4, 32, 2),
-        (5, 32, 2),
-        (6, 32, 2),
-        (8, 32, 2),
-    ],
-)
+  generate_dot_kernels(
+      x86_avx512_int8_int8_int32_k1(),
+      [
+          (1, 64, 2),
+          (2, 64, 2),
+          (3, 64, 2),
+          (1, 32, 2),
+          (4, 32, 2),
+          (5, 32, 2),
+          (6, 32, 2),
+          (8, 32, 2),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()

@@ -75,7 +75,7 @@ TEST_P(DWConvTest, Test) {
 
 GTEST_ALLOW_UNINSTANTIATED_PARAMETERIZED_TEST(DWConvTest);
 
-void DWConvMicrokernelTester::Test(
+void DWConvMicrokernelTester::Test_QU8(
     xnn_qu8_dwconv_minmax_ukernel_fn dwconv_minmax,
     xnn_init_qu8_conv_minmax_params_fn init_params,
     xnn_qu8_requantize_fn requantize) const {
@@ -180,8 +180,9 @@ void DWConvMicrokernelTester::Test(
   }
 
   // Call optimized micro-kernel.
-  dwconv_minmax(channels(), width(), indirection.data(), packed_weights.data(),
-                output.data(), step() * sizeof(void*),
+  dwconv_minmax(channels(), width(),
+                reinterpret_cast<const void**>(indirection.data()),
+                packed_weights.data(), output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(uint8_t),
                 input_offset() * sizeof(uint8_t), /*input_pixel_stride=*/0,
                 zero.data(), &quantization_params);
@@ -203,7 +204,7 @@ void DWConvMicrokernelTester::Test(
   }
 }
 
-void DWConvMicrokernelTester::Test(
+void DWConvMicrokernelTester::Test_QS8QC8W(
     xnn_qs8_qc8w_dwconv_minmax_ukernel_fn dwconv_minmax,
     xnn_init_qs8_qc8w_conv_minmax_params_fn init_params,
     xnn_qs8_requantize_fn requantize) const {
@@ -323,8 +324,9 @@ void DWConvMicrokernelTester::Test(
   }
 
   // Call optimized micro-kernel.
-  dwconv_minmax(channels(), width(), indirection.data(), packed_weights.data(),
-                output.data(), step() * sizeof(void*),
+  dwconv_minmax(channels(), width(),
+                reinterpret_cast<const void**>(indirection.data()),
+                packed_weights.data(), output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(int8_t),
                 input_offset() * sizeof(int8_t), /*input_pixel_stride=*/0,
                 zero.data(), &minmax_params);
@@ -346,7 +348,7 @@ void DWConvMicrokernelTester::Test(
   }
 }
 
-void DWConvMicrokernelTester::Test(
+void DWConvMicrokernelTester::Test_QS8(
     xnn_qs8_dwconv_minmax_ukernel_fn dwconv_minmax,
     xnn_init_qs8_conv_minmax_params_fn init_params,
     xnn_qs8_requantize_fn requantize) const {
@@ -454,8 +456,9 @@ void DWConvMicrokernelTester::Test(
   }
 
   // Call optimized micro-kernel.
-  dwconv_minmax(channels(), width(), indirection.data(), packed_weights.data(),
-                output.data(), step() * sizeof(void*),
+  dwconv_minmax(channels(), width(),
+                reinterpret_cast<const void**>(indirection.data()),
+                packed_weights.data(), output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(int8_t),
                 input_offset() * sizeof(int8_t), /*input_pixel_stride=*/0,
                 zero.data(), &quantization_params);
@@ -477,7 +480,7 @@ void DWConvMicrokernelTester::Test(
   }
 }
 
-void DWConvMicrokernelTester::Test(
+void DWConvMicrokernelTester::Test_F16(
     xnn_f16_dwconv_minmax_ukernel_fn dwconv_minmax,
     xnn_init_f16_minmax_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
@@ -558,7 +561,7 @@ void DWConvMicrokernelTester::Test(
 
   // Call optimized micro-kernel.
   dwconv_minmax(channels(), width(),
-                reinterpret_cast<const xnn_float16**>(indirection.data()),
+                reinterpret_cast<const void**>(indirection.data()),
                 packed_weights.data(), output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(xnn_float16),
                 input_offset() * sizeof(xnn_float16), /*input_pixel_stride=*/0,
@@ -656,8 +659,9 @@ void DWConvMicrokernelTester::Test_BF16F32(
   }
 
   // Call optimized micro-kernel.
-  dwconv_minmax(channels(), width(), indirection.data(), packed_weights.data(),
-                output.data(), step() * sizeof(void*),
+  dwconv_minmax(channels(), width(),
+                reinterpret_cast<const void**>(indirection.data()),
+                packed_weights.data(), output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(float),
                 input_offset() * sizeof(xnn_bfloat16),
                 /*input_pixel_stride=*/0, zero.data(), &params);
@@ -731,8 +735,9 @@ void DWConvMicrokernelTester::Test_F32Linear(
   }
 
   // Call optimized micro-kernel.
-  dwconv(channels(), width(), indirection.data(), packed_weights.data(),
-         output.data(), step() * sizeof(void*),
+  dwconv(channels(), width(),
+         reinterpret_cast<const void**>(indirection.data()),
+         packed_weights.data(), output.data(), step() * sizeof(void*),
          (output_stride() - channels()) * sizeof(float),
          input_offset() * sizeof(float), /*input_pixel_stride=*/0, zero.data(),
          nullptr);
@@ -748,7 +753,7 @@ void DWConvMicrokernelTester::Test_F32Linear(
   }
 }
 
-void DWConvMicrokernelTester::Test(
+void DWConvMicrokernelTester::Test_F32(
     xnn_f32_dwconv_minmax_ukernel_fn dwconv_minmax,
     xnn_init_f32_minmax_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
@@ -823,8 +828,9 @@ void DWConvMicrokernelTester::Test(
   }
 
   // Call optimized micro-kernel.
-  dwconv_minmax(channels(), width(), indirection.data(), packed_weights.data(),
-                output.data(), step() * sizeof(void*),
+  dwconv_minmax(channels(), width(),
+                reinterpret_cast<const void**>(indirection.data()),
+                packed_weights.data(), output.data(), step() * sizeof(void*),
                 (output_stride() - channels()) * sizeof(float),
                 input_offset() * sizeof(float), /*input_pixel_stride=*/0,
                 zero.data(), &params);

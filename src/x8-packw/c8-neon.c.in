@@ -126,13 +126,17 @@ void xnn_${DATATYPE_SPEC}_packw_gemm_goi_ukernel_x${NR}c${KR}__neon${"_prfm" if 
   size_t kr,
   size_t sr,
   size_t n_stride,
-  const ${WTYPE}* weights,
-  const ${BTYPE}* bias,
-  const ${SCALETYPE}* scale,
-  ${PACKEDWTYPE}* packed_weights,
+  const void* weights_ptr,
+  const void* bias_ptr,
+  const void* scale,
+  void* packed_weights_ptr,
   size_t extra_bytes,
-  const ${PARAMTYPE}* params)
+  const void* params_ptr)
 {
+  const ${WTYPE}* weights = (const ${WTYPE}*) weights_ptr;
+  const ${BTYPE}* bias = (const ${BTYPE}*) bias_ptr;
+  ${PACKEDWTYPE}* packed_weights = (${PACKEDWTYPE}*) packed_weights_ptr;
+  const ${PARAMTYPE}* params = (const ${PARAMTYPE}*) params_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);

@@ -332,10 +332,11 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_4x8__asm_aarch32_neon_mlal_lane_cortex_a7,
-                        xnn_init_qu8_conv_minmax_rndnu_neon_params,
-                        xnn_pack_qu8_gemm_goi_w,
-                        xnn_qu8_requantize_rndnu);
+            tester.Test_QU8(
+                xnn_qu8_gemm_minmax_rndnu_ukernel_4x8__asm_aarch32_neon_mlal_lane_cortex_a7,
+                xnn_init_qu8_conv_minmax_rndnu_neon_params,
+                xnn_pack_qu8_gemm_goi_w,
+                xnn_qu8_requantize_rndnu);
           },
           xnn_arch_arm_neon)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -352,10 +353,11 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_4x8__asm_aarch32_neon_mlal_lane_cortex_a53,
-                        xnn_init_qu8_conv_minmax_rndnu_neon_params,
-                        xnn_pack_qu8_gemm_goi_w,
-                        xnn_qu8_requantize_rndnu);
+            tester.Test_QU8(
+                xnn_qu8_gemm_minmax_rndnu_ukernel_4x8__asm_aarch32_neon_mlal_lane_cortex_a53,
+                xnn_init_qu8_conv_minmax_rndnu_neon_params,
+                xnn_pack_qu8_gemm_goi_w,
+                xnn_qu8_requantize_rndnu);
           },
           xnn_arch_arm_neon)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -375,10 +377,11 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_4x16__asm_aarch64_neon_mlal_lane_cortex_a75,
-                        xnn_init_qu8_conv_minmax_rndnu_neon_params,
-                        xnn_pack_qu8_gemm_goi_w,
-                        xnn_qu8_requantize_rndnu);
+            tester.Test_QU8(
+                xnn_qu8_gemm_minmax_rndnu_ukernel_4x16__asm_aarch64_neon_mlal_lane_cortex_a75,
+                xnn_init_qu8_conv_minmax_rndnu_neon_params,
+                xnn_pack_qu8_gemm_goi_w,
+                xnn_qu8_requantize_rndnu);
           },
           xnn_arch_arm_neon)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -395,10 +398,11 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_4x16__asm_aarch64_neon_mlal_lane_ld64,
-                        xnn_init_qu8_conv_minmax_rndnu_neon_params,
-                        xnn_pack_qu8_gemm_goi_w,
-                        xnn_qu8_requantize_rndnu);
+            tester.Test_QU8(
+                xnn_qu8_gemm_minmax_rndnu_ukernel_4x16__asm_aarch64_neon_mlal_lane_ld64,
+                xnn_init_qu8_conv_minmax_rndnu_neon_params,
+                xnn_pack_qu8_gemm_goi_w,
+                xnn_qu8_requantize_rndnu);
           },
           xnn_arch_arm_neon)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -415,10 +419,11 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_4x16__asm_aarch64_neon_mlal_lane_ld64_prfm,
-                        xnn_init_qu8_conv_minmax_rndnu_neon_params,
-                        xnn_pack_qu8_gemm_goi_w,
-                        xnn_qu8_requantize_rndnu);
+            tester.Test_QU8(
+                xnn_qu8_gemm_minmax_rndnu_ukernel_4x16__asm_aarch64_neon_mlal_lane_ld64_prfm,
+                xnn_init_qu8_conv_minmax_rndnu_neon_params,
+                xnn_pack_qu8_gemm_goi_w,
+                xnn_qu8_requantize_rndnu);
           },
           xnn_arch_arm_neon)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -438,10 +443,11 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_1x8__neon_mlal_lane,
-                        xnn_init_qu8_conv_minmax_rndnu_neon_params,
-                        xnn_pack_qu8_gemm_goi_w,
-                        xnn_qu8_requantize_rndnu);
+            tester.Test_QU8(
+                xnn_qu8_gemm_minmax_rndnu_ukernel_1x8__neon_mlal_lane,
+                xnn_init_qu8_conv_minmax_rndnu_neon_params,
+                xnn_pack_qu8_gemm_goi_w,
+                xnn_qu8_requantize_rndnu);
           },
           xnn_arch_arm_neon)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -458,10 +464,11 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_4x8__neon_mlal_lane,
-                        xnn_init_qu8_conv_minmax_rndnu_neon_params,
-                        xnn_pack_qu8_gemm_goi_w,
-                        xnn_qu8_requantize_rndnu);
+            tester.Test_QU8(
+                xnn_qu8_gemm_minmax_rndnu_ukernel_4x8__neon_mlal_lane,
+                xnn_init_qu8_conv_minmax_rndnu_neon_params,
+                xnn_pack_qu8_gemm_goi_w,
+                xnn_qu8_requantize_rndnu);
           },
           xnn_arch_arm_neon)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -478,10 +485,11 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_4x16__neon_mlal_lane,
-                        xnn_init_qu8_conv_minmax_rndnu_neon_params,
-                        xnn_pack_qu8_gemm_goi_w,
-                        xnn_qu8_requantize_rndnu);
+            tester.Test_QU8(
+                xnn_qu8_gemm_minmax_rndnu_ukernel_4x16__neon_mlal_lane,
+                xnn_init_qu8_conv_minmax_rndnu_neon_params,
+                xnn_pack_qu8_gemm_goi_w,
+                xnn_qu8_requantize_rndnu);
           },
           xnn_arch_arm_neon)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -498,10 +506,11 @@ std::vector<GemmTestParams> CreateTests1(
           /*unsigned_inputs=*/false,
           /*planes=*/1,
           [](GemmMicrokernelTester& tester) {
-            tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_6x16__neon_mlal_lane,
-                        xnn_init_qu8_conv_minmax_rndnu_neon_params,
-                        xnn_pack_qu8_gemm_goi_w,
-                        xnn_qu8_requantize_rndnu);
+            tester.Test_QU8(
+                xnn_qu8_gemm_minmax_rndnu_ukernel_6x16__neon_mlal_lane,
+                xnn_init_qu8_conv_minmax_rndnu_neon_params,
+                xnn_pack_qu8_gemm_goi_w,
+                xnn_qu8_requantize_rndnu);
           },
           xnn_arch_arm_neon)),
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -520,10 +529,11 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/1,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_1x2__scalar,
-                      xnn_init_qu8_conv_minmax_rndnu_scalar_params,
-                      xnn_pack_qu8_gemm_goi_w,
-                      xnn_qu8_requantize_rndnu);
+          tester.Test_QU8(
+              xnn_qu8_gemm_minmax_rndnu_ukernel_1x2__scalar,
+              xnn_init_qu8_conv_minmax_rndnu_scalar_params,
+              xnn_pack_qu8_gemm_goi_w,
+              xnn_qu8_requantize_rndnu);
         },
         0)),
     [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -541,10 +551,11 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/1,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_1x4__scalar,
-                      xnn_init_qu8_conv_minmax_rndnu_scalar_params,
-                      xnn_pack_qu8_gemm_goi_w,
-                      xnn_qu8_requantize_rndnu);
+          tester.Test_QU8(
+              xnn_qu8_gemm_minmax_rndnu_ukernel_1x4__scalar,
+              xnn_init_qu8_conv_minmax_rndnu_scalar_params,
+              xnn_pack_qu8_gemm_goi_w,
+              xnn_qu8_requantize_rndnu);
         },
         0)),
     [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -562,10 +573,11 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/1,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_4x2__scalar,
-                      xnn_init_qu8_conv_minmax_rndnu_scalar_params,
-                      xnn_pack_qu8_gemm_goi_w,
-                      xnn_qu8_requantize_rndnu);
+          tester.Test_QU8(
+              xnn_qu8_gemm_minmax_rndnu_ukernel_4x2__scalar,
+              xnn_init_qu8_conv_minmax_rndnu_scalar_params,
+              xnn_pack_qu8_gemm_goi_w,
+              xnn_qu8_requantize_rndnu);
         },
         0)),
     [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
@@ -583,10 +595,11 @@ INSTANTIATE_TEST_SUITE_P(
         /*unsigned_inputs=*/false,
         /*planes=*/1,
         [](GemmMicrokernelTester& tester) {
-          tester.Test(xnn_qu8_gemm_minmax_rndnu_ukernel_4x4__scalar,
-                      xnn_init_qu8_conv_minmax_rndnu_scalar_params,
-                      xnn_pack_qu8_gemm_goi_w,
-                      xnn_qu8_requantize_rndnu);
+          tester.Test_QU8(
+              xnn_qu8_gemm_minmax_rndnu_ukernel_4x4__scalar,
+              xnn_init_qu8_conv_minmax_rndnu_scalar_params,
+              xnn_pack_qu8_gemm_goi_w,
+              xnn_qu8_requantize_rndnu);
         },
         0)),
     [](const testing::TestParamInfo<GemmTest::ParamType>& info) {

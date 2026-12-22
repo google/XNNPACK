@@ -25,12 +25,18 @@ class arm_neon_fp32(arm_neon):
     return 4
 
   def load_a_tile(self, i, k):
-    if k % 4 == 0:
+    _, _, block_k = self.block_shape
+    if block_k == 1:
+      return f"float32x4_t a_{i}_{k} = vdupq_n_f32(*{self.a_ptr(i, k)});\n"
+    elif block_k == 2:
+      if k % 2 != 0:
+        return ""
+      return f"float32x2_t a_{i}_{k} = vld1_f32({self.a_ptr(i, k)});\n"
+    else:
+      assert block_k % 4 == 0
+      if k % 4 != 0:
+        return ""
       return f"float32x4_t a_{i}_{k} = vld1q_f32({self.a_ptr(i, k)});\n"
-    return ""
-
-  def load_a_tile_tail(self, i, k):
-    return f"float32x4_t a_{i}_{k} = vdupq_n_f32(*{self.a_ptr(i, k)});\n"
 
   def load_b_tile(self, k, j):
     return f"float32x4_t b_{k}_{j} = vld1q_f32({self.b_ptr(k, j)});\n"
@@ -59,22 +65,27 @@ class arm64_neon_fp32(arm_neon_fp32):
       return f"{c_ij} = vfmaq_laneq_f32({c_ij}, {b_kj}, {a_ik}, {k%4});\n"
 
 
-generate_dot_kernels(
-    arm64_neon_fp32(),
-    [
-        (1, 64, 4),
-        (1, 32, 4),
-        (2, 32, 4),
-        (3, 32, 4),
-        (1, 16, 4),
-        (2, 16, 4),
-        (3, 16, 4),
-        (4, 16, 4),
-        (5, 16, 4),
-        (1, 8, 4),
-        (4, 8, 4),
-        (6, 8, 4),
-        (8, 8, 4),
-        (8, 4, 4),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      arm64_neon_fp32(),
+      [
+          (1, 64, 4),
+          (1, 32, 4),
+          (2, 32, 4),
+          (3, 32, 4),
+          (1, 16, 4),
+          (2, 16, 4),
+          (3, 16, 4),
+          (4, 16, 4),
+          (5, 16, 4),
+          (1, 8, 4),
+          (4, 8, 4),
+          (6, 8, 4),
+          (8, 8, 4),
+          (8, 4, 4),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()

@@ -27,6 +27,16 @@
               #func "/" #test_case_name, func)))
 #endif  // BENCHMARK_NAMED
 
+// Keep template arguments out of benchmark names and use a shared
+// FunctionBenchmark rather than a LambdaBenchmark per microkernel.
+#define XNN_BENCHMARK_UNWRAP(...) __VA_ARGS__
+#define XNN_BENCHMARK_CAPTURE(func, ukernel, types, ...)                      \
+  BENCHMARK_PRIVATE_DECLARE(_benchmark_) = ::benchmark::RegisterBenchmark(    \
+      #func "/" #ukernel,                                                     \
+      static_cast<void (*)(::benchmark::State&)>([](::benchmark::State& st) { \
+        func<XNN_BENCHMARK_UNWRAP types>(st, __VA_ARGS__);                    \
+      }))
+
 #if defined(BENCHMARK_ARGS_BOTTLENECK)
 #define XNN_BENCHMARK_MAIN()
 #elif defined(__hexagon__)

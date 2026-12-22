@@ -91,37 +91,36 @@ declare_args() {
   xnnpack_enable_assembly = !is_win
 
   # Enables SSE4.1 support for x86 processors
-  xnnpack_enable_sse41 =
-      target_cpu == "x64" || target_cpu == "x86" || build_with_chromium
+  xnnpack_enable_sse41 = current_cpu == "x64" || current_cpu == "x86"
 
   # Enables F16C support for x86 processors
-  xnnpack_enable_f16c = target_cpu == "x64" || target_cpu == "x86"
+  xnnpack_enable_f16c = current_cpu == "x64" || current_cpu == "x86"
 
   # Enables FMA3 support for x86 processors
-  xnnpack_enable_fma3 = target_cpu == "x64" || target_cpu == "x86"
+  xnnpack_enable_fma3 = current_cpu == "x64" || current_cpu == "x86"
 
   # Enables AVX support for x86 processors
-  xnnpack_enable_avx = target_cpu == "x64" || target_cpu == "x86"
+  xnnpack_enable_avx = current_cpu == "x64" || current_cpu == "x86"
 
   # Enables AVX2 support for x86 processors
-  xnnpack_enable_avx2 = target_cpu == "x64" || target_cpu == "x86"
+  xnnpack_enable_avx2 = current_cpu == "x64" || current_cpu == "x86"
 
-  # Enables AVX-512 support for x86 processors. Temporarily switched
+  # Enables AVX-512 support for x64 processors. Temporarily switched
   # off on Windows because some AVX-512 assembly kernels contain unsupported
   # syntax. TODO: crbug.com/523327327 - Re-enable this.
-  xnnpack_enable_avx512 = target_cpu == "x64" && !is_win
+  xnnpack_enable_avx512 = current_cpu == "x64" && !is_win
 
   # Enables AVX-512 AMX support for x64 processors. Disabled on Linux-based
   # Chromium builds because Chrome's Linux seccomp-bpf sandbox blocks the
   # arch_prctl syscall required for XFEATURE_XTILEDATA (crbug.com/596977512).
   # TODO: crbug.com/597426680 - Re-enable once Chrome's sandbox allows it.
   xnnpack_enable_avx512amx =
-      target_cpu == "x64" && !is_win &&
+      current_cpu == "x64" && !is_win &&
       !(build_with_chromium && (is_linux || is_chromeos || is_android))
 
   # Enables VNNI extensions, which are separate from AVX512-VNNI
-  xnnpack_enable_avx_vnni = target_cpu == "x64" || target_cpu == "x86"
-  xnnpack_enable_avx_vnni_int8 = target_cpu == "x64" || target_cpu == "x86"
+  xnnpack_enable_avx_vnni = current_cpu == "x64" || current_cpu == "x86"
+  xnnpack_enable_avx_vnni_int8 = current_cpu == "x64" || current_cpu == "x86"
 
   # Enables x86 ACE microkernels (disabled by default)
   xnnpack_enable_ace = false
@@ -130,54 +129,50 @@ declare_args() {
   xnnpack_enable_arm_kleidiai = false
 
   # Enables Arm Scalable Matrix Extension (SME)
-  xnnpack_enable_arm_sme = target_cpu == "arm64" && !is_win
+  xnnpack_enable_arm_sme = current_cpu == "arm64" && !is_win
 
   # Enables Arm Scalable Matrix Extension (SME2)
-  xnnpack_enable_arm_sme2 = target_cpu == "arm64" && !is_win
+  xnnpack_enable_arm_sme2 = current_cpu == "arm64" && !is_win
 
   # Enables Arm Scalable Matrix Extension (SME) C Language Extensions (ACLE) microkernels
   xnnpack_enable_arm_sme_acle = false
 
   # Enable Arm's Neon Dot Product extension
-  xnnpack_enable_arm_dotprod = target_cpu == "arm64" || target_cpu == "arm"
+  xnnpack_enable_arm_dotprod = current_cpu == "arm64" || current_cpu == "arm"
 
   # Enables Armv8.6-A 8-bit integer matrix multiply accumulate (I8MM) extension
-  xnnpack_enable_arm_i8mm = target_cpu == "arm64"
+  xnnpack_enable_arm_i8mm = current_cpu == "arm64"
 
   # Builds the non-production microkernels as well as the production ones.
   # Production microkernels are the ones that src/configs/*-config.c can
   # dispatch to. The microkernel tests and benchmarks need all of them.
   # Matches XNNPACK_BUILD_ALL_MICROKERNELS in CMakeLists.txt.
   xnnpack_build_all_microkernels = !build_with_chromium
+
+  # Enables XNNPACK debug/DCHECK logging. Disabled by default in Chromium so
+  # debug builds do not write directly to stdout/stderr bypassing //base/logging.
+  xnnpack_enable_logging = !build_with_chromium
 }
 
-assert(target_cpu == "arm64" || target_cpu == "x64" || target_cpu == "x86" ||
-           target_cpu == "arm",
-       "Unsupported target_cpu '${target_cpu}'.")
-
-assert(!xnnpack_enable_arm_kleidiai || target_cpu == "arm64",
-       "xnnpack_enable_arm_kleidiai requires target_cpu='arm64'")
-assert(!xnnpack_enable_arm_sme || target_cpu == "arm64",
-       "xnnpack_enable_arm_sme requires target_cpu='arm64'")
-assert(!xnnpack_enable_arm_sme2 || xnnpack_enable_arm_sme,
-       "xnnpack_enable_arm_sme2 requires xnnpack_enable_arm_sme")
-assert(!xnnpack_enable_arm_sme_acle || (target_cpu == "arm64" && !is_win),
-       "xnnpack_enable_arm_sme_acle requires target_cpu='arm64' and !is_win")
-assert(
-    !xnnpack_enable_arm_dotprod || target_cpu == "arm64" || target_cpu == "arm",
-    "xnnpack_enable_arm_dotprod requires target_cpu='arm64' or target_cpu='arm'")
-assert(!xnnpack_enable_arm_i8mm || target_cpu == "arm64",
-       "xnnpack_enable_arm_i8mm requires target_cpu='arm64'")
-assert(!xnnpack_enable_arm_i8mm || xnnpack_enable_arm_dotprod,
-       "xnnpack_enable_arm_i8mm requires xnnpack_enable_arm_dotprod")
-assert(!xnnpack_enable_ace || (target_cpu == "x64" && !is_win),
-       "xnnpack_enable_ace requires target_cpu='x64' and !is_win")
-assert(!xnnpack_enable_avx512amx || (target_cpu == "x64" && !is_win),
-       "xnnpack_enable_avx512amx requires target_cpu='x64' and !is_win")
+if (current_cpu == "arm64") {
+  assert(!xnnpack_enable_arm_sme2 || xnnpack_enable_arm_sme,
+         "xnnpack_enable_arm_sme2 requires xnnpack_enable_arm_sme")
+  assert(!xnnpack_enable_arm_sme_acle || !is_win,
+         "xnnpack_enable_arm_sme_acle requires !is_win")
+  assert(!xnnpack_enable_arm_i8mm || xnnpack_enable_arm_dotprod,
+         "xnnpack_enable_arm_i8mm requires xnnpack_enable_arm_dotprod")
+}
+if (current_cpu == "x64") {
+  assert(!xnnpack_enable_ace || !is_win, "xnnpack_enable_ace requires !is_win")
+  assert(!xnnpack_enable_avx512amx || !is_win,
+         "xnnpack_enable_avx512amx requires !is_win")
+}
 
 # Kernel source lists, picked by xnnpack_build_all_microkernels.
 if (xnnpack_build_all_microkernels) {
+  BUILT_AARCH32_ASM_MICROKERNEL_SRCS = AARCH32_ASM_MICROKERNEL_SRCS
   BUILT_AARCH64_ASM_MICROKERNEL_SRCS = AARCH64_ASM_MICROKERNEL_SRCS
+  BUILT_AMD64_ASM_MICROKERNEL_SRCS = AMD64_ASM_MICROKERNEL_SRCS
   BUILT_ACE_MICROKERNEL_SRCS = ALL_ACE_MICROKERNEL_SRCS
   BUILT_ARMSIMD32_MICROKERNEL_SRCS = ALL_ARMSIMD32_MICROKERNEL_SRCS
   BUILT_AVX_MICROKERNEL_SRCS = ALL_AVX_MICROKERNEL_SRCS
@@ -232,7 +227,9 @@ if (xnnpack_build_all_microkernels) {
   BUILT_SSE41_MICROKERNEL_SRCS = ALL_SSE41_MICROKERNEL_SRCS
   BUILT_SSSE3_MICROKERNEL_SRCS = ALL_SSSE3_MICROKERNEL_SRCS
 } else {
+  BUILT_AARCH32_ASM_MICROKERNEL_SRCS = PROD_AARCH32_ASM_MICROKERNEL_SRCS
   BUILT_AARCH64_ASM_MICROKERNEL_SRCS = PROD_AARCH64_ASM_MICROKERNEL_SRCS
+  BUILT_AMD64_ASM_MICROKERNEL_SRCS = PROD_AMD64_ASM_MICROKERNEL_SRCS
   BUILT_ACE_MICROKERNEL_SRCS = PROD_ACE_MICROKERNEL_SRCS
   BUILT_ARMSIMD32_MICROKERNEL_SRCS = PROD_ARMSIMD32_MICROKERNEL_SRCS
   BUILT_AVX_MICROKERNEL_SRCS = PROD_AVX_MICROKERNEL_SRCS
@@ -287,6 +284,9 @@ if (xnnpack_build_all_microkernels) {
   BUILT_SSE41_MICROKERNEL_SRCS = PROD_SSE41_MICROKERNEL_SRCS
   BUILT_SSSE3_MICROKERNEL_SRCS = PROD_SSSE3_MICROKERNEL_SRCS
 }
+
+# Each architecture/feature build only reads its own BUILT_*_MICROKERNEL_SRCS.
+not_needed("*")
 
 # Various #defines and cflags that should stay internal to XNNPACK.
 config("xnnpack_private_config") {
@@ -375,13 +375,13 @@ config("xnnpack_private_config") {
       "XNN_ENABLE_ARM_FP16_VECTOR=1",
     ]
   } else if (current_cpu == "x64" || current_cpu == "x86") {
-    # x64 support baseline, which is SSSE3 and below to match Chromium.
+    # SSE and SSE2 are the baseline x86/x64 instruction sets; SSSE3 is
+    # compiled in a dedicated target so core code stays within SSE3.
     defines += [
       "XNN_ENABLE_SSE=1",
       "XNN_ENABLE_SSE2=1",
       "XNN_ENABLE_SSSE3=1",
     ]
-    cflags += [ "-mssse3" ]
 
     if (xnnpack_enable_avx) {
       defines += [ "XNN_ENABLE_AVX=1" ]
@@ -421,7 +421,7 @@ config("xnnpack_private_config") {
       defines += [ "XNN_ENABLE_AVXVNNIINT8=0" ]
     }
 
-    if (xnnpack_enable_avx512) {
+    if (current_cpu == "x64" && xnnpack_enable_avx512) {
       defines += [
         "XNN_ENABLE_AVX512F=1",
         "XNN_ENABLE_AVX256SKX=1",
@@ -462,15 +462,20 @@ config("xnnpack_private_config") {
       ]
     }
 
-    if (xnnpack_enable_ace) {
+    if (current_cpu == "x64" && xnnpack_enable_ace) {
       defines += [ "XNN_ENABLE_ACE=1" ]
     } else {
       defines += [ "XNN_ENABLE_ACE=0" ]
     }
   }
 
-  # Define some logging if we're in DEBUG or DCHECK mode.
-  if (is_debug) {
+  # Define some logging if enabled in DEBUG or DCHECK mode.
+  if (!xnnpack_enable_logging) {
+    defines += [
+      "XNN_LOG_LEVEL=0",
+      "XNN_LOG_TO_STDIO=0",
+    ]
+  } else if (is_debug) {
     defines += [ "XNN_LOG_LEVEL=5" ]
     # TODO: There's an intermediate level
   } else if (dcheck_always_on) {
@@ -538,44 +543,33 @@ xnnpack_source_set("configs") {
   ]
 }
 
-template("xnnpack_operators") {
-  xnnpack_source_set(target_name) {
-    deps = [
-      ":init_once",
-      ":microkernel_headers",
-      ":xnnpack_headers",
-      invoker.pthreadpool_dep,
-    ]
+xnnpack_source_set("operators_core") {
+  visibility = [ ":*" ]
+  deps = [
+    ":init_once",
+    ":microkernel_headers",
+    ":xnnpack_headers",
+  ]
 
-    # From build_srcs.bzl
-    sources = OPERATOR_SRCS
-    sources += [
-      "src/operators/fingerprint_cache.c",
-      "src/operators/fingerprint_cache.h",
-      "src/operators/fingerprint_id.c",
-      "src/operators/fingerprint_id.h",
-    ]
-  }
+  # From build_srcs.bzl
+  sources = OPERATOR_SRCS
+  sources += [
+    "src/operators/fingerprint_cache.c",
+    "src/operators/fingerprint_cache.h",
+    "src/operators/fingerprint_id.c",
+    "src/operators/fingerprint_id.h",
+  ]
 }
 
 # The standard operators target. In Chromium, this depends on
 # //third_party/pthreadpool, which wraps task scheduling onto Chromium's //base
 # thread pool.
-xnnpack_operators("operators") {
-  if (!build_with_chromium) {
-    pthreadpool_dep = "//third_party/pthreadpool:pthreadpool_standalone"
+group("operators") {
+  public_deps = [ ":operators_core" ]
+  if (build_with_chromium) {
+    public_deps += [ "//third_party/pthreadpool" ]
   } else {
-    pthreadpool_dep = "//third_party/pthreadpool"
-  }
-}
-
-if (build_with_chromium) {
-  # Standalone operators target just for Chromium. This depends on
-  # pthreadpool_standalone, which uses raw pthreads and has no dependency on
-  # //base. This is required for targets that run in environments where //base
-  # cannot be used, such as the internal optimization guide.
-  xnnpack_operators("operators_standalone") {
-    pthreadpool_dep = "//third_party/pthreadpool:pthreadpool_standalone"
+    public_deps += [ "//third_party/pthreadpool:pthreadpool_standalone" ]
   }
 }
 
@@ -1014,7 +1008,7 @@ if (current_cpu == "arm") {
       ":microkernel_defs",
       ":microkernel_headers",
     ]
-    sources = AARCH32_ASM_MICROKERNEL_SRCS
+    sources = BUILT_AARCH32_ASM_MICROKERNEL_SRCS
     configs = [ ":aarch32_asm_config" ]
   }
 
@@ -1131,156 +1125,158 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     ]
   }
 
-  _avx512skx_cflags = [
-    "-mf16c",
-    "-mfma",
-    "-mavx512f",
-    "-mavx512cd",
-    "-mavx512bw",
-    "-mavx512dq",
-    "-mavx512vl",
-  ]
-  _avx512vnni_cflags = _avx512skx_cflags + [ "-mavx512vnni" ]
-  _avx512vnnigfni_cflags = _avx512vnni_cflags + [ "-mgfni" ]
-
-  xnnpack_source_set("avx512f_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
+  if (current_cpu == "x64") {
+    _avx512skx_cflags = [
+      "-mf16c",
+      "-mfma",
+      "-mavx512f",
+      "-mavx512cd",
+      "-mavx512bw",
+      "-mavx512dq",
+      "-mavx512vl",
     ]
-    sources = BUILT_AVX512F_MICROKERNEL_SRCS
-    cflags = [ "-mavx512f" ]
-  }
+    _avx512vnni_cflags = _avx512skx_cflags + [ "-mavx512vnni" ]
+    _avx512vnnigfni_cflags = _avx512vnni_cflags + [ "-mgfni" ]
 
-  xnnpack_source_set("avx512skx_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX512SKX_MICROKERNEL_SRCS
-    cflags = _avx512skx_cflags
-  }
-
-  xnnpack_source_set("avx256skx_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX256SKX_MICROKERNEL_SRCS
-    cflags = _avx512skx_cflags
-  }
-
-  xnnpack_source_set("avx512vbmi_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX512VBMI_MICROKERNEL_SRCS
-    cflags = _avx512skx_cflags + [ "-mavx512vbmi" ]
-  }
-
-  xnnpack_source_set("avx512vnni_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX512VNNI_MICROKERNEL_SRCS
-    cflags = _avx512vnni_cflags
-  }
-
-  xnnpack_source_set("avx256vnni_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX256VNNI_MICROKERNEL_SRCS
-    cflags = _avx512vnni_cflags
-  }
-
-  xnnpack_source_set("avx512vnnigfni_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX512VNNIGFNI_MICROKERNEL_SRCS
-    cflags = _avx512vnnigfni_cflags
-  }
-
-  xnnpack_source_set("avx256vnnigfni_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX256VNNIGFNI_MICROKERNEL_SRCS
-    cflags = _avx512vnnigfni_cflags
-  }
-
-  xnnpack_source_set("avx512fp16_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX512FP16_MICROKERNEL_SRCS
-    cflags = _avx512vnnigfni_cflags + [ "-mavx512fp16" ]
-  }
-
-  xnnpack_source_set("avx512bf16_microkernels") {
-    deps = [
-      ":microkernel_defs",
-      ":microkernel_headers",
-    ]
-    sources = BUILT_AVX512BF16_MICROKERNEL_SRCS
-    cflags = _avx512vnnigfni_cflags + [ "-mavx512bf16" ]
-  }
-
-  if (current_cpu == "x64" && xnnpack_enable_avx512amx) {
-    xnnpack_source_set("avx512amx_microkernels") {
+    xnnpack_source_set("avx512f_microkernels") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
       ]
-      sources = BUILT_AVX512AMX_MICROKERNEL_SRCS
-      cflags = _avx512vnnigfni_cflags + [
-                 "-mamx-tile",
-                 "-mamx-int8",
-               ]
+      sources = BUILT_AVX512F_MICROKERNEL_SRCS
+      cflags = [ "-mavx512f" ]
     }
 
-    xnnpack_source_set("avx512amxfp16_microkernels") {
+    xnnpack_source_set("avx512skx_microkernels") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
       ]
-      sources = BUILT_AVX512AMXFP16_MICROKERNEL_SRCS
-      cflags = _avx512vnnigfni_cflags + [
-                 "-mavx512fp16",
-                 "-mamx-tile",
-                 "-mamx-int8",
-                 "-mamx-fp16",
-               ]
+      sources = BUILT_AVX512SKX_MICROKERNEL_SRCS
+      cflags = _avx512skx_cflags
     }
-  }
 
-  if (xnnpack_enable_ace) {
-    xnnpack_source_set("ace_microkernels") {
+    xnnpack_source_set("avx256skx_microkernels") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
       ]
-      sources = BUILT_ACE_MICROKERNEL_SRCS
-      sources += [ "src/xnnpack/ace.h" ]
-      cflags = [
-        "-mf16c",
-        "-mfma",
-        "-mavx512f",
-        "-mavx512cd",
-        "-mavx512bw",
-        "-mavx512dq",
-        "-mavx512vl",
-        "-mavx512vnni",
-        "-mgfni",
-        "-mamx-tile",
+      sources = BUILT_AVX256SKX_MICROKERNEL_SRCS
+      cflags = _avx512skx_cflags
+    }
+
+    xnnpack_source_set("avx512vbmi_microkernels") {
+      deps = [
+        ":microkernel_defs",
+        ":microkernel_headers",
       ]
+      sources = BUILT_AVX512VBMI_MICROKERNEL_SRCS
+      cflags = _avx512skx_cflags + [ "-mavx512vbmi" ]
+    }
+
+    xnnpack_source_set("avx512vnni_microkernels") {
+      deps = [
+        ":microkernel_defs",
+        ":microkernel_headers",
+      ]
+      sources = BUILT_AVX512VNNI_MICROKERNEL_SRCS
+      cflags = _avx512vnni_cflags
+    }
+
+    xnnpack_source_set("avx256vnni_microkernels") {
+      deps = [
+        ":microkernel_defs",
+        ":microkernel_headers",
+      ]
+      sources = BUILT_AVX256VNNI_MICROKERNEL_SRCS
+      cflags = _avx512vnni_cflags
+    }
+
+    xnnpack_source_set("avx512vnnigfni_microkernels") {
+      deps = [
+        ":microkernel_defs",
+        ":microkernel_headers",
+      ]
+      sources = BUILT_AVX512VNNIGFNI_MICROKERNEL_SRCS
+      cflags = _avx512vnnigfni_cflags
+    }
+
+    xnnpack_source_set("avx256vnnigfni_microkernels") {
+      deps = [
+        ":microkernel_defs",
+        ":microkernel_headers",
+      ]
+      sources = BUILT_AVX256VNNIGFNI_MICROKERNEL_SRCS
+      cflags = _avx512vnnigfni_cflags
+    }
+
+    xnnpack_source_set("avx512fp16_microkernels") {
+      deps = [
+        ":microkernel_defs",
+        ":microkernel_headers",
+      ]
+      sources = BUILT_AVX512FP16_MICROKERNEL_SRCS
+      cflags = _avx512vnnigfni_cflags + [ "-mavx512fp16" ]
+    }
+
+    xnnpack_source_set("avx512bf16_microkernels") {
+      deps = [
+        ":microkernel_defs",
+        ":microkernel_headers",
+      ]
+      sources = BUILT_AVX512BF16_MICROKERNEL_SRCS
+      cflags = _avx512vnnigfni_cflags + [ "-mavx512bf16" ]
+    }
+
+    if (xnnpack_enable_avx512amx) {
+      xnnpack_source_set("avx512amx_microkernels") {
+        deps = [
+          ":microkernel_defs",
+          ":microkernel_headers",
+        ]
+        sources = BUILT_AVX512AMX_MICROKERNEL_SRCS
+        cflags = _avx512vnnigfni_cflags + [
+                   "-mamx-tile",
+                   "-mamx-int8",
+                 ]
+      }
+
+      xnnpack_source_set("avx512amxfp16_microkernels") {
+        deps = [
+          ":microkernel_defs",
+          ":microkernel_headers",
+        ]
+        sources = BUILT_AVX512AMXFP16_MICROKERNEL_SRCS
+        cflags = _avx512vnnigfni_cflags + [
+                   "-mavx512fp16",
+                   "-mamx-tile",
+                   "-mamx-int8",
+                   "-mamx-fp16",
+                 ]
+      }
+    }
+
+    if (xnnpack_enable_ace) {
+      xnnpack_source_set("ace_microkernels") {
+        deps = [
+          ":microkernel_defs",
+          ":microkernel_headers",
+        ]
+        sources = BUILT_ACE_MICROKERNEL_SRCS
+        sources += [ "src/xnnpack/ace.h" ]
+        cflags = [
+          "-mf16c",
+          "-mfma",
+          "-mavx512f",
+          "-mavx512cd",
+          "-mavx512bw",
+          "-mavx512dq",
+          "-mavx512vl",
+          "-mavx512vnni",
+          "-mgfni",
+          "-mamx-tile",
+        ]
+      }
     }
   }
 
@@ -1304,6 +1300,15 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       "-mfma",
       "-mf16c",
     ]
+  }
+
+  xnnpack_source_set("ssse3_microkernels") {
+    deps = [
+      ":microkernel_defs",
+      ":microkernel_headers",
+    ]
+    sources = BUILT_SSSE3_MICROKERNEL_SRCS
+    cflags = [ "-mssse3" ]
   }
 
   xnnpack_source_set("sse41_microkernels") {
@@ -1354,167 +1359,161 @@ xnnpack_source_set("init_once") {
   deps = [ ":xnnpack_headers" ]
 }
 
-# Template to compile the core XNNPACK library. Used to build both the standard
-# target (depending on //base via :operators) and the standalone variant
-# (depending on raw pthreads via :operators_standalone), sharing the massive
-# list of microkernels and CPU architecture-specific configurations.
-template("xnnpack_library") {
-  xnnpack_source_set(target_name) {
-    # The core set of C/C++ files and kernels
-    sources = [
-      "src/allocator.c",
-      "src/cache.c",
-      "src/datatype.c",
-      "src/indirection.c",
-      "src/init.c",
-      "src/memory.c",
-      "src/microkernel-utils.c",
-      "src/microparams-init.c",
-      "src/mutex.c",
-      "src/normalization.c",
-      "src/operator-delete.c",
-      "src/operator-utils.c",
-      "src/pack-lh.cc",
-      "src/params.c",
-      "src/reference/binary-elementwise.cc",
-      "src/reference/packing.cc",
-      "src/reference/unary-elementwise.cc",
-      "src/sanitizers.c",
-      "src/xnnpack/fingerprint_check.c",
-      "src/xx-pad/xx-pad.inc",
-    ]
-    public_deps = [ ":xnnpack_headers" ]
-    public_configs = [ ":xnnpack_public_config" ]
-    deps = [
-      ":configs",
-      ":init_once",
-      ":logging",
-      ":microkernel_defs",
-      ":microkernel_headers",
-      ":scalar_microkernels",
-      ":subgraph",
-      ":table",
-      "//third_party/fxdiv",
-      invoker.operators_dep,
-    ]
+# Core XNNPACK library compiled once and exposed via the :xnnpack and
+# :xnnpack_standalone group wrappers.
+xnnpack_source_set("xnnpack_core") {
+  visibility = [ ":*" ]
+
+  # The core set of C/C++ files and kernels
+  sources = [
+    "src/allocator.c",
+    "src/cache.c",
+    "src/datatype.c",
+    "src/indirection.c",
+    "src/init.c",
+    "src/memory.c",
+    "src/microkernel-utils.c",
+    "src/microparams-init.c",
+    "src/mutex.c",
+    "src/normalization.c",
+    "src/operator-delete.c",
+    "src/operator-utils.c",
+    "src/pack-lh.cc",
+    "src/params.c",
+    "src/reference/binary-elementwise.cc",
+    "src/reference/packing.cc",
+    "src/reference/unary-elementwise.cc",
+    "src/sanitizers.c",
+    "src/xnnpack/fingerprint_check.c",
+    "src/xx-pad/xx-pad.inc",
+  ]
+  public_deps = [ ":xnnpack_headers" ]
+  public_configs = [ ":xnnpack_public_config" ]
+  deps = [
+    ":configs",
+    ":init_once",
+    ":logging",
+    ":microkernel_defs",
+    ":microkernel_headers",
+    ":operators_core",
+    ":scalar_microkernels",
+    ":subgraph",
+    ":table",
+    "//third_party/fxdiv",
+  ]
+  use_libcxx_modules = false
+  cflags = []
+  if (current_cpu == "arm64") {
     if (xnnpack_enable_arm_kleidiai) {
       deps += [ "//third_party/kleidiai" ]
     }
-    use_libcxx_modules = false
-    cflags = []
-    if (current_cpu == "arm64") {
-      sources += BUILT_NEON_MICROKERNEL_SRCS
-      sources += BUILT_NEONFMA_AARCH64_MICROKERNEL_SRCS
-      sources += BUILT_NEONFMA_MICROKERNEL_SRCS
-      sources += BUILT_NEONV8_MICROKERNEL_SRCS
+    sources += BUILT_NEON_MICROKERNEL_SRCS
+    sources += BUILT_NEONFMA_AARCH64_MICROKERNEL_SRCS
+    sources += BUILT_NEONFMA_MICROKERNEL_SRCS
+    sources += BUILT_NEONV8_MICROKERNEL_SRCS
+    deps += [
+      ":neon_aarch64_microkernels",
+      ":neon_bf16_microkernels",
+      ":neon_fullfp16_microkernels",
+    ]
+    if (xnnpack_enable_assembly) {
+      deps += [ ":neon_asm_microkernels" ]
+    }
+    if (xnnpack_enable_arm_i8mm) {
       deps += [
-        ":neon_aarch64_microkernels",
-        ":neon_bf16_microkernels",
-        ":neon_fullfp16_microkernels",
+        ":neon_i8mm_microkernels",
+        ":neon_i8mmbf16_microkernels",
       ]
-      if (xnnpack_enable_assembly) {
-        deps += [ ":neon_asm_microkernels" ]
-      }
-      if (xnnpack_enable_arm_i8mm) {
-        deps += [
-          ":neon_i8mm_microkernels",
-          ":neon_i8mmbf16_microkernels",
-        ]
-      }
-      if (xnnpack_enable_arm_dotprod) {
-        deps += [
-          ":neon_dotprod_microkernels",
-          ":neon_dotprodfp16arith_microkernels",
-        ]
-      }
-      if (xnnpack_enable_arm_sme) {
-        deps += [ ":sme_microkernels" ]
-        if (xnnpack_enable_arm_sme_acle) {
-          deps += [ ":sme_acle_microkernels" ]
-        }
-      }
-      if (xnnpack_enable_arm_sme2) {
-        deps += [ ":sme2_microkernels" ]
-        if (xnnpack_enable_arm_sme_acle) {
-          deps += [ ":sme2_acle_microkernels" ]
-        }
-      }
-      if (xnnpack_enable_arm_sme_acle &&
-          (xnnpack_enable_arm_sme || xnnpack_enable_arm_sme2)) {
-        deps += [ ":arm_sme_abi_stubs" ]
-      }
-    } else if (current_cpu == "arm") {
+    }
+    if (xnnpack_enable_arm_dotprod) {
       deps += [
-        ":armsimd32_microkernels",
-        ":fp16arith_microkernels",
-        ":neon_bf16_microkernels",
         ":neon_dotprod_microkernels",
         ":neon_dotprodfp16arith_microkernels",
-        ":neon_microkernels",
-        ":neonfma_microkernels",
-        ":neonfp16_microkernels",
-        ":neonfp16arith_microkernels",
-        ":neonv8_microkernels",
       ]
-      if (xnnpack_enable_assembly) {
-        deps += [ ":aarch32_asm_microkernels" ]
-      }
-    } else if (current_cpu == "x64" || current_cpu == "x86") {
-      if (xnnpack_enable_avx) {
-        deps += [ ":avx_microkernels" ]
-      }
-      if (xnnpack_enable_avx2) {
-        deps += [ ":avx2_microkernels" ]
-      }
-      if (xnnpack_enable_avx_vnni) {
-        deps += [ ":avxvnni_microkernels" ]
-      }
-      if (xnnpack_enable_avx_vnni_int8) {
-        deps += [ ":avxvnniint8_microkernels" ]
-      }
-      if (xnnpack_enable_avx512) {
-        deps += [
-          ":avx256skx_microkernels",
-          ":avx256vnni_microkernels",
-          ":avx256vnnigfni_microkernels",
-          ":avx512bf16_microkernels",
-          ":avx512f_microkernels",
-          ":avx512fp16_microkernels",
-          ":avx512skx_microkernels",
-          ":avx512vbmi_microkernels",
-          ":avx512vnni_microkernels",
-          ":avx512vnnigfni_microkernels",
-        ]
-        if (current_cpu == "x64" && xnnpack_enable_avx512amx) {
-          deps += [
-            ":avx512amx_microkernels",
-            ":avx512amxfp16_microkernels",
-          ]
-        }
-      }
-      if (xnnpack_enable_ace) {
-        deps += [ ":ace_microkernels" ]
-      }
-      if (xnnpack_enable_assembly && current_cpu == "x64") {
-        sources += AMD64_ASM_MICROKERNEL_SRCS
-      }
-      sources += BUILT_SSE_MICROKERNEL_SRCS
-      sources += BUILT_SSE2_MICROKERNEL_SRCS
-      sources += BUILT_SSE2FMA_MICROKERNEL_SRCS
-      sources += BUILT_SSSE3_MICROKERNEL_SRCS
-      if (xnnpack_enable_sse41) {
-        deps += [ ":sse41_microkernels" ]
-      }
-      if (xnnpack_enable_f16c) {
-        deps += [ ":f16c_microkernels" ]
-      }
-      if (xnnpack_enable_fma3) {
-        deps += [ ":fma3_microkernels" ]
+    }
+    if (xnnpack_enable_arm_sme) {
+      deps += [ ":sme_microkernels" ]
+      if (xnnpack_enable_arm_sme_acle) {
+        deps += [ ":sme_acle_microkernels" ]
       }
     }
-
-    if (defined(invoker.assert_no_deps)) {
-      assert_no_deps = invoker.assert_no_deps
+    if (xnnpack_enable_arm_sme2) {
+      deps += [ ":sme2_microkernels" ]
+      if (xnnpack_enable_arm_sme_acle) {
+        deps += [ ":sme2_acle_microkernels" ]
+      }
+    }
+    if (xnnpack_enable_arm_sme_acle &&
+        (xnnpack_enable_arm_sme || xnnpack_enable_arm_sme2)) {
+      deps += [ ":arm_sme_abi_stubs" ]
+    }
+  } else if (current_cpu == "arm") {
+    deps += [
+      ":armsimd32_microkernels",
+      ":fp16arith_microkernels",
+      ":neon_bf16_microkernels",
+      ":neon_dotprod_microkernels",
+      ":neon_dotprodfp16arith_microkernels",
+      ":neon_microkernels",
+      ":neonfma_microkernels",
+      ":neonfp16_microkernels",
+      ":neonfp16arith_microkernels",
+      ":neonv8_microkernels",
+    ]
+    if (xnnpack_enable_assembly) {
+      deps += [ ":aarch32_asm_microkernels" ]
+    }
+  } else if (current_cpu == "x64" || current_cpu == "x86") {
+    if (xnnpack_enable_avx) {
+      deps += [ ":avx_microkernels" ]
+    }
+    if (xnnpack_enable_avx2) {
+      deps += [ ":avx2_microkernels" ]
+    }
+    if (xnnpack_enable_avx_vnni) {
+      deps += [ ":avxvnni_microkernels" ]
+    }
+    if (xnnpack_enable_avx_vnni_int8) {
+      deps += [ ":avxvnniint8_microkernels" ]
+    }
+    if (current_cpu == "x64" && xnnpack_enable_avx512) {
+      deps += [
+        ":avx256skx_microkernels",
+        ":avx256vnni_microkernels",
+        ":avx256vnnigfni_microkernels",
+        ":avx512bf16_microkernels",
+        ":avx512f_microkernels",
+        ":avx512fp16_microkernels",
+        ":avx512skx_microkernels",
+        ":avx512vbmi_microkernels",
+        ":avx512vnni_microkernels",
+        ":avx512vnnigfni_microkernels",
+      ]
+      if (current_cpu == "x64" && xnnpack_enable_avx512amx) {
+        deps += [
+          ":avx512amx_microkernels",
+          ":avx512amxfp16_microkernels",
+        ]
+      }
+    }
+    if (current_cpu == "x64" && xnnpack_enable_ace) {
+      deps += [ ":ace_microkernels" ]
+    }
+    if (xnnpack_enable_assembly && current_cpu == "x64") {
+      sources += BUILT_AMD64_ASM_MICROKERNEL_SRCS
+    }
+    sources += BUILT_SSE_MICROKERNEL_SRCS
+    sources += BUILT_SSE2_MICROKERNEL_SRCS
+    sources += BUILT_SSE2FMA_MICROKERNEL_SRCS
+    deps += [ ":ssse3_microkernels" ]
+    if (xnnpack_enable_sse41) {
+      deps += [ ":sse41_microkernels" ]
+    }
+    if (xnnpack_enable_f16c) {
+      deps += [ ":f16c_microkernels" ]
+    }
+    if (xnnpack_enable_fma3) {
+      deps += [ ":fma3_microkernels" ]
     }
   }
 }
@@ -2111,21 +2110,25 @@ if (!build_with_chromium && xnnpack_build_all_microkernels) {
   }
 }
 
-if (build_with_chromium) {
-  # Standalone variant of XNNPACK target. This target is built without any
-  # dependency on //base (via operators_standalone and pthreadpool_standalone)
-  # and has assert_no_deps on //base to guarantee it. This target is used
-  # by the internal optimization guide components.
-  xnnpack_library("xnnpack_standalone") {
-    operators_dep = ":operators_standalone"
-    if (!(is_android && use_order_profiling)) {
-      assert_no_deps = [ "//base" ]
-    }
+# Standalone variant of XNNPACK without any dependency on //base.
+group("xnnpack_standalone") {
+  public_deps = [
+    ":xnnpack_core",
+    "//third_party/pthreadpool:pthreadpool_standalone",
+  ]
+  if (!(is_android && use_order_profiling)) {
+    assert_no_deps = [ "//base" ]
   }
 }
 
-# The standard XNNPACK target. This target depends on the default operators
-# target (and thus //base), and is used everywhere else.
-xnnpack_library("xnnpack") {
-  operators_dep = ":operators"
+# The standard XNNPACK target. In Chromium, this uses //third_party/pthreadpool
+# (wrapping Chromium's //base thread pool); elsewhere it uses
+# pthreadpool_standalone.
+group("xnnpack") {
+  public_deps = [ ":xnnpack_core" ]
+  if (build_with_chromium) {
+    public_deps += [ "//third_party/pthreadpool" ]
+  } else {
+    public_deps += [ "//third_party/pthreadpool:pthreadpool_standalone" ]
+  }
 }

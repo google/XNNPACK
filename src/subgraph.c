@@ -2085,53 +2085,6 @@ static uint32_t map_value_id(uint32_t* value_map, uint32_t src_id,
   XNN_UNREACHABLE;
 }
 
-// Copy a value to a new subgraph, if it doesn't exist already.
-static uint32_t copy_value_to_static_subgraph(xnn_subgraph_t src_subgraph,
-                                              const struct xnn_value* src_value,
-                                              uint32_t* value_map,
-                                              xnn_subgraph_t dst_subgraph) {
-  bool is_new = false;
-  uint32_t dst_id = map_value_id(value_map, src_value->id, &is_new);
-  if (is_new) {
-    assert(dst_id == dst_subgraph->num_values);
-    assert(dst_id < dst_subgraph->num_reserved_values);
-    struct xnn_value* dst_value = &dst_subgraph->values[dst_id];
-    dst_subgraph->num_values++;
-    *dst_value = *src_value;
-    dst_value->id = dst_id;
-    dst_value->producer = XNN_INVALID_NODE_ID;
-    dst_value->first_consumer = XNN_INVALID_NODE_ID;
-    // Clear the cleanup flag to avoid double-free: the source subgraph retains
-    // ownership of the data pointer.
-    dst_value->flags &= ~XNN_VALUE_FLAG_NEEDS_CLEANUP;
-  }
-  return dst_id;
-}
-
-// Copy a Node and its Values to a new subgraph, maintaining a map of Value IDs
-// as it goes.
-static struct xnn_node* copy_node_to_static_subgraph(
-    xnn_subgraph_t src_subgraph, const struct xnn_node* src_node,
-    uint32_t* value_map, xnn_subgraph_t dst_subgraph) {
-  assert(dst_subgraph->num_nodes < dst_subgraph->num_reserved_nodes);
-  struct xnn_node* dst_node = &dst_subgraph->nodes[dst_subgraph->num_nodes++];
-  xnn_node_copy(dst_node, src_node);
-
-  for (size_t i = 0; i < src_node->num_inputs; i++) {
-    const struct xnn_value* value = &src_subgraph->values[src_node->inputs[i]];
-    const uint32_t dst_id = copy_value_to_static_subgraph(
-        src_subgraph, value, value_map, dst_subgraph);
-    dst_node->inputs[i] = dst_id;
-  }
-  for (size_t i = 0; i < src_node->num_outputs; i++) {
-    const struct xnn_value* value = &src_subgraph->values[src_node->outputs[i]];
-    const uint32_t dst_id = copy_value_to_static_subgraph(
-        src_subgraph, value, value_map, dst_subgraph);
-    dst_node->outputs[i] = dst_id;
-  }
-  return dst_node;
-}
-
 // Pass 0:1:256 to the input of the subgraph representing a unary pure
 // elementwise function, storing the result in `lut`.
 static enum xnn_status run_subgraph_to_make_lut(xnn_subgraph_t subgraph,
@@ -2179,32 +2132,90 @@ fail:
   return status;
 }
 
-static enum xnn_status replace_node_with_lut(xnn_subgraph_t subgraph,
-                                             struct xnn_node* node,
-                                             uint32_t input_id,
-                                             uint32_t unary_input_id,
-                                             xnn_subgraph_t unary_subgraph) {
+void reshape_for_lut(struct xnn_value* value) {
+  value->shape.num_dims = 1;
+  value->shape.dim[0] = 256;
+}
+
+static enum xnn_status replace_node_with_lut(
+    xnn_subgraph_t subgraph, struct xnn_node* const* nodes_to_fuse,
+    uint32_t num_nodes, uint32_t input_id) {
   XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_values(subgraph, 1));
 
+  uint32_t value_map[XNN_MAX_UNARY_FUSION_VALUES];
+  uint32_t num_lut_values = 0;
+  for (size_t i = 0; i < XNN_MAX_UNARY_FUSION_VALUES; i++) {
+    value_map[i] = XNN_INVALID_VALUE_ID;
+  }
+  for (uint32_t i = 0; i < num_nodes; i++) {
+    for (uint32_t j = 0; j < nodes_to_fuse[i]->num_inputs; j++) {
+      bool is_new = false;
+      map_value_id(value_map, nodes_to_fuse[i]->inputs[j], &is_new);
+      num_lut_values += is_new;
+    }
+    assert(nodes_to_fuse[i]->num_outputs == 1);
+    bool is_new = false;
+    map_value_id(value_map, nodes_to_fuse[i]->outputs[0], &is_new);
+    num_lut_values += is_new;
+  }
+  assert(num_lut_values <= XNN_MAX_UNARY_FUSION_VALUES);
+
+  xnn_subgraph_t lut_subgraph = NULL;
+  XNN_RETURN_IF_ERROR(
+      xnn_create_subgraph(num_lut_values, /*flags=*/0, &lut_subgraph));
+  enum xnn_status status = xnn_subgraph_add_nodes(lut_subgraph, num_nodes);
+  if (status != xnn_status_success) {
+    xnn_delete_subgraph(lut_subgraph);
+    return status;
+  }
+
+  for (uint32_t dst_id = 0; dst_id < num_lut_values; dst_id++) {
+    struct xnn_value* dst_value = &lut_subgraph->values[dst_id];
+    xnn_value_copy(dst_value, &subgraph->values[value_map[dst_id]]);
+    dst_value->producer = XNN_INVALID_NODE_ID;
+    dst_value->first_consumer = XNN_INVALID_NODE_ID;
+    // Clear cleanup/external/FP16-ownership flags: the source subgraph retains
+    // ownership of any copied static buffers.
+    dst_value->flags &= ~(XNN_VALUE_FLAG_NEEDS_CLEANUP |
+                          XNN_VALUE_FLAG_EXTERNAL_INPUT |
+                          XNN_VALUE_FLAG_EXTERNAL_OUTPUT |
+                          XNN_VALUE_FLAG_FP16_COMPATIBLE);
+    dst_value->fp16_rewrite.fp16_compatible = false;
+  }
+
+  for (uint32_t i = 0; i < num_nodes; i++) {
+    struct xnn_node* dst_node = &lut_subgraph->nodes[i];
+    xnn_node_copy(dst_node, nodes_to_fuse[i]);
+    for (uint32_t j = 0; j < dst_node->num_inputs; j++) {
+      dst_node->inputs[j] = map_value_id(value_map, dst_node->inputs[j], NULL);
+    }
+    dst_node->outputs[0] = map_value_id(value_map, dst_node->outputs[0], NULL);
+    reshape_for_lut(&lut_subgraph->values[dst_node->outputs[0]]);
+  }
+
+  const uint32_t unary_input_id = map_value_id(value_map, input_id, NULL);
   const uint32_t unary_output_id =
-      unary_subgraph->nodes[unary_subgraph->num_nodes - 1].outputs[0];
+      lut_subgraph->nodes[num_nodes - 1].outputs[0];
   assert(unary_input_id != XNN_INVALID_VALUE_ID);
   assert(unary_output_id != XNN_INVALID_VALUE_ID);
-  unary_subgraph->values[unary_input_id].flags |= XNN_VALUE_FLAG_EXTERNAL_INPUT;
-  unary_subgraph->values[unary_output_id].flags |=
+  reshape_for_lut(&lut_subgraph->values[unary_input_id]);
+  lut_subgraph->values[unary_input_id].flags |= XNN_VALUE_FLAG_EXTERNAL_INPUT;
+  lut_subgraph->values[unary_output_id].flags |=
       XNN_VALUE_FLAG_EXTERNAL_OUTPUT;
-  unary_subgraph->values[unary_input_id].allocation_type =
+  lut_subgraph->values[unary_input_id].allocation_type =
       xnn_allocation_type_external;
-  unary_subgraph->values[unary_output_id].allocation_type =
+  lut_subgraph->values[unary_output_id].allocation_type =
       xnn_allocation_type_external;
 
   uint8_t* lut = xnn_allocate_memory(256 * sizeof(uint8_t));
   if (lut == NULL) {
     xnn_log_error("failed to allocate LUT");
+    xnn_delete_subgraph(lut_subgraph);
     return xnn_status_out_of_memory;
   }
-  enum xnn_status status = run_subgraph_to_make_lut(
-      unary_subgraph, unary_input_id, unary_output_id, lut);
+  status = run_subgraph_to_make_lut(lut_subgraph, unary_input_id,
+                                    unary_output_id, lut);
+  xnn_delete_subgraph(lut_subgraph);
   if (status != xnn_status_success) {
     // Failed to generate the LUT, abandon this fusion.
     xnn_release_memory(lut);
@@ -2226,6 +2237,7 @@ static enum xnn_status replace_node_with_lut(xnn_subgraph_t subgraph,
   lut_value->shape.dim[0] = 256;
   lut_value->type = xnn_value_type_dense_tensor;
 
+  struct xnn_node* node = nodes_to_fuse[num_nodes - 1];
   // Clear the inputs that were replaced by a fused op.
   for (uint32_t i = 0; i < node->num_inputs; i++) {
     struct xnn_value* input = &subgraph->values[node->inputs[i]];
@@ -2236,11 +2248,6 @@ static enum xnn_status replace_node_with_lut(xnn_subgraph_t subgraph,
 
   return xnn_define_unary_elementwise_lut_in_place(
       node, input_id, node->outputs[0], lut_value->id);
-}
-
-void reshape_for_lut(struct xnn_value* value) {
-  value->shape.num_dims = 1;
-  value->shape.dim[0] = 256;
 }
 
 void xnn_subgraph_fuse_unary_quantized_into_lut(xnn_subgraph_t subgraph) {
@@ -2275,36 +2282,21 @@ void xnn_subgraph_fuse_unary_quantized_into_lut(xnn_subgraph_t subgraph) {
     // This node is a pure unary elementwise op with a quantized input. Can we
     // fuse more ops with this one? Here, we assume the ops are in order, so
     // this op must be the first in a chain we could fuse.
-    // We're going to build a subgraph for all the nodes we want to fuse.
-    struct xnn_subgraph unary_subgraph;
-    memset(&unary_subgraph, 0, sizeof(unary_subgraph));
-    struct xnn_value unary_values[XNN_MAX_UNARY_FUSION_VALUES];
+    struct xnn_node* nodes_to_fuse[XNN_MAX_UNARY_FUSION_NODES];
     uint32_t value_map[XNN_MAX_UNARY_FUSION_VALUES];
     for (size_t i = 0; i < XNN_MAX_UNARY_FUSION_VALUES; i++) {
       value_map[i] = XNN_INVALID_VALUE_ID;
     }
-    struct xnn_node unary_nodes[XNN_MAX_UNARY_FUSION_NODES];
-    for (size_t i = 0; i < XNN_MAX_UNARY_FUSION_NODES; i++) {
-      unary_nodes[i].id = i;
-    }
-    unary_subgraph.values = &unary_values[0];
-    unary_subgraph.num_reserved_values = XNN_MAX_UNARY_FUSION_VALUES;
-    unary_subgraph.nodes = &unary_nodes[0];
-    unary_subgraph.num_reserved_nodes = XNN_MAX_UNARY_FUSION_NODES;
-
-    // Remember the nodes we put in the unary subgraph.
-    struct xnn_node* nodes_to_fuse[XNN_MAX_UNARY_FUSION_NODES];
-    for (size_t i = 0; i < XNN_MAX_UNARY_FUSION_NODES; i++) {
-      nodes_to_fuse[i] = NULL;
-    }
+    uint32_t num_nodes_to_fuse = 0;
 
     do {
-      // Add the node we have to the unary subgraph.
-      nodes_to_fuse[unary_subgraph.num_nodes] = node;
-      const struct xnn_node* new_node = copy_node_to_static_subgraph(
-          subgraph, node, value_map, &unary_subgraph);
-
+      nodes_to_fuse[num_nodes_to_fuse++] = node;
+      for (size_t i = 0; i < node->num_inputs; i++) {
+        map_value_id(value_map, node->inputs[i], NULL);
+      }
       assert(node->num_outputs == 1);
+      map_value_id(value_map, node->outputs[0], NULL);
+
       const struct xnn_value* output = &subgraph->values[node->outputs[0]];
       if (output->num_consumers != 1 ||
           output->first_consumer == XNN_INVALID_NODE_ID) {
@@ -2313,44 +2305,35 @@ void xnn_subgraph_fuse_unary_quantized_into_lut(xnn_subgraph_t subgraph) {
       }
       assert(!xnn_value_is_external_output(output->flags));
 
-      reshape_for_lut(&unary_subgraph.values[new_node->outputs[0]]);
-
-      // Include the consumer in the unary subgraph.
+      // Include the consumer in the chain to fuse.
       node = &subgraph->nodes[output->first_consumer];
     } while (is_pure_unary_elementwise(subgraph, node, value_map,
                                        XNN_MAX_UNARY_FUSION_VALUES) !=
                  XNN_INVALID_VALUE_ID &&
-             unary_subgraph.num_nodes < XNN_MAX_UNARY_FUSION_NODES);
+             num_nodes_to_fuse < XNN_MAX_UNARY_FUSION_NODES);
 
-    // We need the output to be an 8-bit LUT element. Go back through the unary
-    // subgraph until we find one.
-    while (unary_subgraph.num_nodes > 1) {
-      const struct xnn_node* unary_node =
-          &unary_subgraph.nodes[unary_subgraph.num_nodes - 1];
-      assert(unary_node->num_outputs == 1);
-      const uint32_t unary_output_id = unary_node->outputs[0];
-      struct xnn_value* unary_output = &unary_subgraph.values[unary_output_id];
-      if (unary_output->datatype != xnn_datatype_invalid &&
-          xnn_datatype_size_bits(unary_output->datatype) == 8) {
+    // We need the output to be an 8-bit LUT element. Trim back until we find
+    // one.
+    while (num_nodes_to_fuse > 1) {
+      const struct xnn_value* output =
+          &subgraph->values[nodes_to_fuse[num_nodes_to_fuse - 1]->outputs[0]];
+      if (output->datatype != xnn_datatype_invalid &&
+          xnn_datatype_size_bits(output->datatype) == 8) {
         break;
       }
-      // Remove this node from the subgraph.
-      xnn_value_clear(unary_output);
-      unary_subgraph.num_nodes--;
+      num_nodes_to_fuse--;
     }
 
-    if (unary_subgraph.num_nodes > 1) {
+    if (num_nodes_to_fuse > 1) {
       // Update the last node of the fusion (the node we replace).
-      node = nodes_to_fuse[unary_subgraph.num_nodes - 1];
+      node = nodes_to_fuse[num_nodes_to_fuse - 1];
 
       // Replace the fused nodes with a LUT op.
-      const uint32_t unary_input_id = map_value_id(value_map, input_id, NULL);
-      reshape_for_lut(&unary_subgraph.values[unary_input_id]);
-      if (replace_node_with_lut(subgraph, node, input_id, unary_input_id,
-                                &unary_subgraph) == xnn_status_success) {
+      if (replace_node_with_lut(subgraph, nodes_to_fuse, num_nodes_to_fuse,
+                                input_id) == xnn_status_success) {
         // We replaced this subgraph with a LUT, clear out the old values and
         // nodes.
-        for (uint32_t i = 0; i + 1 < unary_subgraph.num_nodes; i++) {
+        for (uint32_t i = 0; i + 1 < num_nodes_to_fuse; i++) {
           struct xnn_node* fused_node = nodes_to_fuse[i];
           assert(fused_node->num_outputs == 1);
           struct xnn_value* fused_output =
@@ -2361,9 +2344,9 @@ void xnn_subgraph_fuse_unary_quantized_into_lut(xnn_subgraph_t subgraph) {
 
           if (i > 0) {
             // Remove this consumer from the inputs.
-            for (uint32_t i = 0; i < fused_node->num_inputs; i++) {
+            for (uint32_t j = 0; j < fused_node->num_inputs; j++) {
               struct xnn_value* fused_input =
-                  &subgraph->values[fused_node->inputs[i]];
+                  &subgraph->values[fused_node->inputs[j]];
               assert(!xnn_value_is_external_input(fused_input->flags));
               fused_input->num_consumers--;
               if (fused_input->num_consumers == 0) {

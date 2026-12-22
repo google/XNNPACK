@@ -935,6 +935,363 @@ TEST(StaticReduce, ReshapeGrowsAfterPlanningAtSmallerShape) {
     }
   }
 }
+
+TEST(StaticReduce, NchwRewriteAllAndDuplicateAxes) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+
+  // Reducing all 4 axes (and duplicate axes exceeding 4) on an NCHW-flagged
+  // 4D tensor must remap and deduplicate without out-of-bounds mask access.
+  const std::vector<size_t> input_shape = {2, 3, 4, 5};
+  Tensor<float> input(input_shape, xnnpack::XnnExtraBytes);
+  std::iota(input.begin(), input.end(), 1.0f);
+  const float total_sum = std::accumulate(input.begin(), input.end(), 0.0f);
+
+  for (const std::vector<int64_t>& axes :
+       {std::vector<int64_t>{0, 1, 2, 3},
+        std::vector<int64_t>{0, 1, 2, 3, -4, -3}}) {
+    for (bool keep_dims : {true, false}) {
+      const std::vector<size_t> expected_output_shape =
+          keep_dims ? std::vector<size_t>{1, 1, 1, 1} : std::vector<size_t>{};
+      SubgraphTester subgraph(2);
+      subgraph.AddInputTensor(input_shape, xnn_datatype_fp32, 0)
+          .AddOutputTensor(expected_output_shape.size(), xnn_datatype_fp32, 1)
+          .AddReduce(xnn_reduce_sum, axes, 0, 1,
+                     keep_dims ? XNN_FLAG_KEEP_DIMS : 0);
+      subgraph.MutableValue(0)->layout = xnn_layout_type_nchw;
+
+      const xnn_status status = subgraph.CreateRuntime();
+      if (status == xnn_status_unsupported_hardware) {
+        GTEST_SKIP();
+      }
+      ASSERT_EQ(status, xnn_status_success);
+
+      Tensor<float> output(expected_output_shape, xnnpack::XnnExtraBytes);
+      subgraph.ReshapeExternalTensor(input_shape, input.data(), 0)
+          .ReshapeRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+      ASSERT_EQ(subgraph.GetExternalTensorShape(1), expected_output_shape);
+
+      subgraph.SetupExternalTensor(output.base(), 1)
+          .SetupRuntime()
+          .InvokeRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+      EXPECT_NEAR(output.base()[0], total_sum, 1e-2f);
+    }
+  }
+
+  // Reducing N (0) and C (3) on an NCHW tensor [N=2, H=3, W=5, C=4] must
+  // remap to NCHW axes {0, 1} and report NHWC output shape {1, 3, 5, 1}.
+  {
+    const std::vector<size_t> nc_input_shape = {2, 3, 5, 4};
+    const std::vector<size_t> nc_output_shape = {1, 3, 5, 1};
+    Tensor<float> nc_input(nc_input_shape, xnnpack::XnnExtraBytes);
+    std::iota(nc_input.begin(), nc_input.end(), 1.0f);
+
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(nc_input_shape, xnn_datatype_fp32, 0)
+        .AddOutputTensor(nc_output_shape.size(), xnn_datatype_fp32, 1)
+        .AddReduce(xnn_reduce_sum, {0, 3}, 0, 1, XNN_FLAG_KEEP_DIMS);
+    subgraph.MutableValue(0)->layout = xnn_layout_type_nchw;
+
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_unsupported_hardware) {
+      GTEST_SKIP();
+    }
+    ASSERT_EQ(status, xnn_status_success);
+
+    Tensor<float> nc_output(nc_output_shape, xnnpack::XnnExtraBytes);
+    subgraph.ReshapeExternalTensor(nc_input_shape, nc_input.data(), 0)
+        .ReshapeRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+    ASSERT_EQ(subgraph.GetExternalTensorShape(1), nc_output_shape);
+
+    subgraph.SetupExternalTensor(nc_output.base(), 1)
+        .SetupRuntime()
+        .InvokeRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+
+    // Input memory is in NCHW order [N=2, C=4, H=3, W=5].
+    for (size_t hw = 0; hw < 15; ++hw) {
+      float expected = 0.0f;
+      for (size_t n = 0; n < 2; ++n) {
+        for (size_t c = 0; c < 4; ++c) {
+          expected += nc_input.base()[(n * 4 + c) * 15 + hw];
+        }
+      }
+      EXPECT_NEAR(nc_output.base()[hw], expected, 1e-3f);
+    }
+  }
+
+  // Non-square (H=3 != W=5) NCHW reductions over H (axis 1) and W (axis 2)
+  // must not swap H and W in INVERSE_NCHW_AXES_MAPPING.
+  {
+    const std::vector<size_t> hw_input_shape = {2, 3, 5, 4};
+    Tensor<float> hw_input(hw_input_shape, xnnpack::XnnExtraBytes);
+    std::iota(hw_input.begin(), hw_input.end(), 1.0f);
+
+    // Reduce H (NHWC axis 1 -> NCHW axis 2), keep_dims=true -> {2, 1, 5, 4}
+    // and keep_dims=false -> {2, 5, 4}.
+    for (bool keep_dims : {true, false}) {
+      const std::vector<size_t> h_output_shape =
+          keep_dims ? std::vector<size_t>{2, 1, 5, 4}
+                    : std::vector<size_t>{2, 5, 4};
+      SubgraphTester subgraph(2);
+      subgraph.AddInputTensor(hw_input_shape, xnn_datatype_fp32, 0)
+          .AddOutputTensor(h_output_shape.size(), xnn_datatype_fp32, 1)
+          .AddReduce(xnn_reduce_sum, {1}, 0, 1,
+                     keep_dims ? XNN_FLAG_KEEP_DIMS : 0);
+      subgraph.MutableValue(0)->layout = xnn_layout_type_nchw;
+      subgraph.MutableValue(1)->layout = xnn_layout_type_nchw;
+
+      const xnn_status status = subgraph.CreateRuntime();
+      if (status == xnn_status_unsupported_hardware) {
+        GTEST_SKIP();
+      }
+      ASSERT_EQ(status, xnn_status_success);
+
+      Tensor<float> h_output(h_output_shape, xnnpack::XnnExtraBytes);
+      subgraph.ReshapeExternalTensor(hw_input_shape, hw_input.data(), 0)
+          .ReshapeRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+      ASSERT_EQ(subgraph.GetExternalTensorShape(1), h_output_shape);
+
+      subgraph.SetupExternalTensor(h_output.base(), 1)
+          .SetupRuntime()
+          .InvokeRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+
+      for (size_t n = 0; n < 2; ++n) {
+        for (size_t c = 0; c < 4; ++c) {
+          for (size_t w = 0; w < 5; ++w) {
+            float expected = 0.0f;
+            for (size_t h = 0; h < 3; ++h) {
+              expected += hw_input.base()[((n * 4 + c) * 3 + h) * 5 + w];
+            }
+            EXPECT_NEAR(h_output.base()[(n * 4 + c) * 5 + w], expected, 1e-3f);
+          }
+        }
+      }
+    }
+
+    // Reduce W (NHWC axis 2 -> NCHW axis 3), keep_dims=true -> {2, 3, 1, 4}
+    // and keep_dims=false -> {2, 3, 4}.
+    for (bool keep_dims : {true, false}) {
+      const std::vector<size_t> w_output_shape =
+          keep_dims ? std::vector<size_t>{2, 3, 1, 4}
+                    : std::vector<size_t>{2, 3, 4};
+      SubgraphTester subgraph(2);
+      subgraph.AddInputTensor(hw_input_shape, xnn_datatype_fp32, 0)
+          .AddOutputTensor(w_output_shape.size(), xnn_datatype_fp32, 1)
+          .AddReduce(xnn_reduce_sum, {2}, 0, 1,
+                     keep_dims ? XNN_FLAG_KEEP_DIMS : 0);
+      subgraph.MutableValue(0)->layout = xnn_layout_type_nchw;
+      subgraph.MutableValue(1)->layout = xnn_layout_type_nchw;
+
+      const xnn_status status = subgraph.CreateRuntime();
+      if (status == xnn_status_unsupported_hardware) {
+        GTEST_SKIP();
+      }
+      ASSERT_EQ(status, xnn_status_success);
+
+      Tensor<float> w_output(w_output_shape, xnnpack::XnnExtraBytes);
+      subgraph.ReshapeExternalTensor(hw_input_shape, hw_input.data(), 0)
+          .ReshapeRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+      ASSERT_EQ(subgraph.GetExternalTensorShape(1), w_output_shape);
+
+      subgraph.SetupExternalTensor(w_output.base(), 1)
+          .SetupRuntime()
+          .InvokeRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+
+      for (size_t n = 0; n < 2; ++n) {
+        for (size_t c = 0; c < 4; ++c) {
+          for (size_t h = 0; h < 3; ++h) {
+            float expected = 0.0f;
+            for (size_t w = 0; w < 5; ++w) {
+              expected += hw_input.base()[((n * 4 + c) * 3 + h) * 5 + w];
+            }
+            EXPECT_NEAR(w_output.base()[(n * 4 + c) * 3 + h], expected, 1e-3f);
+          }
+        }
+      }
+    }
+
+    // Partial-axis keep_dims=false reductions whose output memory order is
+    // identical between NCHW and NHWC must report NHWC output shapes and
+    // produce exact reduced values.
+    struct PartialKeepDimsFalseCase {
+      std::vector<int64_t> axes;
+      std::vector<size_t> expected_shape;
+    };
+    const std::vector<PartialKeepDimsFalseCase> partial_cases = {
+        {{1, 2}, {2, 4}},
+        {{0, 3}, {3, 5}},
+        {{0, 1, 3}, {5}},
+        {{0, 2, 3}, {3}},
+    };
+    for (const auto& tc : partial_cases) {
+      bool reduced[4] = {false};
+      for (int64_t axis : tc.axes) {
+        reduced[axis] = true;
+      }
+
+      SubgraphTester subgraph(2);
+      subgraph.AddInputTensor(hw_input_shape, xnn_datatype_fp32, 0)
+          .AddOutputTensor(tc.expected_shape.size(), xnn_datatype_fp32, 1)
+          .AddReduce(xnn_reduce_sum, tc.axes, 0, 1, /*flags=*/0);
+      subgraph.MutableValue(0)->layout = xnn_layout_type_nchw;
+
+      const xnn_status status = subgraph.CreateRuntime();
+      if (status == xnn_status_unsupported_hardware) {
+        GTEST_SKIP();
+      }
+      ASSERT_EQ(status, xnn_status_success);
+
+      Tensor<float> output(tc.expected_shape, xnnpack::XnnExtraBytes);
+      subgraph.ReshapeExternalTensor(hw_input_shape, hw_input.data(), 0)
+          .ReshapeRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+      ASSERT_EQ(subgraph.GetExternalTensorShape(1), tc.expected_shape);
+
+      subgraph.SetupExternalTensor(output.base(), 1)
+          .SetupRuntime()
+          .InvokeRuntime();
+      ASSERT_EQ(subgraph.Status(), xnn_status_success);
+
+      const std::vector<size_t> kept_shape = {
+          reduced[0] ? 1 : hw_input_shape[0],
+          reduced[1] ? 1 : hw_input_shape[1],
+          reduced[2] ? 1 : hw_input_shape[2],
+          reduced[3] ? 1 : hw_input_shape[3],
+      };
+      Tensor<float> expected(kept_shape);
+      expected.fill(0.0f);
+      for (size_t n = 0; n < 2; ++n) {
+        for (size_t c = 0; c < 4; ++c) {
+          for (size_t h = 0; h < 3; ++h) {
+            for (size_t w = 0; w < 5; ++w) {
+              expected({reduced[0] ? 0 : n, reduced[1] ? 0 : h,
+                        reduced[2] ? 0 : w, reduced[3] ? 0 : c}) +=
+                  hw_input.base()[((n * 4 + c) * 3 + h) * 5 + w];
+            }
+          }
+        }
+      }
+      ASSERT_EQ(output.size(), expected.size());
+      for (size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_NEAR(output.base()[i], expected.base()[i], 1e-3f);
+      }
+    }
+  }
+
+  // Non-4D tensors carrying XNN_VALUE_FLAG_LAYOUT_NCHW must not index the
+  // 4-element NCHW axis mapping tables during shape inference.
+  {
+    struct Non4dCase {
+      std::vector<size_t> input_shape;
+      int64_t axis;
+      std::vector<size_t> expected_keep_dims_shape;
+      std::vector<size_t> expected_squeeze_shape;
+    };
+    const std::vector<Non4dCase> non4d_cases = {
+        {{2, 3, 5}, 1, {2, 1, 5}, {2, 5}},
+        {{2, 3, 4, 5, 2}, 4, {2, 3, 4, 5, 1}, {2, 3, 4, 5}},
+    };
+    for (const auto& tc : non4d_cases) {
+      Tensor<float> non4d_input(tc.input_shape, xnnpack::XnnExtraBytes);
+      std::iota(non4d_input.begin(), non4d_input.end(), 1.0f);
+      size_t outer = 1;
+      for (int64_t d = 0; d < tc.axis; ++d) {
+        outer *= tc.input_shape[d];
+      }
+      const size_t axis_extent = tc.input_shape[tc.axis];
+      size_t inner = 1;
+      for (size_t d = tc.axis + 1; d < tc.input_shape.size(); ++d) {
+        inner *= tc.input_shape[d];
+      }
+      for (bool keep_dims : {true, false}) {
+        const std::vector<size_t>& expected_shape =
+            keep_dims ? tc.expected_keep_dims_shape : tc.expected_squeeze_shape;
+        SubgraphTester subgraph(2);
+        subgraph.AddInputTensor(tc.input_shape, xnn_datatype_fp32, 0)
+            .AddOutputTensor(expected_shape.size(), xnn_datatype_fp32, 1)
+            .AddReduce(xnn_reduce_sum, {tc.axis}, 0, 1,
+                       keep_dims ? XNN_FLAG_KEEP_DIMS : 0);
+        subgraph.MutableValue(0)->layout = xnn_layout_type_nchw;
+
+        const xnn_status status = subgraph.CreateRuntime();
+        if (status == xnn_status_unsupported_hardware) {
+          GTEST_SKIP();
+        }
+        ASSERT_EQ(status, xnn_status_success);
+
+        Tensor<float> non4d_output(expected_shape, xnnpack::XnnExtraBytes);
+        subgraph.ReshapeExternalTensor(tc.input_shape, non4d_input.data(), 0)
+            .ReshapeRuntime();
+        ASSERT_EQ(subgraph.Status(), xnn_status_success);
+        ASSERT_EQ(subgraph.GetExternalTensorShape(1), expected_shape);
+
+        subgraph.SetupExternalTensor(non4d_output.base(), 1)
+            .SetupRuntime()
+            .InvokeRuntime();
+        ASSERT_EQ(subgraph.Status(), xnn_status_success);
+
+        for (size_t o = 0; o < outer; ++o) {
+          for (size_t i = 0; i < inner; ++i) {
+            float expected = 0.0f;
+            for (size_t r = 0; r < axis_extent; ++r) {
+              expected +=
+                  non4d_input.base()[(o * axis_extent + r) * inner + i];
+            }
+            EXPECT_NEAR(non4d_output.base()[o * inner + i], expected, 1e-3f);
+          }
+        }
+      }
+    }
+  }
+
+  // NCHW -> NCHW reduction with XNN_FLAG_KEEP_DIMS must not double-map
+  // reduction_axes when inferring output shape.
+  {
+    const std::vector<size_t> input_shape_nchw = {2, 3, 5, 4};
+    const std::vector<size_t> expected_output_shape = {2, 1, 1, 4};
+    Tensor<float> input_nchw(input_shape_nchw, xnnpack::XnnExtraBytes);
+    std::iota(input_nchw.begin(), input_nchw.end(), 1.0f);
+
+    SubgraphTester subgraph(2);
+    subgraph.AddInputTensor(input_shape_nchw, xnn_datatype_fp32, 0)
+        .AddOutputTensor(expected_output_shape.size(), xnn_datatype_fp32, 1)
+        .AddReduce(xnn_reduce_sum, {1, 2}, 0, 1, XNN_FLAG_KEEP_DIMS);
+    subgraph.MutableValue(0)->layout = xnn_layout_type_nchw;
+    subgraph.MutableValue(1)->layout = xnn_layout_type_nchw;
+
+    const xnn_status status = subgraph.CreateRuntime();
+    if (status == xnn_status_unsupported_hardware) {
+      GTEST_SKIP();
+    }
+    ASSERT_EQ(status, xnn_status_success);
+
+    Tensor<float> output_nchw(expected_output_shape, xnnpack::XnnExtraBytes);
+    subgraph.ReshapeExternalTensor(input_shape_nchw, input_nchw.data(), 0)
+        .ReshapeRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+    ASSERT_EQ(subgraph.GetExternalTensorShape(1), expected_output_shape);
+
+    subgraph.SetupExternalTensor(output_nchw.base(), 1)
+        .SetupRuntime()
+        .InvokeRuntime();
+    ASSERT_EQ(subgraph.Status(), xnn_status_success);
+
+    for (size_t nc = 0; nc < 8; ++nc) {
+      float expected = 0.0f;
+      for (size_t hw = 0; hw < 15; ++hw) {
+        expected += input_nchw.base()[nc * 15 + hw];
+      }
+      EXPECT_NEAR(output_nchw.base()[nc], expected, 1e-2f);
+    }
+  }
+}
 #endif  // XNNPACK_USE_YNNPACK
 
 }  // namespace xnnpack

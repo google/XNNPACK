@@ -35,16 +35,20 @@ $_MM_MAX_EPX8 = "_mm_max_epu8" if DATATYPE == "QU8" else "_mm_max_epi8"
 void xnn_${DATATYPE_SPEC}_dwconv_minmax_${REQUANTIZATION.lower()}_ukernel_${KERNEL_TILE}p${CHANNEL_TILE}c__${ISA}_mul32(
     size_t channels,
     size_t output_width,
-    const ${XINT8_T}** input,
+    const void** input_ptr,
     const void* weights,
-    ${XINT8_T}* output,
+    void* output_ptr,
     intptr_t input_stride,
     size_t output_increment,
     size_t input_offset,
     size_t input_pixel_stride,
-    const ${XINT8_T}* zero,
-    const ${PARAMS_TYPE}* restrict params) XNN_OOB_READS
+    const void* zero_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const ${XINT8_T}** input = (const ${XINT8_T}**) input_ptr;
+  ${XINT8_T}* output = (${XINT8_T}*) output_ptr;
+  const ${XINT8_T}* zero = (const ${XINT8_T}*) zero_ptr;
+  const ${PARAMS_TYPE}* params = (const ${PARAMS_TYPE}*) params_ptr;
   assert(channels != 0);
   assert(output_width != 0);
 

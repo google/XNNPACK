@@ -304,53 +304,58 @@ YNN_INTRINSIC bool all(__m512i x) {
 """
 
 
-generate_dot_kernels(
-    x86_avx2_int8_int8_int32(),
-    [
-        (1, 32, 4),
-        (1, 16, 4),
-        (2, 16, 4),
-        (1, 8, 4),
-        (3, 8, 4),
-        (4, 8, 4),
-        (6, 8, 4),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      x86_avx2_int8_int8_int32(),
+      [
+          (1, 32, 4),
+          (1, 16, 4),
+          (2, 16, 4),
+          (1, 8, 4),
+          (3, 8, 4),
+          (4, 8, 4),
+          (6, 8, 4),
+      ],
+  )
 
-generate_dot_kernels(
-    x86_avx2_int8_int8_int32_symmetric_b(),
-    [
-        (1, 32, 4),
-        (2, 32, 4),
-        (1, 16, 4),
-        (2, 16, 4),
-        (3, 16, 4),
-        (4, 16, 4),
-    ],
-)
+  generate_dot_kernels(
+      x86_avx2_int8_int8_int32_symmetric_b(),
+      [
+          (1, 32, 4),
+          (2, 32, 4),
+          (1, 16, 4),
+          (2, 16, 4),
+          (3, 16, 4),
+          (4, 16, 4),
+      ],
+  )
 
-generate_dot_kernels(
-    x86_avx512_int8_int8_int32(),
-    [
-        (1, 64, 4),
-        (2, 64, 4),
-        (1, 32, 4),
-        (3, 32, 4),
-        (4, 32, 4),
-        (5, 32, 4),
-        (6, 32, 4),
-        (1, 16, 4),
-        (8, 16, 4),
-        (12, 16, 4),
-    ],
-)
+  generate_dot_kernels(
+      x86_avx512_int8_int8_int32(),
+      [
+          (1, 64, 4),
+          (2, 64, 4),
+          (1, 32, 4),
+          (3, 32, 4),
+          (4, 32, 4),
+          (5, 32, 4),
+          (6, 32, 4),
+          (1, 16, 4),
+          (8, 16, 4),
+          (12, 16, 4),
+      ],
+  )
 
-generate_dot_kernels(
-    x86_avx512_int8_int8_int32_symmetric_b(),
-    [
-        # This is only faster than the non-symmetric kernel in this case, due to
-        # the overhead of emulating _mm512_sign_epi8
-        (1, 64, 4),
-        (1, 32, 4),
-    ],
-)
+  generate_dot_kernels(
+      x86_avx512_int8_int8_int32_symmetric_b(),
+      [
+          # This is only faster than the non-symmetric kernel in this case, due
+          # to the overhead of emulating _mm512_sign_epi8
+          (1, 64, 4),
+          (1, 32, 4),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()

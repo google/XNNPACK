@@ -90,6 +90,10 @@ bool IsValid(const Config* config) {
   }
 }
 
+bool IsValidPackedLhs(const xnn_gemm_config* config) {
+  return config && config->minmax.qp8gemm[0].function[0];
+}
+
 #define XNN_EXPAND(x) x
 
 #define XNN_OP_ACTION_CASE(prefix, ...)                                    \
@@ -226,7 +230,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node,
     case xnn_node_type_batch_matrix_multiply:
     case xnn_node_type_deconvolution_2d: {
       if (node.flags & XNN_FLAG_INLINE_LHS_PACKING) {
-        if (IsValid(xnn_init_pf16_gemm_config())) {
+        if (IsValidPackedLhs(xnn_init_pf16_gemm_config())) {
           return OpAction::kTransparent;
         }
       } else {
@@ -246,7 +250,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node,
     }
     case xnn_node_type_convolution_2d: {
       if (node.flags & XNN_FLAG_INLINE_LHS_PACKING) {
-        if (IsValid(xnn_init_pf16_gemm_config()) &&
+        if (IsValidPackedLhs(xnn_init_pf16_gemm_config()) &&
             IsValid(xnn_init_f16_vmulcaddc_config()) &&
             IsValid(xnn_init_f16_dwconv_config())) {
           return OpAction::kTransparent;
@@ -1062,7 +1066,7 @@ xnn_status FallbackToFp32(xnn_subgraph_t subgraph, int optimization_flags,
             CurrentNode().packed_input_datatype == xnn_datatype_pfp16 &&
             subgraph->values[CurrentNode().inputs[0]].datatype ==
                 xnn_datatype_fp32) {
-          if (IsValid(xnn_init_pf32_gemm_config()) &&
+          if (IsValidPackedLhs(xnn_init_pf32_gemm_config()) &&
               !(optimization_flags & XNN_FLAG_NO_INLINED_LHS_PACKING)) {
             CurrentNode().packed_input_datatype = xnn_datatype_pfp32;
             if (CurrentNode().type == xnn_node_type_deconvolution_2d) {

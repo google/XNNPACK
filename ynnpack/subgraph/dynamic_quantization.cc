@@ -64,6 +64,7 @@ auto make_compute_qd8_params_impl(int32_t output_zero_point) {
         min_max.dim(min_max.rank - 1).stride();
     assert(index_stride_bytes % sizeof(T) == 0);
     const slinky::index_t index_stride = index_stride_bytes / sizeof(T);
+    min_max.slice(min_max.rank - 1, slinky::in_bounds{0});
 
     slinky::dim scale_n[1];
     slinky::dim zero_point_n[1];
@@ -105,6 +106,7 @@ auto make_compute_qs8_params_impl() {
         min_max.dim(min_max.rank - 1).stride();
     assert(index_stride_bytes % sizeof(T) == 0);
     const slinky::index_t index_stride = index_stride_bytes / sizeof(T);
+    min_max.slice(min_max.rank - 1, slinky::in_bounds{0});
 
     slinky::dim scale_n[1];
     slinky::dim min_max_n[1];
@@ -214,6 +216,7 @@ ynn_status ynn_define_dynamic_quantization(ynn_subgraph_t subgraph,
 
     slinky::func func;
     slinky::call_stmt::attributes attrs;
+    attrs.min_rank = 1;
     if (op.output_zero_point.has_value()) {
       int32_t output_zero_point = *op.output_zero_point;
       ynn_runtime_value& zero_point = runtime.value(node.outputs[1]);

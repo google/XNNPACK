@@ -15,6 +15,7 @@
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/microparams.h"
+#include "src/xnnpack/vunary.h"
 #include "src/xnnpack/simd/f16-scalar.h"
 
 
@@ -44,14 +45,17 @@ static XNN_INLINE xnn_simd_f16_t xnn_qd_round_f16(xnn_simd_f16_t vx) {
 
 void xnn_f16_vexp_ukernel__scalar_poly_3_u1(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f16 == 1);
 
   // The monomial coefficients of the interpolation polynomial (`valpha_0` = 1).
@@ -95,14 +99,17 @@ void xnn_f16_vexp_ukernel__scalar_poly_3_u1(
 
 void xnn_f16_vexp_ukernel__scalar_poly_3_u2(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f16 == 1);
 
   // The monomial coefficients of the interpolation polynomial (`valpha_0` = 1).
@@ -183,14 +190,17 @@ void xnn_f16_vexp_ukernel__scalar_poly_3_u2(
 
 void xnn_f16_vexp_ukernel__scalar_poly_3_u4(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f16 == 1);
 
   // The monomial coefficients of the interpolation polynomial (`valpha_0` = 1).
@@ -293,14 +303,17 @@ void xnn_f16_vexp_ukernel__scalar_poly_3_u4(
 
 void xnn_f16_vexp_ukernel__scalar_poly_3_u8(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
+
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   assert(xnn_simd_size_f16 == 1);
 
   // The monomial coefficients of the interpolation polynomial (`valpha_0` = 1).

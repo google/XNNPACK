@@ -5,6 +5,7 @@
 
 #include "src/xnnpack/subgraph.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -490,6 +491,95 @@ TEST(SUBGRAPH, clean_up_all_nodes_dead_and_invalid_node_before_valid_node) {
     EXPECT_EQ(xnn_subgraph_clean_up(subgraph), xnn_status_success);
     EXPECT_EQ(subgraph->num_nodes, 1);
     EXPECT_EQ(subgraph->values[output_id].producer, 0);
+  }
+}
+
+TEST(SUBGRAPH, lut_fusion_fallback_long_chain) {
+  for (enum xnn_datatype intermediate_dt :
+       {xnn_datatype_bf16, xnn_datatype_fp16}) {
+    SubgraphTester tester(/*external_value_ids=*/2, /*flags=*/0);
+    xnn_subgraph_t subgraph = tester.Subgraph();
+
+    constexpr size_t kNumElements = 4;
+    const size_t dims[1] = {kNumElements};
+    uint32_t input_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_define_quantized_tensor_value(
+                  subgraph, xnn_datatype_qint8, /*zero_point=*/0,
+                  /*scale=*/1.0f, 1, dims, /*data=*/nullptr, /*external_id=*/0,
+                  XNN_VALUE_FLAG_EXTERNAL_INPUT, &input_id),
+              xnn_status_success);
+
+    uint32_t output_id = XNN_INVALID_VALUE_ID;
+    ASSERT_EQ(xnn_define_quantized_tensor_value(
+                  subgraph, xnn_datatype_qint8, /*zero_point=*/0,
+                  /*scale=*/1.0f, 1, dims, /*data=*/nullptr, /*external_id=*/1,
+                  XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &output_id),
+              xnn_status_success);
+
+    // Build a 10-node chain (XNN_MAX_UNARY_FUSION_NODES) that triggers
+    // FP16/BF16-to-FP32 fallback during nested LUT runtime creation and verify
+    // it still fuses into a single LUT node.
+    constexpr size_t kNumIntermediateOps = 8;
+    std::array<uint32_t, kNumIntermediateOps + 1> intermediate_ids{};
+    for (uint32_t& id : intermediate_ids) {
+      id = XNN_INVALID_VALUE_ID;
+      ASSERT_EQ(xnn_define_tensor_value(
+                    subgraph, intermediate_dt, 1, dims, /*data=*/nullptr,
+                    XNN_INVALID_VALUE_ID, /*flags=*/0, &id),
+                xnn_status_success);
+    }
+
+    ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_convert, /*params=*/nullptr,
+                               input_id, intermediate_ids[0], /*flags=*/0),
+              xnn_status_success);
+    const enum xnn_unary_operator op =
+        intermediate_dt == xnn_datatype_bf16 ? xnn_unary_abs : xnn_unary_sign;
+    for (size_t i = 0; i < kNumIntermediateOps; ++i) {
+      ASSERT_EQ(xnn_define_unary(subgraph, op, /*params=*/nullptr,
+                                 intermediate_ids[i], intermediate_ids[i + 1],
+                                 /*flags=*/0),
+                xnn_status_success);
+    }
+    ASSERT_EQ(xnn_define_unary(subgraph, xnn_unary_convert, /*params=*/nullptr,
+                               intermediate_ids.back(), output_id, /*flags=*/0),
+              xnn_status_success);
+
+    xnn_runtime_t runtime = nullptr;
+    ASSERT_EQ(xnn_create_runtime_v4(subgraph, /*weights_cache=*/nullptr,
+                                    /*workspace=*/nullptr,
+                                    /*threadpool=*/nullptr, /*flags=*/0,
+                                    &runtime),
+              xnn_status_success);
+    ASSERT_NE(runtime, nullptr);
+
+    size_t active_nodes = 0;
+    for (uint32_t i = 0; i < subgraph->num_nodes; ++i) {
+      if (subgraph->nodes[i].type != xnn_node_type_invalid) {
+        ++active_nodes;
+      }
+    }
+    EXPECT_EQ(active_nodes, 1);
+
+    std::array<int8_t, kNumElements + XNN_EXTRA_BYTES> input = {-5, 0, 7, -120};
+    std::array<int8_t, kNumElements + XNN_EXTRA_BYTES> output = {};
+    const std::array<xnn_external_value, 2> externals = {{
+        {input_id, input.data()},
+        {output_id, output.data()},
+    }};
+    ASSERT_EQ(xnn_reshape_runtime(runtime), xnn_status_success);
+    ASSERT_EQ(xnn_setup_runtime(runtime, externals.size(), externals.data()),
+              xnn_status_success);
+    ASSERT_EQ(xnn_invoke_runtime(runtime), xnn_status_success);
+
+    const std::array<int8_t, kNumElements> expected =
+        intermediate_dt == xnn_datatype_bf16
+            ? std::array<int8_t, kNumElements>{5, 0, 7, 120}
+            : std::array<int8_t, kNumElements>{-1, 0, 1, -1};
+    for (size_t i = 0; i < kNumElements; ++i) {
+      EXPECT_EQ(output[i], expected[i]) << "at index " << i;
+    }
+
+    ASSERT_EQ(xnn_delete_runtime(runtime), xnn_status_success);
   }
 }
 

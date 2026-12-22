@@ -23,12 +23,15 @@ $WASM_X32X4_EXTRACT_LANE = {"QS8": "wasm_i32x4_extract_lane", "QU8": "wasm_u32x4
 void xnn_${DATATYPE.lower()}_rdsum_ukernel_${ACCUMULATORS}p${ACCUMULATORS}x__wasmsimd_u${CHANNELS}(
     size_t rows,
     size_t channels,
-    const ${XINT8_T}* input,
+    const void* input_ptr,
     size_t input_stride,
-    const ${XINT8_T}* zero,
-    ${XINT32_T}* output,
-    const struct xnn_qs8_rsum_params* restrict params) XNN_OOB_READS
+    const void* zero_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const ${XINT8_T}* input = (const ${XINT8_T}*) input_ptr;
+  const ${XINT8_T}* zero = (const ${XINT8_T}*) zero_ptr;
+  ${XINT32_T}* output = (${XINT32_T}*) output_ptr;
   assert(rows != 0);
   assert(channels != 0);
   assert(input != NULL);

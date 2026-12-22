@@ -17,10 +17,13 @@
 
 void xnn_s8_vclamp_ukernel__avx512skx_u256(
     size_t batch,
-    const int8_t* input,
-    int8_t* output,
-    const struct xnn_s8_minmax_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const int8_t* input = (const int8_t*) input_ptr;
+  int8_t* output = (int8_t*) output_ptr;
+  const struct xnn_s8_minmax_params* params = (const struct xnn_s8_minmax_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(int8_t) == 0);
   assert(input != NULL);

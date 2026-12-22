@@ -21,8 +21,10 @@
 
 
 void xnn_f32_vrsqrt_ukernel__scalar_sqrt_u1(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_default_params* unused_params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* unused_params) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -55,8 +57,10 @@ void xnn_f32_vrsqrt_ukernel__scalar_sqrt_u1(
 }
 
 void xnn_f32_vrsqrt_ukernel__scalar_sqrt_u2(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_default_params* unused_params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* unused_params) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -104,8 +108,10 @@ void xnn_f32_vrsqrt_ukernel__scalar_sqrt_u2(
 }
 
 void xnn_f32_vrsqrt_ukernel__scalar_sqrt_u4(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_default_params* unused_params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* unused_params) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

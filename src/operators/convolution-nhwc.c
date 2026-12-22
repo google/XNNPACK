@@ -613,8 +613,8 @@ static enum xnn_status create_kai_dwconv_path(
       context->gemm_config->log2_input_element_size,
       context->gemm_config->log2_filter_element_size,
       context->gemm_config->bias_element_size,
-      (xnn_pack_dwconv_hwg_w_fn)xnn_pack_kai_f32_dwconv_hwg_w,
-      (xnn_pack_dwconv_ghw_w_fn)xnn_pack_kai_f32_dwconv_ghw_w,
+      xnn_pack_kai_f32_dwconv_hwg_w,
+      xnn_pack_kai_f32_dwconv_ghw_w,
       context->packing_params_ptr, variant->extra_weights_bytes,
       variant->init_scale_params, context->scale_params,
       context->dwconv_params_ptr, context->dwconv_params_size,
@@ -1524,11 +1524,11 @@ static enum xnn_status set_context_params_qu8(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   context->pack_dwconv_hwg_w =
-      (xnn_pack_dwconv_hwg_w_fn)xnn_pack_qu8_dwconv_hwg_w;
+      xnn_pack_qu8_dwconv_hwg_w;
   context->pack_dwconv_ghw_w =
-      (xnn_pack_dwconv_ghw_w_fn)xnn_pack_qu8_dwconv_ghw_w;
-  context->pack_conv_kgo_w = (xnn_pack_conv_kgo_w_fn)xnn_pack_qu8_conv_kgo_w;
-  context->pack_conv_goki_w = (xnn_pack_conv_goki_w_fn)xnn_pack_qu8_conv_goki_w;
+      xnn_pack_qu8_dwconv_ghw_w;
+  context->pack_conv_kgo_w = xnn_pack_qu8_conv_kgo_w;
+  context->pack_conv_goki_w = xnn_pack_qu8_conv_goki_w;
   context->input_padding_bytes = context->input_zero_point;
   return xnn_status_success;
 }
@@ -1537,13 +1537,13 @@ static enum xnn_status set_context_params_qx8_qc8w(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   context->pack_dwconv_hwg_w =
-      (xnn_pack_dwconv_hwg_w_fn)xnn_pack_qs8_dwconv_hwg_w;
+      xnn_pack_qs8_dwconv_hwg_w;
   context->pack_dwconv_ghw_w =
-      (xnn_pack_dwconv_ghw_w_fn)xnn_pack_qs8_dwconv_ghw_w;
+      xnn_pack_qs8_dwconv_ghw_w;
   context->pack_conv_kgo_w =
-      (xnn_pack_conv_kgo_w_fn)context->gemm_config->pack_igemm_kgo;
+      context->gemm_config->pack_igemm_kgo;
   context->pack_conv_goki_w =
-      (xnn_pack_conv_goki_w_fn)context->gemm_config->pack_igemm_goki;
+      context->gemm_config->pack_igemm_goki;
   context->input_padding_bytes = context->input_zero_point;
   return xnn_status_success;
 }
@@ -1553,8 +1553,8 @@ static enum xnn_status set_context_params_fxx_qc8w(
     struct convolution2d_nhwc_context* context) {
   const float* const scale_params = context->bias;
   context->bias = NULL;  // The bias is put in the scale params.
-  context->pack_conv_kgo_w = (xnn_pack_conv_kgo_w_fn)xnn_pack_qs8_conv_kgo_w,
-  context->pack_conv_goki_w = (xnn_pack_conv_goki_w_fn)xnn_pack_qs8_conv_goki_w,
+  context->pack_conv_kgo_w = xnn_pack_qs8_conv_kgo_w,
+  context->pack_conv_goki_w = xnn_pack_qs8_conv_goki_w,
   context->packing_params_ptr = &context->packing_params.qs8;
   context->scale_params = scale_params;
   context->kernel_scale_params = context->kernel_scale;
@@ -1566,25 +1566,25 @@ static enum xnn_status set_context_params_f16(
     struct convolution2d_nhwc_context* context) {
   if (context->flags & XNN_FLAG_FP32_STATIC_WEIGHTS) {
     context->pack_vmulcaddc_w =
-        (xnn_pack_vmulcaddc_w_fn)xnn_pack_f32_to_f16_vmulcaddc_w;
+        xnn_pack_f32_to_f16_vmulcaddc_w;
     context->pack_dwconv_hwg_w =
-        (xnn_pack_dwconv_hwg_w_fn)xnn_pack_f32_to_f16_dwconv_hwg_w;
+        xnn_pack_f32_to_f16_dwconv_hwg_w;
     context->pack_dwconv_ghw_w =
-        (xnn_pack_dwconv_ghw_w_fn)xnn_pack_f32_to_f16_dwconv_ghw_w;
+        xnn_pack_f32_to_f16_dwconv_ghw_w;
     context->pack_conv_kgo_w =
-        (xnn_pack_conv_kgo_w_fn)xnn_pack_f32_to_f16_conv_kgo_w;
+        xnn_pack_f32_to_f16_conv_kgo_w;
     context->pack_conv_goki_w =
-        (xnn_pack_conv_goki_w_fn)xnn_pack_f32_to_f16_conv_goki_w;
+        xnn_pack_f32_to_f16_conv_goki_w;
   } else {
     context->pack_vmulcaddc_w =
-        (xnn_pack_vmulcaddc_w_fn)xnn_pack_f16_vmulcaddc_w;
+        xnn_pack_f16_vmulcaddc_w;
     context->pack_dwconv_hwg_w =
-        (xnn_pack_dwconv_hwg_w_fn)xnn_pack_f16_dwconv_hwg_w;
+        xnn_pack_f16_dwconv_hwg_w;
     context->pack_dwconv_ghw_w =
-        (xnn_pack_dwconv_ghw_w_fn)xnn_pack_f16_dwconv_ghw_w;
-    context->pack_conv_kgo_w = (xnn_pack_conv_kgo_w_fn)xnn_pack_f16_conv_kgo_w;
+        xnn_pack_f16_dwconv_ghw_w;
+    context->pack_conv_kgo_w = xnn_pack_f16_conv_kgo_w;
     context->pack_conv_goki_w =
-        (xnn_pack_conv_goki_w_fn)xnn_pack_f16_conv_goki_w;
+        xnn_pack_f16_conv_goki_w;
   }
   return xnn_status_success;
 }
@@ -1592,13 +1592,13 @@ static enum xnn_status set_context_params_f16(
 static enum xnn_status set_context_params_f32(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
-  context->pack_vmulcaddc_w = (xnn_pack_vmulcaddc_w_fn)xnn_pack_f32_vmulcaddc_w;
+  context->pack_vmulcaddc_w = xnn_pack_f32_vmulcaddc_w;
   context->pack_dwconv_hwg_w =
-      (xnn_pack_dwconv_hwg_w_fn)xnn_pack_f32_dwconv_hwg_w;
+      xnn_pack_f32_dwconv_hwg_w;
   context->pack_dwconv_ghw_w =
-      (xnn_pack_dwconv_ghw_w_fn)xnn_pack_f32_dwconv_ghw_w;
-  context->pack_conv_kgo_w = (xnn_pack_conv_kgo_w_fn)xnn_pack_f32_conv_kgo_w;
-  context->pack_conv_goki_w = (xnn_pack_conv_goki_w_fn)xnn_pack_f32_conv_goki_w;
+      xnn_pack_f32_dwconv_ghw_w;
+  context->pack_conv_kgo_w = xnn_pack_f32_conv_kgo_w;
+  context->pack_conv_goki_w = xnn_pack_f32_conv_goki_w;
   return xnn_status_success;
 }
 
@@ -1606,13 +1606,13 @@ static enum xnn_status set_context_params_bf16_f32(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   context->pack_dwconv_hwg_w =
-      (xnn_pack_dwconv_hwg_w_fn)xnn_pack_bf16_f32_dwconv_hwg_w;
+      xnn_pack_bf16_f32_dwconv_hwg_w;
   context->pack_dwconv_ghw_w =
-      (xnn_pack_dwconv_ghw_w_fn)xnn_pack_bf16_f32_dwconv_ghw_w;
+      xnn_pack_bf16_f32_dwconv_ghw_w;
   context->pack_conv_kgo_w =
-      (xnn_pack_conv_kgo_w_fn)xnn_pack_bf16_f32_conv_kgo_w;
+      xnn_pack_bf16_f32_conv_kgo_w;
   context->pack_conv_goki_w =
-      (xnn_pack_conv_goki_w_fn)xnn_pack_bf16_f32_conv_goki_w;
+      xnn_pack_bf16_f32_conv_goki_w;
   return xnn_status_success;
 }
 

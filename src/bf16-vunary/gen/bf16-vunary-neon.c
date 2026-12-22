@@ -137,10 +137,12 @@ static inline float32x4_t rsqrt_f32(float32x4_t vx) {
 
 void xnn_bf16_vsqr_ukernel__neon_u8(
     size_t batch,
-    const xnn_bfloat16* input,
-    xnn_bfloat16* output,
-    const struct xnn_bf16_default_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const xnn_bfloat16* input = (const xnn_bfloat16*) input_ptr;
+  xnn_bfloat16* output = (xnn_bfloat16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_bfloat16) == 0);
   assert(input != NULL);
@@ -187,10 +189,12 @@ void xnn_bf16_vsqr_ukernel__neon_u8(
 }
 void xnn_bf16_vrsqrt_ukernel__neon_u8(
     size_t batch,
-    const xnn_bfloat16* input,
-    xnn_bfloat16* output,
-    const struct xnn_bf16_default_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const xnn_bfloat16* input = (const xnn_bfloat16*) input_ptr;
+  xnn_bfloat16* output = (xnn_bfloat16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_bfloat16) == 0);
   assert(input != NULL);
@@ -237,10 +241,12 @@ void xnn_bf16_vrsqrt_ukernel__neon_u8(
 }
 void xnn_bf16_vsigmoid_ukernel__neon_u8(
     size_t batch,
-    const xnn_bfloat16* input,
-    xnn_bfloat16* output,
-    const struct xnn_bf16_default_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const xnn_bfloat16* input = (const xnn_bfloat16*) input_ptr;
+  xnn_bfloat16* output = (xnn_bfloat16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_bfloat16) == 0);
   assert(input != NULL);

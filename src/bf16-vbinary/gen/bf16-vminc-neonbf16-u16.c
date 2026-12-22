@@ -37,11 +37,14 @@ static inline uint16x8_t convert_f32x8_to_bf16(float32x4_t lo, float32x4_t hi) {
 
 void xnn_bf16_vminc_ukernel__neonbf16_u16(
     size_t batch,
-    const xnn_bfloat16* input_a,
-    const xnn_bfloat16* input_b,
-    xnn_bfloat16* output,
-    const struct xnn_bf16_default_params* restrict params) XNN_OOB_READS
+    const void* input_a_ptr,
+    const void* input_b_ptr,
+    void* output_ptr,
+    const void* restrict params) XNN_OOB_READS
 {
+  const xnn_bfloat16* input_a = (const xnn_bfloat16*) input_a_ptr;
+  const xnn_bfloat16* input_b = (const xnn_bfloat16*) input_b_ptr;
+  xnn_bfloat16* output = (xnn_bfloat16*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_bfloat16) == 0);
   assert(input_a != NULL);

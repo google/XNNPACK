@@ -553,10 +553,10 @@ namespace {{
         "xnn_%s_requantize_%s" % (requantization_datatype, requantization)
     )
 
-  test_fun = {
-      "bf16-f32-dwconv-minmax": "Test_BF16F32",
-      "f32-dwconv": "Test_F32Linear",
-  }.get(ukernel, "Test")
+  test_fun_suffix = folder.removesuffix("-dwconv").replace("-", "").upper()
+  if activation == "linear":
+    test_fun_suffix += "Linear"
+  test_fun = f"Test_{test_fun_suffix}"
   tests += xnncommon.make_multiline_macro(
       xngen.preprocess(
           TEST_TEMPLATE,

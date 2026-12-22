@@ -19,34 +19,38 @@
 #include <pthreadpool.h>
 
 static const size_t NCHW_AXES_MAPPING[4] = {0, 2, 3, 1};
-static const size_t INVERSE_NCHW_AXES_MAPPING[4] = {0, 3, 2, 1};
+static const size_t INVERSE_NCHW_AXES_MAPPING[4] = {0, 3, 1, 2};
 
 static enum xnn_status rewrite_reduction_axes_for_nchw(
-    size_t num_reduction_axes, int64_t* reduction_axes) {
-  if (num_reduction_axes > 4) {
+    size_t* num_reduction_axes, int64_t* reduction_axes) {
+  assert(num_reduction_axes != NULL);
+  assert(reduction_axes != NULL);
+  if (*num_reduction_axes > XNN_MAX_TENSOR_DIMS) {
     xnn_log_error(
         "failed to rewrite reduction axes for NCHW: num_reduction_axes %zu "
-        "exceeds 4",
-        num_reduction_axes);
+        "exceeds %zu",
+        *num_reduction_axes, (size_t) XNN_MAX_TENSOR_DIMS);
     return xnn_status_invalid_parameter;
   }
   bool mask[4] = {false};
-  int64_t original_reduction_axes[4];
-  memcpy(original_reduction_axes, reduction_axes,
-         num_reduction_axes * sizeof(int64_t));
-
-  for (size_t idx = 0; idx < num_reduction_axes; ++idx) {
-    reduction_axes[idx] = NCHW_AXES_MAPPING[original_reduction_axes[idx]];
-    mask[reduction_axes[idx]] = true;
+  for (size_t idx = 0; idx < *num_reduction_axes; ++idx) {
+    if (reduction_axes[idx] < 0 || reduction_axes[idx] >= 4) {
+      xnn_log_error(
+          "failed to rewrite reduction axes for NCHW: reduction axis #%zu "
+          "(%" PRId64 ") is out of bounds",
+          idx, reduction_axes[idx]);
+      return xnn_status_invalid_parameter;
+    }
+    mask[NCHW_AXES_MAPPING[reduction_axes[idx]]] = true;
   }
 
   size_t counter = 0;
-  for (size_t idx = 0; idx < num_reduction_axes; ++idx) {
-    while (mask[counter]) {
+  for (size_t idx = 0; idx < 4; ++idx) {
+    if (mask[idx]) {
       reduction_axes[counter++] = idx;
-      mask[idx] = false;
     }
   }
+  *num_reduction_axes = counter;
   return xnn_status_success;
 }
 
@@ -149,8 +153,10 @@ static enum xnn_status reshape_reduce_operator(
   }
   size_t input_dims[XNN_MAX_TENSOR_DIMS];
   memcpy(input_dims, input_value->shape.dim, input_num_dims * sizeof(size_t));
-  if (input_value->shape.num_dims == 4 && input_value->flags & XNN_VALUE_FLAG_LAYOUT_NCHW) {
-    status = rewrite_reduction_axes_for_nchw(num_reduction_axes, reduction_axes);
+  const bool is_nchw =
+      input_num_dims == 4 && (input_value->flags & XNN_VALUE_FLAG_LAYOUT_NCHW);
+  if (is_nchw) {
+    status = rewrite_reduction_axes_for_nchw(&num_reduction_axes, reduction_axes);
     if (status != xnn_status_success) {
       return status;
     }
@@ -178,22 +184,11 @@ static enum xnn_status reshape_reduce_operator(
     output_value->shape.num_dims = input_num_dims;
     for (size_t input_idx = 0; input_idx < input_num_dims; ++input_idx) {
       bool is_axis = false;
-      size_t mapped_input_idx = input_idx;
-      size_t mapped_output_idx = input_idx;
-      if (input_value->flags & XNN_VALUE_FLAG_LAYOUT_NCHW) {
-        mapped_input_idx = INVERSE_NCHW_AXES_MAPPING[input_idx];
-      }
-      if (output_value->flags & XNN_VALUE_FLAG_LAYOUT_NCHW) {
-        mapped_output_idx = NCHW_AXES_MAPPING[mapped_input_idx];
-      }
+      const size_t mapped_axis =
+          is_nchw ? NCHW_AXES_MAPPING[input_idx] : input_idx;
 
       for (size_t axis_idx = 0; axis_idx < num_reduction_axes; ++axis_idx) {
-        size_t reduction_axis = reduction_axes[axis_idx];
-        if (output_value->flags & XNN_VALUE_FLAG_LAYOUT_NCHW) {
-          reduction_axis = NCHW_AXES_MAPPING[reduction_axis];
-        }
-
-        if (reduction_axis == mapped_output_idx) {
+        if ((size_t) reduction_axes[axis_idx] == mapped_axis) {
           is_axis = true;
           break;
         }
@@ -202,31 +197,26 @@ static enum xnn_status reshape_reduce_operator(
       if (is_axis) {
         output_value->shape.dim[input_idx] = 1;
       } else {
-        output_value->shape.dim[input_idx] = input_dims[input_idx];
+        output_value->shape.dim[input_idx] = input_value->shape.dim[input_idx];
       }
     }
   } else {
     size_t num_skip_axis = 0;
     for (size_t input_idx = 0; input_idx < input_num_dims; ++input_idx) {
       bool is_axis = false;
-      size_t mapped_input_idx = input_idx;
-      size_t mapped_output_idx = input_idx;
-      if (input_value->flags & XNN_VALUE_FLAG_LAYOUT_NCHW) {
-        mapped_input_idx = INVERSE_NCHW_AXES_MAPPING[input_idx];
-      }
-      if (output_value->flags & XNN_VALUE_FLAG_LAYOUT_NCHW) {
-        mapped_output_idx = NCHW_AXES_MAPPING[mapped_input_idx];
-      }
+      const size_t mapped_axis =
+          is_nchw ? NCHW_AXES_MAPPING[input_idx] : input_idx;
 
       for (size_t axis_idx = 0; axis_idx < num_reduction_axes; ++axis_idx) {
-        if (reduction_axes[axis_idx] == mapped_output_idx) {
+        if ((size_t) reduction_axes[axis_idx] == mapped_axis) {
           ++num_skip_axis;
           is_axis = true;
           break;
         }
       }
       if (!is_axis) {
-        output_value->shape.dim[input_idx - num_skip_axis] = input_dims[input_idx];
+        output_value->shape.dim[input_idx - num_skip_axis] =
+            input_value->shape.dim[input_idx];
       }
     }
     output_value->shape.num_dims = input_num_dims - num_skip_axis;

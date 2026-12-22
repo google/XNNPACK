@@ -1203,14 +1203,14 @@ static enum xnn_status setup_packing_params_qu8(
 static enum xnn_status setup_packing_functions_f16(
     const struct fc_variant* variant, struct fc_context* context) {
   context->pack_gemm_gio_w =
-      (xnn_packw_gemm_gio_ukernel_fn)context->gemm_config->pack_gemm_gio;
+      context->gemm_config->pack_gemm_gio;
   context->pack_gemm_goi_w =
-      (xnn_packw_gemm_goi_ukernel_fn)context->gemm_config->pack_gemm_goi;
+      context->gemm_config->pack_gemm_goi;
   if (context->flags & XNN_FLAG_FP32_STATIC_WEIGHTS) {
     context->pack_gemm_gio_w =
-        (xnn_packw_gemm_gio_ukernel_fn)xnn_pack_f32_to_f16_gemm_gio_w;
+        xnn_pack_f32_to_f16_gemm_gio_w;
     context->pack_gemm_goi_w =
-        (xnn_packw_gemm_goi_ukernel_fn)xnn_pack_f32_to_f16_gemm_goi_w;
+        xnn_pack_f32_to_f16_gemm_goi_w;
   }
   return xnn_status_success;
 }
@@ -1218,9 +1218,9 @@ static enum xnn_status setup_packing_functions_f16(
 static enum xnn_status setup_packing_functions_from_gemm_config(
     const struct fc_variant* variant, struct fc_context* context) {
   context->pack_gemm_gio_w =
-      (xnn_packw_gemm_gio_ukernel_fn)context->gemm_config->pack_gemm_gio;
+      context->gemm_config->pack_gemm_gio;
   context->pack_gemm_goi_w =
-      (xnn_packw_gemm_goi_ukernel_fn)context->gemm_config->pack_gemm_goi;
+      context->gemm_config->pack_gemm_goi;
   return xnn_status_success;
 }
 

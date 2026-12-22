@@ -21,14 +21,17 @@ void xnn_qu8_gemm_minmax_fp32_ukernel_4x4c2s4__wasmsimd_dot16x2_ld64(
     size_t mr,
     size_t nc,
     size_t kc,
-    const uint8_t* restrict a,
+    const void* restrict a_ptr,
     size_t a_stride,
     const void* restrict w,
-    uint8_t* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
-    const union xnn_qu8_conv_minmax_params* restrict params) XNN_OOB_READS
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const uint8_t* a = (const uint8_t*) a_ptr;
+  uint8_t* c = (uint8_t*) c_ptr;
+  const union xnn_qu8_conv_minmax_params* params = (const union xnn_qu8_conv_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= 4);
   assert(nc != 0);

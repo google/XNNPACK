@@ -503,7 +503,9 @@ static XNN_PQS8_NOINLINE void xnn_pqs8_qc8w_gemm_1x32c4_sme2_impl(
 void xnn_pqs8_qc8w_gemm_minmax_ukernel_1x32c4__sme2(
     size_t mr, size_t nc, size_t kc, const void* lhs_packed, const void* w,
     void* dst, size_t dst_stride_row, size_t dst_stride_col,
-    const union xnn_qs8_qc8w_conv_minmax_params* minmax_params) {
+    const void* minmax_params_ptr) {
+  const union xnn_qs8_qc8w_conv_minmax_params* minmax_params =
+      (const union xnn_qs8_qc8w_conv_minmax_params*)minmax_params_ptr;
   if XNN_UNLIKELY (mr == 0 || nc == 0) {
     return;
   }

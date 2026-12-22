@@ -166,9 +166,7 @@ struct dot_cost_models {
 #endif  // YNN_ARCH_HEXAGON_HVX
 };
 
-// The cost model of kernels we avoid using if we can. It does not estimate the
-// time these kernels take.
-inline constexpr dot_cost_model dot_cost_avoid = {100.0f, 100.0f, 100.0f,
+static constexpr dot_cost_model dot_cost_avoid = {100.0f, 100.0f, 100.0f,
                                                   100.0f};
 
 }  // namespace ynn

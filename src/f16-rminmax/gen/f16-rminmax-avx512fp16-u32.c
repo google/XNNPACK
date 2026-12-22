@@ -22,16 +22,18 @@
 
 void xnn_f16_rminmax_ukernel__avx512fp16_u32(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
-  assert(input != NULL);
-  assert(output != NULL);
+  assert(input_ptr != NULL);
+  assert(output_ptr != NULL);
 
 #if defined(__AVX512FP16__)
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  xnn_float16* output = (xnn_float16*) output_ptr;
   const uint16_t* i = (const uint16_t*) input;
   uint16_t* o = (uint16_t*) output;
   __m512h vmin0 = _mm512_castsi512_ph(_mm512_set1_epi16(*o));

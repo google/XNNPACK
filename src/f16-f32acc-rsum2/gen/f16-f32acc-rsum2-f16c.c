@@ -23,8 +23,11 @@
 
 
 void xnn_f16_f32acc_rsum2_ukernel__f16c_u8(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   static const int32_t mask_table[14] = {-1, -1, -1, -1, -1, -1, -1,
                                         0,  0,  0,  0,  0,  0,  0};
 
@@ -73,8 +76,11 @@ void xnn_f16_f32acc_rsum2_ukernel__f16c_u8(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__f16c_u16_acc2(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   static const int32_t mask_table[14] = {-1, -1, -1, -1, -1, -1, -1,
                                         0,  0,  0,  0,  0,  0,  0};
 
@@ -135,8 +141,11 @@ void xnn_f16_f32acc_rsum2_ukernel__f16c_u16_acc2(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__f16c_u16(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   static const int32_t mask_table[14] = {-1, -1, -1, -1, -1, -1, -1,
                                         0,  0,  0,  0,  0,  0,  0};
 
@@ -195,8 +204,11 @@ void xnn_f16_f32acc_rsum2_ukernel__f16c_u16(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__f16c_u24_acc3(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   static const int32_t mask_table[14] = {-1, -1, -1, -1, -1, -1, -1,
                                         0,  0,  0,  0,  0,  0,  0};
 
@@ -269,8 +281,11 @@ void xnn_f16_f32acc_rsum2_ukernel__f16c_u24_acc3(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__f16c_u24(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   static const int32_t mask_table[14] = {-1, -1, -1, -1, -1, -1, -1,
                                         0,  0,  0,  0,  0,  0,  0};
 
@@ -339,8 +354,11 @@ void xnn_f16_f32acc_rsum2_ukernel__f16c_u24(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__f16c_u32_acc4(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   static const int32_t mask_table[14] = {-1, -1, -1, -1, -1, -1, -1,
                                         0,  0,  0,  0,  0,  0,  0};
 
@@ -425,8 +443,11 @@ void xnn_f16_f32acc_rsum2_ukernel__f16c_u32_acc4(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__f16c_u32_acc2(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   static const int32_t mask_table[14] = {-1, -1, -1, -1, -1, -1, -1,
                                         0,  0,  0,  0,  0,  0,  0};
 
@@ -507,8 +528,11 @@ void xnn_f16_f32acc_rsum2_ukernel__f16c_u32_acc2(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__f16c_u32(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   static const int32_t mask_table[14] = {-1, -1, -1, -1, -1, -1, -1,
                                         0,  0,  0,  0,  0,  0,  0};
 

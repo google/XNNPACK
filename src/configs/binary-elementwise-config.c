@@ -86,7 +86,7 @@ XNN_INIT_ONCE_GUARD(qu8_vprelu);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_BINARY_UKERNEL(ukernel) \
-  (xnn_vbinary_ukernel_fn) ukernel;      \
+  ukernel;                               \
   xnn_log_info("Using binary microkernel '%s'.", #ukernel);
 
 static void init_bf16_vadd_config(void) {
@@ -492,6 +492,19 @@ static void init_f16_vadd_config(void) {
   f16_vadd_config.ropc_ukernel =
       XNN_INIT_BINARY_UKERNEL(xnn_f16_f32acc_vaddc_ukernel__wasmrelaxedsimd_u8);
   f16_vadd_config.element_tile = 8;
+#elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  assert(hardware_config != NULL);
+  if (hardware_config->arch_flags & xnn_arch_hvx) {
+    f16_vadd_config.op_ukernel =
+        XNN_INIT_BINARY_UKERNEL(xnn_f16_f32acc_vadd_ukernel__hvx_u128);
+    f16_vadd_config.opc_ukernel =
+        XNN_INIT_BINARY_UKERNEL(xnn_f16_f32acc_vaddc_ukernel__hvx_u128);
+    f16_vadd_config.ropc_ukernel =
+        XNN_INIT_BINARY_UKERNEL(xnn_f16_f32acc_vaddc_ukernel__hvx_u128);
+    f16_vadd_config.element_tile = 128;
+  }
 #endif
     if (f16_vadd_config.op_ukernel == NULL) {
       f16_vadd_config.op_ukernel =
@@ -750,6 +763,19 @@ static void init_f16_vmul_config(void) {
   f16_vmul_config.ropc_ukernel =
       XNN_INIT_BINARY_UKERNEL(xnn_f16_f32acc_vmulc_ukernel__wasmrelaxedsimd_u8);
   f16_vmul_config.element_tile = 8;
+#elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  assert(hardware_config != NULL);
+  if (hardware_config->arch_flags & xnn_arch_hvx) {
+    f16_vmul_config.op_ukernel =
+        XNN_INIT_BINARY_UKERNEL(xnn_f16_f32acc_vmul_ukernel__hvx_u128);
+    f16_vmul_config.opc_ukernel =
+        XNN_INIT_BINARY_UKERNEL(xnn_f16_f32acc_vmulc_ukernel__hvx_u128);
+    f16_vmul_config.ropc_ukernel =
+        XNN_INIT_BINARY_UKERNEL(xnn_f16_f32acc_vmulc_ukernel__hvx_u128);
+    f16_vmul_config.element_tile = 128;
+  }
 #endif
   if (f16_vmul_config.op_ukernel == NULL) {
     f16_vmul_config.op_ukernel =
@@ -1769,20 +1795,20 @@ static void init_qs8_vadd_config(void) {
       qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__neon_ld64_u16);
       qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__neon_ld64_u16);
       qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__neon_ld64_u16);
-      qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+      qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
       qs8_vadd_config.element_tile = 16;
     } else {
       qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__scalar_u1);
       qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__scalar_u1);
       qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__scalar_u1);
-      qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+      qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
       qs8_vadd_config.element_tile = 1;
     }
   #elif XNN_ARCH_ARM64
     qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__neon_ld64_u32);
     qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__neon_ld64_u32);
     qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__neon_ld64_u32);
-    qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+    qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
     qs8_vadd_config.element_tile = 32;
   #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -1793,7 +1819,7 @@ static void init_qs8_vadd_config(void) {
         qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__avx512skx_mul32_ld128_u16);
         qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__avx512skx_mul32_ld128_u16);
         qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__avx512skx_mul32_ld128_u16);
-        qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+        qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
         qs8_vadd_config.element_tile = 16;
       } else
     #endif
@@ -1802,7 +1828,7 @@ static void init_qs8_vadd_config(void) {
         qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__avx2_mul32_ld64_u16);
         qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__avx2_mul32_ld64_u16);
         qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__avx2_mul32_ld64_u16);
-        qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+        qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
         qs8_vadd_config.element_tile = 16;
       } else
     #endif
@@ -1811,7 +1837,7 @@ static void init_qs8_vadd_config(void) {
         qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__avx_mul32_ld32_u8);
         qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__avx_mul32_ld32_u8);
         qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__avx_mul32_ld32_u8);
-        qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+        qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
         qs8_vadd_config.element_tile = 8;
       } else
     #endif
@@ -1820,7 +1846,7 @@ static void init_qs8_vadd_config(void) {
         qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__sse41_mul16_ld64_u8);
         qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__sse41_mul16_ld64_u8);
         qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__sse41_mul16_ld64_u8);
-        qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+        qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
         qs8_vadd_config.element_tile = 8;
       } else
     #endif
@@ -1829,7 +1855,7 @@ static void init_qs8_vadd_config(void) {
         qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__sse2_mul16_ld64_u8);
         qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__sse2_mul16_ld64_u8);
         qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__sse2_mul16_ld64_u8);
-        qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+        qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
         qs8_vadd_config.element_tile = 8;
       } else
     #endif
@@ -1839,7 +1865,7 @@ static void init_qs8_vadd_config(void) {
     qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__wasmsimd_u32);
     qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__wasmsimd_u32);
     qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__wasmsimd_u32);
-    qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+    qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
     qs8_vadd_config.element_tile = 32;
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -1848,13 +1874,13 @@ static void init_qs8_vadd_config(void) {
       qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__rvv_u2v);
       qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__rvv_u2v);
       qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__rvv_u2v);
-      qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+      qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
       qs8_vadd_config.element_tile = 2 * hardware_config->vlenb / sizeof(int8_t);
     } else {
       qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__scalar_u4);
       qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__scalar_u4);
       qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__scalar_u4);
-      qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+      qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
       qs8_vadd_config.element_tile = 4;
     }
   #elif XNN_ARCH_HEXAGON && XNN_ENABLE_HVX
@@ -1864,14 +1890,14 @@ static void init_qs8_vadd_config(void) {
       qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__hvx_u128);
       qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__hvx_u128);
       qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__hvx_u128);
-      qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+      qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
       qs8_vadd_config.element_tile = 128;
     }
   #else
     qs8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vadd_minmax_ukernel__scalar_u4);
     qs8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__scalar_u4);
     qs8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vaddc_minmax_ukernel__scalar_u4);
-    qs8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_add_minmax_scalar_params;
+    qs8_vadd_config.init = xnn_init_qs8_add_minmax_scalar_params;
     qs8_vadd_config.element_tile = 4;
   #endif
 }
@@ -1885,20 +1911,20 @@ static void init_qs8_vmul_config(void) {
       qs8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmul_minmax_rndnu_ukernel__neon_ld64_u16);
       qs8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_rndnu_ukernel__neon_ld64_u16);
       qs8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_rndnu_ukernel__neon_ld64_u16);
-      qs8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_mul_minmax_rndnu_neon_params;
+      qs8_vmul_config.init = xnn_init_qs8_mul_minmax_rndnu_neon_params;
       qs8_vmul_config.element_tile = 16;
     } else {
       qs8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmul_minmax_fp32_ukernel__scalar_u4);
       qs8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__scalar_u4);
       qs8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__scalar_u4);
-      qs8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_mul_minmax_scalar_params;
+      qs8_vmul_config.init = xnn_init_qs8_mul_minmax_scalar_params;
       qs8_vmul_config.element_tile = 4;
     }
   #elif XNN_ARCH_ARM64
     qs8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmul_minmax_rndnu_ukernel__neon_ld64_u16);
     qs8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_rndnu_ukernel__neon_ld64_u16);
     qs8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_rndnu_ukernel__neon_ld64_u16);
-    qs8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_mul_minmax_rndnu_neon_params;
+    qs8_vmul_config.init = xnn_init_qs8_mul_minmax_rndnu_neon_params;
     qs8_vmul_config.element_tile = 16;
   #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -1909,7 +1935,7 @@ static void init_qs8_vmul_config(void) {
         qs8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmul_minmax_fp32_ukernel__avx_mul16_ld64_u16);
         qs8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__avx_mul16_ld64_u16);
         qs8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__avx_mul16_ld64_u16);
-        qs8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_mul_minmax_scalar_params;
+        qs8_vmul_config.init = xnn_init_qs8_mul_minmax_scalar_params;
         qs8_vmul_config.element_tile = 16;
       } else
     #endif
@@ -1918,7 +1944,7 @@ static void init_qs8_vmul_config(void) {
         qs8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmul_minmax_fp32_ukernel__sse41_mul16_ld64_u16);
         qs8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__sse41_mul16_ld64_u16);
         qs8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__sse41_mul16_ld64_u16);
-        qs8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_mul_minmax_scalar_params;
+        qs8_vmul_config.init = xnn_init_qs8_mul_minmax_scalar_params;
         qs8_vmul_config.element_tile = 16;
       } else
     #endif
@@ -1927,7 +1953,7 @@ static void init_qs8_vmul_config(void) {
         qs8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmul_minmax_fp32_ukernel__sse2_mul16_ld64_u8);
         qs8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__sse2_mul16_ld64_u8);
         qs8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__sse2_mul16_ld64_u8);
-        qs8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_mul_minmax_scalar_params;
+        qs8_vmul_config.init = xnn_init_qs8_mul_minmax_scalar_params;
         qs8_vmul_config.element_tile = 8;
       } else
     #endif
@@ -1937,7 +1963,7 @@ static void init_qs8_vmul_config(void) {
     qs8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmul_minmax_fp32_ukernel__wasmsimd_mul32_ld64_u8);
     qs8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__wasmsimd_mul32_ld64_u8);
     qs8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__wasmsimd_mul32_ld64_u8);
-    qs8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_mul_minmax_scalar_params;
+    qs8_vmul_config.init = xnn_init_qs8_mul_minmax_scalar_params;
     qs8_vmul_config.element_tile = 8;
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -1946,20 +1972,20 @@ static void init_qs8_vmul_config(void) {
       qs8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmul_minmax_fp32_ukernel__rvv_u2v);
       qs8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__rvv_u2v);
       qs8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__rvv_u2v);
-      qs8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_mul_minmax_scalar_params;
+      qs8_vmul_config.init = xnn_init_qs8_mul_minmax_scalar_params;
       qs8_vmul_config.element_tile = 2 * hardware_config->vlenb / sizeof(int8_t);
     } else {
       qs8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmul_minmax_fp32_ukernel__scalar_u4);
       qs8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__scalar_u4);
       qs8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__scalar_u4);
-      qs8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_mul_minmax_scalar_params;
+      qs8_vmul_config.init = xnn_init_qs8_mul_minmax_scalar_params;
       qs8_vmul_config.element_tile = 4;
     }
   #else
     qs8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmul_minmax_fp32_ukernel__scalar_u4);
     qs8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__scalar_u4);
     qs8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vmulc_minmax_fp32_ukernel__scalar_u4);
-    qs8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_mul_minmax_scalar_params;
+    qs8_vmul_config.init = xnn_init_qs8_mul_minmax_scalar_params;
     qs8_vmul_config.element_tile = 4;
   #endif
 }
@@ -1974,7 +2000,7 @@ static void init_qs8_vprelu_config(void) {
         qs8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vprelu_ukernel__avx2_u16);
         qs8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vpreluc_ukernel__avx2_u16);
         qs8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vrpreluc_ukernel__avx2_u16);
-        qs8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_vprelu_scalar_params;
+        qs8_vprelu_config.init = xnn_init_qs8_vprelu_scalar_params;
         qs8_vprelu_config.element_tile = 16;
       } else
     #endif
@@ -1982,7 +2008,7 @@ static void init_qs8_vprelu_config(void) {
       qs8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vprelu_ukernel__scalar_u8);
       qs8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vpreluc_ukernel__scalar_u8);
       qs8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vrpreluc_ukernel__scalar_u8);
-      qs8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_vprelu_scalar_params;
+      qs8_vprelu_config.init = xnn_init_qs8_vprelu_scalar_params;
       qs8_vprelu_config.element_tile = 8;
     }
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
@@ -1992,20 +2018,20 @@ static void init_qs8_vprelu_config(void) {
       qs8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vprelu_ukernel__rvv_u8v);
       qs8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vpreluc_ukernel__rvv_u8v);
       qs8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vrpreluc_ukernel__rvv_u8v);
-      qs8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_vprelu_scalar_params;
+      qs8_vprelu_config.init = xnn_init_qs8_vprelu_scalar_params;
       qs8_vprelu_config.element_tile = 2 * hardware_config->vlenb / sizeof(int8_t);
     } else {
       qs8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vprelu_ukernel__scalar_u8);
       qs8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vpreluc_ukernel__scalar_u8);
       qs8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vrpreluc_ukernel__scalar_u8);
-      qs8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_vprelu_scalar_params;
+      qs8_vprelu_config.init = xnn_init_qs8_vprelu_scalar_params;
       qs8_vprelu_config.element_tile = 8;
     }
   #else
     qs8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vprelu_ukernel__scalar_u8);
     qs8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vpreluc_ukernel__scalar_u8);
     qs8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qs8_vrpreluc_ukernel__scalar_u8);
-    qs8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qs8_vprelu_scalar_params;
+    qs8_vprelu_config.init = xnn_init_qs8_vprelu_scalar_params;
     qs8_vprelu_config.element_tile = 8;
   #endif
 }
@@ -2019,20 +2045,20 @@ static void init_qu8_vadd_config(void) {
       qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__neon_ld64_u16);
       qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__neon_ld64_u16);
       qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__neon_ld64_u16);
-      qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+      qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
       qu8_vadd_config.element_tile = 8;
     } else {
       qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__scalar_u1);
       qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__scalar_u1);
       qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__scalar_u1);
-      qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+      qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
       qu8_vadd_config.element_tile = 1;
     }
   #elif XNN_ARCH_ARM64
     qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__neon_ld64_u32);
     qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__neon_ld64_u32);
     qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__neon_ld64_u32);
-    qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+    qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
     qu8_vadd_config.element_tile = 8;
   #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -2043,7 +2069,7 @@ static void init_qu8_vadd_config(void) {
         qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__avx512skx_mul32_ld128_u16);
         qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__avx512skx_mul32_ld128_u16);
         qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__avx512skx_mul32_ld128_u16);
-        qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+        qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
         qu8_vadd_config.element_tile = 16;
       } else
     #endif
@@ -2052,7 +2078,7 @@ static void init_qu8_vadd_config(void) {
         qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__avx2_mul32_ld64_u16);
         qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__avx2_mul32_ld64_u16);
         qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__avx2_mul32_ld64_u16);
-        qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+        qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
         qu8_vadd_config.element_tile = 16;
       } else
     #endif
@@ -2061,7 +2087,7 @@ static void init_qu8_vadd_config(void) {
         qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__avx_mul32_ld32_u8);
         qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__avx_mul32_ld32_u8);
         qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__avx_mul32_ld32_u8);
-        qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+        qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
         qu8_vadd_config.element_tile = 8;
       } else
     #endif
@@ -2070,7 +2096,7 @@ static void init_qu8_vadd_config(void) {
         qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__sse41_mul16_ld64_u8);
         qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__sse41_mul16_ld64_u8);
         qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__sse41_mul16_ld64_u8);
-        qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+        qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
         qu8_vadd_config.element_tile = 8;
       } else
     #endif
@@ -2079,7 +2105,7 @@ static void init_qu8_vadd_config(void) {
         qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__sse2_mul16_ld64_u8);
         qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__sse2_mul16_ld64_u8);
         qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__sse2_mul16_ld64_u8);
-        qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+        qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
         qu8_vadd_config.element_tile = 8;
       } else
     #endif
@@ -2089,7 +2115,7 @@ static void init_qu8_vadd_config(void) {
     qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__wasmsimd_u32);
     qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__wasmsimd_u32);
     qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__wasmsimd_u32);
-    qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+    qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
     qu8_vadd_config.element_tile = 32;
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -2098,20 +2124,20 @@ static void init_qu8_vadd_config(void) {
       qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__rvv_u2v);
       qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__rvv_u2v);
       qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__rvv_u2v);
-      qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+      qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
       qu8_vadd_config.element_tile = 2 * hardware_config->vlenb / sizeof(uint8_t);
     } else {
       qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__scalar_u4);
       qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__scalar_u4);
       qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__scalar_u4);
-      qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+      qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
       qu8_vadd_config.element_tile = 4;
     }
   #else
     qu8_vadd_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vadd_minmax_ukernel__scalar_u4);
     qu8_vadd_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__scalar_u4);
     qu8_vadd_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vaddc_minmax_ukernel__scalar_u4);
-    qu8_vadd_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_add_minmax_scalar_params;
+    qu8_vadd_config.init = xnn_init_qu8_add_minmax_scalar_params;
     qu8_vadd_config.element_tile = 4;
   #endif
 }
@@ -2125,20 +2151,20 @@ static void init_qu8_vmul_config(void) {
       qu8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmul_minmax_rndnu_ukernel__neon_ld64_u16);
       qu8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_rndnu_ukernel__neon_ld64_u16);
       qu8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_rndnu_ukernel__neon_ld64_u16);
-      qu8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_mul_minmax_rndnu_neon_params;
+      qu8_vmul_config.init = xnn_init_qu8_mul_minmax_rndnu_neon_params;
       qu8_vmul_config.element_tile = 16;
     } else {
       qu8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmul_minmax_fp32_ukernel__scalar_u4);
       qu8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__scalar_u4);
       qu8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__scalar_u4);
-      qu8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_mul_minmax_scalar_params;
+      qu8_vmul_config.init = xnn_init_qu8_mul_minmax_scalar_params;
       qu8_vmul_config.element_tile = 4;
     }
   #elif XNN_ARCH_ARM64
     qu8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmul_minmax_rndnu_ukernel__neon_ld64_u16);
     qu8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_rndnu_ukernel__neon_ld64_u16);
     qu8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_rndnu_ukernel__neon_ld64_u16);
-    qu8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_mul_minmax_rndnu_neon_params;
+    qu8_vmul_config.init = xnn_init_qu8_mul_minmax_rndnu_neon_params;
     qu8_vmul_config.element_tile = 16;
   #elif XNN_ARCH_X86 || XNN_ARCH_X86_64
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -2149,7 +2175,7 @@ static void init_qu8_vmul_config(void) {
         qu8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmul_minmax_fp32_ukernel__avx_mul16_ld64_u16);
         qu8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__avx_mul16_ld64_u16);
         qu8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__avx_mul16_ld64_u16);
-        qu8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_mul_minmax_scalar_params;
+        qu8_vmul_config.init = xnn_init_qu8_mul_minmax_scalar_params;
         qu8_vmul_config.element_tile = 16;
       } else
     #endif
@@ -2158,7 +2184,7 @@ static void init_qu8_vmul_config(void) {
         qu8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmul_minmax_fp32_ukernel__sse41_mul16_ld64_u16);
         qu8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__sse41_mul16_ld64_u16);
         qu8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__sse41_mul16_ld64_u16);
-        qu8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_mul_minmax_scalar_params;
+        qu8_vmul_config.init = xnn_init_qu8_mul_minmax_scalar_params;
         qu8_vmul_config.element_tile = 16;
       } else
     #endif
@@ -2167,7 +2193,7 @@ static void init_qu8_vmul_config(void) {
         qu8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmul_minmax_fp32_ukernel__sse2_mul16_ld64_u8);
         qu8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__sse2_mul16_ld64_u8);
         qu8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__sse2_mul16_ld64_u8);
-        qu8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_mul_minmax_scalar_params;
+        qu8_vmul_config.init = xnn_init_qu8_mul_minmax_scalar_params;
         qu8_vmul_config.element_tile = 8;
       } else
     #endif
@@ -2177,7 +2203,7 @@ static void init_qu8_vmul_config(void) {
     qu8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmul_minmax_fp32_ukernel__wasmsimd_mul32_ld64_u8);
     qu8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__wasmsimd_mul32_ld64_u8);
     qu8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__wasmsimd_mul32_ld64_u8);
-    qu8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_mul_minmax_scalar_params;
+    qu8_vmul_config.init = xnn_init_qu8_mul_minmax_scalar_params;
     qu8_vmul_config.element_tile = 8;
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
@@ -2186,20 +2212,20 @@ static void init_qu8_vmul_config(void) {
       qu8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmul_minmax_fp32_ukernel__rvv_u2v);
       qu8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__rvv_u2v);
       qu8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__rvv_u2v);
-      qu8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_mul_minmax_scalar_params;
+      qu8_vmul_config.init = xnn_init_qu8_mul_minmax_scalar_params;
       qu8_vmul_config.element_tile = 2 * hardware_config->vlenb / sizeof(uint8_t);
     } else {
       qu8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmul_minmax_fp32_ukernel__scalar_u4);
       qu8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__scalar_u4);
       qu8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__scalar_u4);
-      qu8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_mul_minmax_scalar_params;
+      qu8_vmul_config.init = xnn_init_qu8_mul_minmax_scalar_params;
       qu8_vmul_config.element_tile = 4;
     }
   #else
     qu8_vmul_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmul_minmax_fp32_ukernel__scalar_u4);
     qu8_vmul_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__scalar_u4);
     qu8_vmul_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vmulc_minmax_fp32_ukernel__scalar_u4);
-    qu8_vmul_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_mul_minmax_scalar_params;
+    qu8_vmul_config.init = xnn_init_qu8_mul_minmax_scalar_params;
     qu8_vmul_config.element_tile = 4;
   #endif
 }
@@ -2214,7 +2240,7 @@ static void init_qu8_vprelu_config(void) {
         qu8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vprelu_ukernel__avx2_u16);
         qu8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vpreluc_ukernel__avx2_u16);
         qu8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vrpreluc_ukernel__avx2_u16);
-        qu8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_vprelu_scalar_params;
+        qu8_vprelu_config.init = xnn_init_qu8_vprelu_scalar_params;
         qu8_vprelu_config.element_tile = 16;
     } else
     #endif
@@ -2222,7 +2248,7 @@ static void init_qu8_vprelu_config(void) {
       qu8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vprelu_ukernel__scalar_u8);
       qu8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vpreluc_ukernel__scalar_u8);
       qu8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vrpreluc_ukernel__scalar_u8);
-      qu8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_vprelu_scalar_params;
+      qu8_vprelu_config.init = xnn_init_qu8_vprelu_scalar_params;
       qu8_vprelu_config.element_tile = 8;
     }
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
@@ -2232,20 +2258,20 @@ static void init_qu8_vprelu_config(void) {
       qu8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vprelu_ukernel__rvv_u8v);
       qu8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vpreluc_ukernel__rvv_u8v);
       qu8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vrpreluc_ukernel__rvv_u8v);
-      qu8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_vprelu_scalar_params;
+      qu8_vprelu_config.init = xnn_init_qu8_vprelu_scalar_params;
       qu8_vprelu_config.element_tile = 2 * hardware_config->vlenb / sizeof(int8_t);
     } else {
       qu8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vprelu_ukernel__scalar_u8);
       qu8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vpreluc_ukernel__scalar_u8);
       qu8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vrpreluc_ukernel__scalar_u8);
-      qu8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_vprelu_scalar_params;
+      qu8_vprelu_config.init = xnn_init_qu8_vprelu_scalar_params;
       qu8_vprelu_config.element_tile = 8;
     }
   #else
     qu8_vprelu_config.op_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vprelu_ukernel__scalar_u8);
     qu8_vprelu_config.opc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vpreluc_ukernel__scalar_u8);
     qu8_vprelu_config.ropc_ukernel = XNN_INIT_BINARY_UKERNEL(xnn_qu8_vrpreluc_ukernel__scalar_u8);
-    qu8_vprelu_config.init = (xnn_init_binary_params_fn) xnn_init_qu8_vprelu_scalar_params;
+    qu8_vprelu_config.init = xnn_init_qu8_vprelu_scalar_params;
     qu8_vprelu_config.element_tile = 8;
   #endif
 }

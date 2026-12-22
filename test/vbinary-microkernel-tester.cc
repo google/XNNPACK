@@ -29,9 +29,9 @@
 #include "src/xnnpack/requantization.h"
 #include "test/replicable_random_device.h"
 
-void VBinaryMicrokernelTester::Test(xnn_bf16_vbinary_ukernel_fn vbinary,
-                                    OpType op_type,
-                                    xnn_init_bf16_default_params_fn) const {
+void VBinaryMicrokernelTester::Test_BF16(
+    xnn_bf16_vbinary_ukernel_fn vbinary, OpType op_type,
+    xnn_init_bf16_default_params_fn) const {
   xnnpack::ReplicableRandomDevice rng;
   // Every bf16 bit pattern except NaN, so subnormal inputs are covered.
   auto bf16dist = [&]() {
@@ -122,9 +122,9 @@ void VBinaryMicrokernelTester::Test(xnn_bf16_vbinary_ukernel_fn vbinary,
   }
 }
 
-void VBinaryMicrokernelTester::Test(xnn_f16_vbinary_ukernel_fn vbinary,
-                                    OpType op_type,
-                                    xnn_init_f16_default_params_fn) const {
+void VBinaryMicrokernelTester::Test_F16(xnn_f16_vbinary_ukernel_fn vbinary,
+                                        OpType op_type,
+                                        xnn_init_f16_default_params_fn) const {
   xnnpack::ReplicableRandomDevice rng;
   xnnpack::DatatypeGenerator<xnn_float16> f16dist;
 
@@ -170,9 +170,9 @@ void VBinaryMicrokernelTester::Test(xnn_f16_vbinary_ukernel_fn vbinary,
   }
 }
 
-void VBinaryMicrokernelTester::Test(xnn_f32_vbinary_ukernel_fn vbinary,
-                                    OpType op_type,
-                                    xnn_init_f32_default_params_fn) const {
+void VBinaryMicrokernelTester::Test_F32(xnn_f32_vbinary_ukernel_fn vbinary,
+                                        OpType op_type,
+                                        xnn_init_f32_default_params_fn) const {
   xnnpack::ReplicableRandomDevice rng;
   xnnpack::DatatypeGenerator<float> f32dist;
 
@@ -214,9 +214,9 @@ void VBinaryMicrokernelTester::Test(xnn_f32_vbinary_ukernel_fn vbinary,
   }
 }
 
-void VBinaryMicrokernelTester::Test(
+void VBinaryMicrokernelTester::TestQu8Add(
     xnn_qu8_vadd_minmax_ukernel_fn vadd_minmax,
-    xnn_init_qu8_add_minmax_params_fn init_params) const {
+    xnn_init_binary_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto u8rng = [&rng]() {
     return std::uniform_int_distribution<uint32_t>(
@@ -246,7 +246,7 @@ void VBinaryMicrokernelTester::Test(
     const size_t stride_b = broadcast_b() ? 0 : 1;
 
     // Prepare parameters.
-    xnn_qu8_add_minmax_params params;
+    union xnn_binary_uparams params;
     struct xnn_quantization_params a_quantization = {a_zero_point(), a_scale()};
     struct xnn_quantization_params b_quantization = {b_zero_point(), b_scale()};
     struct xnn_quantization_params y_quantization = {y_zero_point(), y_scale()};
@@ -263,7 +263,8 @@ void VBinaryMicrokernelTester::Test(
                     (b_scale() / y_scale());
       y_fp[i] = std::min<float>(y_fp[i], static_cast<float>(UINT8_MAX));
       y_fp[i] = std::max<float>(y_fp[i], static_cast<float>(0));
-      y_ref[i] = xnn_qu8_quantize_add(a_data[i], b_data[i * stride_b], params);
+      y_ref[i] = xnn_qu8_quantize_add(a_data[i], b_data[i * stride_b],
+                                      params.qu8_addsub);
     }
 
     // Call optimized micro-kernel.
@@ -279,9 +280,9 @@ void VBinaryMicrokernelTester::Test(
   }
 }
 
-void VBinaryMicrokernelTester::Test(
+void VBinaryMicrokernelTester::TestQu8Mul(
     xnn_qu8_vmul_minmax_ukernel_fn vmul_minmax,
-    xnn_init_qu8_mul_minmax_params_fn init_params) const {
+    xnn_init_binary_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto u8rng = [&rng]() {
     return std::uniform_int_distribution<uint32_t>(
@@ -313,7 +314,7 @@ void VBinaryMicrokernelTester::Test(
     // Prepare parameters.
     const float product_scale = a_scale() * b_scale();
     const float product_output_scale = product_scale / y_scale();
-    xnn_qu8_mul_minmax_params params;
+    union xnn_binary_uparams params;
     struct xnn_quantization_params a_quantization = {a_zero_point(), a_scale()};
     struct xnn_quantization_params b_quantization = {b_zero_point(), b_scale()};
     struct xnn_quantization_params y_quantization = {y_zero_point(), y_scale()};
@@ -347,9 +348,9 @@ void VBinaryMicrokernelTester::Test(
   }
 }
 
-void VBinaryMicrokernelTester::Test(
+void VBinaryMicrokernelTester::TestQs8Add(
     xnn_qs8_vadd_minmax_ukernel_fn vadd_minmax,
-    xnn_init_qs8_add_minmax_params_fn init_params) const {
+    xnn_init_binary_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto i8rng = [&rng]() {
     return std::uniform_int_distribution<int32_t>(
@@ -379,7 +380,7 @@ void VBinaryMicrokernelTester::Test(
     const size_t stride_b = broadcast_b() ? 0 : 1;
 
     // Prepare parameters.
-    xnn_qs8_add_minmax_params params;
+    union xnn_binary_uparams params;
     struct xnn_quantization_params a_quantization = {a_zero_point() - 0x80,
                                                      a_scale()};
     struct xnn_quantization_params b_quantization = {b_zero_point() - 0x80,
@@ -400,7 +401,8 @@ void VBinaryMicrokernelTester::Test(
               (b_scale() / y_scale());
       y_fp[i] = std::min<float>(y_fp[i], static_cast<float>(INT8_MAX));
       y_fp[i] = std::max<float>(y_fp[i], static_cast<float>(INT8_MIN));
-      y_ref[i] = xnn_qs8_quantize_add(a_data[i], b_data[i * stride_b], params);
+      y_ref[i] = xnn_qs8_quantize_add(a_data[i], b_data[i * stride_b],
+                                      params.qs8_addsub);
     }
 
     // Call optimized micro-kernel.
@@ -416,9 +418,9 @@ void VBinaryMicrokernelTester::Test(
   }
 }
 
-void VBinaryMicrokernelTester::Test(
+void VBinaryMicrokernelTester::TestQs8Mul(
     xnn_qs8_vmul_minmax_ukernel_fn vmul_minmax,
-    xnn_init_qs8_mul_minmax_params_fn init_params) const {
+    xnn_init_binary_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto i8rng = [&rng]() {
     return std::uniform_int_distribution<int32_t>(
@@ -448,7 +450,7 @@ void VBinaryMicrokernelTester::Test(
     const size_t stride_b = broadcast_b() ? 0 : 1;
 
     // Prepare parameters.
-    xnn_qs8_mul_minmax_params params;
+    union xnn_binary_uparams params;
     struct xnn_quantization_params a_quantization = {a_zero_point() - 0x80,
                                                      a_scale()};
     struct xnn_quantization_params b_quantization = {b_zero_point() - 0x80,
@@ -488,9 +490,9 @@ void VBinaryMicrokernelTester::Test(
   }
 }
 
-void VBinaryMicrokernelTester::Test(
+void VBinaryMicrokernelTester::TestQs8Prelu(
     xnn_qs8_vprelu_ukernel_fn vprelu, OpType op_type,
-    xnn_init_qs8_vprelu_params_fn init_params) const {
+    xnn_init_binary_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto i8rng = [&rng]() {
     return std::uniform_int_distribution<int32_t>(
@@ -520,7 +522,7 @@ void VBinaryMicrokernelTester::Test(
     const size_t stride_b = broadcast_b() ? 0 : 1;
 
     // Prepare parameters.
-    xnn_qs8_vprelu_scalar_params params;
+    union xnn_binary_uparams params;
     struct xnn_quantization_params a_quantization = {a_zero_point() - 0x80,
                                                      a_scale()};
     struct xnn_quantization_params b_quantization = {b_zero_point() - 0x80,
@@ -572,11 +574,9 @@ void VBinaryMicrokernelTester::Test(
   }
 }
 
-
-
-void VBinaryMicrokernelTester::Test(
+void VBinaryMicrokernelTester::TestQu8Prelu(
     xnn_qu8_vprelu_ukernel_fn vprelu, OpType op_type,
-    xnn_init_qu8_vprelu_params_fn init_params) const {
+    xnn_init_binary_params_fn init_params) const {
   xnnpack::ReplicableRandomDevice rng;
   auto u8rng = [&rng]() {
     return std::uniform_int_distribution<uint32_t>(
@@ -605,7 +605,7 @@ void VBinaryMicrokernelTester::Test(
     const size_t stride_b = broadcast_b() ? 0 : 1;
 
     // Prepare parameters.
-    xnn_qs8_vprelu_scalar_params params;
+    union xnn_binary_uparams params;
     struct xnn_quantization_params a_quantization = {a_zero_point(), a_scale()};
     struct xnn_quantization_params b_quantization = {b_zero_point(), b_scale()};
     struct xnn_quantization_params y_quantization = {y_zero_point(), y_scale()};
@@ -652,5 +652,3 @@ void VBinaryMicrokernelTester::Test(
     }
   }
 }
-
-

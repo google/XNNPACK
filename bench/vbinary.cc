@@ -93,48 +93,52 @@ xnn_quantization_params quantization = {0, 1.0f};
 
 template <>
 struct ParamsWrapper<xnn_qs8_add_minmax_params> {
-  xnn_qs8_add_minmax_params params = make_params<xnn_qs8_add_minmax_params>(
-      xnn_init_qs8_add_minmax_scalar_params, &quantization, &quantization,
-      &quantization);
+  xnn_qs8_add_minmax_params params =
+      make_params<xnn_binary_uparams>(xnn_init_qs8_add_minmax_scalar_params,
+                                      &quantization, &quantization,
+                                      &quantization)
+          .qs8_addsub;
 };
 
 template <>
 struct ParamsWrapper<xnn_qu8_add_minmax_params> {
-  xnn_qu8_add_minmax_params params = make_params<xnn_qu8_add_minmax_params>(
-      xnn_init_qu8_add_minmax_scalar_params, &quantization, &quantization,
-      &quantization);
+  xnn_qu8_add_minmax_params params =
+      make_params<xnn_binary_uparams>(xnn_init_qu8_add_minmax_scalar_params,
+                                      &quantization, &quantization,
+                                      &quantization)
+          .qu8_addsub;
 };
 
 template <>
 struct ParamsWrapper<xnn_qs8_mul_minmax_params> {
-  xnn_qs8_mul_minmax_params params = make_params<xnn_qs8_mul_minmax_params>(
-      xnn_init_qs8_mul_minmax_scalar_params, &quantization, &quantization,
-      &quantization);
+  xnn_qs8_mul_minmax_params params =
+      make_params<xnn_binary_uparams>(xnn_init_qs8_mul_minmax_scalar_params,
+                                      &quantization, &quantization,
+                                      &quantization)
+          .qs8_mul;
 };
 
 template <>
 struct ParamsWrapper<xnn_qu8_mul_minmax_params> {
-  xnn_qu8_mul_minmax_params params = make_params<xnn_qu8_mul_minmax_params>(
-      xnn_init_qu8_mul_minmax_scalar_params, &quantization, &quantization,
-      &quantization);
+  xnn_qu8_mul_minmax_params params =
+      make_params<xnn_binary_uparams>(xnn_init_qu8_mul_minmax_scalar_params,
+                                      &quantization, &quantization,
+                                      &quantization)
+          .qu8_mul;
 };
 
 template <>
 struct ParamsWrapper<xnn_qs8_vprelu_scalar_params> {
   xnn_qs8_vprelu_scalar_params params =
-      make_params<xnn_qs8_vprelu_scalar_params>(
-          xnn_init_qs8_vprelu_scalar_params, &quantization, &quantization,
-          &quantization);
+      make_params<xnn_binary_uparams>(xnn_init_qs8_vprelu_scalar_params,
+                                      &quantization, &quantization,
+                                      &quantization)
+          .qs8_vprelu;
 };
 
-// Microkernel function, templated on the `params` type.
-template <typename T, typename UKernelParams>
-using UKernelFn = void (*)(size_t, const T*, const T*, T*,
-                           const UKernelParams* params);
-
-template <typename T, typename UKernelParams>
+template <typename T, typename UKernelParams, typename UKernelFn>
 static void vbinary(benchmark::State& state, uint64_t arch_flags,
-                    UKernelFn<T, UKernelParams> ukernel) {
+                    UKernelFn ukernel) {
   if (!benchmark::utils::CheckArchFlags(state, arch_flags)) {
     return;
   }
@@ -172,11 +176,12 @@ static void vbinary(benchmark::State& state, uint64_t arch_flags,
                          benchmark::Counter::kIsRate);
 }
 
-#define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype,  \
-                    params_type, init_params)                                \
-  BENCHMARK_CAPTURE(vbinary, ukernel, arch_flags, ukernel)                   \
-      ->Apply(                                                               \
-          benchmark::utils::BinaryElementwiseParameters<datatype, datatype>) \
+#define XNN_UKERNEL(arch_flags, ukernel, batch_tile, vector_tile, datatype,    \
+                    params_type, init_params)                                  \
+  XNN_BENCHMARK_CAPTURE(vbinary, ukernel, (datatype, params_type), arch_flags, \
+                        ukernel)                                               \
+      ->Apply(                                                                 \
+          benchmark::utils::BinaryElementwiseParameters<datatype, datatype>)   \
       ->UseRealTime();
 #include "src/bf16-vbinary/bf16-vadd.inc"
 #include "src/bf16-vbinary/bf16-vaddc.inc"

@@ -46,14 +46,17 @@ void xnn_qb4_packw_gemm_goi_ukernel_x${NR}c${KR}__aarch64_neondot(
   size_t sr,
   size_t bl,
   size_t n_stride,
-  const uint8_t* weights,
-  const int32_t* bias,
+  const void* weights_ptr,
+  const void* bias_ptr,
   const void* scale,
-  int8_t* packed_weights,
+  void* packed_weights_ptr,
   size_t extra_bytes_bl,
   size_t extra_bytes_n,
   const void* params) XNN_OOB_READS
 {
+  const uint8_t* weights = (const uint8_t*) weights_ptr;
+  const int32_t* bias = (const int32_t*) bias_ptr;
+  int8_t* packed_weights = (int8_t*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);

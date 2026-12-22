@@ -30,12 +30,13 @@ namespace {
 #if XNN_ENABLE_ARM_SME2 && XNN_ARCH_ARM64
   #if XNN_ENABLE_KLEIDIAI
   static void pf16_gemm_minmax_ukernel_1x32c2__neonsme2(benchmark::State& state) {
-    GEMMBenchmark(state,
-      xnn_pf16_gemm_minmax_ukernel_1x32c2__neonsme2,
-      xnn_init_f16_minmax_scalar_params,
-      xnn_pack_kai_f16_weights_and_biases,
-      xnn_packed_stride_kai_f16_weights_and_biases,
-      /*mr=*/[]() -> size_t {
+    GEMMBenchmark_PF16(
+        state,
+        xnn_pf16_gemm_minmax_ukernel_1x32c2__neonsme2,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_kai_f16_weights_and_biases,
+        xnn_packed_stride_kai_f16_weights_and_biases,
+        /*mr=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -54,7 +55,7 @@ namespace {
         }
       }
   , /*kr=*/2, /*sr=*/1,
-      /*mr_packed=*/[]() -> size_t {
+        /*mr_packed=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -64,18 +65,19 @@ namespace {
         }
       }
   ,
-      /*arch_flags=*/xnn_arch_arm_sme2);
+        /*arch_flags=*/xnn_arch_arm_sme2);
   }
 
   BENCHMARK_GEMM(pf16_gemm_minmax_ukernel_1x32c2__neonsme2)
 
   static void pf16_gemm_minmax_ukernel_32x32c2__neonsme2(benchmark::State& state) {
-    GEMMBenchmark(state,
-      xnn_pf16_gemm_minmax_ukernel_32x32c2__neonsme2,
-      xnn_init_f16_minmax_scalar_params,
-      xnn_pack_kai_f16_weights_and_biases,
-      xnn_packed_stride_kai_f16_weights_and_biases,
-      /*mr=*/[]() -> size_t {
+    GEMMBenchmark_PF16(
+        state,
+        xnn_pf16_gemm_minmax_ukernel_32x32c2__neonsme2,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_kai_f16_weights_and_biases,
+        xnn_packed_stride_kai_f16_weights_and_biases,
+        /*mr=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -94,7 +96,7 @@ namespace {
         }
       }
   , /*kr=*/2, /*sr=*/1,
-      /*mr_packed=*/[]() -> size_t {
+        /*mr_packed=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -104,7 +106,7 @@ namespace {
         }
       }
   ,
-      /*arch_flags=*/xnn_arch_arm_sme2);
+        /*arch_flags=*/xnn_arch_arm_sme2);
   }
 
   BENCHMARK_GEMM(pf16_gemm_minmax_ukernel_32x32c2__neonsme2)
@@ -115,12 +117,13 @@ namespace {
 #if XNN_ENABLE_ARM_SME && XNN_ARCH_ARM64
   #if XNN_ENABLE_KLEIDIAI
   static void pf16_gemm_minmax_ukernel_1x32c2__neonsme(benchmark::State& state) {
-    GEMMBenchmark(state,
-      xnn_pf16_gemm_minmax_ukernel_1x32c2__neonsme,
-      xnn_init_f16_minmax_scalar_params,
-      xnn_pack_kai_f16_weights_and_biases,
-      xnn_packed_stride_kai_f16_weights_and_biases,
-      /*mr=*/[]() -> size_t {
+    GEMMBenchmark_PF16(
+        state,
+        xnn_pf16_gemm_minmax_ukernel_1x32c2__neonsme,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_kai_f16_weights_and_biases,
+        xnn_packed_stride_kai_f16_weights_and_biases,
+        /*mr=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
@@ -139,7 +142,7 @@ namespace {
         }
       }
   , /*kr=*/2, /*sr=*/1,
-      /*mr_packed=*/[]() -> size_t {
+        /*mr_packed=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
@@ -149,18 +152,19 @@ namespace {
         }
       }
   ,
-      /*arch_flags=*/xnn_arch_arm_sme);
+        /*arch_flags=*/xnn_arch_arm_sme);
   }
 
   BENCHMARK_GEMM(pf16_gemm_minmax_ukernel_1x32c2__neonsme)
 
   static void pf16_gemm_minmax_ukernel_32x32c2__neonsme(benchmark::State& state) {
-    GEMMBenchmark(state,
-      xnn_pf16_gemm_minmax_ukernel_32x32c2__neonsme,
-      xnn_init_f16_minmax_scalar_params,
-      xnn_pack_kai_f16_weights_and_biases,
-      xnn_packed_stride_kai_f16_weights_and_biases,
-      /*mr=*/[]() -> size_t {
+    GEMMBenchmark_PF16(
+        state,
+        xnn_pf16_gemm_minmax_ukernel_32x32c2__neonsme,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_kai_f16_weights_and_biases,
+        xnn_packed_stride_kai_f16_weights_and_biases,
+        /*mr=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
@@ -179,7 +183,7 @@ namespace {
         }
       }
   , /*kr=*/2, /*sr=*/1,
-      /*mr_packed=*/[]() -> size_t {
+        /*mr_packed=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
@@ -189,7 +193,7 @@ namespace {
         }
       }
   ,
-      /*arch_flags=*/xnn_arch_arm_sme);
+        /*arch_flags=*/xnn_arch_arm_sme);
   }
 
   BENCHMARK_GEMM(pf16_gemm_minmax_ukernel_32x32c2__neonsme)
@@ -200,15 +204,16 @@ namespace {
 #if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
   #if XNN_ENABLE_KLEIDIAI
   static void pf16_gemm_minmax_ukernel_1x32c2__sme2(benchmark::State& state) {
-    GEMMBenchmark(state,
-      xnn_pf16_gemm_minmax_ukernel_1x32c2__sme2,
-      xnn_init_f16_minmax_scalar_params,
-      xnn_pack_kai_f16_weights_and_biases,
-      xnn_packed_stride_kai_f16_weights_and_biases,
-      xnn_x16_pack_lh_ukernel__sme2,
-      xnn_x16_pack_lh_size__sme2,
-      xnn_x16_pack_lh_offset__sme2,
-      /*mr=*/[]() -> size_t {
+    GEMMBenchmark_PF16(
+        state,
+        xnn_pf16_gemm_minmax_ukernel_1x32c2__sme2,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_kai_f16_weights_and_biases,
+        xnn_packed_stride_kai_f16_weights_and_biases,
+        xnn_x16_pack_lh_ukernel__sme2,
+        xnn_x16_pack_lh_size__sme2,
+        xnn_x16_pack_lh_offset__sme2,
+        /*mr=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -227,7 +232,7 @@ namespace {
         }
       }
   , /*kr=*/2, /*sr=*/1,
-      /*mr_packed=*/[]() -> size_t {
+        /*mr_packed=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -237,21 +242,22 @@ namespace {
         }
       }
   ,
-      /*arch_flags=*/xnn_arch_arm_sme2);
+        /*arch_flags=*/xnn_arch_arm_sme2);
   }
 
   BENCHMARK_GEMM(pf16_gemm_minmax_ukernel_1x32c2__sme2)
 
   static void pf16_gemm_minmax_ukernel_32x32c2__sme2(benchmark::State& state) {
-    GEMMBenchmark(state,
-      xnn_pf16_gemm_minmax_ukernel_32x32c2__sme2,
-      xnn_init_f16_minmax_scalar_params,
-      xnn_pack_kai_f16_weights_and_biases,
-      xnn_packed_stride_kai_f16_weights_and_biases,
-      xnn_x16_pack_lh_ukernel__sme2,
-      xnn_x16_pack_lh_size__sme2,
-      xnn_x16_pack_lh_offset__sme2,
-      /*mr=*/[]() -> size_t {
+    GEMMBenchmark_PF16(
+        state,
+        xnn_pf16_gemm_minmax_ukernel_32x32c2__sme2,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_kai_f16_weights_and_biases,
+        xnn_packed_stride_kai_f16_weights_and_biases,
+        xnn_x16_pack_lh_ukernel__sme2,
+        xnn_x16_pack_lh_size__sme2,
+        xnn_x16_pack_lh_offset__sme2,
+        /*mr=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -270,7 +276,7 @@ namespace {
         }
       }
   , /*kr=*/2, /*sr=*/1,
-      /*mr_packed=*/[]() -> size_t {
+        /*mr_packed=*/[]() -> size_t {
         const struct xnn_hardware_config* hardware_config =
               xnn_init_hardware_config();
         if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme2) == xnn_arch_arm_sme2) {
@@ -280,7 +286,7 @@ namespace {
         }
       }
   ,
-      /*arch_flags=*/xnn_arch_arm_sme2);
+        /*arch_flags=*/xnn_arch_arm_sme2);
   }
 
   BENCHMARK_GEMM(pf16_gemm_minmax_ukernel_32x32c2__sme2)

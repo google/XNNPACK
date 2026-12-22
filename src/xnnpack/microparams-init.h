@@ -220,20 +220,20 @@ DECLARE_INIT_UNARY_MICROPARAMS_FUNCTION(xnn_init_qu8_cvt_scalar_params);
 DECLARE_INIT_UNARY_MICROPARAMS_FUNCTION(xnn_init_qu8_f32_cvt_scalar_params);
 
 XNN_INTERNAL size_t xnn_init_qs8_add_minmax_scalar_params(
-    struct xnn_qs8_add_minmax_params* uparams,
+    union xnn_binary_uparams* uparams,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization);
 
 XNN_INTERNAL size_t xnn_init_qu8_add_minmax_scalar_params(
-    struct xnn_qu8_add_minmax_params* uparams,
+    union xnn_binary_uparams* uparams,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization);
 
 #define DECLARE_INIT_QS8_MUL_MINMAX_PARAMS_FUNCTION(fn_name) \
   XNN_INTERNAL size_t fn_name(                               \
-      union xnn_qs8_mul_minmax_params* uparams,              \
+      union xnn_binary_uparams* uparams,                     \
       const struct xnn_quantization_params* a_quantization,  \
       const struct xnn_quantization_params* b_quantization,  \
       const struct xnn_quantization_params* output_quantization);
@@ -247,7 +247,7 @@ DECLARE_INIT_QS8_MUL_MINMAX_PARAMS_FUNCTION(
 
 #define DECLARE_INIT_QU8_MUL_MINMAX_PARAMS_FUNCTION(fn_name) \
   XNN_INTERNAL size_t fn_name(                               \
-      union xnn_qu8_mul_minmax_params* uparams,              \
+      union xnn_binary_uparams* uparams,                     \
       const struct xnn_quantization_params* a_quantization,  \
       const struct xnn_quantization_params* b_quantization,  \
       const struct xnn_quantization_params* output_quantization);
@@ -261,7 +261,7 @@ DECLARE_INIT_QU8_MUL_MINMAX_PARAMS_FUNCTION(
 
 #define DECLARE_INIT_QS8_VPRELU_PARAMS_FUNCTION(fn_name)    \
   XNN_INTERNAL size_t fn_name(                              \
-      union xnn_qs8_vprelu_scalar_params* uparams,          \
+      union xnn_binary_uparams* uparams,                    \
       const struct xnn_quantization_params* a_quantization, \
       const struct xnn_quantization_params* b_quantization, \
       const struct xnn_quantization_params* output_quantization);
@@ -270,7 +270,7 @@ DECLARE_INIT_QS8_VPRELU_PARAMS_FUNCTION(xnn_init_qs8_vprelu_scalar_params)
 
 #define DECLARE_INIT_QU8_VPRELU_PARAMS_FUNCTION(fn_name)    \
   XNN_INTERNAL size_t fn_name(                              \
-      union xnn_qs8_vprelu_scalar_params* uparams,          \
+      union xnn_binary_uparams* uparams,                    \
       const struct xnn_quantization_params* a_quantization, \
       const struct xnn_quantization_params* b_quantization, \
       const struct xnn_quantization_params* output_quantization);

@@ -19,13 +19,18 @@
 void xnn_f32_dwconv2d_chw_ukernel_3x3s2p1__rvv_8x1v(
     size_t input_height,
     size_t input_width,
-    const float* input,
-    const float* weights,
-    const float* zero,
-    float* output,
+    const void* input_ptr,
+    const void* weights_ptr,
+    const void* zero_ptr,
+    void* output_ptr,
     uint32_t padding_top,
-    const struct xnn_f32_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const float* input = (const float*) input_ptr;
+  const float* weights = (const float*) weights_ptr;
+  const float* zero = (const float*) zero_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(input_height != 0);
   assert(input_width != 0);
   assert(input_width % sizeof(float) == 0);

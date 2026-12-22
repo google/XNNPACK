@@ -929,15 +929,13 @@ static void x16_gio_packw(benchmark::State& state,
 
 static void x8_packw__reference(size_t batch, size_t dim_n, size_t dim_k,
                                 size_t nr, size_t kr, size_t sr,
-                                size_t n_stride, const int8_t* weights,
-                                const uint32_t* bias, const void* scale,
-                                int8_t* packed_weights, size_t extra_bytes,
+                                size_t n_stride, const void* weights,
+                                const void* bias, const void* scale,
+                                void* packed_weights, size_t extra_bytes,
                                 const void* params) {
-  xnn_pack_f32_qs8w_gemm_goi_w(
-      batch, dim_n, dim_k, nr, kr, sr, n_stride,
-      reinterpret_cast<const int8_t*>(weights),
-      reinterpret_cast<const float*>(bias), static_cast<const float*>(scale),
-      static_cast<void*>(packed_weights), extra_bytes, params);
+  xnn_pack_f32_qs8w_gemm_goi_w(batch, dim_n, dim_k, nr, kr, sr, n_stride,
+                               weights, bias, scale, packed_weights,
+                               extra_bytes, params);
 }
 
 static void x8_packw_x2__reference(benchmark::State& state) {
@@ -969,15 +967,13 @@ BENCHMARK_BGEMM(x8_packw_x32__reference)
 
 static void x8_packw_gio__reference(size_t batch, size_t dim_n, size_t dim_k,
                                     size_t nr, size_t kr, size_t sr,
-                                    size_t k_stride, const int8_t* weights,
-                                    const uint32_t* bias, const void* scale,
-                                    int8_t* packed_weights, size_t extra_bytes,
+                                    size_t k_stride, const void* weights,
+                                    const void* bias, const void* scale,
+                                    void* packed_weights, size_t extra_bytes,
                                     const void* params) {
-  xnn_pack_f32_qs8w_gemm_gio_w(
-      batch, dim_n, dim_k, nr, kr, sr, k_stride,
-      reinterpret_cast<const int8_t*>(weights),
-      reinterpret_cast<const float*>(bias), static_cast<const float*>(scale),
-      static_cast<void*>(packed_weights), extra_bytes, params);
+  xnn_pack_f32_qs8w_gemm_gio_w(batch, dim_n, dim_k, nr, kr, sr, k_stride,
+                               weights, bias, scale, packed_weights,
+                               extra_bytes, params);
 }
 
 static void x8_packw_gio_x2__reference(benchmark::State& state) {
@@ -1015,16 +1011,12 @@ BENCHMARK_BGEMM(x8_packw_gio_x8c8__reference)
 
 static void qs8_packw__reference(size_t batch, size_t dim_n, size_t dim_k,
                                  size_t nr, size_t kr, size_t sr,
-                                 size_t n_stride, const int8_t* weights,
-                                 const int32_t* bias, const void* scale,
-                                 int8_t* packed_weights, size_t extra_bytes,
+                                 size_t n_stride, const void* weights,
+                                 const void* bias, const void* scale,
+                                 void* packed_weights, size_t extra_bytes,
                                  const void* params) {
-  xnn_pack_qs8_gemm_goi_w(
-      batch, dim_n, dim_k, nr, kr, sr, n_stride,
-      reinterpret_cast<const int8_t*>(weights),
-      reinterpret_cast<const int32_t*>(bias), static_cast<const float*>(scale),
-      static_cast<void*>(packed_weights), extra_bytes,
-      reinterpret_cast<const struct xnn_qs8_packing_params*>(params));
+  xnn_pack_qs8_gemm_goi_w(batch, dim_n, dim_k, nr, kr, sr, n_stride, weights,
+                          bias, scale, packed_weights, extra_bytes, params);
 }
 
 static void qs8_packw_x2c4__reference(benchmark::State& state) {
@@ -1063,14 +1055,12 @@ BENCHMARK_BGEMM(qs8_packw_x16c8__reference)
 
 static void qu8_packw__reference(size_t batch, size_t dim_n, size_t dim_k,
                                  size_t nr, size_t kr, size_t sr,
-                                 size_t n_stride, const uint8_t* weights,
-                                 const int32_t* bias, const void* scale,
+                                 size_t n_stride, const void* weights,
+                                 const void* bias, const void* scale,
                                  void* packed_weights, size_t extra_bytes,
                                  const void* params) {
-  xnn_pack_qu8_gemm_goi_w(
-      batch, dim_n, dim_k, nr, kr, sr, n_stride, weights, bias, scale,
-      packed_weights, extra_bytes,
-      static_cast<const struct xnn_qu8_packing_params*>(params));
+  xnn_pack_qu8_gemm_goi_w(batch, dim_n, dim_k, nr, kr, sr, n_stride, weights,
+                          bias, scale, packed_weights, extra_bytes, params);
 }
 
 static void qu8_packw_x8__reference(benchmark::State& state) {
@@ -1107,16 +1097,12 @@ BENCHMARK_BGEMM(qu8_packw_x4c2s4__reference)
 
 static void qs8_packw_gio__reference(size_t batch, size_t dim_n, size_t dim_k,
                                      size_t nr, size_t kr, size_t sr,
-                                     size_t k_stride, const int8_t* weights,
-                                     const int32_t* bias, const void* scale,
-                                     int8_t* packed_weights, size_t extra_bytes,
+                                     size_t k_stride, const void* weights,
+                                     const void* bias, const void* scale,
+                                     void* packed_weights, size_t extra_bytes,
                                      const void* params) {
-  xnn_pack_qs8_gemm_gio_w(
-      batch, dim_n, dim_k, nr, kr, sr, k_stride,
-      reinterpret_cast<const int8_t*>(weights),
-      reinterpret_cast<const int32_t*>(bias), static_cast<const float*>(scale),
-      static_cast<void*>(packed_weights), extra_bytes,
-      reinterpret_cast<const struct xnn_qs8_packing_params*>(params));
+  xnn_pack_qs8_gemm_gio_w(batch, dim_n, dim_k, nr, kr, sr, k_stride, weights,
+                          bias, scale, packed_weights, extra_bytes, params);
 }
 
 static void qs8_packw_gio_x8c8__reference(benchmark::State& state) {
@@ -1131,17 +1117,15 @@ static void qs8_packw_gio_x16c8__reference(benchmark::State& state) {
 BENCHMARK_BGEMM(qs8_packw_gio_x8c8__reference)
 BENCHMARK_BGEMM(qs8_packw_gio_x16c8__reference)
 
-static void qs8_qc4w_packw__reference(
-    size_t batch, size_t dim_n, size_t dim_k, size_t nr, size_t kr, size_t sr,
-    size_t n_stride, const uint8_t* weights, const int32_t* bias,
-    const float* scale, void* packed_weights, size_t extra_bytes,
-    const xnn_qs8_qc4w_packing_params* params) {
-  xnn_pack_qs8_qc4w_gemm_goi_w(
-      batch, dim_n, dim_k, nr, kr, sr, n_stride,
-      reinterpret_cast<const uint8_t*>(weights),
-      reinterpret_cast<const int32_t*>(bias), static_cast<const float*>(scale),
-      static_cast<void*>(packed_weights), extra_bytes,
-      reinterpret_cast<const struct xnn_qs8_qc4w_packing_params*>(params));
+static void qs8_qc4w_packw__reference(size_t batch, size_t dim_n, size_t dim_k,
+                                      size_t nr, size_t kr, size_t sr,
+                                      size_t n_stride, const void* weights,
+                                      const void* bias, const void* scale,
+                                      void* packed_weights, size_t extra_bytes,
+                                      const void* params) {
+  xnn_pack_qs8_qc4w_gemm_goi_w(batch, dim_n, dim_k, nr, kr, sr, n_stride,
+                               weights, bias, scale, packed_weights,
+                               extra_bytes, params);
 }
 
 static void qs8_qc4w_packw_x8c8__reference(benchmark::State& state) {
@@ -1218,9 +1202,9 @@ BENCHMARK_BGEMM(qs8_qc2w_packw_x128c4__reference)
 
 static void x16_packw__reference(size_t batch, size_t dim_n, size_t dim_k,
                                  size_t nr, size_t kr, size_t sr,
-                                 size_t n_stride, const uint16_t* weights,
-                                 const uint16_t* bias, const void* scale,
-                                 uint16_t* packed_weights, size_t extra_bytes,
+                                 size_t n_stride, const void* weights,
+                                 const void* bias, const void* scale,
+                                 void* packed_weights, size_t extra_bytes,
                                  const void* params) {
   xnn_pack_f16_gemm_goi_w(batch, dim_n, dim_k, nr, kr, sr, n_stride, weights,
                           bias, scale, packed_weights, extra_bytes, params);
@@ -1235,15 +1219,12 @@ BENCHMARK_BGEMM(x16_packw_x8__reference)
 
 static void x32_packw__reference(size_t batch, size_t dim_n, size_t dim_k,
                                  size_t nr, size_t kr, size_t sr,
-                                 size_t n_stride, const uint32_t* weights,
-                                 const uint32_t* bias, const void* scale,
-                                 uint32_t* packed_weights, size_t extra_bytes,
+                                 size_t n_stride, const void* weights,
+                                 const void* bias, const void* scale,
+                                 void* packed_weights, size_t extra_bytes,
                                  const void* params) {
-  xnn_pack_f32_gemm_goi_w(batch, dim_n, dim_k, nr, kr, sr, n_stride,
-                          reinterpret_cast<const float*>(weights),
-                          reinterpret_cast<const float*>(bias), scale,
-                          reinterpret_cast<float*>(packed_weights), extra_bytes,
-                          params);
+  xnn_pack_f32_gemm_goi_w(batch, dim_n, dim_k, nr, kr, sr, n_stride, weights,
+                          bias, scale, packed_weights, extra_bytes, params);
 }
 
 static void x32_packw_x2c4__reference(benchmark::State& state) {
@@ -1285,15 +1266,12 @@ BENCHMARK_BGEMM(x32_packw_x64__reference)
 
 static void x32_packw_gio__reference(size_t batch, size_t dim_n, size_t dim_k,
                                      size_t nr, size_t kr, size_t sr,
-                                     size_t k_stride, const uint32_t* weights,
-                                     const uint32_t* bias, const void* scale,
-                                     uint32_t* packed_weights,
-                                     size_t extra_bytes, const void* params) {
-  xnn_pack_f32_gemm_gio_w(batch, dim_n, dim_k, nr, kr, sr, k_stride,
-                          reinterpret_cast<const float*>(weights),
-                          reinterpret_cast<const float*>(bias), scale,
-                          reinterpret_cast<float*>(packed_weights), extra_bytes,
-                          params);
+                                     size_t k_stride, const void* weights,
+                                     const void* bias, const void* scale,
+                                     void* packed_weights, size_t extra_bytes,
+                                     const void* params) {
+  xnn_pack_f32_gemm_gio_w(batch, dim_n, dim_k, nr, kr, sr, k_stride, weights,
+                          bias, scale, packed_weights, extra_bytes, params);
 }
 
 static void x32_packw_x8_gio__reference(benchmark::State& state) {
@@ -1320,27 +1298,23 @@ BENCHMARK_BGEMM(x32_packw_x64_gio__reference)
 
 static void qb4_packw_goi__reference(size_t batch, size_t dim_n, size_t dim_k,
                                      size_t nr, size_t kr, size_t sr, size_t bl,
-                                     size_t n_stride, const uint32_t* weights,
-                                     const uint32_t* bias, const void* scale,
-                                     uint32_t* packed_weights,
+                                     size_t n_stride, const void* weights,
+                                     const void* bias, const void* scale,
+                                     void* packed_weights,
                                      size_t extra_bytes_bl,
                                      size_t extra_bytes_n, const void* params) {
-  xnn_pack_qs8_qb4w_gemm_goi_w(
-      batch, dim_n, dim_k, nr, kr, sr, bl, n_stride,
-      reinterpret_cast<const uint8_t*>(weights),
-      reinterpret_cast<const float*>(bias),
-      reinterpret_cast<const xnn_bfloat16*>(scale), packed_weights,
-      extra_bytes_bl, extra_bytes_n,
-      reinterpret_cast<const struct xnn_qs8_qc4w_packing_params*>(params));
+  xnn_pack_qs8_qb4w_gemm_goi_w(batch, dim_n, dim_k, nr, kr, sr, bl, n_stride,
+                               weights, bias, scale, packed_weights,
+                               extra_bytes_bl, extra_bytes_n, params);
 }
 
 static void qb4_packw_x16c4_goi__reference(benchmark::State& state) {
-  qb4_packw(state, (xnn_qb4_packw_gemm_goi_ukernel_fn)qb4_packw_goi__reference,
+  qb4_packw(state, qb4_packw_goi__reference,
             /*nr=*/16, /*kr=*/4, /*sr=*/1, /*bl=*/32, true);
 }
 
 static void qb4_packw_x16c8_goi__reference(benchmark::State& state) {
-  qb4_packw(state, (xnn_qb4_packw_gemm_goi_ukernel_fn)qb4_packw_goi__reference,
+  qb4_packw(state, qb4_packw_goi__reference,
             /*nr=*/16, /*kr=*/8, /*sr=*/1, /*bl=*/32, true);
 }
 

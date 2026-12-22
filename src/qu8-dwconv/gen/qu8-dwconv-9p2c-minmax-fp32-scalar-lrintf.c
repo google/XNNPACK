@@ -22,16 +22,20 @@
 void xnn_qu8_dwconv_minmax_fp32_ukernel_9p2c__scalar_lrintf(
     size_t channels,
     size_t output_width,
-    const uint8_t** input,
+    const void** input_ptr,
     const void* weights,
-    uint8_t* output,
+    void* output_ptr,
     intptr_t input_stride,
     size_t output_increment,
     size_t input_offset,
     size_t input_pixel_stride,
-    const uint8_t* zero,
-    const union xnn_qu8_conv_minmax_params* restrict params)
+    const void* zero_ptr,
+    const void* restrict params_ptr)
 {
+  const uint8_t** input = (const uint8_t**) input_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
+  const uint8_t* zero = (const uint8_t*) zero_ptr;
+  const union xnn_qu8_conv_minmax_params* params = (const union xnn_qu8_conv_minmax_params*) params_ptr;
   assert(channels != 0);
   assert(output_width != 0);
 

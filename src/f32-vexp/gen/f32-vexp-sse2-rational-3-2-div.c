@@ -44,10 +44,12 @@ static XNN_INLINE xnn_simd_f32_t xnn_scale_exp_f32(
 
 void xnn_f32_vexp_ukernel__sse2_rational_3_2_div_u4(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -137,10 +139,12 @@ void xnn_f32_vexp_ukernel__sse2_rational_3_2_div_u4(
 
 void xnn_f32_vexp_ukernel__sse2_rational_3_2_div_u8(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -277,10 +281,12 @@ void xnn_f32_vexp_ukernel__sse2_rational_3_2_div_u8(
 
 void xnn_f32_vexp_ukernel__sse2_rational_3_2_div_u12(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -431,10 +437,12 @@ void xnn_f32_vexp_ukernel__sse2_rational_3_2_div_u12(
 
 void xnn_f32_vexp_ukernel__sse2_rational_3_2_div_u16(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

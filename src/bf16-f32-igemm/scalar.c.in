@@ -20,15 +20,19 @@ void xnn_bf16_f32_igemm_minmax_ukernel_${MR}x${NR}c2__scalar(
     size_t nc,
     size_t kc,
     size_t ks,
-    const xnn_bfloat16** restrict a,
+    const void** restrict a_ptr,
     const void* restrict w,
-    float* restrict c,
+    void* restrict c_ptr,
     size_t cm_stride,
     size_t cn_stride,
     size_t a_offset,
-    const xnn_bfloat16* zero,
-    const struct xnn_f32_minmax_params* restrict params)
+    const void* zero_ptr,
+    const void* restrict params_ptr)
 {
+  const xnn_bfloat16** a = (const xnn_bfloat16**) a_ptr;
+  float* c = (float*) c_ptr;
+  const xnn_bfloat16* zero = (const xnn_bfloat16*) zero_ptr;
+  const struct xnn_f32_minmax_params* params = (const struct xnn_f32_minmax_params*) params_ptr;
   assert(mr != 0);
   assert(mr <= ${MR});
   assert(nc != 0);

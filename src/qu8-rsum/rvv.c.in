@@ -12,10 +12,12 @@ $assert LMUL in [1, 2]
 
 void xnn_qu8_rsum_ukernel__rvv_u${LMUL}v(
     size_t batch,
-    const uint8_t* restrict input,
-    uint32_t* restrict output,
-    const struct xnn_qs8_rsum_params* restrict params)
+    const void* restrict input_ptr,
+    void* restrict output_ptr,
+    const void* restrict params)
 {
+  const uint8_t* input = (const uint8_t*) input_ptr;
+  uint32_t* output = (uint32_t*) output_ptr;
   assert(batch != 0);
   assert(input != NULL);
   assert(output != NULL);

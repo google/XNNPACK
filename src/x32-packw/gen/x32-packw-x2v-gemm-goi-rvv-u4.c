@@ -25,13 +25,16 @@ void xnn_x32_packw_gemm_goi_ukernel_x2v__rvv_u4(
   size_t kr,
   size_t sr,
   size_t n_stride,
-  const uint32_t* weights,
-  const uint32_t* bias,
+  const void* weights_ptr,
+  const void* bias_ptr,
   const void* scale,
-  uint32_t* packed_weights,
+  void* packed_weights_ptr,
   size_t extra_bytes,
   const void* params)
 {
+  const uint32_t* weights = (const uint32_t*) weights_ptr;
+  const uint32_t* bias = (const uint32_t*) bias_ptr;
+  uint32_t* packed_weights = (uint32_t*) packed_weights_ptr;
   assert(g != 0);
   assert(nc != 0);
   assert(kc != 0);

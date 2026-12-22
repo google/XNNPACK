@@ -23,7 +23,7 @@ XNN_INIT_ONCE_GUARD(f32_cmul);
 
 // Macros to log the microkernel names if and when they are registered.
 #define XNN_INIT_CMUL_UKERNEL(ukernel) \
-  (xnn_vbinary_ukernel_fn) ukernel;    \
+  ukernel;    \
   xnn_log_info("Using cmul microkernel '%s'.", #ukernel);
 
 static void init_f16_cmul_config(void) {

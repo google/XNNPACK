@@ -101,7 +101,7 @@ class BaseArchitecture:
     raise NotImplementedError
 
   @abc.abstractmethod
-  def a_registers(self, idx) -> None:
+  def a_registers(self, idx) -> str:
     raise NotImplementedError
 
   @abc.abstractmethod
@@ -215,11 +215,6 @@ class BaseArchitecture:
     raise NotImplementedError
 
   @abc.abstractmethod
-  def cmp_k_and_jump_if_less(self, label):
-    """If k is less than kc, then do another iteration of the inner loop."""
-    raise NotImplementedError
-
-  @abc.abstractmethod
   def epilogue(self):
     """Returns the function epilogue."""
     raise NotImplementedError
@@ -235,17 +230,17 @@ class BaseArchitecture:
     raise NotImplementedError
 
   @abc.abstractmethod
-  def prefix(self) -> None:
+  def prefix(self) -> str:
     """Returns the register name prefix."""
     raise NotImplementedError
 
   @abc.abstractmethod
-  def clamp_min(self, reg: str, prefix: str, other_reg: str):
+  def clamp_min(self, reg: str, prefix: str):
     """Returns an assembly string computing the minimum clamp."""
     raise NotImplementedError
 
   @abc.abstractmethod
-  def clamp_max(self, reg: str, prefix: str, other_reg: str):
+  def clamp_max(self, reg: str, prefix: str):
     """Returns an assembly string computing the maximum clamp."""
     raise NotImplementedError
 

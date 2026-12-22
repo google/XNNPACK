@@ -20,11 +20,14 @@
 
 void xnn_f32_vrcopysignc_ukernel__sse2_u4(
     size_t batch,
-    const float* sign,
-    const float* mag,
-    float* output,
-    const struct xnn_f32_default_params* unused_params)
+    const void* sign_ptr,
+    const void* mag_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const float* sign = (const float*) sign_ptr;
+  const float* mag = (const float*) mag_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(sign != NULL);
@@ -58,11 +61,14 @@ void xnn_f32_vrcopysignc_ukernel__sse2_u4(
 
 void xnn_f32_vrcopysignc_ukernel__sse2_u8(
     size_t batch,
-    const float* sign,
-    const float* mag,
-    float* output,
-    const struct xnn_f32_default_params* unused_params)
+    const void* sign_ptr,
+    const void* mag_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const float* sign = (const float*) sign_ptr;
+  const float* mag = (const float*) mag_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(sign != NULL);
@@ -111,11 +117,14 @@ void xnn_f32_vrcopysignc_ukernel__sse2_u8(
 
 void xnn_f32_vrcopysignc_ukernel__sse2_u12(
     size_t batch,
-    const float* sign,
-    const float* mag,
-    float* output,
-    const struct xnn_f32_default_params* unused_params)
+    const void* sign_ptr,
+    const void* mag_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const float* sign = (const float*) sign_ptr;
+  const float* mag = (const float*) mag_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(sign != NULL);
@@ -168,11 +177,14 @@ void xnn_f32_vrcopysignc_ukernel__sse2_u12(
 
 void xnn_f32_vrcopysignc_ukernel__sse2_u16(
     size_t batch,
-    const float* sign,
-    const float* mag,
-    float* output,
-    const struct xnn_f32_default_params* unused_params)
+    const void* sign_ptr,
+    const void* mag_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const float* sign = (const float*) sign_ptr;
+  const float* mag = (const float*) mag_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(sign != NULL);

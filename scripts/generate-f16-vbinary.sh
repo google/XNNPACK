@@ -19,6 +19,18 @@ tools/xngen src/f16-vbinary/f16-f32acc-vop.c.in  -D OP=ADD -D ARCH=wasmrelaxedsi
 tools/xngen src/f16-vbinary/f16-f32acc-vopc.c.in -D OP=ADD -D ARCH=wasmrelaxedsimd -D BATCH_TILE=8 -o src/f16-vbinary/gen/f16-f32acc-vaddc-wasmrelaxedsimd-u8.c &
 tools/xngen src/f16-vbinary/f16-f32acc-vop.c.in  -D OP=MUL -D ARCH=wasmrelaxedsimd -D BATCH_TILE=8 -o src/f16-vbinary/gen/f16-f32acc-vmul-wasmrelaxedsimd-u8.c &
 tools/xngen src/f16-vbinary/f16-f32acc-vopc.c.in -D OP=MUL -D ARCH=wasmrelaxedsimd -D BATCH_TILE=8 -o src/f16-vbinary/gen/f16-f32acc-vmulc-wasmrelaxedsimd-u8.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vop.c.in  -D OP=ADD -D ARCH=hvx -D BATCH_TILE=32  -o src/f16-vbinary/gen/f16-f32acc-vadd-hvx-u32.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vop.c.in  -D OP=ADD -D ARCH=hvx -D BATCH_TILE=64  -o src/f16-vbinary/gen/f16-f32acc-vadd-hvx-u64.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vop.c.in  -D OP=ADD -D ARCH=hvx -D BATCH_TILE=128 -o src/f16-vbinary/gen/f16-f32acc-vadd-hvx-u128.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vopc.c.in -D OP=ADD -D ARCH=hvx -D BATCH_TILE=32  -o src/f16-vbinary/gen/f16-f32acc-vaddc-hvx-u32.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vopc.c.in -D OP=ADD -D ARCH=hvx -D BATCH_TILE=64  -o src/f16-vbinary/gen/f16-f32acc-vaddc-hvx-u64.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vopc.c.in -D OP=ADD -D ARCH=hvx -D BATCH_TILE=128 -o src/f16-vbinary/gen/f16-f32acc-vaddc-hvx-u128.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vop.c.in  -D OP=MUL -D ARCH=hvx -D BATCH_TILE=32  -o src/f16-vbinary/gen/f16-f32acc-vmul-hvx-u32.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vop.c.in  -D OP=MUL -D ARCH=hvx -D BATCH_TILE=64  -o src/f16-vbinary/gen/f16-f32acc-vmul-hvx-u64.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vop.c.in  -D OP=MUL -D ARCH=hvx -D BATCH_TILE=128 -o src/f16-vbinary/gen/f16-f32acc-vmul-hvx-u128.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vopc.c.in -D OP=MUL -D ARCH=hvx -D BATCH_TILE=32  -o src/f16-vbinary/gen/f16-f32acc-vmulc-hvx-u32.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vopc.c.in -D OP=MUL -D ARCH=hvx -D BATCH_TILE=64  -o src/f16-vbinary/gen/f16-f32acc-vmulc-hvx-u64.c &
+tools/xngen src/f16-vbinary/f16-f32acc-vopc.c.in -D OP=MUL -D ARCH=hvx -D BATCH_TILE=128 -o src/f16-vbinary/gen/f16-f32acc-vmulc-hvx-u128.c &
 
 ################################### ARM NEON ##################################
 tools/xngen src/f16-vbinary/vop-neonfp16arith.c.in -D OP=ADD     -D BATCH_TILE=8  -o src/f16-vbinary/gen/f16-vadd-neonfp16arith-u8.c &

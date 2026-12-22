@@ -27,9 +27,9 @@
 
 void xnn_f16_vrsqrt_ukernel__f16c_rsqrt_u16(
     size_t batch,
-    const xnn_float16* input,
-    xnn_float16* output,
-    const struct xnn_f16_default_params* restrict params) XNN_OOB_READS
+    const void* input,
+    void* output,
+    const void* restrict params) XNN_OOB_READS
 {
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);

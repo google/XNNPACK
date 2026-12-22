@@ -4,6 +4,7 @@
 // LICENSE file in the root directory of this source tree.
 
 #include <stddef.h>
+#include "src/xnnpack/gemm.h"
 #include "src/xnnpack/microparams.h"
 
 #if XNN_ENABLE_KLEIDIAI
@@ -15,10 +16,11 @@
 // microkernel with a name that is compatible with our tooling.
 void xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x4c16s2__aarch64_neondot(
     size_t m, size_t n, size_t k, const void* lhs_packed,
-    const void* rhs_packed, float* dst, size_t dst_stride_row,
+    const void* rhs_packed, void* dst_ptr, size_t dst_stride_row,
     size_t dst_stride_col,
     const void* params) {
 #if XNN_ENABLE_KLEIDIAI
+  float* dst = (float*) dst_ptr;
   const struct xnn_f32_qb4w_minmax_params* minmax_params = params;
   kai_run_matmul_clamp_f32_qai8dxp1x8_qsi4c32p4x8_1x4x32_neon_dotprod(
       m, n, k, minmax_params->scalar.blocksize, lhs_packed, rhs_packed, dst, dst_stride_row, dst_stride_col,

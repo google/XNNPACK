@@ -75,12 +75,17 @@ YNN_INTRINSIC float horizontal_sum(__m256 x) {
     return self.store_c_tile(i, j)
 
 
-generate_dot_kernels(
-    x86_avx2_fma3_fp32_k8(),
-    [
-        (1, 1, 8),
-        (2, 1, 8),
-        (4, 1, 8),
-        (8, 1, 8),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      x86_avx2_fma3_fp32_k8(),
+      [
+          (1, 1, 8),
+          (2, 1, 8),
+          (4, 1, 8),
+          (8, 1, 8),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()
