@@ -140,7 +140,7 @@ static size_t reduce_tile(size_t reduction_elements, size_t granularity) {
                   granularity);
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_reduce_nd(
+static enum xnn_status reshape_reduce_nd(
     xnn_operator_t reduce_op, size_t num_reduction_axes,
     const int64_t* reduction_axes, size_t num_input_dims,
     const size_t* input_shape, size_t* workspace_size,
@@ -453,7 +453,7 @@ static enum xnn_status setup_reduce_nd(
   return xnn_status_success;
 }
 
-XNN_NO_SANITIZE_FUNCTION enum xnn_status xnn_create_reduce_nd_v2(
+enum xnn_status xnn_create_reduce_nd_v2(
     const enum xnn_reduce_operator reduce_operator_type,
     const enum xnn_datatype input_datatype,
     const enum xnn_datatype output_datatype,

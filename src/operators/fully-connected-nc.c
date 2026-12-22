@@ -162,7 +162,7 @@ static bool supports_native_signed_qb4_nxk(
   return false;
 }
 
-static XNN_NO_SANITIZE_FUNCTION void pack_qp8_f32_qb4w_weights_and_biases(
+static void pack_qp8_f32_qb4w_weights_and_biases(
     uint32_t flags, const struct xnn_gemm_config* gemm_config,
     size_t input_channels, size_t output_channels, size_t block_size,
     size_t num_blocks, size_t weights_stride, const void* bias,
@@ -268,7 +268,7 @@ static XNN_NO_SANITIZE_FUNCTION void pack_qp8_f32_qb4w_weights_and_biases(
   }
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_fully_connected_nc(
+static enum xnn_status create_fully_connected_nc(
     size_t input_channels, size_t output_channels, size_t input_stride,
     size_t output_stride, const void* kernel, const void* bias, uint32_t flags,
     size_t block_size, const uint16_t* blockwise_kernel_scale_params,
@@ -996,7 +996,7 @@ static enum xnn_status setup_gemm_ukernels(const struct fc_variant* variant,
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f16(
+static enum xnn_status setup_params_f16(
     const struct fc_variant* variant, struct fc_context* context) {
   const xnn_float16 fp16_output_min =
       xnn_float16_from_float(context->output_min);
@@ -1010,7 +1010,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f16(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f16_qc4w(
+static enum xnn_status setup_params_f16_qc4w(
     const struct fc_variant* variant, struct fc_context* context) {
   const xnn_float16 fp16_output_min =
       xnn_float16_from_float(context->output_min);
@@ -1025,7 +1025,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f16_qc4w(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f16_qb4w(
+static enum xnn_status setup_params_f16_qb4w(
     const struct fc_variant* variant, struct fc_context* context) {
   const xnn_float16 fp16_output_min =
       xnn_float16_from_float(context->output_min);
@@ -1040,7 +1040,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f16_qb4w(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f32(
+static enum xnn_status setup_params_f32(
     const struct fc_variant* variant, struct fc_context* context) {
   if XNN_LIKELY (context->gemm_config->init.f32 != NULL) {
     context->gemm_config->init.f32(&context->params.f32, context->output_min,
@@ -1050,7 +1050,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f32(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f32_qc4w(
+static enum xnn_status setup_params_f32_qc4w(
     const struct fc_variant* variant, struct fc_context* context) {
   if XNN_LIKELY (context->gemm_config->init.f32_qc4w != NULL) {
     context->gemm_config->init.f32_qc4w(
@@ -1061,7 +1061,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f32_qc4w(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f32_qb4w(
+static enum xnn_status setup_params_f32_qb4w(
     const struct fc_variant* variant, struct fc_context* context) {
   if XNN_LIKELY (context->gemm_config->init.f32_qb4w != NULL) {
     context->gemm_config->init.f32_qb4w(
@@ -1072,7 +1072,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f32_qb4w(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_bf16_qb4w(
+static enum xnn_status setup_params_bf16_qb4w(
     const struct fc_variant* variant, struct fc_context* context) {
   if XNN_LIKELY (context->gemm_config->init.bf16_qb4w != NULL) {
     context->gemm_config->init.bf16_qb4w(
@@ -1083,7 +1083,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_bf16_qb4w(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_qs8_qc8w(
+static enum xnn_status setup_params_qs8_qc8w(
     const struct fc_variant* variant, struct fc_context* context) {
   context->output_min = clamp(context->output_min, INT8_MIN, INT8_MAX);
   context->output_max = clamp(context->output_max, INT8_MIN, INT8_MAX);
@@ -1096,7 +1096,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_qs8_qc8w(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_qu8(
+static enum xnn_status setup_params_qu8(
     const struct fc_variant* variant, struct fc_context* context) {
   const float requantization_scale = context->input_scale *
                                      context->kernel_scale_value /
@@ -3529,7 +3529,7 @@ enum xnn_status xnn_create_fully_connected_nc_qu8(
   return create_fully_connected_nc_helper(&context);
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status
+static enum xnn_status
 reshape_fully_connected_nc_with_pack_lh_config(
     xnn_operator_t fully_connected_op,
     enum xnn_operator_type expected_operator_type, size_t batch_size,
@@ -3985,7 +3985,7 @@ reshape_fully_connected_nc_with_pack_lh_config(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_fully_connected_nc(
+static enum xnn_status reshape_fully_connected_nc(
     xnn_operator_t fully_connected_op,
     enum xnn_operator_type expected_operator_type, size_t batch_size,
     bool dynamic_quantization, uint32_t log2_output_element_size,

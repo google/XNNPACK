@@ -115,7 +115,7 @@ static bool is_subconv2d(struct deconv2d_context* context) {
          !(context->flags & XNN_FLAG_INLINE_LHS_PACKING);
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_deconvolution2d_nhwc(
+static enum xnn_status create_deconvolution2d_nhwc(
     struct deconv2d_context* context) {
   const uint32_t output_padding_top = context->output_padding_top;
   const uint32_t output_padding_right = context->output_padding_right;
@@ -826,7 +826,7 @@ static enum xnn_status setup_linear_gemm_ukernels(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_qs8_qc8w(
+static enum xnn_status setup_params_qs8_qc8w(
     const struct deconv2d_variant* variant, struct deconv2d_context* context) {
   if XNN_LIKELY (context->gemm_config->init.qs8_qc8w != NULL) {
     context->gemm_config->init.qs8_qc8w(
@@ -838,7 +838,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_qs8_qc8w(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_qu8(
+static enum xnn_status setup_params_qu8(
     const struct deconv2d_variant* variant, struct deconv2d_context* context) {
   if XNN_LIKELY (context->gemm_config->init.qu8 != NULL) {
     context->gemm_config->init.qu8(
@@ -851,7 +851,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_qu8(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f16(
+static enum xnn_status setup_params_f16(
     const struct deconv2d_variant* variant, struct deconv2d_context* context) {
   if XNN_LIKELY (context->gemm_config->init.f16 != NULL) {
     const xnn_float16 output_min_as_half =
@@ -866,7 +866,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f16(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f32(
+static enum xnn_status setup_params_f32(
     const struct deconv2d_variant* variant, struct deconv2d_context* context) {
   if XNN_LIKELY (context->gemm_config->init.f32 != NULL) {
     context->gemm_config->init.f32(&context->params_.f32, context->output_min,
@@ -1826,7 +1826,7 @@ enum xnn_status xnn_create_deconvolution2d_nhwc_f32_f16(
   return status;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_igemm_path(
+static enum xnn_status reshape_igemm_path(
     xnn_operator_t deconvolution_op, size_t batch_size,
     uint32_t log2_input_element_size, uint32_t log2_filter_element_size,
     uint32_t extra_weights_element_size, uint32_t log2_output_element_size,

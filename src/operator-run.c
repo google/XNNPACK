@@ -34,11 +34,7 @@
 #include "src/xnnpack/microparams-init.h"
 #endif  // XNN_MAX_UARCH_TYPES > 1
 
-// Disable function sanitization on these compute wrappers because they
-// invoke microkernels through generic function pointers (e.g. using void*).
-// The actual microkernels often have strictly typed signatures (e.g.
-// uint32_t*), which causes -fsanitize=function to flag a type mismatch.
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposec_2d(
+void xnn_compute_transposec_2d(
     struct transpose_context* restrict context, size_t i, size_t j,
     size_t tile_i, size_t tile_j) {
   const size_t ld_input = context->input_stride[1];
@@ -51,7 +47,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposec_2d(
       ld_input, ld_output, tile_i, tile_j);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposec_3d(
+void xnn_compute_transposec_3d(
     struct transpose_context* restrict context, size_t i, size_t j, size_t k,
     size_t tile_j, size_t tile_k) {
   const size_t ld_input = context->input_stride[2];
@@ -67,7 +63,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposec_3d(
   context->const_size_ukernel(x, y, ld_input, ld_output, tile_j, tile_k);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposec_4d(
+void xnn_compute_transposec_4d(
     struct transpose_context* restrict context, size_t i, size_t j, size_t k,
     size_t l, size_t tile_k, size_t tile_l) {
   const size_t ld_input = context->input_stride[3];
@@ -85,7 +81,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposec_4d(
   context->const_size_ukernel(x, y, ld_input, ld_output, tile_k, tile_l);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposec_5d(
+void xnn_compute_transposec_5d(
     struct transpose_context* restrict context, size_t i, size_t j, size_t k,
     size_t l, size_t m, size_t tile_l, size_t tile_m) {
   const size_t ld_input = context->input_stride[4];
@@ -104,7 +100,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposec_5d(
   context->const_size_ukernel(x, y, ld_input, ld_output, tile_l, tile_m);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposec_6d(
+void xnn_compute_transposec_6d(
     struct transpose_context* restrict context, size_t i, size_t j, size_t k,
     size_t l, size_t m, size_t n, size_t tile_m, size_t tile_n) {
   const size_t ld_input = context->input_stride[5];
@@ -125,7 +121,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposec_6d(
   context->const_size_ukernel(x, y, ld_input, ld_output, tile_m, tile_n);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposev_2d(
+void xnn_compute_transposev_2d(
     struct transpose_context* restrict context, size_t i, size_t j,
     size_t tile_i, size_t tile_j) {
   const size_t element_size = context->output_stride[1];
@@ -142,7 +138,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposev_2d(
       context->output_stride[1], element_size, tile_i, tile_j);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposev_3d(
+void xnn_compute_transposev_3d(
     struct transpose_context* restrict context, size_t i, size_t j, size_t k,
     size_t tile_j, size_t tile_k) {
   const size_t element_size = context->output_stride[2];
@@ -161,7 +157,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposev_3d(
       context->output_stride[2], element_size, tile_j, tile_k);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposev_4d(
+void xnn_compute_transposev_4d(
     struct transpose_context* restrict context, size_t i, size_t j, size_t k,
     size_t l, size_t tile_k, size_t tile_l) {
   const size_t element_size = context->output_stride[3];
@@ -182,7 +178,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposev_4d(
       context->output_stride[3], element_size, tile_k, tile_l);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposev_5d(
+void xnn_compute_transposev_5d(
     struct transpose_context* restrict context, size_t i, size_t j, size_t k,
     size_t l, size_t m, size_t tile_l, size_t tile_m) {
   const size_t element_size = context->output_stride[4];
@@ -204,7 +200,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposev_5d(
       context->output_stride[4], element_size, tile_l, tile_m);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposev_6d(
+void xnn_compute_transposev_6d(
     struct transpose_context* restrict context, size_t i, size_t j, size_t k,
     size_t l, size_t m, size_t n, size_t tile_m, size_t tile_n) {
   const size_t element_size = context->output_stride[5];
@@ -228,7 +224,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_transposev_6d(
       context->output_stride[5], element_size, tile_m, tile_n);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_batched_packw_gemm_gio(
+void xnn_compute_batched_packw_gemm_gio(
     struct packw_gemm_gio_context* restrict context, size_t batch_index,
     size_t n_block_start, size_t n_block_size) {
   const void* kernel = (const void*)((uintptr_t)context->kernel +
@@ -304,7 +300,7 @@ void xnn_compute_packw_gemm_gio(struct packw_gemm_gio_context* restrict context,
                                      n_block_size);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_batched_packw_gemm_goi(
+void xnn_compute_batched_packw_gemm_goi(
     struct packw_gemm_goi_context* restrict context, size_t batch_index,
     size_t n_block_start, size_t n_block_size) {
   const void* kernel = (const void*)((uintptr_t)context->kernel +
@@ -389,7 +385,7 @@ static void compute_group_indices(struct gemm_context* context,
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_hmp_grouped_gemm(
+void xnn_compute_hmp_grouped_gemm(
     struct gemm_context* restrict context, uint32_t uarch_index,
     size_t group_index, size_t nr_block_start, size_t mr_block_start,
     size_t nr_block_size, size_t mr_block_size) {
@@ -477,7 +473,7 @@ void xnn_compute_dqgemm(struct gemm_context* restrict context,
                          mr_block_start, nr_block_size, mr_block_size);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_hmp_grouped_qp8gemm(
+void xnn_compute_hmp_grouped_qp8gemm(
     struct gemm_context* restrict context, uint32_t uarch_index,
     size_t group_index, size_t nr_block_start, size_t mr_block_start,
     size_t nr_block_size, size_t mr_block_size) {
@@ -545,7 +541,7 @@ void xnn_compute_grouped_qp8gemm(struct gemm_context* restrict context,
                                   mr_block_size);
 }
 
-XNN_INLINE static XNN_NO_SANITIZE_FUNCTION void compute_hmp_qp8gemm(
+XNN_INLINE static void compute_hmp_qp8gemm(
     struct gemm_context* restrict context, uint32_t uarch_index,
     size_t nr_block_start, size_t mr_block_start, size_t nr_block_size,
     size_t mr_block_size) {
@@ -625,7 +621,7 @@ void xnn_compute_qp8gemm(struct gemm_context* restrict context,
                       mr_block_start, nr_block_size, mr_block_size);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_spmm(
+void xnn_compute_spmm(
     struct spmm_context* restrict context, size_t batch_index,
     size_t mr_block_start, size_t mr_block_size) {
   context->ukernel(
@@ -640,7 +636,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_spmm(
       context->scaled_m, &context->params);
 }
 
-XNN_INLINE static XNN_NO_SANITIZE_FUNCTION void compute_inline_packed_qp8gemm(
+XNN_INLINE static void compute_inline_packed_qp8gemm(
     struct gemm_context* context, uint32_t uarch_index, size_t thread_id,
     size_t group_index_a, size_t group_index_b, size_t group_index_c,
     size_t mr_block_start, size_t mr_block_size) {
@@ -818,7 +814,7 @@ void xnn_compute_inline_packed_igemm(struct igemm_context* restrict context,
                                       mr_block_size);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_hmp_inline_packed_igemm(
+void xnn_compute_hmp_inline_packed_igemm(
     struct igemm_context* restrict context, uint32_t uarch_index,
     size_t thread_id, size_t batch_index, size_t group_index,
     size_t mr_block_start, size_t mr_block_size) {
@@ -911,7 +907,7 @@ void xnn_compute_subconv2d_indirection(
       context->padding_left);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_subconv2d(
+void xnn_compute_subconv2d(
     struct subconv_context* restrict context, size_t batch_index,
     size_t group_index, size_t subkernel_index, size_t slice_y,
     size_t slice_x_start, size_t nc_block_start, size_t slice_x_max,
@@ -950,7 +946,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_subconv2d(
       context->zero, &context->params);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_dqsubconv2d(
+void xnn_compute_dqsubconv2d(
     struct subconv_context* restrict context, size_t batch_index,
     size_t group_index, size_t subkernel_index, size_t slice_y,
     size_t slice_x_start, size_t nc_block_start, size_t slice_x_max,
@@ -990,7 +986,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_dqsubconv2d(
       &context->quantization_params[batch_index]);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_conv2d_hwc2chw(
+void xnn_compute_conv2d_hwc2chw(
     struct conv2d_context* restrict context, size_t batch_index,
     size_t output_y_start, size_t output_y_slice) {
   context->hwc2chw_ukernel(
@@ -1020,7 +1016,7 @@ void xnn_compute_dwconv_indirection(
       context->step_height, context->step_width, context->tile_size);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_dwconv_unipass(
+void xnn_compute_dwconv_unipass(
     struct dwconv_context* restrict context, size_t batch_index,
     size_t output_y, size_t output_c_start, size_t output_c_tile) {
   const void** indirect_input =
@@ -1073,7 +1069,7 @@ void xnn_compute_kai_f32_dwconv(struct kai_f32_dwconv_context* restrict context,
       context->params.scalar.min, context->params.scalar.max);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_dwconv2d_chw(
+void xnn_compute_dwconv2d_chw(
     struct dwconv2d_context* restrict context, size_t batch_index,
     size_t channel) {
   context->chw_ukernel(context->input_height, context->input_width,
@@ -1089,7 +1085,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_dwconv2d_chw(
                        context->input_padding_top, &context->params);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_argmax_pooling(
+void xnn_compute_argmax_pooling(
     struct argmax_pooling_context* restrict context, size_t batch_index,
     size_t output_y) {
   const void** indirect_input =
@@ -1111,7 +1107,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_argmax_pooling(
                    context->index_increment);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_max_pooling(
+void xnn_compute_max_pooling(
     struct max_pooling_context* restrict context, size_t batch_index,
     size_t output_y) {
   const void** indirect_input =
@@ -1129,7 +1125,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_max_pooling(
                    context->output_increment, &context->params);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_unpooling(
+void xnn_compute_unpooling(
     struct unpooling_context* restrict context, size_t input_y,
     size_t input_x) {
   const void* input = (const void*)((uintptr_t)context->input +
@@ -1148,7 +1144,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_unpooling(
                    context->fill_value, input, index, indirect_output);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_average_pooling(
+void xnn_compute_average_pooling(
     struct average_pooling_context* restrict context, size_t batch_index,
     size_t output_y) {
   // Refer to xnn_compute_average_pooling for documentation on these terms.
@@ -1195,7 +1191,7 @@ void xnn_compute_resize_bilinear_indirection(
       context->tensorflow_legacy_mode);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_resize_bilinear(
+void xnn_compute_resize_bilinear(
     struct resize_bilinear_context* restrict context, size_t batch_index,
     size_t pixel_start, size_t pixel_range) {
   void* output = (void*)((uintptr_t)context->output +
@@ -1211,7 +1207,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_resize_bilinear(
       output, context->output_pixel_stride - context->scaled_channels);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_resize_bilinear_chw(
+void xnn_compute_resize_bilinear_chw(
     struct resize_bilinear_chw_context* restrict context, size_t batch_index,
     size_t channel_start, size_t channel_range) {
   void* output = (void*)((uintptr_t)context->output +
@@ -1227,7 +1223,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_resize_bilinear_chw(
                    context->input_channel_stride);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_pad_5d(
+void xnn_compute_pad_5d(
     struct pad_context* restrict context, size_t i, size_t j, size_t k,
     size_t l, size_t m) {
   const void* input =
@@ -1266,7 +1262,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_pad_5d(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_slice_1d(
+void xnn_compute_slice_1d(
     struct slice_context* restrict context, size_t i) {
   const void* input =
       (const void*)((uintptr_t)context->input + i * context->input_stride[0]);
@@ -1276,7 +1272,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_slice_1d(
   context->ukernel(context->contiguous_size, input, output, NULL);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_slice_2d(
+void xnn_compute_slice_2d(
     struct slice_context* restrict context, size_t i, size_t j) {
   const void* input =
       (const void*)((uintptr_t)context->input + i * context->input_stride[1] +
@@ -1288,7 +1284,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_slice_2d(
   context->ukernel(context->contiguous_size, input, output, NULL);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_slice_3d(
+void xnn_compute_slice_3d(
     struct slice_context* restrict context, size_t i, size_t j, size_t k) {
   const void* input =
       (const void*)((uintptr_t)context->input + i * context->input_stride[2] +
@@ -1301,7 +1297,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_slice_3d(
   context->ukernel(context->contiguous_size, input, output, NULL);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_slice_4d(
+void xnn_compute_slice_4d(
     struct slice_context* restrict context, size_t i, size_t j, size_t k,
     size_t l) {
   const void* input =
@@ -1317,7 +1313,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_slice_4d(
   context->ukernel(context->contiguous_size, input, output, NULL);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_slice_5d(
+void xnn_compute_slice_5d(
     struct slice_context* restrict context, size_t i, size_t j, size_t k,
     size_t l, size_t m) {
   const void* input =
@@ -1334,7 +1330,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_slice_5d(
   context->ukernel(context->contiguous_size, input, output, NULL);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_1d_tile(
+void xnn_compute_elementwise_binary_1d_tile(
     struct elementwise_binary_context* restrict context, size_t offset,
     size_t count) {
   size_t a_offset = ((context->a_stride[4] == 0 ? 0 : offset));
@@ -1345,7 +1341,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_1d_tile(
   context->ukernel(count, a, b, y, &context->params);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_1d(
+void xnn_compute_elementwise_binary_1d(
     struct elementwise_binary_context* context, size_t offset, size_t count) {
   for (size_t i = offset; i < offset + count; i++) {
     const void* a =
@@ -1357,7 +1353,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_1d(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_2d(
+void xnn_compute_elementwise_binary_2d(
     struct elementwise_binary_context* context, size_t i, size_t offset,
     size_t count) {
   uintptr_t a = (uintptr_t)context->a + i * context->a_stride[3];
@@ -1371,7 +1367,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_2d(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_3d(
+void xnn_compute_elementwise_binary_3d(
     struct elementwise_binary_context* context, size_t i, size_t offset_j,
     size_t offset_k, size_t count_j, size_t count_k) {
   uintptr_t a = (uintptr_t)context->a + i * context->a_stride[2];
@@ -1391,7 +1387,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_3d(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_4d(
+void xnn_compute_elementwise_binary_4d(
     struct elementwise_binary_context* context, size_t i, size_t j,
     size_t offset_k, size_t offset_l, size_t count_k, size_t count_l) {
   uintptr_t a = (uintptr_t)context->a + +i * context->a_stride[1] +
@@ -1414,7 +1410,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_4d(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_5d(
+void xnn_compute_elementwise_binary_5d(
     struct elementwise_binary_context* restrict context, size_t i, size_t j,
     size_t k, size_t l, size_t m) {
   const void* a =
@@ -1431,7 +1427,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_elementwise_binary_5d(
   context->ukernel(context->elements, a, b, y, &context->params);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_lut_strided(
+void xnn_compute_lut_strided(
     struct lut_strided_context* restrict context, size_t batch_offset,
     size_t batch_range) {
   for (size_t batch_index = batch_offset;
@@ -1444,7 +1440,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_lut_strided(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_lut_contiguous(
+void xnn_compute_lut_contiguous(
     struct lut_contiguous_context* restrict context, size_t offset,
     size_t size) {
   const void* x = (const void*)((uintptr_t)context->x + offset);
@@ -1453,7 +1449,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_lut_contiguous(
   context->ukernel(size, x, y, context->t);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_univector_strided(
+void xnn_compute_univector_strided(
     struct univector_strided_context* restrict context, size_t batch_index,
     size_t batch_range) {
   const size_t x_stride = context->x_stride;
@@ -1468,7 +1464,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_univector_strided(
   } while (--batch_range != 0);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_univector_contiguous(
+void xnn_compute_univector_contiguous(
     struct univector_contiguous_context* restrict context, size_t offset,
     size_t size) {
   const uint32_t log2_xsize = context->log2_xsize;
@@ -1479,7 +1475,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_univector_contiguous(
   context->ukernel(size, x, y, &context->params);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_contiguous_reduce(
+void xnn_compute_contiguous_reduce(
     struct reduce_context* restrict context, size_t output_idx0,
     size_t output_idx1, size_t output_idx2, size_t output2_block_size) {
   const size_t* input_stride = context->input_stride;
@@ -1559,7 +1555,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_contiguous_reduce(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_discontiguous_reduce(
+void xnn_compute_discontiguous_reduce(
     struct reduce_context* restrict context, size_t output_idx0,
     size_t output_idx1, size_t output_idx2, size_t output2_block_size) {
   const size_t* input_stride = context->input_stride;
@@ -1658,7 +1654,7 @@ typedef struct xnn_qd8_quantization_params(f16_quantization_params_fn)(
 typedef struct xnn_qd8_quantization_params(f32_quantization_params_fn)(
     float min, float max, float* f32_scale);
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_bf16_qx8_convert(
+void xnn_compute_bf16_qx8_convert(
     struct bf16_qd8_convert_context* restrict context,
     bf16_quantization_params_fn quantization_params_function,
     size_t batch_index) {
@@ -1714,7 +1710,7 @@ void xnn_compute_bf16_qdu8_convert(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_f16_qx8_convert(
+void xnn_compute_f16_qx8_convert(
     struct f16_qd8_convert_context* restrict context,
     f16_quantization_params_fn quantization_params_function,
     size_t batch_index) {
@@ -1770,7 +1766,7 @@ void xnn_compute_f16_qdu8_convert(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_f32_qx8_convert(
+void xnn_compute_f32_qx8_convert(
     struct f32_qd8_convert_context* restrict context,
     f32_quantization_params_fn quantization_params_function,
     size_t batch_index) {
@@ -1825,7 +1821,7 @@ void xnn_compute_f32_qdu8_convert(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_pack_lh(
+void xnn_compute_pack_lh(
     struct pack_lh_context* restrict context, size_t group_idx,
     size_t m_idx_start, size_t tile) {
   const void* lhs =
@@ -1841,7 +1837,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_pack_lh(
                            context->lhs_stride, lhs_packed);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_f32_qp8_convert(
+void xnn_compute_f32_qp8_convert(
     struct f32_qp8_convert_context* restrict context, size_t group_idx,
     size_t m_idx_start, size_t m_tile) {
   const size_t m_end = m_idx_start + m_tile;
@@ -1863,7 +1859,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_f32_qp8_convert(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_u8_softmax(
+void xnn_compute_u8_softmax(
     struct u8_softmax_context* restrict context, size_t batch_index) {
   const uint8_t* x =
       (const uint8_t*)((uintptr_t)context->x + context->x_stride * batch_index);
@@ -1878,7 +1874,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_u8_softmax(
   context->lut_norm_ukernel(n, x, t, y);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_floating_point_softmax(
+void xnn_compute_floating_point_softmax(
     struct floating_point_softmax_context* restrict context,
     size_t batch_index) {
   const void* x =
@@ -1908,7 +1904,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_floating_point_softmax(
   context->vmulc_ukernel(n, y, &y_scale, y, &context->minmax_params);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_vmulcaddc(
+void xnn_compute_vmulcaddc(
     struct vmulcaddc_context* restrict context, size_t batch_start,
     size_t batch_size) {
   const size_t x_stride = context->x_stride;
@@ -1921,7 +1917,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_vmulcaddc(
                    &context->params);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_rope(
+void xnn_compute_rope(
     struct rope_context* restrict context, size_t batch_index,
     size_t head_index, size_t sequence_index) {
   const size_t scaled_channels = context->scaled_channels;
@@ -1937,7 +1933,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_rope(
   context->vcmul(scaled_channels, input, weights, output, NULL);
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_hmp_gemm(
+void xnn_compute_hmp_gemm(
     struct gemm_context* restrict context, uint32_t uarch_index,
     size_t nr_block_start, size_t mr_block_start, size_t nr_block_size,
     size_t mr_block_size) {
@@ -1960,7 +1956,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_hmp_gemm(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_hmp_dqgemm(
+void xnn_compute_hmp_dqgemm(
     struct gemm_context* restrict context, uint32_t uarch_index,
     size_t nr_block_start, size_t mr_block_start, size_t nr_block_size,
     size_t mr_block_size) {
@@ -1999,7 +1995,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_hmp_dqgemm(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_hmp_igemm(
+void xnn_compute_hmp_igemm(
     struct igemm_context* restrict context, uint32_t uarch_index,
     size_t batch_index, size_t group_index, size_t nr_block_start,
     size_t mr_block_start, size_t nr_block_size, size_t mr_block_size) {
@@ -2027,7 +2023,7 @@ XNN_NO_SANITIZE_FUNCTION void xnn_compute_hmp_igemm(
   }
 }
 
-XNN_NO_SANITIZE_FUNCTION void xnn_compute_hmp_dqigemm(
+void xnn_compute_hmp_dqigemm(
     struct igemm_context* restrict context, uint32_t uarch_index,
     size_t batch_index, size_t group_index, size_t nr_block_start,
     size_t mr_block_start, size_t nr_block_size, size_t mr_block_size) {

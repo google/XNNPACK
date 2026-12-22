@@ -208,7 +208,7 @@ static enum xnn_status setup_linear_ukernels(const struct bmm_variant* variant,
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f16(
+static enum xnn_status setup_params_f16(
     const struct bmm_variant* variant, struct bmm_context* context) {
   if XNN_LIKELY (context->gemm_config->init.f16 != NULL) {
     context->gemm_config->init.f16(&context->params.f16_minmax,
@@ -219,7 +219,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f16(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f32(
+static enum xnn_status setup_params_f32(
     const struct bmm_variant* variant, struct bmm_context* context) {
   if XNN_LIKELY (context->gemm_config->init.f32 != NULL) {
     context->gemm_config->init.f32(&context->params.f32_minmax, -INFINITY,
@@ -229,7 +229,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_f32(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status setup_params_qs8_qc8w(
+static enum xnn_status setup_params_qs8_qc8w(
     const struct bmm_variant* variant, struct bmm_context* context) {
   if (context->output_min > context->output_max) {
     xnn_log_error(
@@ -400,7 +400,7 @@ static struct bmm_variant qs8_variant = {
     .cleanup = cleanup_qs8,
 };
 
-XNN_NO_SANITIZE_FUNCTION enum xnn_status
+enum xnn_status
 create_batch_matrix_multiply_nc_const_weights(
     size_t batch_size_b, size_t k, size_t n, const void* data_b,
     size_t log2_kernel_element_size, size_t bias_element_size,
@@ -870,7 +870,7 @@ enum xnn_status xnn_create_batch_matrix_multiply_nc_qs8_const_weights(
   return create_batch_matrix_multiply_nc_helper(&qs8_variant, &context);
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status
+static enum xnn_status
 reshape_batch_matrix_multiply_nc(
     xnn_operator_t batch_matrix_multiply_op,
     enum xnn_operator_type expected_operator_type, size_t num_batch_dims,

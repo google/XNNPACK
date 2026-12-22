@@ -91,7 +91,7 @@ enum xnn_status xnn_create_pack_lh_x8(uint32_t flags,
                         pack_lh_op_out);
 }
 
-XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_pack_lh(
+enum xnn_status reshape_pack_lh(
     xnn_operator_t pack_lh_op, size_t num_groups, size_t batch_size,
     size_t channels, size_t* output_size_bytes,
     enum xnn_operator_type expected_operator_type, size_t element_size,

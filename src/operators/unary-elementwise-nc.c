@@ -68,7 +68,7 @@ static enum xnn_status init_lut_op(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_lut_op_with_config(
+static enum xnn_status init_lut_op_with_config(
     xnn_operator_t op,
     const struct xnn_unary_elementwise_config* reference_config,
     const union xnn_unary_params* params,
@@ -271,7 +271,7 @@ static const struct xnn_unary_elementwise_config* get_config(
   return NULL;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_op(
+static enum xnn_status init_op(
     xnn_operator_t op,
     enum xnn_unary_operator op_type,
     enum xnn_datatype input_datatype,

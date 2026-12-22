@@ -129,7 +129,7 @@ enum xnn_status create_average_pooling2d_nhwc(
   return xnn_status_success;
 }
 
-XNN_NO_SANITIZE_FUNCTION enum xnn_status xnn_create_average_pooling2d_nhwc_f16(
+enum xnn_status xnn_create_average_pooling2d_nhwc_f16(
     uint32_t input_padding_top,
     uint32_t input_padding_right,
     uint32_t input_padding_bottom,
@@ -222,7 +222,7 @@ error:
   return status;
 }
 
-XNN_NO_SANITIZE_FUNCTION enum xnn_status xnn_create_average_pooling2d_nhwc_f32(
+enum xnn_status xnn_create_average_pooling2d_nhwc_f32(
     uint32_t input_padding_top,
     uint32_t input_padding_right,
     uint32_t input_padding_bottom,
@@ -300,7 +300,7 @@ error:
   return status;
 }
 
-XNN_NO_SANITIZE_FUNCTION enum xnn_status xnn_create_average_pooling2d_nhwc_qs8(
+enum xnn_status xnn_create_average_pooling2d_nhwc_qs8(
     uint32_t input_padding_top,
     uint32_t input_padding_right,
     uint32_t input_padding_bottom,
@@ -427,7 +427,7 @@ error:
   return status;
 }
 
-XNN_NO_SANITIZE_FUNCTION enum xnn_status xnn_create_average_pooling2d_nhwc_qu8(
+enum xnn_status xnn_create_average_pooling2d_nhwc_qu8(
     uint32_t input_padding_top,
     uint32_t input_padding_right,
     uint32_t input_padding_bottom,
@@ -554,7 +554,7 @@ error:
   return status;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status reshape_average_pooling2d(
+static enum xnn_status reshape_average_pooling2d(
   xnn_operator_t average_pooling_op,
   size_t batch_size,
   size_t input_height,

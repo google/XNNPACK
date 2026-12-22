@@ -171,7 +171,7 @@ static inline const struct xnn_dwconv_config* find_dwconv_ukernel(
   return best_ukernel;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_vmulcaddc_path(
+static enum xnn_status create_vmulcaddc_path(
     uint32_t groups, const void* kernel, const void* bias,
     uint32_t log2_filter_element_size, uint32_t bias_element_size,
     xnn_pack_vmulcaddc_w_fn pack_vmulcaddc_w, const void* packing_params,
@@ -244,7 +244,7 @@ error:
   return status;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_dwconv_packed_weights(
+static enum xnn_status create_dwconv_packed_weights(
     uint32_t kernel_height, uint32_t kernel_width, uint32_t groups,
     const void* kernel, const void* bias, uint32_t flags,
     uint32_t log2_input_element_size, uint32_t log2_filter_element_size,
@@ -364,7 +364,7 @@ error:
   return status;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_dwconv_path(
+static enum xnn_status create_dwconv_path(
     uint32_t kernel_height, uint32_t kernel_width, uint32_t groups,
     const void* kernel, const void* bias, uint32_t flags,
     uint32_t log2_input_element_size, uint32_t log2_filter_element_size,
@@ -401,7 +401,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_dwconv_path(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status create_igemm(
+static enum xnn_status create_igemm(
     enum xnn_microkernel_type ukernel_type, uint32_t kernel_size,
     uint32_t groups, size_t group_input_channels, size_t group_output_channels,
     const void* kernel, const void* bias, uint32_t flags,
@@ -1258,7 +1258,7 @@ static enum xnn_status init_packing_params_fxx_qc8w(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_gemm_params_qu8(
+static enum xnn_status init_gemm_params_qu8(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   if (context->output_max > UINT8_MAX) {
@@ -1278,7 +1278,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_gemm_params_qu8(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_gemm_params_qs8_qc8w(
+static enum xnn_status init_gemm_params_qs8_qc8w(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   if (context->output_max > INT8_MAX) {
@@ -1297,7 +1297,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_gemm_params_qs8_qc8w(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_gemm_params_f16(
+static enum xnn_status init_gemm_params_f16(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   if XNN_LIKELY (context->gemm_config->init.f16 != NULL) {
@@ -1310,7 +1310,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_gemm_params_f16(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_gemm_params_f32(
+static enum xnn_status init_gemm_params_f32(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   if XNN_LIKELY (context->gemm_config->init.f32 != NULL) {
@@ -1322,7 +1322,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_gemm_params_f32(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_dwconv_params_qu8(
+static enum xnn_status init_dwconv_params_qu8(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   const struct xnn_dwconv_config* dwconv_config = xnn_init_qu8_dwconv_config();
@@ -1350,7 +1350,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_dwconv_params_qu8(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_dwconv_params_qs8_qc8w(
+static enum xnn_status init_dwconv_params_qs8_qc8w(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   const struct xnn_dwconv_config* dwconv_config =
@@ -1378,7 +1378,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_dwconv_params_qs8_qc8w(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_dwconv_params_f16(
+static enum xnn_status init_dwconv_params_f16(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   const struct xnn_dwconv_config* dwconv_config = xnn_init_f16_dwconv_config();
@@ -1404,7 +1404,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_dwconv_params_f16(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_dwconv_params_f32(
+static enum xnn_status init_dwconv_params_f32(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   const struct xnn_dwconv_config* dwconv_config = xnn_init_f32_dwconv_config();
@@ -1452,7 +1452,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_dwconv_params_f32(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_dwconv_params_bf16_f32(
+static enum xnn_status init_dwconv_params_bf16_f32(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   // Without bf16_f32 dwconv micro-kernels, depthwise convolutions use igemm.
@@ -1477,7 +1477,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_dwconv_params_bf16_f32(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_vmuladdc_params_f16(
+static enum xnn_status init_vmuladdc_params_f16(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   const struct xnn_vmulcaddc_config* vmulcaddc_config =
@@ -1499,7 +1499,7 @@ static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_vmuladdc_params_f16(
   return xnn_status_success;
 }
 
-static XNN_NO_SANITIZE_FUNCTION enum xnn_status init_vmuladdc_params_f32(
+static enum xnn_status init_vmuladdc_params_f32(
     const struct convolution2d_nhwc_variant* variant,
     struct convolution2d_nhwc_context* context) {
   const struct xnn_vmulcaddc_config* vmulcaddc_config =
