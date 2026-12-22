@@ -220,7 +220,8 @@ XNN_INLINE static uint64_t math_mulext_u32(uint32_t a, uint32_t b) {
 XNN_INLINE static float math_muladd_f32(float x, float y, float acc) {
 #if defined(__GNUC__) && defined(__FP_FAST_FMAF)
   return __builtin_fmaf(x, y, acc);
-#elif defined(__clang__) && defined(__riscv)
+#elif defined(__clang__) && defined(__riscv) && defined(__riscv_flen) && \
+    (__riscv_flen >= 32)
   return __builtin_fmaf(x, y, acc);
 #else
   return x * y + acc;
@@ -246,7 +247,8 @@ XNN_INLINE static double math_pmax_f64(double a, double b) {
 XNN_INLINE static float math_min_f32(float a, float b) {
 #if defined(__GNUC__) && defined(__ARM_ARCH) && (__ARM_ARCH >= 8)
   return __builtin_fminf(a, b);
-#elif defined(__clang__) && defined(__riscv)
+#elif defined(__clang__) && defined(__riscv) && defined(__riscv_flen) && \
+    (__riscv_flen >= 32)
   return __builtin_fminf(a, b);
 #else
   return XNN_UNPREDICTABLE(b < a) ? b : a;
@@ -256,7 +258,8 @@ XNN_INLINE static float math_min_f32(float a, float b) {
 XNN_INLINE static float math_max_f32(float a, float b) {
 #if defined(__GNUC__) && defined(__ARM_ARCH) && (__ARM_ARCH >= 8)
   return __builtin_fmaxf(a, b);
-#elif defined(__clang__) && defined(__riscv)
+#elif defined(__clang__) && defined(__riscv) && defined(__riscv_flen) && \
+    (__riscv_flen >= 32)
   return __builtin_fmaxf(a, b);
 #else
   return XNN_UNPREDICTABLE(b < a) ? a : b;
@@ -266,7 +269,8 @@ XNN_INLINE static float math_max_f32(float a, float b) {
 XNN_INLINE static double math_min_f64(double a, double b) {
 #if defined(__GNUC__) && defined(__ARM_ARCH) && (__ARM_ARCH >= 8)
   return __builtin_fmin(a, b);
-#elif defined(__clang__) && defined(__riscv)
+#elif defined(__clang__) && defined(__riscv) && defined(__riscv_flen) && \
+    (__riscv_flen >= 64)
   return __builtin_fmin(a, b);
 #else
   return XNN_UNPREDICTABLE(b < a) ? b : a;
@@ -276,7 +280,8 @@ XNN_INLINE static double math_min_f64(double a, double b) {
 XNN_INLINE static double math_max_f64(double a, double b) {
 #if defined(__GNUC__) && defined(__ARM_ARCH) && (__ARM_ARCH >= 8)
   return __builtin_fmax(a, b);
-#elif defined(__clang__) && defined(__riscv)
+#elif defined(__clang__) && defined(__riscv) && defined(__riscv_flen) && \
+    (__riscv_flen >= 64)
   return __builtin_fmax(a, b);
 #else
   return XNN_UNPREDICTABLE(b < a) ? a : b;
@@ -443,7 +448,8 @@ XNN_INLINE static uint32_t math_cvt_sat_u32_f64(double x) {
   uint32_t i;
   __asm__("fcvtnu %w[i], %d[x]" : [i] "=r"(i) : [x] "w"(x));
   return i;
-#elif defined(__GNUC__) && defined(__riscv)
+#elif defined(__GNUC__) && defined(__riscv) && defined(__riscv_flen) && \
+    (__riscv_flen >= 64)
   uint32_t i;
   __asm__("fcvt.wu.d %[i], %[x], rne" : [i] "=r"(i) : [x] "f"(x));
   return i;
@@ -536,7 +542,9 @@ XNN_INLINE static int32_t math_round_f32_to_s32(float x) {
 #define XNN_HAVE_FLOAT16 1
 #endif
 
-#if defined(__riscv) && defined(__riscv_zvfh)
+#if defined(__riscv) && (defined(__riscv_zfh) || defined(__riscv_zfhmin)) && \
+    defined(__FLT16_MAX__) &&                                                \
+    ((defined(__clang__) && __clang_major__ >= 16) || (XNN_GNUC_ACTUAL >= 13))
 #define XNN_HAVE_FLOAT16 1
 #endif
 
