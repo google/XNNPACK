@@ -30,9 +30,9 @@ class Tester {
   }
   float scale() const { return scale_; }
 
-  template <typename Input, typename Output, typename Params,
-            typename UKernelFn>
-  void Test(UKernelFn ukernel, size_t (*init_params)(Params*, float)) const {
+  template <typename Input, typename Output, typename Params>
+  void Test(xnn_reduce_ukernel_fn ukernel,
+            size_t (*init_params)(Params*, float)) const {
     xnnpack::ReplicableRandomDevice rng;
     xnnpack::Buffer<Input> input(batch_size(), xnnpack::XnnExtraBytes);
 

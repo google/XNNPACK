@@ -33,8 +33,8 @@ class Tester {
   }
   size_t batch_size() const { return batch_size_; }
 
-  template <typename T, typename UKernelFn>
-  void Test(UKernelFn ukernel) const {
+  template <typename T>
+  void Test(xnn_reduce_ukernel_fn ukernel) const {
     xnnpack::ReplicableRandomDevice rng;
     xnnpack::Buffer<T> input(batch_size(), xnnpack::XnnExtraBytes);
     xnnpack::DatatypeGenerator<T> input_gen;

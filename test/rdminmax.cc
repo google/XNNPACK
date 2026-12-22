@@ -55,8 +55,8 @@ class Tester {
   }
   size_t input_stride() const { return input_stride_; }
 
-  template <typename T, typename UKernelFn>
-  void Test(UKernelFn ukernel) const {
+  template <typename T>
+  void Test(xnn_reduce_discontiguous_ukernel_fn ukernel) const {
     xnnpack::ReplicableRandomDevice rng;
     for (size_t channels = this->channels().begin;
          channels < this->channels().end; channels += this->channels().step) {

@@ -54,9 +54,9 @@ class Tester {
   }
   float scale() const { return scale_; }
 
-  template <typename Input, typename Output, typename Params,
-            typename UKernelFn>
-  void Test(UKernelFn ukernel, size_t (*init_params)(Params*, float)) const {
+  template <typename Input, typename Output, typename Params>
+  void Test(xnn_reduce_discontiguous_ukernel_fn ukernel,
+            size_t (*init_params)(Params*, float)) const {
     xnnpack::ReplicableRandomDevice rng;
     for (size_t channels = this->channels().begin;
          channels < this->channels().end; channels += this->channels().step) {
@@ -150,9 +150,9 @@ class Tester2 {
   }
   float scale() const { return scale_; }
 
-  template <typename Input, typename Output, typename Params,
-            typename UKernelFn>
-  void Test(UKernelFn ukernel, size_t (*init_params)(Params*, float)) const {
+  template <typename Input, typename Output, typename Params>
+  void Test(xnn_reduce_discontiguous_ukernel_fn2 ukernel,
+            size_t (*init_params)(Params*, float)) const {
     xnnpack::ReplicableRandomDevice rng;
     std::uniform_int_distribution<int32_t> size_dist(1, 2);
     const size_t k2 = size_dist(rng);
