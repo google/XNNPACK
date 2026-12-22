@@ -18,8 +18,8 @@ ENDIF()
 # LINT.IfChange
 INCLUDE(ExternalProject)
 ExternalProject_Add(cpuinfo
-  URL https://github.com/pytorch/cpuinfo/archive/783a616b2197d7e48d6507210d1d0009fbf1f590.zip
-  URL_HASH SHA256=60f758240032413a31d288e7c76e8a3a81e869c8d6ce05869ad799b33e7b0a63
+  URL https://github.com/pytorch/cpuinfo/archive/fd8b912165dfffccb4f652610a0a19afc51d98ee.zip
+  URL_HASH SHA256=48015ec8f526d4937b120cb7fd3a68174ece4671b156bc749a3b4e85d9ec28e8
   SOURCE_DIR "${CMAKE_BINARY_DIR}/cpuinfo-source"
   BINARY_DIR "${CMAKE_BINARY_DIR}/cpuinfo"
   CONFIGURE_COMMAND ""
