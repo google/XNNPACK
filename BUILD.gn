@@ -169,6 +169,9 @@ if (current_cpu == "x64") {
 
 # Kernel source lists, picked by xnnpack_build_all_microkernels.
 if (xnnpack_build_all_microkernels) {
+  BUILT_AARCH32_ASM_MICROKERNEL_SRCS = AARCH32_ASM_MICROKERNEL_SRCS
+  BUILT_AARCH64_ASM_MICROKERNEL_SRCS = AARCH64_ASM_MICROKERNEL_SRCS
+  BUILT_AMD64_ASM_MICROKERNEL_SRCS = AMD64_ASM_MICROKERNEL_SRCS
   BUILT_ACE_MICROKERNEL_SRCS = ALL_ACE_MICROKERNEL_SRCS
   BUILT_ARMSIMD32_MICROKERNEL_SRCS = ALL_ARMSIMD32_MICROKERNEL_SRCS
   BUILT_AVX_MICROKERNEL_SRCS = ALL_AVX_MICROKERNEL_SRCS
@@ -217,6 +220,9 @@ if (xnnpack_build_all_microkernels) {
   BUILT_SSE41_MICROKERNEL_SRCS = ALL_SSE41_MICROKERNEL_SRCS
   BUILT_SSSE3_MICROKERNEL_SRCS = ALL_SSSE3_MICROKERNEL_SRCS
 } else {
+  BUILT_AARCH32_ASM_MICROKERNEL_SRCS = PROD_AARCH32_ASM_MICROKERNEL_SRCS
+  BUILT_AARCH64_ASM_MICROKERNEL_SRCS = PROD_AARCH64_ASM_MICROKERNEL_SRCS
+  BUILT_AMD64_ASM_MICROKERNEL_SRCS = PROD_AMD64_ASM_MICROKERNEL_SRCS
   BUILT_ACE_MICROKERNEL_SRCS = PROD_ACE_MICROKERNEL_SRCS
   BUILT_ARMSIMD32_MICROKERNEL_SRCS = PROD_ARMSIMD32_MICROKERNEL_SRCS
   BUILT_AVX_MICROKERNEL_SRCS = PROD_AVX_MICROKERNEL_SRCS
@@ -617,7 +623,7 @@ if (current_cpu == "arm64") {
       ":microkernel_defs",
       ":microkernel_headers",
     ]
-    sources = AARCH64_ASM_MICROKERNEL_SRCS
+    sources = BUILT_AARCH64_ASM_MICROKERNEL_SRCS
     asmflags = [ "-march=armv8.2-a+dotprod+fp16" ]
   }
 
@@ -985,7 +991,7 @@ if (current_cpu == "arm") {
       ":microkernel_defs",
       ":microkernel_headers",
     ]
-    sources = AARCH32_ASM_MICROKERNEL_SRCS
+    sources = BUILT_AARCH32_ASM_MICROKERNEL_SRCS
     configs = [ ":aarch32_asm_config" ]
   }
 
@@ -1478,7 +1484,7 @@ template("xnnpack_library") {
         deps += [ ":ace_microkernels" ]
       }
       if (xnnpack_enable_assembly && current_cpu == "x64") {
-        sources += AMD64_ASM_MICROKERNEL_SRCS
+        sources += BUILT_AMD64_ASM_MICROKERNEL_SRCS
       }
       sources += BUILT_SSE_MICROKERNEL_SRCS
       sources += BUILT_SSE2_MICROKERNEL_SRCS
