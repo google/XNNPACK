@@ -93,38 +93,47 @@ xnn_quantization_params quantization = {0, 1.0f};
 
 template <>
 struct ParamsWrapper<xnn_qs8_add_minmax_params> {
-  xnn_qs8_add_minmax_params params = make_params<xnn_qs8_add_minmax_params>(
-      xnn_init_qs8_add_minmax_scalar_params, &quantization, &quantization,
-      &quantization);
+  xnn_qs8_add_minmax_params params =
+      make_params<xnn_binary_uparams>(xnn_init_qs8_add_minmax_scalar_params,
+                                      &quantization, &quantization,
+                                      &quantization)
+          .qs8_addsub;
 };
 
 template <>
 struct ParamsWrapper<xnn_qu8_add_minmax_params> {
-  xnn_qu8_add_minmax_params params = make_params<xnn_qu8_add_minmax_params>(
-      xnn_init_qu8_add_minmax_scalar_params, &quantization, &quantization,
-      &quantization);
+  xnn_qu8_add_minmax_params params =
+      make_params<xnn_binary_uparams>(xnn_init_qu8_add_minmax_scalar_params,
+                                      &quantization, &quantization,
+                                      &quantization)
+          .qu8_addsub;
 };
 
 template <>
 struct ParamsWrapper<xnn_qs8_mul_minmax_params> {
-  xnn_qs8_mul_minmax_params params = make_params<xnn_qs8_mul_minmax_params>(
-      xnn_init_qs8_mul_minmax_scalar_params, &quantization, &quantization,
-      &quantization);
+  xnn_qs8_mul_minmax_params params =
+      make_params<xnn_binary_uparams>(xnn_init_qs8_mul_minmax_scalar_params,
+                                      &quantization, &quantization,
+                                      &quantization)
+          .qs8_mul;
 };
 
 template <>
 struct ParamsWrapper<xnn_qu8_mul_minmax_params> {
-  xnn_qu8_mul_minmax_params params = make_params<xnn_qu8_mul_minmax_params>(
-      xnn_init_qu8_mul_minmax_scalar_params, &quantization, &quantization,
-      &quantization);
+  xnn_qu8_mul_minmax_params params =
+      make_params<xnn_binary_uparams>(xnn_init_qu8_mul_minmax_scalar_params,
+                                      &quantization, &quantization,
+                                      &quantization)
+          .qu8_mul;
 };
 
 template <>
 struct ParamsWrapper<xnn_qs8_vprelu_scalar_params> {
   xnn_qs8_vprelu_scalar_params params =
-      make_params<xnn_qs8_vprelu_scalar_params>(
-          xnn_init_qs8_vprelu_scalar_params, &quantization, &quantization,
-          &quantization);
+      make_params<xnn_binary_uparams>(xnn_init_qs8_vprelu_scalar_params,
+                                      &quantization, &quantization,
+                                      &quantization)
+          .qs8_vprelu;
 };
 
 template <typename T, typename UKernelParams, typename UKernelFn>

@@ -1236,37 +1236,37 @@ typedef size_t (*xnn_init_qs8_rsum_params_fn)(
     struct xnn_qs8_rsum_params* params, float scale);
 
 typedef size_t (*xnn_init_qs8_add_minmax_params_fn)(
-    struct xnn_qs8_add_minmax_params* params,
+    union xnn_binary_uparams* params,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization);
 
 typedef size_t (*xnn_init_qu8_add_minmax_params_fn)(
-    struct xnn_qu8_add_minmax_params* params,
+    union xnn_binary_uparams* params,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization);
 
 typedef size_t (*xnn_init_qs8_mul_minmax_params_fn)(
-    union xnn_qs8_mul_minmax_params* params,
+    union xnn_binary_uparams* params,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization);
 
 typedef size_t (*xnn_init_qu8_mul_minmax_params_fn)(
-    union xnn_qu8_mul_minmax_params* params,
+    union xnn_binary_uparams* params,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization);
 
 typedef size_t (*xnn_init_qs8_vprelu_params_fn)(
-    union xnn_qs8_vprelu_scalar_params* params,
+    union xnn_binary_uparams* params,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization);
 
 typedef size_t (*xnn_init_qu8_vprelu_params_fn)(
-    union xnn_qs8_vprelu_scalar_params* params,
+    union xnn_binary_uparams* params,
     const struct xnn_quantization_params* a_quantization,
     const struct xnn_quantization_params* b_quantization,
     const struct xnn_quantization_params* output_quantization);

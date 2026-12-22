@@ -213,49 +213,61 @@ class VBinaryMicrokernelTester {
   void Test_F32(xnn_f32_vbinary_ukernel_fn vbinary, OpType op_type,
                 xnn_init_f32_default_params_fn init_params = nullptr) const;
 
-  void Test_QU8(xnn_qu8_vadd_minmax_ukernel_fn vadd_minmax,
-                xnn_init_qu8_add_minmax_params_fn init_params) const;
-
-  void Test_QU8(xnn_qu8_vadd_minmax_ukernel_fn vadd_minmax, OpType op_type,
-                xnn_init_qu8_add_minmax_params_fn init_params) const {
-    ASSERT_EQ(op_type, OpType::Add);
-    Test_QU8(vadd_minmax, init_params);
+  void Test_QU8(xnn_vbinary_ukernel_fn vbinary, OpType op_type,
+                xnn_init_binary_params_fn init_params) const {
+    switch (op_type) {
+      case OpType::Add:
+        TestQu8Add(vbinary, init_params);
+        break;
+      case OpType::Mul:
+        TestQu8Mul(vbinary, init_params);
+        break;
+      case OpType::Prelu:
+      case OpType::RPrelu:
+        TestQu8Prelu(vbinary, op_type, init_params);
+        break;
+      default:
+        FAIL() << "Unsupported uint8_t binary op_type";
+    }
   }
 
-  void Test_QU8(xnn_qu8_vmul_minmax_ukernel_fn vmul_minmax,
-                xnn_init_qu8_mul_minmax_params_fn init_params) const;
-
-  void Test_QU8(xnn_qu8_vmul_minmax_ukernel_fn vmul_minmax, OpType op_type,
-                xnn_init_qu8_mul_minmax_params_fn init_params) const {
-    ASSERT_EQ(op_type, OpType::Mul);
-    Test_QU8(vmul_minmax, init_params);
+  void Test_QS8(xnn_vbinary_ukernel_fn vbinary, OpType op_type,
+                xnn_init_binary_params_fn init_params) const {
+    switch (op_type) {
+      case OpType::Add:
+        TestQs8Add(vbinary, init_params);
+        break;
+      case OpType::Mul:
+        TestQs8Mul(vbinary, init_params);
+        break;
+      case OpType::Prelu:
+      case OpType::RPrelu:
+        TestQs8Prelu(vbinary, op_type, init_params);
+        break;
+      default:
+        FAIL() << "Unsupported int8_t binary op_type";
+    }
   }
-
-  void Test_QS8(xnn_qs8_vadd_minmax_ukernel_fn vadd_minmax,
-                xnn_init_qs8_add_minmax_params_fn init_params) const;
-
-  void Test_QS8(xnn_qs8_vadd_minmax_ukernel_fn vadd_minmax, OpType op_type,
-                xnn_init_qs8_add_minmax_params_fn init_params) const {
-    ASSERT_EQ(op_type, OpType::Add);
-    Test_QS8(vadd_minmax, init_params);
-  }
-
-  void Test_QS8(xnn_qs8_vmul_minmax_ukernel_fn vmul_minmax,
-                xnn_init_qs8_mul_minmax_params_fn init_params) const;
-
-  void Test_QS8(xnn_qs8_vmul_minmax_ukernel_fn vmul_minmax, OpType op_type,
-                xnn_init_qs8_mul_minmax_params_fn init_params) const {
-    ASSERT_EQ(op_type, OpType::Mul);
-    Test_QS8(vmul_minmax, init_params);
-  }
-
-  void Test_QS8(xnn_qs8_vprelu_ukernel_fn vprelu, OpType op_type,
-                xnn_init_qs8_vprelu_params_fn init_params) const;
-
-  void Test_QU8(xnn_qu8_vprelu_ukernel_fn vprelu, OpType op_type,
-                xnn_init_qu8_vprelu_params_fn init_params) const;
 
  private:
+  void TestQu8Add(xnn_qu8_vadd_minmax_ukernel_fn vadd_minmax,
+                  xnn_init_binary_params_fn init_params) const;
+
+  void TestQu8Mul(xnn_qu8_vmul_minmax_ukernel_fn vmul_minmax,
+                  xnn_init_binary_params_fn init_params) const;
+
+  void TestQs8Add(xnn_qs8_vadd_minmax_ukernel_fn vadd_minmax,
+                  xnn_init_binary_params_fn init_params) const;
+
+  void TestQs8Mul(xnn_qs8_vmul_minmax_ukernel_fn vmul_minmax,
+                  xnn_init_binary_params_fn init_params) const;
+
+  void TestQs8Prelu(xnn_qs8_vprelu_ukernel_fn vprelu, OpType op_type,
+                    xnn_init_binary_params_fn init_params) const;
+
+  void TestQu8Prelu(xnn_qu8_vprelu_ukernel_fn vprelu, OpType op_type,
+                    xnn_init_binary_params_fn init_params) const;
+
   size_t batch_size_{1};
   bool inplace_a_{false};
   bool inplace_b_{false};
