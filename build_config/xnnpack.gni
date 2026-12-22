@@ -50,6 +50,7 @@ template("xnnpack_test") {
                              "configs",
                              "remove_configs",
                              "deps",
+                             "public_deps",
                            ])
     testonly = true
     if (defined(invoker.cflags)) {
@@ -63,10 +64,17 @@ template("xnnpack_test") {
     if (defined(invoker.remove_configs)) {
       configs -= invoker.remove_configs
     }
-    deps = [
-      xnnpack_path_prefix + ":scalar_microkernels",
+    public_deps = [
+      xnnpack_path_prefix + ":microkernel_defs",
       xnnpack_path_prefix + ":microkernel_headers",
       xnnpack_path_prefix + ":test_support",
+      xnnpack_path_prefix + ":xnnpack_headers",
+    ]
+    if (defined(invoker.public_deps)) {
+      public_deps += invoker.public_deps
+    }
+    deps = [
+      xnnpack_path_prefix + ":scalar_microkernels",
       xnnpack_path_prefix + ":xnnpack",
       "//third_party/googletest:gmock",
       "//testing/gtest",
@@ -90,6 +98,7 @@ template("xnnpack_benchmark") {
                              "configs",
                              "remove_configs",
                              "deps",
+                             "public_deps",
                            ])
     testonly = true
     if (defined(invoker.cflags)) {
@@ -106,11 +115,17 @@ template("xnnpack_benchmark") {
     if (defined(invoker.configs)) {
       configs += invoker.configs
     }
-    deps = [
-      xnnpack_path_prefix + ":scalar_microkernels",
+    public_deps = [
       xnnpack_path_prefix + ":microkernel_defs",
       xnnpack_path_prefix + ":microkernel_headers",
       xnnpack_path_prefix + ":test_support",
+      xnnpack_path_prefix + ":xnnpack_headers",
+    ]
+    if (defined(invoker.public_deps)) {
+      public_deps += invoker.public_deps
+    }
+    deps = [
+      xnnpack_path_prefix + ":scalar_microkernels",
       xnnpack_path_prefix + ":benchmark_test_support",
       xnnpack_path_prefix + ":xnnpack",
       "//third_party/google_benchmark:benchmark_main",

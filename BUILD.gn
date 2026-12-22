@@ -532,10 +532,10 @@ xnnpack_source_set("configs") {
 
 xnnpack_source_set("operators_core") {
   visibility = [ ":*" ]
+  public_deps = [ ":xnnpack_headers" ]
   deps = [
     ":init_once",
     ":microkernel_headers",
-    ":xnnpack_headers",
   ]
 
   # From build_srcs.bzl
@@ -561,10 +561,8 @@ group("operators") {
 }
 
 xnnpack_source_set("subgraph") {
-  deps = [
-    ":microkernel_headers",
-    ":xnnpack_headers",
-  ]
+  public_deps = [ ":xnnpack_headers" ]
+  deps = [ ":microkernel_headers" ]
 
   # From build_srcs.bzl
   sources = SUBGRAPH_SRCS
@@ -614,6 +612,7 @@ if (current_cpu == "arm64") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_AARCH64_ASM_MICROKERNEL_SRCS
     asmflags = [ "-march=armv8.2-a+dotprod+fp16" ]
@@ -623,6 +622,7 @@ if (current_cpu == "arm64") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     if (xnnpack_enable_arm_kleidiai) {
       deps += [ "//third_party/kleidiai" ]
@@ -641,6 +641,7 @@ if (current_cpu == "arm64") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEONBF16_MICROKERNEL_SRCS
     cflags = [
@@ -660,6 +661,7 @@ if (current_cpu == "arm64") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEONDOTFP16ARITH_MICROKERNEL_SRCS
     cflags = [
@@ -679,6 +681,7 @@ if (current_cpu == "arm64") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEONFP16_MICROKERNEL_SRCS
     sources += BUILT_NEONFP16ARITH_AARCH64_MICROKERNEL_SRCS
@@ -697,6 +700,7 @@ if (current_cpu == "arm64") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     if (xnnpack_enable_arm_kleidiai) {
       deps += [ "//third_party/kleidiai" ]
@@ -719,6 +723,7 @@ if (current_cpu == "arm64") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     if (xnnpack_enable_arm_kleidiai) {
       deps += [ "//third_party/kleidiai" ]
@@ -745,6 +750,7 @@ if (current_cpu == "arm64") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     if (xnnpack_enable_arm_kleidiai) {
       deps += [ "//third_party/kleidiai" ]
@@ -756,6 +762,7 @@ if (current_cpu == "arm64") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     if (xnnpack_enable_arm_kleidiai) {
       deps += [ "//third_party/kleidiai" ]
@@ -778,6 +785,7 @@ if (current_cpu == "arm64") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     if (xnnpack_enable_arm_kleidiai) {
       deps += [ "//third_party/kleidiai" ]
@@ -811,6 +819,7 @@ if (current_cpu == "arm64") {
         ":arm_sme_abi_stubs",
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_SME_MICROKERNEL_SRCS
 
@@ -831,6 +840,7 @@ if (current_cpu == "arm64") {
         ":arm_sme_abi_stubs",
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_SME2_MICROKERNEL_SRCS
 
@@ -973,6 +983,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_ARMSIMD32_MICROKERNEL_SRCS
     configs = [ ":armsimd32_config" ]
@@ -982,6 +993,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_AARCH32_ASM_MICROKERNEL_SRCS
     configs = [ ":aarch32_asm_config" ]
@@ -991,6 +1003,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEON_MICROKERNEL_SRCS
     configs = [ ":neon_config" ]
@@ -1000,6 +1013,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEONFP16_MICROKERNEL_SRCS
     configs = [ ":neonfp16_config" ]
@@ -1009,6 +1023,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEONFMA_MICROKERNEL_SRCS
     configs = [ ":neonfma_config" ]
@@ -1018,6 +1033,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEONV8_MICROKERNEL_SRCS
     configs = [ ":neonv8_config" ]
@@ -1027,6 +1043,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_FP16ARITH_MICROKERNEL_SRCS
     configs = [ ":fp16arith_config" ]
@@ -1036,6 +1053,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEONFP16ARITH_MICROKERNEL_SRCS
     configs = [ ":neonfp16arith_config" ]
@@ -1045,6 +1063,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEONDOT_MICROKERNEL_SRCS
     configs = [ ":neon_dotprod_config" ]
@@ -1054,6 +1073,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEONDOTFP16ARITH_MICROKERNEL_SRCS
     configs = [ ":neon_dotprodfp16arith_config" ]
@@ -1063,6 +1083,7 @@ if (current_cpu == "arm") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_NEONBF16_MICROKERNEL_SRCS
     configs = [ ":neon_bf16_config" ]
@@ -1074,6 +1095,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_AVXVNNI_MICROKERNEL_SRCS
     cflags = [
@@ -1089,6 +1111,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_AVXVNNIINT8_MICROKERNEL_SRCS
     cflags = [
@@ -1117,6 +1140,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_AVX512F_MICROKERNEL_SRCS
       cflags = [ "-mavx512f" ]
@@ -1126,6 +1150,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_AVX512SKX_MICROKERNEL_SRCS
       cflags = _avx512skx_cflags
@@ -1135,6 +1160,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_AVX256SKX_MICROKERNEL_SRCS
       cflags = _avx512skx_cflags
@@ -1144,6 +1170,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_AVX512VBMI_MICROKERNEL_SRCS
       cflags = _avx512skx_cflags + [ "-mavx512vbmi" ]
@@ -1153,6 +1180,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_AVX512VNNI_MICROKERNEL_SRCS
       cflags = _avx512vnni_cflags
@@ -1162,6 +1190,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_AVX256VNNI_MICROKERNEL_SRCS
       cflags = _avx512vnni_cflags
@@ -1171,6 +1200,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_AVX512VNNIGFNI_MICROKERNEL_SRCS
       cflags = _avx512vnnigfni_cflags
@@ -1180,6 +1210,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_AVX256VNNIGFNI_MICROKERNEL_SRCS
       cflags = _avx512vnnigfni_cflags
@@ -1189,6 +1220,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_AVX512FP16_MICROKERNEL_SRCS
       cflags = _avx512vnnigfni_cflags + [ "-mavx512fp16" ]
@@ -1198,6 +1230,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       deps = [
         ":microkernel_defs",
         ":microkernel_headers",
+        ":xnnpack_headers",
       ]
       sources = BUILT_AVX512BF16_MICROKERNEL_SRCS
       cflags = _avx512vnnigfni_cflags + [ "-mavx512bf16" ]
@@ -1208,6 +1241,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
         deps = [
           ":microkernel_defs",
           ":microkernel_headers",
+          ":xnnpack_headers",
         ]
         sources = BUILT_AVX512AMX_MICROKERNEL_SRCS
         cflags = _avx512vnnigfni_cflags + [
@@ -1220,6 +1254,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
         deps = [
           ":microkernel_defs",
           ":microkernel_headers",
+          ":xnnpack_headers",
         ]
         sources = BUILT_AVX512AMXFP16_MICROKERNEL_SRCS
         cflags = _avx512vnnigfni_cflags + [
@@ -1233,6 +1268,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
 
     if (xnnpack_enable_ace) {
       xnnpack_source_set("ace_microkernels") {
+        public_deps = [ ":xnnpack_headers" ]
         deps = [
           ":microkernel_defs",
           ":microkernel_headers",
@@ -1259,6 +1295,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_AVX_MICROKERNEL_SRCS
     cflags = [ "-mavx" ]
@@ -1268,6 +1305,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_AVX2_MICROKERNEL_SRCS
     cflags = [
@@ -1281,6 +1319,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_SSSE3_MICROKERNEL_SRCS
     cflags = [ "-mssse3" ]
@@ -1290,6 +1329,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_SSE41_MICROKERNEL_SRCS
     cflags = [ "-msse4.1" ]
@@ -1299,6 +1339,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_F16C_MICROKERNEL_SRCS
     cflags = [ "-mf16c" ]
@@ -1308,6 +1349,7 @@ if (current_cpu == "x64" || current_cpu == "x86") {
     deps = [
       ":microkernel_defs",
       ":microkernel_headers",
+      ":xnnpack_headers",
     ]
     sources = BUILT_FMA3_MICROKERNEL_SRCS
     cflags = [
@@ -1321,6 +1363,7 @@ xnnpack_source_set("scalar_microkernels") {
   deps = [
     ":microkernel_defs",
     ":microkernel_headers",
+    ":xnnpack_headers",
     "//third_party/fxdiv",
   ]
   sources = BUILT_SCALAR_MICROKERNEL_SRCS
@@ -1331,7 +1374,7 @@ xnnpack_source_set("init_once") {
     "src/xnnpack/init-once.c",
     "src/xnnpack/init-once.h",
   ]
-  deps = [ ":xnnpack_headers" ]
+  public_deps = [ ":xnnpack_headers" ]
 }
 
 # Core XNNPACK library compiled once and exposed via the :xnnpack and
@@ -1570,7 +1613,7 @@ xnnpack_source_set("test_support") {
     "test/next_prime.h",
     "test/replicable_random_device.h",
   ]
-  deps = [ ":xnnpack_headers" ]
+  public_deps = [ ":xnnpack_headers" ]
 }
 
 xnnpack_source_set("graph_matcher") {
@@ -1579,10 +1622,8 @@ xnnpack_source_set("graph_matcher") {
     "test/subgraph/rewrites/subgraph_matcher.cc",
     "test/subgraph/rewrites/subgraph_matcher.h",
   ]
-  deps = [
-    ":xnnpack_headers",
-    "//third_party/googletest:gtest",
-  ]
+  public_deps = [ ":xnnpack_headers" ]
+  deps = [ "//third_party/googletest:gtest" ]
 }
 
 #
@@ -1741,6 +1782,7 @@ foreach(subgraph_test, SUBGRAPH_SEPARATE_TESTS) {
     deps = [
       ":graph_matcher",
       ":litert_tensor_api",
+      ":litert_tensor_api_core",
       ":subgraph",
     ]
   }
@@ -1844,7 +1886,10 @@ xnnpack_test("xx_pad") {
 
 xnnpack_test("standalone") {
   # TODO: fix the tests that need ynnpack
-  deps = [ ":operators" ]
+  deps = [
+    ":operators",
+    ":operators_core",
+  ]
   sources = [
     "test/buffer.cc",
 
@@ -1964,17 +2009,19 @@ if (!build_with_chromium && xnnpack_build_all_microkernels) {
   # Chromium. TODO: figure out why. They also call non-production kernels.
   xnnpack_source_set("benchmark_test_support") {
     testonly = true
-    deps = [
+    public_deps = [
       ":microkernel_headers",
       ":test_support",
       ":xnnpack_headers",
-      "//third_party/cpuinfo",
       "//third_party/google_benchmark",
-      "//third_party/googletest:gtest",
     ]
     if (!build_with_chromium) {
-      deps += [ "//third_party/pthreadpool:pthreadpool_standalone" ]
+      public_deps += [ "//third_party/pthreadpool:pthreadpool_standalone" ]
     }
+    deps = [
+      "//third_party/cpuinfo",
+      "//third_party/googletest:gtest",
+    ]
     sources = [
       "bench/bgemm.h",
       "bench/conv.h",
