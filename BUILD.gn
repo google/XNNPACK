@@ -147,6 +147,10 @@ declare_args() {
   # dispatch to. The microkernel tests and benchmarks need all of them.
   # Matches XNNPACK_BUILD_ALL_MICROKERNELS in CMakeLists.txt.
   xnnpack_build_all_microkernels = !build_with_chromium
+
+  # Enables XNNPACK debug/DCHECK logging. Disabled by default in Chromium so
+  # debug builds do not write directly to stdout/stderr bypassing //base/logging.
+  xnnpack_enable_logging = !build_with_chromium
 }
 
 if (current_cpu == "arm64") {
@@ -443,8 +447,13 @@ config("xnnpack_private_config") {
     }
   }
 
-  # Define some logging if we're in DEBUG or DCHECK mode.
-  if (is_debug) {
+  # Define some logging if enabled in DEBUG or DCHECK mode.
+  if (!xnnpack_enable_logging) {
+    defines += [
+      "XNN_LOG_LEVEL=0",
+      "XNN_LOG_TO_STDIO=0",
+    ]
+  } else if (is_debug) {
     defines += [ "XNN_LOG_LEVEL=5" ]
     # TODO: There's an intermediate level
   } else if (dcheck_always_on) {
