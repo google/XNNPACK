@@ -9,7 +9,9 @@
 #   Generator: tools/update-microkernels.py
 
 
-SET(PROD_SME_MICROKERNEL_SRCS)
+SET(PROD_SME_MICROKERNEL_SRCS
+  src/qp8-f32-qc2w-gemm/qp8-f32-qc2w-gemm-1x32c4-minmax-sme.c
+  src/qp8-f32-qc2w-gemm/qp8-f32-qc2w-gemm-32x32c4-minmax-sme.c)
 
 SET(NON_PROD_SME_MICROKERNEL_SRCS
   src/f32-dwconv/f32-dwconv-9p1vc-minmax-sme.c

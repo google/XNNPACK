@@ -383,4 +383,159 @@ std::vector<GemmTestParams> CreateTests1(
 #endif  // XNN_ENABLE_ARM_SME2 && XNN_ARCH_ARM64
 
 
+#if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
+  #if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+  INSTANTIATE_TEST_SUITE_P(
+      QP8_F32_QC2W_GEMM_MINMAX_1X32C4__SME, GemmTest,
+      testing::ValuesIn(CreateTests1(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qc2w_gemm_minmax_ukernel_1x32c4__sme_get_mr();
+        } else {
+          return 0;
+        }
+      }
+  , /*nr=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qc2w_gemm_minmax_ukernel_1x32c4__sme_get_nr();
+        } else {
+          return 0;
+        }
+      }
+  , /*kr=*/4, /*sr=*/1,
+          /*mr_packed=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qc2w_gemm_minmax_ukernel_1x32c4__sme_get_mr();
+        } else {
+          return 0;
+        }
+      }
+  ,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/4,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test_QP8F32QC2W(
+                xnn_qp8_f32_qc2w_gemm_minmax_ukernel_1x32c4__sme,
+                xnn_init_f32_minmax_scalar_params,
+                xnn_pack_qp8_qs2_weights_and_biases,
+                xnn_packed_stride_qp8_qs2_weights_and_biases);
+          },
+          xnn_arch_arm_sme)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+
+
+  INSTANTIATE_TEST_SUITE_P(
+      QP8_F32_QC2W_GEMM_MINMAX_32X32C4__SME, GemmTest,
+      testing::ValuesIn(CreateTests1(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qc2w_gemm_minmax_ukernel_32x32c4__sme_get_mr();
+        } else {
+          return 0;
+        }
+      }
+  , /*nr=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qc2w_gemm_minmax_ukernel_32x32c4__sme_get_nr();
+        } else {
+          return 0;
+        }
+      }
+  , /*kr=*/4, /*sr=*/1,
+          /*mr_packed=*/[]() -> size_t {
+        const struct xnn_hardware_config* hardware_config =
+              xnn_init_hardware_config();
+        if (hardware_config != nullptr && (hardware_config->arch_flags & xnn_arch_arm_sme) == xnn_arch_arm_sme) {
+          return xnn_qp8_f32_qc2w_gemm_minmax_ukernel_32x32c4__sme_get_mr();
+        } else {
+          return 0;
+        }
+      }
+  ,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/4,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test_QP8F32QC2W(
+                xnn_qp8_f32_qc2w_gemm_minmax_ukernel_32x32c4__sme,
+                xnn_init_f32_minmax_scalar_params,
+                xnn_pack_qp8_qs2_weights_and_biases,
+                xnn_packed_stride_qp8_qs2_weights_and_biases);
+          },
+          xnn_arch_arm_sme)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+
+  #endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+#endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
+
+
+#if XNN_ENABLE_ARM_DOTPROD && XNN_ARCH_ARM64
+  INSTANTIATE_TEST_SUITE_P(
+      QP8_F32_QC2W_GEMM_MINMAX_1X8C16S2__AARCH64_NEONDOT, GemmTest,
+      testing::ValuesIn(CreateTests1(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/1, /*nr=*/8, /*kr=*/16, /*sr=*/2,
+          /*mr_packed=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/4,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test_QP8F32QC2W(
+                xnn_qp8_f32_qc2w_gemm_minmax_ukernel_1x8c16s2__aarch64_neondot,
+                xnn_init_f32_minmax_scalar_params,
+                xnn_pack_qp8_qs2_weights_and_biases,
+                xnn_packed_stride_qp8_qs2_weights_and_biases);
+          },
+          xnn_arch_arm_neon_dot)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+#endif  // XNN_ENABLE_ARM_DOTPROD && XNN_ARCH_ARM64
+
+
+#if XNN_ENABLE_ARM_I8MM && XNN_ARCH_ARM64
+  INSTANTIATE_TEST_SUITE_P(
+      QP8_F32_QC2W_GEMM_MINMAX_8X8C16S2__NEONI8MM_MSTEP2, GemmTest,
+      testing::ValuesIn(CreateTests1(
+          /*k_block=*/32,
+          /*adj_k_block=*/32,
+          /*mr=*/8, /*nr=*/8, /*kr=*/16, /*sr=*/2,
+          /*mr_packed=*/4,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/4,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test_QP8F32QC2W(
+                xnn_qp8_f32_qc2w_gemm_minmax_ukernel_8x8c16s2__neoni8mm_mstep2,
+                xnn_init_f32_minmax_scalar_params,
+                xnn_pack_qp8_qs2_weights_and_biases,
+                xnn_packed_stride_qp8_qs2_weights_and_biases);
+          },
+          xnn_arch_arm_neon_i8mm)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+#endif  // XNN_ENABLE_ARM_I8MM && XNN_ARCH_ARM64
+
+
 }  // namespace

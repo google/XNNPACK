@@ -4422,6 +4422,179 @@ void xnn_pack_kai_pf32_conv_goki_w_sme(size_t g, size_t nc, size_t ks,
 }
 #endif  // XNN_ENABLE_KLEIDIAI
 
+size_t xnn_packed_stride_qp8_qs2_weights_and_biases(
+    const struct xnn_gemm_config* gemm_config, size_t k,
+    size_t unused_block_size, size_t unused_k_stride, size_t extra_bytes) {
+  (void)gemm_config;
+  (void)unused_block_size;
+  (void)unused_k_stride;
+  (void)extra_bytes;
+  const size_t k_internal = round_up_po2(k, 32);
+  return (k_internal / 4) + sizeof(int32_t) + sizeof(float) + sizeof(float);
+}
+
+namespace {
+inline void pack_4x4_2bit_crumbs(uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3,
+                                 uint8_t* out) {
+  out[0] = static_cast<uint8_t>(((b0 >> 0) & 0x3) | (((b1 >> 0) & 0x3) << 2) |
+                                (((b2 >> 0) & 0x3) << 4) |
+                                (((b3 >> 0) & 0x3) << 6));
+  out[1] = static_cast<uint8_t>(((b0 >> 2) & 0x3) | (((b1 >> 2) & 0x3) << 2) |
+                                (((b2 >> 2) & 0x3) << 4) |
+                                (((b3 >> 2) & 0x3) << 6));
+  out[2] = static_cast<uint8_t>(((b0 >> 4) & 0x3) | (((b1 >> 4) & 0x3) << 2) |
+                                (((b2 >> 4) & 0x3) << 4) |
+                                (((b3 >> 4) & 0x3) << 6));
+  out[3] = static_cast<uint8_t>(((b0 >> 6) & 0x3) | (((b1 >> 6) & 0x3) << 2) |
+                                (((b2 >> 6) & 0x3) << 4) |
+                                (((b3 >> 6) & 0x3) << 6));
+}
+}  // namespace
+
+void xnn_pack_qp8_qs2_weights_and_biases(
+    uint32_t flags, const struct xnn_gemm_config* gemm_config,
+    size_t input_channels, size_t output_channels, size_t groups,
+    size_t unused_block_size, size_t k_stride, const void* accumulator_init,
+    const void* weights, xnn_init_scale_params_fn init_extra_data0_fn,
+    const void* extra_data0, size_t extra_data0_element_size,
+    xnn_init_scale_params_fn init_extra_data1_fn, const void* extra_data1,
+    size_t extra_data1_element_size, void* packed_weights_ptr,
+    const void* params) {
+  (void)unused_block_size;
+  (void)init_extra_data0_fn;
+  (void)extra_data0;
+  (void)extra_data0_element_size;
+  (void)init_extra_data1_fn;
+  (void)params;
+
+  if (output_channels == 0 || input_channels == 0 || groups == 0) {
+    return;
+  }
+  if ((flags & XNN_FLAG_TRANSPOSE_WEIGHTS) != 0) {
+    xnn_log_error("QP8/F32/QC2W packing requires NxK weights");
+    return;
+  }
+  if (input_channels % 32 != 0) {
+    xnn_log_error(
+        "QP8/F32/QC2W packing requires K to be a multiple of 32, got %zu",
+        input_channels);
+    return;
+  }
+  if (extra_data1 == nullptr) {
+    xnn_log_error("QP8/F32/QC2W packing requires scales");
+    return;
+  }
+
+  const size_t nr = gemm_config->nr;
+  const size_t kr = UINT32_C(1) << gemm_config->log2_kr;
+  const size_t sr = UINT32_C(1) << gemm_config->log2_sr;
+  const size_t k_block_len = kr / sr;
+  assert(k_block_len == 4 || k_block_len == 8);
+
+  const size_t n = output_channels;
+  const size_t k = input_channels;
+  const size_t k_internal = round_up_po2(k, 32);
+  const size_t k_bytes = k_internal / 4;
+  const size_t rhs_stride = (k_stride + 3) / 4;
+  if (rhs_stride < k_bytes) {
+    xnn_log_error("QP8/F32/QC2W packing requires k_stride >= K");
+    return;
+  }
+  const size_t rhs_group_stride = n * rhs_stride;
+  const size_t num_panels = round_up(n, nr) / nr;
+  const size_t panel_weight_bytes = nr * k_bytes;
+  const size_t panel_stride =
+      panel_weight_bytes + nr * (sizeof(int32_t) + sizeof(float) + sizeof(float));
+  const size_t packed_group_stride = num_panels * panel_stride;
+
+  static const int32_t lut[4] = {0, 1, -2, -1};
+  const float inv64 = 1.0f / 64.0f;
+
+  for (size_t group = 0; group < groups; ++group) {
+    const uint8_t* group_rhs =
+        static_cast<const uint8_t*>(weights) + group * rhs_group_stride;
+    const float* group_bias =
+        accumulator_init == nullptr
+            ? nullptr
+            : static_cast<const float*>(accumulator_init) + group * n;
+    const float* group_scale = reinterpret_cast<const float*>(
+        static_cast<const uint8_t*>(extra_data1) +
+        group * n * extra_data1_element_size);
+    uint8_t* group_dst =
+        static_cast<uint8_t*>(packed_weights_ptr) + group * packed_group_stride;
+
+    for (size_t row_idx = 0; row_idx < n; row_idx += nr) {
+      uint8_t* panel_dst = group_dst + (row_idx / nr) * panel_stride;
+      int32_t* sums = reinterpret_cast<int32_t*>(panel_dst + panel_weight_bytes);
+      float* scales = reinterpret_cast<float*>(sums + nr);
+      float* biases = scales + nr;
+
+      for (size_t col = 0; col < nr; ++col) {
+        const size_t n_valid = std::min(row_idx + col, n - 1);
+        sums[col] = 0;
+        scales[col] = group_scale[n_valid] * inv64;
+        biases[col] = group_bias != nullptr ? group_bias[n_valid] : 0.0f;
+      }
+
+      if (k_block_len == 4) {
+        // Each k_group of 16 k-elements (4 input bytes) packs into 4 bytes per
+        // column, bit-planar across 4 k-blocks of 4.
+        for (size_t kb = 0; kb < k_bytes; kb += 4) {
+          uint8_t* out_group = panel_dst + kb * nr;
+          for (size_t col = 0; col < nr; ++col) {
+            const size_t n_valid = std::min(row_idx + col, n - 1);
+            const uint8_t* row_ptr = group_rhs + n_valid * rhs_stride + kb;
+            const uint8_t b0 = row_ptr[0];
+            const uint8_t b1 = row_ptr[1];
+            const uint8_t b2 = row_ptr[2];
+            const uint8_t b3 = row_ptr[3];
+            pack_4x4_2bit_crumbs(b0, b1, b2, b3, out_group + col * 4);
+            sums[col] += lut[b0 & 3] + lut[(b0 >> 2) & 3] +
+                         lut[(b0 >> 4) & 3] + lut[(b0 >> 6) & 3] +
+                         lut[b1 & 3] + lut[(b1 >> 2) & 3] +
+                         lut[(b1 >> 4) & 3] + lut[(b1 >> 6) & 3] +
+                         lut[b2 & 3] + lut[(b2 >> 2) & 3] +
+                         lut[(b2 >> 4) & 3] + lut[(b2 >> 6) & 3] +
+                         lut[b3 & 3] + lut[(b3 >> 2) & 3] +
+                         lut[(b3 >> 4) & 3] + lut[(b3 >> 6) & 3];
+          }
+        }
+      } else {
+        // k_block_len == 8: each k_group of 32 k-elements (8 input bytes) packs
+        // into 8 bytes per column, bit-planar across 4 k-blocks of 8.
+        for (size_t kb = 0; kb < k_bytes; kb += 8) {
+          uint8_t* out_group = panel_dst + kb * nr;
+          for (size_t col = 0; col < nr; ++col) {
+            const size_t n_valid = std::min(row_idx + col, n - 1);
+            const uint8_t* row_ptr = group_rhs + n_valid * rhs_stride + kb;
+            const uint8_t b0 = row_ptr[0];
+            const uint8_t b1 = row_ptr[1];
+            const uint8_t b2 = row_ptr[2];
+            const uint8_t b3 = row_ptr[3];
+            const uint8_t b4 = row_ptr[4];
+            const uint8_t b5 = row_ptr[5];
+            const uint8_t b6 = row_ptr[6];
+            const uint8_t b7 = row_ptr[7];
+            pack_4x4_2bit_crumbs(b0, b2, b4, b6, out_group + col * 8);
+            pack_4x4_2bit_crumbs(b1, b3, b5, b7, out_group + col * 8 + 4);
+            int32_t s = 0;
+            for (size_t j = 0; j < 8; ++j) {
+              const uint8_t b = row_ptr[j];
+              s += lut[b & 3] + lut[(b >> 2) & 3] + lut[(b >> 4) & 3] +
+                   lut[(b >> 6) & 3];
+            }
+            sums[col] += s;
+          }
+        }
+      }
+
+      for (size_t col = 0; col < nr; ++col) {
+        sums[col] *= 64;
+      }
+    }
+  }
+}
+
 size_t xnn_packed_stride_qc2w_weights_and_biases(
     const struct xnn_gemm_config* gemm_config, size_t k,
     size_t unused_block_size, size_t unused_k_stride,
