@@ -22,8 +22,9 @@ void xnn_f16_velu_ukernel__rvvfp16arith_rr1_p3_u1v(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
-    const struct xnn_f16_elu_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const struct xnn_f16_elu_params* params = (const struct xnn_f16_elu_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
   assert(input_ptr != NULL);

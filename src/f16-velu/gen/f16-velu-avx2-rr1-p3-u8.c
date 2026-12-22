@@ -25,8 +25,9 @@ void xnn_f16_velu_ukernel__avx2_rr1_p3_u8(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_elu_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const struct xnn_f16_elu_params* params = (const struct xnn_f16_elu_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);

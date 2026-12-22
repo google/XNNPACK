@@ -20,7 +20,7 @@ void xnn_f16_vhswish_ukernel__wasmrelaxedsimdfp16_u8(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
-    const struct xnn_f16_default_params* restrict params)
+    const void* restrict params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);

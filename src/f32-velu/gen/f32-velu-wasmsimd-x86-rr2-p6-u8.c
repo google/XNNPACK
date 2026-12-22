@@ -18,10 +18,13 @@
 
 void xnn_f32_velu_ukernel__wasmsimd_x86_rr2_p6_u8(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_elu_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_elu_params* params = (const struct xnn_f32_elu_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

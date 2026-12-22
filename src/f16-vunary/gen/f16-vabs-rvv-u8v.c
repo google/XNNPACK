@@ -22,7 +22,7 @@ void xnn_f16_vabs_ukernel__rvv_u8v(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);

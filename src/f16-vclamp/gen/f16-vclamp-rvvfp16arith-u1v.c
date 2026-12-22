@@ -20,8 +20,9 @@ void xnn_f16_vclamp_ukernel__rvvfp16arith_u1v(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_minmax_params* restrict params)
+    const void* restrict params_ptr)
 {
+  const struct xnn_f16_minmax_params* params = (const struct xnn_f16_minmax_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(_Float16) == 0);
   assert(input != NULL);

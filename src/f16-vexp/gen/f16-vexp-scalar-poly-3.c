@@ -15,6 +15,7 @@
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/microparams.h"
+#include "src/xnnpack/vunary.h"
 #include "src/xnnpack/simd/f16-scalar.h"
 
 
@@ -46,7 +47,7 @@ void xnn_f16_vexp_ukernel__scalar_poly_3_u1(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
@@ -100,7 +101,7 @@ void xnn_f16_vexp_ukernel__scalar_poly_3_u2(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
@@ -191,7 +192,7 @@ void xnn_f16_vexp_ukernel__scalar_poly_3_u4(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
@@ -304,7 +305,7 @@ void xnn_f16_vexp_ukernel__scalar_poly_3_u8(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);

@@ -23,8 +23,9 @@ void xnn_f16_velu_ukernel__neonfp16arith_rr1_p3_u8(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_elu_params* restrict params) XNN_OOB_READS
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const struct xnn_f16_elu_params* params = (const struct xnn_f16_elu_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);

@@ -23,7 +23,7 @@ void xnn_f16_vsin_ukernel__scalar_rational_3_2_div_u1(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
@@ -90,7 +90,7 @@ void xnn_f16_vsin_ukernel__scalar_rational_3_2_div_u2(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
@@ -200,7 +200,7 @@ void xnn_f16_vsin_ukernel__scalar_rational_3_2_div_u4(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
@@ -338,7 +338,7 @@ void xnn_f16_vsin_ukernel__scalar_rational_3_2_div_u8(
     size_t batch,
     const void* input_ptr,
     void* output_ptr,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);

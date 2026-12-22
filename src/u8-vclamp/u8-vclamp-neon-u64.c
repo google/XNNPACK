@@ -12,10 +12,13 @@
 
 void xnn_u8_vclamp_ukernel__neon_u64(
     size_t batch,
-    const uint8_t* input,
-    uint8_t* output,
-    const struct xnn_u8_minmax_params* restrict params) XNN_OOB_READS
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr) XNN_OOB_READS
 {
+  const uint8_t* input = (const uint8_t*) input_ptr;
+  uint8_t* output = (uint8_t*) output_ptr;
+  const struct xnn_u8_minmax_params* params = (const struct xnn_u8_minmax_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint8_t) == 0);
   assert(input != NULL);

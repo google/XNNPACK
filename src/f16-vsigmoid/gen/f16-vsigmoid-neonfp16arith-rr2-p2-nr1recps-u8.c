@@ -23,7 +23,7 @@ void xnn_f16_vsigmoid_ukernel__neonfp16arith_rr2_p2_nr1recps_u8(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_default_params* restrict params) XNN_OOB_READS
+    const void* restrict params) XNN_OOB_READS
 {
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);

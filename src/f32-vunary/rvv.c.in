@@ -19,10 +19,12 @@ $  "SQR": "__riscv_vfmul_vv_f32m%d",
 $}[OP] % LMUL
 void xnn_f32_v${OP.lower()}_ukernel__rvv_u${LMUL}v(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

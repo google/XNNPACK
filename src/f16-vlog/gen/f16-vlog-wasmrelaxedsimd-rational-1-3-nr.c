@@ -54,7 +54,7 @@ void xnn_f16_vlog_ukernel__wasmrelaxedsimd_rational_1_3_nr_u8(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
@@ -134,7 +134,7 @@ void xnn_f16_vlog_ukernel__wasmrelaxedsimd_rational_1_3_nr_u16(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
@@ -267,7 +267,7 @@ void xnn_f16_vlog_ukernel__wasmrelaxedsimd_rational_1_3_nr_u32(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);

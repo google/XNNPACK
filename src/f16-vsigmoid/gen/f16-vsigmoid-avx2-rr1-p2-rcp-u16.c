@@ -25,7 +25,7 @@ void xnn_f16_vsigmoid_ukernel__avx2_rr1_p2_rcp_u16(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_default_params* restrict params)
+    const void* restrict params)
 {
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);

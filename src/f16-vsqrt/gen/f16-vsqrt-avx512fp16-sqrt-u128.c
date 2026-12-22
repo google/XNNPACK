@@ -24,7 +24,7 @@ void xnn_f16_vsqrt_ukernel__avx512fp16_sqrt_u128(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_default_params* restrict params)
+    const void* restrict params)
 {
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);

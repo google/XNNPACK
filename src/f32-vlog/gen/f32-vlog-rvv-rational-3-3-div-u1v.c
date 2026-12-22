@@ -73,10 +73,12 @@ static XNN_INLINE vfloat32m1_t xnn_signed_getexp_f32(vfloat32m1_t a, size_t vl) 
 
 void xnn_f32_vlog_ukernel__rvv_rational_3_3_div_u1v(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_default_params* unused_params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* unused_params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

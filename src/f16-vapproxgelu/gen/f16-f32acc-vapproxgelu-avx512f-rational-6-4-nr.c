@@ -40,7 +40,7 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__avx512f_rational_6_4_nr_u16(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
@@ -136,7 +136,7 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__avx512f_rational_6_4_nr_u32(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
@@ -282,7 +282,7 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__avx512f_rational_6_4_nr_u64(
     size_t batch,
     const void* input,
     void* output,
-    const struct xnn_f16_default_params* unused_params)
+    const void* unused_params)
 {
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
