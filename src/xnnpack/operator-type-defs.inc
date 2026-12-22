@@ -105,6 +105,8 @@ XNN_ENUM_ITEM(xnn_operator_type_depth_to_space_nhwc_x16,
               "Depth To Space (NHWC, X16)")
 XNN_ENUM_ITEM(xnn_operator_type_depth_to_space_nhwc_x32,
               "Depth To Space (NHWC, X32)")
+XNN_ENUM_ITEM(xnn_operator_type_dynamic_fully_connected_nc_bf16_f32,
+              "Dynamic Fully Connected (NC, BF16, F32)")
 XNN_ENUM_ITEM(xnn_operator_type_dynamic_fully_connected_nc_f16,
               "Dynamic Fully Connected (NC, F16)")
 XNN_ENUM_ITEM(xnn_operator_type_dynamic_fully_connected_nc_f32,
