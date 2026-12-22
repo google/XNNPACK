@@ -201,7 +201,9 @@ static void GemmlowpBenchmark(benchmark::State& state, uint32_t threads) {
     gemmlowp::MatrixMap<uint8_t, gemmlowp::MapOrder::RowMajor> CM(
         c.data() + buffer_index * c_elements, mc, nc, nc);
     const auto& outputPipeline = GemmlowpOutputPipeline::Make(
-        b.data() + buffer_index * bElements, nc, 127, 127, 127, 0, 255);
+        b.data() + buffer_index * bElements, nc, /*output_offset=*/127,
+        /*output_multiplier=*/127, /*output_shift=*/7,
+        /*output_activation_min=*/0, /*output_activation_max=*/255);
     gemmlowp::GemmWithOutputPipeline<
         uint8_t, uint8_t, gemmlowp::L8R8WithLhsNonzeroBitDepthParams>(
         &threadingContext, AM, BM, &CM, 127, 127, outputPipeline);
