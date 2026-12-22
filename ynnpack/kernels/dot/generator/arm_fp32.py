@@ -25,12 +25,18 @@ class arm_neon_fp32(arm_neon):
     return 4
 
   def load_a_tile(self, i, k):
-    if k % 4 == 0:
+    _, _, block_k = self.block_shape
+    if block_k == 1:
+      return f"float32x4_t a_{i}_{k} = vdupq_n_f32(*{self.a_ptr(i, k)});\n"
+    elif block_k == 2:
+      if k % 2 != 0:
+        return ""
+      return f"float32x2_t a_{i}_{k} = vld1_f32({self.a_ptr(i, k)});\n"
+    else:
+      assert block_k % 4 == 0
+      if k % 4 != 0:
+        return ""
       return f"float32x4_t a_{i}_{k} = vld1q_f32({self.a_ptr(i, k)});\n"
-    return ""
-
-  def load_a_tile_tail(self, i, k):
-    return f"float32x4_t a_{i}_{k} = vdupq_n_f32(*{self.a_ptr(i, k)});\n"
 
   def load_b_tile(self, k, j):
     return f"float32x4_t b_{k}_{j} = vld1q_f32({self.b_ptr(k, j)});\n"

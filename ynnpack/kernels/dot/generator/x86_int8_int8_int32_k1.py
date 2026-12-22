@@ -35,18 +35,21 @@ YNN_INTRINSIC int16_t unaligned_load_int8x2(const int8_t* ptr) {
 """
 
   def load_a_tile(self, i, k):
-    if k % 2 != 0:
-      return ""
+    _, _, block_k = self.block_shape
     mm = self._mm()
     bits = self.bits
-    if self.block_shape[2] % 2 == 0:
+    if block_k == 1:
+      # Convert to int16 while we load
+      return f"__m{bits}i a_{i}_{k} = {mm}_set1_epi16(*{self.a_ptr(i, k)});\n"
+    else:
+      assert block_k % 2 == 0
+      if k % 2 != 0:
+        return ""
       a = f"unaligned_load_int8x2({self.a_ptr(i, k)})"
       return (
           f"__m{bits}i a_{i}_{k} ="
           f" {mm}_cvtepi8_epi16({self._mm(bits//2)}_set1_epi16({a}));\n"
       )
-    # Convert to int16 while we load
-    return f"__m{bits}i a_{i}_{k} = {mm}_set1_epi16(*{self.a_ptr(i, k)});\n"
 
   def load_b_tile(self, k, j):
     if k % 2 != 0:

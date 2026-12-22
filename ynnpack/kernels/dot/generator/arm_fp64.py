@@ -24,12 +24,14 @@ class arm_neon_fp64(arm_neon):
     return 8
 
   def load_a_tile(self, i, k):
-    if k % 2 == 0:
+    _, _, block_k = self.block_shape
+    if block_k == 1:
+      return f"float64x2_t a_{i}_{k} = vdupq_n_f64(*{self.a_ptr(i, k)});\n"
+    else:
+      assert block_k % 2 == 0
+      if k % 2 != 0:
+        return ""
       return f"float64x2_t a_{i}_{k} = vld1q_f64({self.a_ptr(i, k)});\n"
-    return ""
-
-  def load_a_tile_tail(self, i, k):
-    return f"float64x2_t a_{i}_{k} = vdupq_n_f64(*{self.a_ptr(i, k)});\n"
 
   def load_b_tile(self, k, j):
     return f"float64x2_t b_{k}_{j} = vld1q_f64({self.b_ptr(k, j)});\n"

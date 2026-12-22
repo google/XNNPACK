@@ -30,6 +30,12 @@ class arm_neon_bf16_bf16_fp32(arm_neon):
 
 namespace {
 
+YNN_INTRINSIC uint32_t unaligned_load_u16x2(const uint16_t* ptr) {
+  uint32_t value;
+  std::memcpy(&value, ptr, sizeof(uint32_t));
+  return value;
+}
+
 YNN_INTRINSIC float32x4_t bf16_to_f32(uint16x4_t x) {
   return vreinterpretq_f32_u32(vshll_n_u16(x, 16));
 }
@@ -38,18 +44,28 @@ YNN_INTRINSIC float32x4_t bf16_to_f32(uint16x4_t x) {
 """
 
   def load_a_tile(self, i, k):
-    if k % 4 == 0:
+    _, _, block_k = self.block_shape
+    if block_k == 1:
+      return (
+          f"float32x4_t a_{i}_{k} ="
+          f" bf16_to_f32(vdup_n_u16(*{self.a_ptr(i, k)}));\n"
+      )
+    elif block_k == 2:
+      if k % 2 != 0:
+        return ""
+      a_x2 = f"unaligned_load_u16x2({self.a_ptr(i, k)})"
+      return (
+          f"float32x4_t a_{i}_{k} ="
+          f" bf16_to_f32(vreinterpret_u16_u32(vdup_n_u32({a_x2})));\n"
+      )
+    else:
+      assert block_k % 4 == 0
+      if k % 4 != 0:
+        return ""
       return (
           f"float32x4_t a_{i}_{k} ="
           f" bf16_to_f32(vld1_u16({self.a_ptr(i, k)}));\n"
       )
-    return ""
-
-  def load_a_tile_tail(self, i, k):
-    return (
-        f"float32x4_t a_{i}_{k} ="
-        f" bf16_to_f32(vdup_n_u16(*{self.a_ptr(i, k)}));\n"
-    )
 
   def load_b_tile(self, k, j):
     b_ptr = self.b_ptr(k, j)
@@ -73,6 +89,8 @@ class arm64_neon_bf16_bf16_fp32(arm_neon_bf16_bf16_fp32):
     _, _, block_k = self.block_shape
     if block_k == 1:
       return f"{c_ij} = vfmaq_f32({c_ij}, {b_kj}, {a_ik});\n"
+    elif block_k == 2:
+      return f"{c_ij} = vfmaq_laneq_f32({c_ij}, {b_kj}, {a_ik}, {k%2});\n"
     else:
       assert block_k % 4 == 0
       return f"{c_ij} = vfmaq_laneq_f32({c_ij}, {b_kj}, {a_ik}, {k%4});\n"

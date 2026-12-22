@@ -33,6 +33,12 @@ class arm_neon_int8_int8_int32(arm_int8_int8_int32):
 
 namespace {
 
+YNN_INTRINSIC int16_t unaligned_load_int8x2(const int8_t* ptr) {
+  int16_t value;
+  memcpy(&value, ptr, sizeof(int16_t));
+  return value;
+}
+
 YNN_INTRINSIC int32_t unaligned_load_int8x4(const int8_t* ptr) {
   int32_t value;
   memcpy(&value, ptr, sizeof(int32_t));
@@ -54,15 +60,33 @@ YNN_INTRINSIC int16x8_t unaligned_load_and_widen_int8x8(const int8_t* ptr) {
 """
 
   def load_a_tile(self, i, k):
-    if k % 8 != 0:
-      return ""
-    return (
-        f"int16x8_t a_{i}_{k} ="
-        f" unaligned_load_and_widen_int8x8({self.a_ptr(i, k)});\n"
-    )
-
-  def load_a_tile_tail(self, i, k):
-    return f"int16x8_t a_{i}_{k} = vdupq_n_s16(*{self.a_ptr(i, k)});\n"
+    _, _, block_k = self.block_shape
+    if block_k == 1:
+      return f"int16x8_t a_{i}_{k} = vdupq_n_s16(*{self.a_ptr(i, k)});\n"
+    elif block_k == 2:
+      if k % 2 != 0:
+        return ""
+      int8 = (
+          "vreinterpret_s8_s16(vdup_n_s16(unaligned_load_int8x2("
+          f"{self.a_ptr(i, k)})))"
+      )
+      return f"int16x8_t a_{i}_{k} = vmovl_s8({int8});\n"
+    elif block_k == 4:
+      if k % 4 != 0:
+        return ""
+      int8 = (
+          "vreinterpret_s8_s32(vdup_n_s32(unaligned_load_int8x4("
+          f"{self.a_ptr(i, k)})))"
+      )
+      return f"int16x8_t a_{i}_{k} = vmovl_s8({int8});\n"
+    else:
+      assert block_k % 8 == 0
+      if k % 8 != 0:
+        return ""
+      return (
+          f"int16x8_t a_{i}_{k} ="
+          f" unaligned_load_and_widen_int8x8({self.a_ptr(i, k)});\n"
+      )
 
   def load_b_tile(self, k, j):
     if self.b_chunk_n < 8 or (j // 8) * 8 + 8 > self.block_shape[1]:
@@ -130,13 +154,15 @@ YNN_INTRINSIC int32_t unaligned_load_int8x4(const int8_t* ptr) {
 """
 
   def load_a_tile(self, i, k):
-    if k % 8 != 0:
-      return ""
-    return f"int8x8_t a_{i}_{k} = vld1_s8({self.a_ptr(i, k)});\n"
-
-  def load_a_tile_tail(self, i, k):
-    a_x4 = f"unaligned_load_int8x4({self.a_ptr(i, k)})"
-    return f"int8x8_t a_{i}_{k} = vreinterpret_s8_s32(vdup_n_s32({a_x4}));\n"
+    _, _, block_k = self.block_shape
+    if block_k == 4:
+      a_x4 = f"unaligned_load_int8x4({self.a_ptr(i, k)})"
+      return f"int8x8_t a_{i}_{k} = vreinterpret_s8_s32(vdup_n_s32({a_x4}));\n"
+    else:
+      assert block_k % 8 == 0
+      if k % 8 != 0:
+        return ""
+      return f"int8x8_t a_{i}_{k} = vld1_s8({self.a_ptr(i, k)});\n"
 
   def load_b_tile(self, k, j):
     return f"int8x16_t b_{k}_{j} = vld1q_s8({self.b_ptr(k, j)});\n"
