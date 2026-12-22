@@ -22,8 +22,11 @@
 
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u16(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -68,8 +71,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u16(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32_acc2(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -126,8 +132,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32_acc2(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -182,8 +191,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u32(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u48_acc3(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -252,8 +264,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u48_acc3(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u48(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -318,8 +333,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u48(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64_acc4(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -400,8 +418,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64_acc4(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64_acc2(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -478,8 +499,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64_acc2(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -554,8 +578,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u64(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc8(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -684,8 +711,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc8(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc4(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -806,8 +836,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc4(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc2(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);
@@ -924,8 +957,11 @@ void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128_acc2(
 }
 
 void xnn_f16_f32acc_rsum2_ukernel__avx512skx_u128(
-    size_t batch, const xnn_float16* input, float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(uint16_t) == 0);
   assert(input != NULL);

@@ -18,10 +18,13 @@
 
 void xnn_f16_f32acc_rsum_ukernel__rvvfp16arith_u4v(
     size_t batch,
-    const xnn_float16* input,
-    float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(xnn_float16) == 0);
   assert(input != NULL);

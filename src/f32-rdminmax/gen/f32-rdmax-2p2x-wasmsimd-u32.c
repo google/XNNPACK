@@ -20,12 +20,14 @@
 void xnn_f32_rdmax_ukernel_2p2x__wasmsimd_u32(
     size_t rows,
     size_t channels,
-    const float* input,
+    const void* input_ptr,
     size_t input_stride,
-    const float* zero,
-    float* output,
+    const void* zero,
+    void* output_ptr,
     const void* params)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
   assert(rows != 0);
   assert(channels != 0);
   assert(input != NULL);

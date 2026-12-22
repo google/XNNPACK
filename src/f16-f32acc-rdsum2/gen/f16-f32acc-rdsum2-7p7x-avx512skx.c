@@ -26,14 +26,18 @@ void xnn_f16_f32acc_rdsum2_ukernel_7p7x__avx512skx_u16(
     size_t k1,
     size_t k2,
     size_t k3,
-    const xnn_float16* input,
+    const void* input_ptr,
     size_t input_stride1,
     size_t input_stride2,
     size_t input_stride3,
-    const xnn_float16* zero,
-    float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params)
+    const void* zero_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  const xnn_float16* zero = (const xnn_float16*) zero_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(k1 != 0);
   assert(channels != 0);
   assert(input != NULL);
@@ -220,14 +224,18 @@ void xnn_f16_f32acc_rdsum2_ukernel_7p7x__avx512skx_u32(
     size_t k1,
     size_t k2,
     size_t k3,
-    const xnn_float16* input,
+    const void* input_ptr,
     size_t input_stride1,
     size_t input_stride2,
     size_t input_stride3,
-    const xnn_float16* zero,
-    float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params)
+    const void* zero_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  const xnn_float16* zero = (const xnn_float16*) zero_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(k1 != 0);
   assert(channels != 0);
   assert(input != NULL);
@@ -435,14 +443,18 @@ void xnn_f16_f32acc_rdsum2_ukernel_7p7x__avx512skx_u64(
     size_t k1,
     size_t k2,
     size_t k3,
-    const xnn_float16* input,
+    const void* input_ptr,
     size_t input_stride1,
     size_t input_stride2,
     size_t input_stride3,
-    const xnn_float16* zero,
-    float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params)
+    const void* zero_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  const xnn_float16* zero = (const xnn_float16*) zero_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(k1 != 0);
   assert(channels != 0);
   assert(input != NULL);
@@ -692,14 +704,18 @@ void xnn_f16_f32acc_rdsum2_ukernel_7p7x__avx512skx_u128(
     size_t k1,
     size_t k2,
     size_t k3,
-    const xnn_float16* input,
+    const void* input_ptr,
     size_t input_stride1,
     size_t input_stride2,
     size_t input_stride3,
-    const xnn_float16* zero,
-    float* output,
-    const struct xnn_f16_f32acc_scale_params* restrict params)
+    const void* zero_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const xnn_float16* input = (const xnn_float16*) input_ptr;
+  const xnn_float16* zero = (const xnn_float16*) zero_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f16_f32acc_scale_params* params = (const struct xnn_f16_f32acc_scale_params*) params_ptr;
   assert(k1 != 0);
   assert(channels != 0);
   assert(input != NULL);

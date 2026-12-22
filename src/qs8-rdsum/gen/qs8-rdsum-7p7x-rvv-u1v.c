@@ -18,12 +18,15 @@
 void xnn_qs8_rdsum_ukernel_7p7x__rvv_u1v(
     size_t rows,
     size_t channels,
-    const int8_t* input,
+    const void* input_ptr,
     size_t input_stride,
-    const int8_t* zero,
-    int32_t* output,
-    const struct xnn_qs8_rsum_params* restrict params)
+    const void* zero_ptr,
+    void* output_ptr,
+    const void* restrict params)
 {
+  const int8_t* input = (const int8_t*) input_ptr;
+  const int8_t* zero = (const int8_t*) zero_ptr;
+  int32_t* output = (int32_t*) output_ptr;
   assert(rows != 0);
   assert(channels != 0);
   assert(input != NULL);

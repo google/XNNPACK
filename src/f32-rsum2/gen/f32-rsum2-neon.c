@@ -39,8 +39,11 @@ static XNN_INLINE float load_tail_reduce_add_squared_f32(xnn_simd_f32_t acc,
 }
 
 void xnn_f32_rsum2_ukernel__neon_u4(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -60,8 +63,11 @@ void xnn_f32_rsum2_ukernel__neon_u4(
 }
 
 void xnn_f32_rsum2_ukernel__neon_u8_acc2(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -91,8 +97,11 @@ void xnn_f32_rsum2_ukernel__neon_u8_acc2(
 }
 
 void xnn_f32_rsum2_ukernel__neon_u8(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -120,8 +129,11 @@ void xnn_f32_rsum2_ukernel__neon_u8(
 }
 
 void xnn_f32_rsum2_ukernel__neon_u12_acc3(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -161,8 +173,11 @@ void xnn_f32_rsum2_ukernel__neon_u12_acc3(
 }
 
 void xnn_f32_rsum2_ukernel__neon_u12(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -198,8 +213,11 @@ void xnn_f32_rsum2_ukernel__neon_u12(
 }
 
 void xnn_f32_rsum2_ukernel__neon_u16_acc4(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -249,8 +267,11 @@ void xnn_f32_rsum2_ukernel__neon_u16_acc4(
 }
 
 void xnn_f32_rsum2_ukernel__neon_u16_acc2(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
@@ -296,8 +317,11 @@ void xnn_f32_rsum2_ukernel__neon_u16_acc2(
 }
 
 void xnn_f32_rsum2_ukernel__neon_u16(
-    size_t batch, const float* input, float* output,
-    const struct xnn_f32_scale_params* restrict params) {
+    size_t batch, const void* input_ptr, void* output_ptr,
+    const void* restrict params_ptr) {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);

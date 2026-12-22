@@ -30,10 +30,13 @@ static XNN_INLINE float load_tail_reduce_add_f32(xnn_simd_f32_t acc,
 
 void xnn_f32_rsum_ukernel__scalar_u3_acc3(
     size_t batch,
-    const float* input,
-    float* output,
-    const struct xnn_f32_scale_params* restrict params)
+    const void* input_ptr,
+    void* output_ptr,
+    const void* restrict params_ptr)
 {
+  const float* input = (const float*) input_ptr;
+  float* output = (float*) output_ptr;
+  const struct xnn_f32_scale_params* params = (const struct xnn_f32_scale_params*) params_ptr;
   assert(batch != 0);
   assert(batch % sizeof(float) == 0);
   assert(input != NULL);
