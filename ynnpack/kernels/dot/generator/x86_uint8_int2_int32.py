@@ -239,71 +239,77 @@ c_{i}_{j} = {mm}_dpbusd_avx_epi32(c_{i}_{j}, a_{i}_{k+2}, b_{k+2}_{j});
 c_{i}_{j} = {mm}_dpbusd_avx_epi32(c_{i}_{j}, a_{i}_{k+3}, b_{k+3}_{j});
 """
 
-generate_dot_kernels(
-    x86_avx2_uint8_int2_int32(),
-    [
-        # Register pressure is high here. For m = 1, it's better to reduce
-        # block_k unrolling, despite widening earlier. For m > 1, the widening
-        # optimization is more helpful.
-        (1, 32, 16),
-        (2, 16, 32),
-        (3, 16, 32),
-        (4, 16, 32),
-    ],
-)
 
-generate_dot_kernels(
-    x86_avx512_uint8_int2_int32(),
-    [
-        (1, 64, 32),
-        (2, 64, 32),
-        (3, 64, 32),
-        (4, 64, 32),
-        # These kernels have marginal value, but help the cost model fit.
-        (4, 32, 32),
-        (5, 32, 32),
-        (8, 32, 32),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      x86_avx2_uint8_int2_int32(),
+      [
+          # Register pressure is high here. For m = 1, it's better to reduce
+          # block_k unrolling, despite widening earlier. For m > 1, the widening
+          # optimization is more helpful.
+          (1, 32, 16),
+          (2, 16, 32),
+          (3, 16, 32),
+          (4, 16, 32),
+      ],
+  )
 
-generate_dot_kernels(
-    x86_avx512vnni_uint8_int2_int32(),
-    [
-        (1, 64, 16),
-        (2, 64, 16),
-        (3, 64, 16),
-        (4, 64, 16),
-        # These kernels have marginal value, but help the cost model fit.
-        (4, 32, 16),
-        (5, 32, 16),
-        (8, 32, 16),
-    ],
-)
+  generate_dot_kernels(
+      x86_avx512_uint8_int2_int32(),
+      [
+          (1, 64, 32),
+          (2, 64, 32),
+          (3, 64, 32),
+          (4, 64, 32),
+          # These kernels have marginal value, but help the cost model fit.
+          (4, 32, 32),
+          (5, 32, 32),
+          (8, 32, 32),
+      ],
+  )
 
-generate_dot_kernels(
-    x86_avx512vnnigfni_uint8_int2_int32(),
-    [
-        (1, 64, 16),
-        (2, 64, 16),
-        (3, 64, 16),
-        (4, 64, 16),
-        # These kernels have marginal value, but help the cost model fit.
-        (4, 32, 16),
-        (5, 32, 16),
-        (8, 32, 16),
-    ],
-)
+  generate_dot_kernels(
+      x86_avx512vnni_uint8_int2_int32(),
+      [
+          (1, 64, 16),
+          (2, 64, 16),
+          (3, 64, 16),
+          (4, 64, 16),
+          # These kernels have marginal value, but help the cost model fit.
+          (4, 32, 16),
+          (5, 32, 16),
+          (8, 32, 16),
+      ],
+  )
 
-generate_dot_kernels(
-    x86_avxvnni_uint8_int2_int32(),
-    [
-        (1, 32, 16),
-        (2, 16, 16),
-        (3, 16, 16),
-        (4, 16, 16),
-        # These kernels have marginal value, but help the cost model fit.
-        (2, 8, 16),
-        (3, 8, 16),
-        (4, 8, 16),
-    ],
-)
+  generate_dot_kernels(
+      x86_avx512vnnigfni_uint8_int2_int32(),
+      [
+          (1, 64, 16),
+          (2, 64, 16),
+          (3, 64, 16),
+          (4, 64, 16),
+          # These kernels have marginal value, but help the cost model fit.
+          (4, 32, 16),
+          (5, 32, 16),
+          (8, 32, 16),
+      ],
+  )
+
+  generate_dot_kernels(
+      x86_avxvnni_uint8_int2_int32(),
+      [
+          (1, 32, 16),
+          (2, 16, 16),
+          (3, 16, 16),
+          (4, 16, 16),
+          # These kernels have marginal value, but help the cost model fit.
+          (2, 8, 16),
+          (3, 8, 16),
+          (4, 8, 16),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()

@@ -69,17 +69,22 @@ c_{i+0}_{j} = vcombine_f32(vget_low_f32({c0}), vget_low_f32({c1}));
 """
 
 
-generate_dot_kernels(
-    arm_neonbf16_bf16_bf16_fp32_k4(),
-    [
-        (2, 32, 4),
-        (4, 16, 4),
-        (6, 16, 4),
-        # These are faster if we unroll k by 2x so we can use ldp when loading
-        # from A, but not the kernels above...
-        (6, 8, 8),
-        (8, 8, 8),
-        (10, 8, 8),
-        (16, 4, 8),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      arm_neonbf16_bf16_bf16_fp32_k4(),
+      [
+          (2, 32, 4),
+          (4, 16, 4),
+          (6, 16, 4),
+          # These are faster if we unroll k by 2x so we can use ldp when loading
+          # from A, but not the kernels above...
+          (6, 8, 8),
+          (8, 8, 8),
+          (10, 8, 8),
+          (16, 4, 8),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()

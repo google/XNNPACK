@@ -70,19 +70,24 @@ YNN_INTRINSIC bfloat16x4_t unaligned_load_broadcast_bf16x2(const __bf16* ptr) {
       return f"{c} = vbfdotq_lane_f32({c}, {b}, a_{i}_{k}, 0);\n"
 
 
-generate_dot_kernels(
-    arm_neonbf16_bf16_bf16_fp32_k2(),
-    [
-        (1, 64, 4),
-        (1, 32, 4),
-        (2, 32, 4),
-        (1, 16, 4),
-        (2, 16, 4),
-        (3, 16, 4),
-        (4, 16, 4),
-        (1, 8, 4),
-        (4, 8, 4),
-        (6, 8, 4),
-        (8, 4, 4),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      arm_neonbf16_bf16_bf16_fp32_k2(),
+      [
+          (1, 64, 4),
+          (1, 32, 4),
+          (2, 32, 4),
+          (1, 16, 4),
+          (2, 16, 4),
+          (3, 16, 4),
+          (4, 16, 4),
+          (1, 8, 4),
+          (4, 8, 4),
+          (6, 8, 4),
+          (8, 4, 4),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()

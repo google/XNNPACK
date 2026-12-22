@@ -43,18 +43,23 @@ class wasm_simd128_int8_int8_int32(wasm_int8_int8_int32):
     super().__init__(arch, tile_shape)
 
 
-generate_dot_kernels(
-    wasm_simd128_int8_int8_int32(),
-    [
-        (1, 16, 1),
-        (2, 16, 1),
-        (3, 16, 1),
-        (1, 8, 1),
-        (2, 8, 1),
-        (3, 8, 1),
-        (4, 8, 1),
-        (4, 4, 1),
-        (6, 4, 1),
-        (8, 4, 1),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      wasm_simd128_int8_int8_int32(),
+      [
+          (1, 16, 1),
+          (2, 16, 1),
+          (3, 16, 1),
+          (1, 8, 1),
+          (2, 8, 1),
+          (3, 8, 1),
+          (4, 8, 1),
+          (4, 4, 1),
+          (6, 4, 1),
+          (8, 4, 1),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()

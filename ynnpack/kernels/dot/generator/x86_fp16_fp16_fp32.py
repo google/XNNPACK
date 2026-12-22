@@ -93,56 +93,61 @@ __m512 b_{k}_{j} = _mm512_cvtph_ps(b_raw_{k}_{j});
     return f"{c_ij} = {self._mm()}_fmadd_ps(a_{i}_{k}, b_{k}_{j}, {c_ij});\n"
 
 
-generate_dot_kernels(
-    x86_f16c_fp16_fp16_fp32(),
-    [
-        (1, 32, 1),
-        (2, 32, 1),
-        (1, 16, 1),
-        (2, 16, 1),
-        (3, 16, 1),
-        (4, 16, 1),
-        (4, 8, 1),
-        (6, 8, 1),
-        (8, 8, 1),
-    ],
-)
+def main():
+  generate_dot_kernels(
+      x86_f16c_fp16_fp16_fp32(),
+      [
+          (1, 32, 1),
+          (2, 32, 1),
+          (1, 16, 1),
+          (2, 16, 1),
+          (3, 16, 1),
+          (4, 16, 1),
+          (4, 8, 1),
+          (6, 8, 1),
+          (8, 8, 1),
+      ],
+  )
 
-generate_dot_kernels(
-    x86_f16c_fma3_fp16_fp16_fp32(),
-    [
-        (1, 32, 1),
-        (2, 32, 1),
-        (1, 16, 1),
-        (2, 16, 1),
-        (4, 16, 1),
-        (2, 8, 1),
-        (4, 8, 1),
-        (8, 8, 1),
-    ],
-)
+  generate_dot_kernels(
+      x86_f16c_fma3_fp16_fp16_fp32(),
+      [
+          (1, 32, 1),
+          (2, 32, 1),
+          (1, 16, 1),
+          (2, 16, 1),
+          (4, 16, 1),
+          (2, 8, 1),
+          (4, 8, 1),
+          (8, 8, 1),
+      ],
+  )
 
-generate_dot_kernels(
-    x86_avx512_fp16_fp16_fp32(),
-    [
-        (1, 64, 1),
-        (2, 64, 1),
-        (3, 64, 1),
-        (4, 64, 1),
-        (5, 64, 1),
-        (1, 32, 1),
-        (2, 32, 1),
-        (3, 32, 1),
-        (4, 32, 1),
-        (5, 32, 1),
-        # The kernels which are commented out should be good, but for some
-        # reason they don't perform well. They don't seem to spill, so keeping
-        # them until we understand why are they slower.
-        # (6, 32, 1),
-        # (8, 32, 1),
-        # (10, 32, 1),
-        # (12, 32, 1),
-        (5, 16, 1),
-        # (16, 16, 1),
-    ],
-)
+  generate_dot_kernels(
+      x86_avx512_fp16_fp16_fp32(),
+      [
+          (1, 64, 1),
+          (2, 64, 1),
+          (3, 64, 1),
+          (4, 64, 1),
+          (5, 64, 1),
+          (1, 32, 1),
+          (2, 32, 1),
+          (3, 32, 1),
+          (4, 32, 1),
+          (5, 32, 1),
+          # The kernels which are commented out should be good, but for some
+          # reason they don't perform well. They don't seem to spill, so keeping
+          # them until we understand why are they slower.
+          # (6, 32, 1),
+          # (8, 32, 1),
+          # (10, 32, 1),
+          # (12, 32, 1),
+          (5, 16, 1),
+          # (16, 16, 1),
+      ],
+  )
+
+
+if __name__ == "__main__":
+  main()

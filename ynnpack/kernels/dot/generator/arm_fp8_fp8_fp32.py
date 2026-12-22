@@ -92,22 +92,27 @@ class arm64_neonfp8dot4_fp8_e4m3_fp8_e4m3_fp32(arm_fp8_fp8_fp32):
     super().__init__("neonfp8dot4", "fp8_e4m3", (1, 4, 4))
 
 
-# Generate kernels
-shapes = [
-    (1, 64, 8),
-    (1, 32, 8),
-    (2, 32, 8),
-    (3, 32, 8),
-    (1, 16, 8),
-    (2, 16, 8),
-    (3, 16, 8),
-    (4, 16, 8),
-    (5, 16, 8),
-    (1, 8, 8),
-    (8, 8, 8),
-    (10, 8, 8),
-    (8, 4, 8),
-]
+def main():
+  # Generate kernels
+  shapes = [
+      (1, 64, 8),
+      (1, 32, 8),
+      (2, 32, 8),
+      (3, 32, 8),
+      (1, 16, 8),
+      (2, 16, 8),
+      (3, 16, 8),
+      (4, 16, 8),
+      (5, 16, 8),
+      (1, 8, 8),
+      (8, 8, 8),
+      (10, 8, 8),
+      (8, 4, 8),
+  ]
 
-generate_dot_kernels(arm64_neonfp8dot4_fp8_e5m2_fp8_e5m2_fp32(), shapes)
-generate_dot_kernels(arm64_neonfp8dot4_fp8_e4m3_fp8_e4m3_fp32(), shapes)
+  generate_dot_kernels(arm64_neonfp8dot4_fp8_e5m2_fp8_e5m2_fp32(), shapes)
+  generate_dot_kernels(arm64_neonfp8dot4_fp8_e4m3_fp8_e4m3_fp32(), shapes)
+
+
+if __name__ == "__main__":
+  main()
