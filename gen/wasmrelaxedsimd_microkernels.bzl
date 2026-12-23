@@ -68,6 +68,7 @@ PROD_WASMRELAXEDSIMD_MICROKERNEL_SRCS = [
     "src/f32-rminmax/gen/f32-rminmax-wasmrelaxedsimd-minmax-u16-acc4.c",
     "src/f32-spmm/gen/f32-spmm-32x1-minmax-wasmrelaxedsimd-arm.c",
     "src/f32-spmm/gen/f32-spmm-32x1-minmax-wasmrelaxedsimd-x86.c",
+    "src/f32-vcbrt/gen/f32-vcbrt-wasmrelaxedsimd-rcbrt.c",
     "src/f32-vclamp/gen/f32-vclamp-wasmrelaxedsimd.c",
     "src/f32-velu/gen/f32-velu-wasmrelaxedsimd-fma-rr2-p6-u16.c",
     "src/f32-vhswish/gen/f32-vhswish-wasmrelaxedsimd.c",

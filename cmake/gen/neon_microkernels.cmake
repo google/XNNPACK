@@ -89,6 +89,7 @@ SET(PROD_NEON_MICROKERNEL_SRCS
   src/f32-vbinary/gen/f32-vsqrdiffc-neon-u8.c
   src/f32-vbinary/gen/f32-vsub-neon-u8.c
   src/f32-vbinary/gen/f32-vsubc-neon-u8.c
+  src/f32-vcbrt/gen/f32-vcbrt-neon-rcbrt.c
   src/f32-vclamp/gen/f32-vclamp-neon.c
   src/f32-vcmul/gen/f32-vcmul-neon-u8.c
   src/f32-vcopysign/gen/f32-vcopysign-neon.c
