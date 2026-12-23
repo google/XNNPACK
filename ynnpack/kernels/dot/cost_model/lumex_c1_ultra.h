@@ -92,6 +92,13 @@ static constexpr dot_cost_models lumex_c1_ultra = {
 #endif  // YNN_ARCH_ARM64_SME
 #endif  // YNN_DISABLE_SME
 #ifdef YNN_ARCH_ARM64_NEONI8MM
+    // Ratio (predicted / actual): std=0.095, min=0.796, max=1.308 (n=160)
+    .arm64_neoni8mm_int8_int2_int32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/9.80e-12f,
+        /*load_b_cost=*/9.58e-12f,
+        /*output_c=*/5.09e-11f,
+    },
     // Ratio (predicted / actual): std=0.182, min=0.558, max=1.267 (n=140)
     .arm64_neoni8mm_int8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,

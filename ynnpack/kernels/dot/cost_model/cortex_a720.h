@@ -16,6 +16,13 @@ namespace ynn {
 
 static constexpr dot_cost_models cortex_a720 = {
 #ifdef YNN_ARCH_ARM64_NEONI8MM
+    // Ratio (predicted / actual): std=0.097, min=0.816, max=1.183 (n=160)
+    .arm64_neoni8mm_int8_int2_int32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/3.64e-11f,
+        /*load_b_cost=*/3.91e-11f,
+        /*output_c=*/1.11e-10f,
+    },
     // Ratio (predicted / actual): std=0.163, min=0.621, max=1.222 (n=140)
     .arm64_neoni8mm_int8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,

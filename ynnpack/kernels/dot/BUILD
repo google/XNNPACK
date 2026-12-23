@@ -82,9 +82,8 @@ ynn_generate_srcs(
     output_srcs = [
         "arm_neondot_int8_int2_int32.cc",
         "arm_neondot_int8_int2_int32.inc",
-        # TODO: b/570801999 - Re-enable these kernels
-        # "arm64_neoni8mm_int8_int2_int32.cc",
-        # "arm64_neoni8mm_int8_int2_int32.inc",
+        "arm64_neoni8mm_int8_int2_int32.cc",
+        "arm64_neoni8mm_int8_int2_int32.inc",
     ],
 )
 
@@ -389,8 +388,7 @@ ynn_cc_library(
         "arm64_neon_fp64.inc",
         "arm64_neonfp8dot4_fp8_e4m3_fp8_e4m3_fp32.inc",
         "arm64_neonfp8dot4_fp8_e5m2_fp8_e5m2_fp32.inc",
-        # TODO: b/570801999 - Re-enable these kernels
-        # "arm64_neoni8mm_int8_int2_int32.inc",
+        "arm64_neoni8mm_int8_int2_int32.inc",
         "arm64_neoni8mm_int8_int4_int32.inc",
         "arm64_neoni8mm_int8_int8_int32.inc",
         "arm64_sme.h",
@@ -464,8 +462,7 @@ ynn_cc_library(
             "arm64_neonfp8dot4_fp8_e5m2_fp8_e5m2_fp32.cc",
         ],
         "arm64_neoni8mm": [
-            # TODO: b/570801999 - Re-enable these kernels
-            # "arm64_neoni8mm_int8_int2_int32.cc",
+            "arm64_neoni8mm_int8_int2_int32.cc",
             "arm64_neoni8mm_int8_int4_int32.cc",
             "arm64_neoni8mm_int8_int8_int32.cc",
         ],

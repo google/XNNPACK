@@ -192,8 +192,7 @@ YNN_DOT_KERNEL(arch_flag::sme, dot_int8_int2_int32_sme,
 #include "ynnpack/kernels/dot/arm64_neonfp8dot4_fp8_e4m3_fp8_e4m3_fp32.inc"
 #endif  // YNN_ARCH_ARM64_NEONFP8DOT4
 #ifdef YNN_ARCH_ARM64_NEONI8MM
-//
-//#include "ynnpack/kernels/dot/arm64_neoni8mm_int8_int2_int32.inc"
+#include "ynnpack/kernels/dot/arm64_neoni8mm_int8_int2_int32.inc"
 #include "ynnpack/kernels/dot/arm64_neoni8mm_int8_int4_int32.inc"
 #include "ynnpack/kernels/dot/arm64_neoni8mm_int8_int8_int32.inc"
 #endif  // YNN_ARCH_ARM64_NEONI8MM

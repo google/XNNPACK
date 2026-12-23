@@ -92,6 +92,13 @@ static constexpr dot_cost_models donan_everest = {
 #endif  // YNN_ARCH_ARM64_SME
 #endif  // YNN_DISABLE_SME
 #ifdef YNN_ARCH_ARM64_NEONI8MM
+    // Ratio (predicted / actual): std=0.133, min=0.798, max=1.465 (n=160)
+    .arm64_neoni8mm_int8_int2_int32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/2.56e-11f,
+        /*load_b_cost=*/1.93e-11f,
+        /*output_c=*/2.66e-11f,
+    },
     // Ratio (predicted / actual): std=0.152, min=0.798, max=1.491 (n=140)
     .arm64_neoni8mm_int8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,

@@ -92,6 +92,13 @@ static constexpr dot_cost_models donan_sawtooth = {
 #endif  // YNN_ARCH_ARM64_SME
 #endif  // YNN_DISABLE_SME
 #ifdef YNN_ARCH_ARM64_NEONI8MM
+    // Ratio (predicted / actual): std=0.129, min=0.713, max=1.278 (n=160)
+    .arm64_neoni8mm_int8_int2_int32 = {
+        /*block_overhead=*/0.00e+00f,
+        /*load_a_cost=*/5.36e-11f,
+        /*load_b_cost=*/4.56e-11f,
+        /*output_c=*/1.61e-10f,
+    },
     // Ratio (predicted / actual): std=0.141, min=0.726, max=1.231 (n=140)
     .arm64_neoni8mm_int8_int4_int32 = {
         /*block_overhead=*/0.00e+00f,

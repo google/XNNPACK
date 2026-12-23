@@ -22,7 +22,20 @@
 #include "ynnpack/kernels/dot/cost_model/zen5.h"
 #include "ynnpack/kernels/dot/cost_model/zen6.h"
 #elif defined(YNN_ARCH_ARM64)
+#include "ynnpack/kernels/dot/cost_model/cortex_a510.h"
+#include "ynnpack/kernels/dot/cost_model/cortex_a520.h"
+#include "ynnpack/kernels/dot/cost_model/cortex_a710.h"
+#include "ynnpack/kernels/dot/cost_model/cortex_a715.h"
+#include "ynnpack/kernels/dot/cost_model/cortex_a720.h"
+#include "ynnpack/kernels/dot/cost_model/cortex_a725.h"
+#include "ynnpack/kernels/dot/cost_model/cortex_x4.h"
 #include "ynnpack/kernels/dot/cost_model/donan_everest.h"
+#include "ynnpack/kernels/dot/cost_model/donan_sawtooth.h"
+#include "ynnpack/kernels/dot/cost_model/lumex_c1_pro.h"
+#include "ynnpack/kernels/dot/cost_model/lumex_c1_ultra.h"
+#include "ynnpack/kernels/dot/cost_model/neoverse_v2.h"
+#include "ynnpack/kernels/dot/cost_model/oryon.h"
+#include "ynnpack/kernels/dot/cost_model/oryon_v3.h"
 #elif defined(YNN_ARCH_ARM)
 #include "ynnpack/kernels/dot/cost_model/cortex_a510.h"
 #endif
@@ -470,6 +483,47 @@ TEST(get_dot_kernel_arm, int8_int2_int32) {
             "dot_int8_int2_int32_1x32x16_1x4x16_neondot");
 #endif
 }
+
+#ifdef YNN_ARCH_ARM64_NEONI8MM
+TEST(get_dot_kernel_arm, int8_int2_int32_neoni8mm) {
+  dot_type int8_int2 = {ynn_type_int8, ynn_type_int2, ynn_type_int32};
+  uint64_t arch = arch_flag::neon | arch_flag::neondot | arch_flag::neoni8mm;
+
+  auto get_name = [&](const dot_cost_models& cm, const dot_shape& shape,
+                      const dot_packed_shape& packed_shape = {}) {
+    return kernels[get_dot_kernel(int8_int2, cm, shape, packed_shape,
+                                  /*required_flags=*/0,
+                                  /*transpose_a=*/std::nullopt, arch)
+                       .kernel];
+  };
+
+  for (const dot_cost_models* cm :
+       {&cortex_a710, &cortex_a715, &cortex_a720, &cortex_a725, &cortex_x4,
+        &donan_everest, &lumex_c1_pro, &lumex_c1_ultra, &neoverse_v2, &oryon,
+        &oryon_v3}) {
+    dot_kernel k_prefill =
+        get_dot_kernel(int8_int2, *cm, {512, 2048, 2048}, {},
+                       /*required_flags=*/0, std::nullopt, arch);
+    EXPECT_EQ(kernels[k_prefill.kernel],
+              "dot_int8_int2_int32_10x8x16_2x4x16_neoni8mm");
+    dot_packed_shape packed_shape = {k_prefill.block_n, k_prefill.tile_k};
+    EXPECT_EQ(get_name(*cm, {8, 2048, 2048}, packed_shape),
+              "dot_int8_int2_int32_8x8x16_2x4x16_neoni8mm");
+  }
+
+  for (const dot_cost_models* cm :
+       {&cortex_a710, &cortex_a715, &cortex_a720, &cortex_a725, &cortex_x4,
+        &donan_everest, &lumex_c1_pro, &neoverse_v2}) {
+    EXPECT_EQ(get_name(*cm, {1, 2048, 2048}),
+              "dot_int8_int2_int32_1x32x16_1x4x16_neondot");
+  }
+  for (const dot_cost_models* cm :
+       {&cortex_a510, &cortex_a520, &donan_sawtooth}) {
+    EXPECT_EQ(get_name(*cm, {512, 2048, 2048}),
+              "dot_int8_int2_int32_8x8x16_1x4x16_neondot");
+  }
+}
+#endif  // YNN_ARCH_ARM64_NEONI8MM
 #endif  // YNN_ARCH_ARM64
 
 }  // namespace ynn
