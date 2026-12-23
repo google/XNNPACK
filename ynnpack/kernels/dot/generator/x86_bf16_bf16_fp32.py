@@ -9,6 +9,7 @@
 # pylint: disable=invalid-name
 
 from ynnpack.kernels.dot.generator.dot_base import generate_dot_kernels
+from ynnpack.kernels.dot.generator.dot_base import indent
 from ynnpack.kernels.dot.generator.x86 import x86
 from ynnpack.kernels.dot.generator.x86 import x86_avx
 from ynnpack.kernels.dot.generator.x86 import x86_avx512
@@ -103,6 +104,84 @@ class x86_avx512_bf16_bf16_fp32(x86_bf16_bf16_fp32, x86_avx512):
 c_{i}_{j} = {self._mm()}_fmadd_ps(a_{i}_{k+1}, b_{k+1}_{j}, c_{i}_{j});
 c_{i}_{j} = {self._mm()}_fmadd_ps(a_{i}_{k+0}, b_{k+0}_{j}, c_{i}_{j});
 """
+
+  def _stage_a(self):
+    block_m, _, _ = self.block_shape
+    result = f"alignas(64) float a_buf[{block_m}][16];\n"
+    for i in range(block_m):
+      a_ptr = self.a_ptr(i, 0, "__m256i")
+      result += (
+          f"_mm512_store_ps(a_buf[{i}],"
+          " _mm512_castsi512_ps(_mm512_slli_epi32("
+          f"_mm512_cvtepu16_epi32(_mm256_loadu_si256({a_ptr})), 16)));\n"
+      )
+    return result + "YNN_FORCE_REALIZATION(a_buf);\n"
+
+  def _staged_fmadds(self, buffer, b, k):
+    block_m, block_n, _ = self.block_shape
+    result = ""
+    for i in range(block_m):
+      for j in range(0, block_n, 16):
+        result += (
+            f"c_{i}_{j} = _mm512_fmadd_ps(_mm512_set1_ps({buffer}[{i}][{k}]),"
+            f" {b}_{j}, c_{i}_{j});\n"
+        )
+    return result
+
+  def _staged_pair(self):
+    _, block_n, _ = self.block_shape
+    result = ""
+    for j in range(0, block_n, 16):
+      b_ptr = self.b_ptr("s", j, "__m512i")
+      result += (
+          f"const __m512i b_raw_{j} = _mm512_load_si512({b_ptr});\n"
+          f"const __m512 b_hi_{j} ="
+          f" _mm512_castsi512_ps(_mm512_and_si512(b_raw_{j}, b_mask));\n"
+          f"const __m512 b_lo_{j} ="
+          f" _mm512_castsi512_ps(_mm512_slli_epi32(b_raw_{j}, 16));\n"
+      )
+    # Match dpbf16ps reduction order: odd before even.
+    return (
+        result
+        + self._staged_fmadds("a_buf", "b_hi", "s + 1")
+        + self._staged_fmadds("a_buf", "b_lo", "s")
+    )
+
+  def _advance_staged_k(self, step):
+    return (
+        f"k1 -= {step};\n"
+        f"B_k1_0 = offset_bytes(B_k1_0, {step} * B_stride_k1);\n"
+        f"A_k1 = offset_bytes(A_k1, {step} * sizeof(bfloat16));\n"
+    )
+
+  def loop_k1(self):
+    block_m, block_n, _ = self.block_shape
+    if self.handle_tail or block_n not in (32, 64) or block_m < 4:
+      return super().loop_k1()
+
+    # Unrolling can keep too many A broadcasts live across pairs.
+    block = (
+        self._stage_a()
+        + "const __m512i b_mask = _mm512_set1_epi32(0xffff0000);\n"
+        "#if defined(__clang__)\n"
+        "#pragma clang loop unroll(disable)\n"
+        "#endif\n"
+        "for (std::size_t s = 0; s < 16; s += 2) {\n"
+        + indent(self._staged_pair(), "  ")
+        + "\n}\n"
+        + self._advance_staged_k(16)
+    )
+    tail = self.generate_block() + self._advance_staged_k(2)
+    return (
+        "const void* B_k1_0 = B_k2_0;\n"
+        "const void* A_k1 = A_k2;\n"
+        "std::ptrdiff_t k1 = K1;\n"
+        "while (k1 >= 16) {\n"
+        + indent(block, "  ")
+        + "\n}\nwhile (k1 > 0) {\n"
+        + indent(tail, "  ")
+        + "\n}\n"
+    )
 
 
 class x86_avx512bf16_bf16_bf16_fp32(x86_bf16_bf16_fp32, x86_avx512):
