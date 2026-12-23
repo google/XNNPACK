@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <memory>
 #include <random>
 #include <vector>
 
@@ -24,6 +25,12 @@
 #include "test/subgraph/quantization-helpers.h"
 #include "test/subgraph/stencil.h"
 #include "test/subgraph/subgraph-tester.h"
+
+#ifndef XNNPACK_USE_YNNPACK
+#include "src/xnnpack/microkernel-type.h"
+#include "src/xnnpack/operator-type.h"
+#include "src/xnnpack/operator.h"
+#endif  // XNNPACK_USE_YNNPACK
 
 namespace xnnpack {
 
@@ -887,6 +894,122 @@ TEST(Deconvolution2D, CreateRejectsMismatchedFp16OutputWithQcint8Filter) {
     xnn_delete_operator(opdata.operator_objects[0]);
   }
   EXPECT_EQ(status, xnn_status_unsupported_parameter);
+}
+
+namespace {
+
+template <typename Data>
+void TestFp16Subconv2d(const StencilParams& kh, const StencilParams& kw,
+                       uint32_t runtime_flags) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  constexpr size_t batch_size = 1;
+  constexpr size_t input_height = 6;
+  constexpr size_t input_width = 5;
+  constexpr size_t groups = 1;
+  constexpr size_t group_input_channels = 8;
+  constexpr size_t group_output_channels = 12;
+
+  DeconvolutionParams params = StencilToDeconvolutionParams(kh, kw);
+  params.groups = groups;
+  params.group_input_channels = group_input_channels;
+  params.group_output_channels = group_output_channels;
+  params.adjustment = {0, 0};
+
+  const std::vector<size_t> input_shape = {batch_size, input_height,
+                                           input_width, group_input_channels};
+  const std::vector<size_t> filter_shape = {group_output_channels, kh.size,
+                                            kw.size, group_input_channels};
+  const std::vector<size_t> bias_shape = {group_output_channels};
+  const std::vector<size_t> output_shape = {
+      batch_size, kh.input_extent(input_height, false, 0),
+      kw.input_extent(input_width, false, 0), group_output_channels};
+
+  ReplicableRandomDevice rng;
+  auto data_gen = MakeDatatypeGenerator(Data());
+  auto f32_gen = MakeDatatypeGenerator(float());
+  Tensor<Data> input(input_shape, XnnExtraBytes);
+  Tensor<float> filter(filter_shape, XnnExtraBytes);
+  Tensor<float> bias(bias_shape, XnnExtraBytes);
+  input.generate([&]() { return data_gen(rng); });
+  filter.generate([&]() { return f32_gen(rng); });
+  bias.generate([&]() { return f32_gen(rng); });
+
+  const uint32_t input_id = 0;
+  const uint32_t filter_id = 1;
+  const uint32_t bias_id = 2;
+  const uint32_t output_id = 3;
+  SubgraphTester tester(4);
+  tester.AddInputTensor(input_shape, xnn_datatype_of<Data>(), input_id)
+      .AddStaticTensor(filter_shape, filter_id, filter.base())
+      .AddStaticTensor(bias_shape, bias_id, bias.base())
+      .AddOutputTensor(output_shape, xnn_datatype_of<Data>(), output_id)
+      .AddDeconvolution2D(params, input_id, filter_id, bias_id, output_id);
+
+  xnn_runtime_t runtime = nullptr;
+  const xnn_status status = xnn_create_runtime_v4(
+      tester.Subgraph(), nullptr, nullptr, nullptr, runtime_flags, &runtime);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_runtime, decltype(&xnn_delete_runtime)> auto_runtime(
+      runtime, xnn_delete_runtime);
+
+  bool saw_deconv = false;
+  for (size_t i = 0; i < runtime->num_ops; ++i) {
+    if (runtime->opdata[i].type == xnn_node_type_deconvolution_2d) {
+      const xnn_operator_t op = runtime->opdata[i].operator_objects[0];
+      ASSERT_NE(op, nullptr);
+      EXPECT_EQ(op->flags & XNN_FLAG_INLINE_LHS_PACKING, 0);
+      EXPECT_EQ(op->ukernel.type, xnn_microkernel_type_subconv2d);
+      if (runtime_flags & XNN_FLAG_FORCE_FP16_INFERENCE) {
+        EXPECT_EQ(op->type, xnn_operator_type_deconvolution_nhwc_f16);
+      }
+      saw_deconv = true;
+    }
+  }
+  EXPECT_TRUE(saw_deconv);
+
+  Tensor<Data> output(output_shape);
+  ASSERT_EQ(xnn_status_success, xnn_reshape_runtime(runtime));
+  const xnn_external_value external_values[2] = {
+      {input_id, input.base()},
+      {output_id, output.base()},
+  };
+  ASSERT_EQ(xnn_status_success, xnn_setup_runtime(runtime, 2, external_values));
+  ASSERT_EQ(xnn_status_success, xnn_invoke_runtime(runtime));
+
+  Tensor<float> filter_scale({1});
+  filter_scale.fill(1.0f);
+  broadcast_extent_1(filter_scale);
+  Tensor<float> bias_scale({group_output_channels});
+  bias_scale.fill(1.0f);
+  const Tensor<float> expected = ReferenceImpl(
+      input, filter, bias, /*input_quantization=*/{0, 1.0f},
+      /*filter_zero_point=*/0, filter_scale, /*bias_zero_point=*/0, bias_scale,
+      groups, group_input_channels, group_output_channels, kh, kw,
+      params.adjustment);
+
+  const size_t reduction_size = kh.size * kw.size * group_input_channels;
+  const float tolerance = xnnpack::epsilon(xnn_datatype_fp16) * reduction_size *
+                          MaxDatatype(Data()) * MaxDatatype(float()) * 4.0f;
+  ASSERT_EQ(expected.extents(), output.extents());
+  for (const auto& i : EnumerateIndices(output.extents())) {
+    ASSERT_NEAR(static_cast<float>(output(i)), expected(i), tolerance);
+  }
+}
+
+}  // namespace
+
+TEST(Deconvolution2D, Fp16Stride2UsesSubconv2d) {
+  TestFp16Subconv2d<xnn_float16>(/*kh=*/{4, 1, 2, 1, 1},
+                                 /*kw=*/{4, 1, 2, 1, 1}, /*runtime_flags=*/0);
+}
+
+TEST(Deconvolution2D, ForceFp16Stride4UsesSubconv2d) {
+  TestFp16Subconv2d<float>(/*kh=*/{1, 1, 1, 0, 0}, /*kw=*/{4, 1, 4, 0, 0},
+                           XNN_FLAG_FORCE_FP16_INFERENCE);
 }
 #endif  // XNNPACK_USE_YNNPACK
 

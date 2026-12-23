@@ -72,8 +72,7 @@ static enum xnn_status create_deconvolution_operator(
   const enum xnn_datatype output_datatype = values[output_id].datatype;
   switch (output_datatype) {
     case xnn_datatype_fp16: {
-      if ((input_datatype != xnn_datatype_fp16 &&
-           input_datatype != xnn_datatype_pfp16) ||
+      if (input_datatype != xnn_datatype_fp16 ||
           (filter_datatype != xnn_datatype_fp16 &&
            filter_datatype != xnn_datatype_fp32) ||
           (use_bias && bias_datatype != filter_datatype)) {

@@ -253,7 +253,14 @@ xnnpack_unit_test(
     name = "deconvolution_2d_test",
     srcs = ["deconvolution-2d.cc"],
     tags = ["no_ynnpack"],
-    deps = SUBGRAPH_TEST_DEPS + [":stencil"],
+    deps = SUBGRAPH_TEST_DEPS + [":stencil"] + select({
+        "//ynnpack/xnnpack:use_ynnpack": [],
+        "//conditions:default": [
+            "//:microkernel_type",
+            "//:operator_h",
+            "//:operator_type",
+        ],
+    }),
 )
 
 xnnpack_unit_test(

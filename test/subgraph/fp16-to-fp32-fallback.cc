@@ -1960,7 +1960,7 @@ TEST_F(Fp16ToFp32PackedGemmSupportTest,
 }
 
 TEST_F(Fp16ToFp32PackedGemmSupportTest,
-       UpdatesPackedInputDatatypeWhenLoweredToFp32_Deconv2D) {
+       DoesNotSetPackedInputDatatypeWhenLoweredToFp32_Deconv2D) {
   std::unique_ptr<XnnpackGraph> graph;
   {
     XnnTensor filter({.type = Type::kFP32,
@@ -1988,7 +1988,7 @@ TEST_F(Fp16ToFp32PackedGemmSupportTest,
             xnn_datatype_fp32);
   EXPECT_EQ(subgraph->values[deconv_after->outputs[0]].datatype,
             xnn_datatype_fp32);
-  EXPECT_EQ(deconv_after->packed_input_datatype, xnn_datatype_pfp32);
+  EXPECT_EQ(deconv_after->packed_input_datatype, xnn_datatype_invalid);
   EXPECT_EQ(deconv_after->flags & XNN_FLAG_INLINE_LHS_PACKING, 0);
 }
 

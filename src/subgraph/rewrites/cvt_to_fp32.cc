@@ -226,9 +226,9 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node,
       XNN_OP_ACTION_CASE_FLAGS(node_type, global_sum_pooling_2d, f32acc_rsum);
       XNN_OP_ACTION_CASE(node_type, static_reduce_max, rmax);
       XNN_OP_ACTION_CASE(node_type, static_reduce_min, rmin);
+      XNN_OP_ACTION_CASE_FLAGS(node_type, deconvolution_2d, gemm);
     case xnn_node_type_fully_connected:
-    case xnn_node_type_batch_matrix_multiply:
-    case xnn_node_type_deconvolution_2d: {
+    case xnn_node_type_batch_matrix_multiply: {
       if (node.flags & XNN_FLAG_INLINE_LHS_PACKING) {
         if (IsValidPackedLhs(xnn_init_pf16_gemm_config())) {
           return OpAction::kTransparent;
@@ -237,9 +237,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node,
         if (IsValid(xnn_init_f16_gemm_config(flags))) {
           // Convert rewritten FP32 inputs back to FP16 so GEMMs stay in FP16
           // when an upstream op fell back to FP32.
-          if ((node.type == xnn_node_type_fully_connected ||
-               node.type == xnn_node_type_batch_matrix_multiply) &&
-              subgraph->values[node.inputs[1]].datatype == xnn_datatype_fp16 &&
+          if (subgraph->values[node.inputs[1]].datatype == xnn_datatype_fp16 &&
               subgraph->values[node.outputs[0]].datatype == xnn_datatype_fp16) {
             return OpAction::kNeedsXF16Inputs;
           }
@@ -1066,12 +1064,10 @@ xnn_status FallbackToFp32(xnn_subgraph_t subgraph, int optimization_flags,
             CurrentNode().packed_input_datatype == xnn_datatype_pfp16 &&
             subgraph->values[CurrentNode().inputs[0]].datatype ==
                 xnn_datatype_fp32) {
-          if (IsValidPackedLhs(xnn_init_pf32_gemm_config()) &&
+          if (CurrentNode().type != xnn_node_type_deconvolution_2d &&
+              IsValidPackedLhs(xnn_init_pf32_gemm_config()) &&
               !(optimization_flags & XNN_FLAG_NO_INLINED_LHS_PACKING)) {
             CurrentNode().packed_input_datatype = xnn_datatype_pfp32;
-            if (CurrentNode().type == xnn_node_type_deconvolution_2d) {
-              RemoveFlag(CurrentNode().flags, XNN_FLAG_INLINE_LHS_PACKING);
-            }
           } else {
             CurrentNode().packed_input_datatype = xnn_datatype_invalid;
             RemoveFlag(CurrentNode().flags, XNN_FLAG_INLINE_LHS_PACKING);
