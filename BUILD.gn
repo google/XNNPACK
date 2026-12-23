@@ -1419,7 +1419,6 @@ xnnpack_source_set("xnnpack_core") {
     ":table",
     "//third_party/fxdiv",
   ]
-  use_libcxx_modules = false
   cflags = []
   if (current_cpu == "arm64") {
     if (xnnpack_enable_arm_kleidiai) {
