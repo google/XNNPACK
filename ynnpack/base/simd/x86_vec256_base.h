@@ -1059,6 +1059,9 @@ YNN_ALWAYS_INLINE s16x16 operator<<(s16x16 a, int b) {
 YNN_ALWAYS_INLINE s32x8 operator<<(s32x8 a, int b) {
   return s32x8{_mm256_slli_epi32(a.v, b)};
 }
+YNN_ALWAYS_INLINE s32x8 operator>>(s32x8 a, int b) {
+  return s32x8{_mm256_srai_epi32(a.v, b)};
+}
 YNN_ALWAYS_INLINE s64x4 operator<<(s64x4 a, int b) {
   return s64x4{_mm256_slli_epi64(a.v, b)};
 }

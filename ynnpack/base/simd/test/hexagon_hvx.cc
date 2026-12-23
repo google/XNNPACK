@@ -5,6 +5,8 @@
 
 #include "ynnpack/base/simd/hexagon_hvx.h"
 
+#include <cmath>
+
 #include <gtest/gtest.h>
 #include "ynnpack/base/arch.h"
 #include "ynnpack/base/simd/test/generic.h"
@@ -105,6 +107,9 @@ TEST_CAST(hvx, s32, s8x128);
 TEST_CAST(hvx, s32, s16x64);
 TEST_CAST(hvx, s16, u8x128);
 TEST_CAST(hvx, s16, s8x128);
+
+TEST_UNARY(hvx, cbrt, f32, 32, std::cbrt, 1);
+TEST_KEEPS_SIGNED_ZERO(hvx, cbrt, f32, 32);
 
 }  // namespace simd
 }  // namespace ynn

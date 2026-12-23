@@ -172,6 +172,10 @@ template <typename T, size_t N>
 YNN_ALWAYS_INLINE vec<T, N> operator<<(vec<T, N> a, int b) {
   return concat(lo(a) << b, hi(a) << b);
 }
+template <typename T, size_t N>
+YNN_ALWAYS_INLINE vec<T, N> operator>>(vec<T, N> a, int b) {
+  return concat(lo(a) >> b, hi(a) >> b);
+}
 
 template <typename T, size_t N>
 YNN_ALWAYS_INLINE vec<T, N>& operator&=(vec<T, N>& a, vec<T, N> b) {

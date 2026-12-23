@@ -485,6 +485,11 @@ def sqrt(value):
 
 
 @intrinsic
+def cbrt(value):
+  return Op(value.ty, "cbrt", [value])
+
+
+@intrinsic
 def erf(value):
   return Op(value.ty, "erf", [value])
 
@@ -1057,6 +1062,7 @@ class Target:
         "exp2_round",
         "ceil",
         "sqrt",
+        "cbrt",
         "reinterpret_cast",
         "cast",
         "add_sat",

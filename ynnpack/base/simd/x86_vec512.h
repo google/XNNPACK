@@ -664,6 +664,9 @@ YNN_ALWAYS_INLINE s32x16 operator~(s32x16 a) {
 YNN_ALWAYS_INLINE s32x16 operator<<(s32x16 a, int b) {
   return s32x16{_mm512_slli_epi32(a.v, b)};
 }
+YNN_ALWAYS_INLINE s32x16 operator>>(s32x16 a, int b) {
+  return s32x16{_mm512_srai_epi32(a.v, b)};
+}
 
 YNN_ALWAYS_INLINE u8x64 operator&(u8x64 a, u8x64 b) {
   return u8x64{_mm512_and_si512(a.v, b.v)};

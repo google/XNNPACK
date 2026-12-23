@@ -89,6 +89,13 @@ def sqrt_fp64(a, x, input_offset, input_multiplier):
 
 @const_buffer("a", Float(32))
 @buffer("x", Float(32))
+@operator_name("cbrt")
+def cbrt_fp32(a, x):
+  return store(cbrt(load(a)), x)
+
+
+@const_buffer("a", Float(32))
+@buffer("x", Float(32))
 @params(
     Scalar("input_offset", Float(32)),
     Scalar("input_multiplier", Float(32)),
