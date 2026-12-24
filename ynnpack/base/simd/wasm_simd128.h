@@ -424,6 +424,9 @@ YNN_ALWAYS_INLINE s32x4 operator~(s32x4 a) { return s32x4{wasm_v128_not(a.v)}; }
 YNN_ALWAYS_INLINE s32x4 operator<<(s32x4 a, int b) {
   return s32x4{wasm_i32x4_shl(a.v, b)};
 }
+YNN_ALWAYS_INLINE s32x4 operator>>(s32x4 a, int b) {
+  return s32x4{wasm_i32x4_shr(a.v, b)};
+}
 YNN_ALWAYS_INLINE u8x16 operator&(u8x16 a, u8x16 b) {
   return u8x16{wasm_v128_and(a.v, b.v)};
 }
@@ -894,5 +897,98 @@ YNN_ALWAYS_INLINE std::tuple<u8x16, u8x16> interleave(
 
 #include "ynnpack/base/simd/extend_vec.inc"  // IWYU pragma: export
 #include "ynnpack/base/simd/target_independent.inc"  // IWYU pragma: export
+
+namespace ynn {
+namespace simd {
+
+namespace internal {
+
+// __attribute__((const)) lets LLVM LICM hoist each call outside the inner and
+// outer elementwise loops, while the memory-operand asm prevents wasm-opt from
+// folding v128.const back into the loop (where V8 materializes each v128.const
+// as movabs/load + vmovq + vpunpcklqdq).
+#if defined(__GNUC__)
+__attribute__((noinline, const))
+#endif
+static v128_t hoist_wasm_const(v128_t v) {
+#if defined(__GNUC__)
+  __asm__ volatile("" : "+m"(v));
+#endif
+  return v;
+}
+
+YNN_ALWAYS_INLINE v128_t wasm_fnmadd_f32x4(v128_t a, v128_t b, v128_t c) {
+#ifdef __wasm_relaxed_simd__
+  return wasm_f32x4_relaxed_nmadd(a, b, c);
+#else
+  return wasm_f32x4_sub(c, wasm_f32x4_mul(a, b));
+#endif
+}
+
+YNN_ALWAYS_INLINE v128_t wasm_fmsub_f32x4(v128_t a, v128_t b, v128_t c) {
+#ifdef __wasm_relaxed_simd__
+  return wasm_f32x4_relaxed_madd(a, b, wasm_f32x4_neg(c));
+#else
+  return wasm_f32x4_sub(wasm_f32x4_mul(a, b), c);
+#endif
+}
+
+}  // namespace internal
+
+YNN_ALWAYS_INLINE f32x4 cbrt(f32x4 x) {
+  const v128_t sign_mask =
+      internal::hoist_wasm_const(wasm_f32x4_const_splat(-0.0f));
+  const v128_t exp_mask =
+      internal::hoist_wasm_const(wasm_i32x4_const_splat(0x7F800000));
+  const v128_t one = internal::hoist_wasm_const(wasm_f32x4_const_splat(1.0f));
+  const v128_t zero = internal::hoist_wasm_const(wasm_f32x4_const_splat(0.0f));
+  const v128_t kahan_magic =
+      internal::hoist_wasm_const(wasm_i32x4_const_splat(0x54a21d2a));
+  const v128_t kahan_mul =
+      internal::hoist_wasm_const(wasm_i32x4_const_splat(0x2AAB));
+  const v128_t third =
+      internal::hoist_wasm_const(wasm_f32x4_const_splat(1.0f / 3.0f));
+  const v128_t four_thirds =
+      internal::hoist_wasm_const(wasm_f32x4_const_splat(4.0f / 3.0f));
+  const v128_t two_thirds =
+      internal::hoist_wasm_const(wasm_f32x4_const_splat(2.0f / 3.0f));
+  const v128_t sub_unscale =
+      internal::hoist_wasm_const(wasm_i32x4_const_splat(0x2A800000));
+
+  const v128_t ax = wasm_f32x4_abs(x.v);
+  const v128_t exp_bits = wasm_v128_and(ax, exp_mask);
+  const v128_t is_sub = wasm_i32x4_eq(exp_bits, zero);
+  const v128_t xs_sub = wasm_f32x4_sub(wasm_v128_or(ax, one), one);
+  const v128_t xs = wasm_v128_bitselect(xs_sub, ax, is_sub);
+  const v128_t xs3 = wasm_f32x4_mul(xs, third);
+
+  v128_t r = wasm_i32x4_sub(kahan_magic,
+                            wasm_i32x4_mul(wasm_u32x4_shr(xs, 15), kahan_mul));
+  r = wasm_f32x4_mul(
+      r, internal::wasm_fnmadd_f32x4(wasm_f32x4_mul(xs3, r),
+                                     wasm_f32x4_mul(r, r), four_thirds));
+  r = wasm_f32x4_mul(
+      r, internal::wasm_fnmadd_f32x4(wasm_f32x4_mul(xs3, r),
+                                     wasm_f32x4_mul(r, r), four_thirds));
+
+  const v128_t y0 = wasm_f32x4_mul(wasm_f32x4_mul(r, r), xs);
+  const v128_t err = internal::wasm_fmsub_f32x4(y0, r, one);
+  v128_t y =
+      internal::wasm_fnmadd_f32x4(wasm_f32x4_mul(y0, two_thirds), err, y0);
+  y = wasm_f32x4_mul(y, wasm_v128_bitselect(sub_unscale, one, is_sub));
+
+  const v128_t is_special =
+      wasm_v128_or(wasm_i32x4_eq(xs, zero), wasm_i32x4_eq(exp_bits, exp_mask));
+  y = wasm_v128_bitselect(x.v, wasm_v128_bitselect(ax, y, is_special),
+                          sign_mask);
+  return f32x4{y};
+}
+
+YNN_ALWAYS_INLINE f32x8 cbrt(f32x8 a) {
+  return concat(cbrt(lo(a)), cbrt(hi(a)));
+}
+
+}  // namespace simd
+}  // namespace ynn
 
 #endif  // XNNPACK_YNNPACK_BASE_SIMD_WASM_SIMD128_H_

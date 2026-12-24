@@ -1278,6 +1278,9 @@ YNN_ALWAYS_INLINE s16x8 operator<<(s16x8 a, int b) {
 YNN_ALWAYS_INLINE s32x4 operator<<(s32x4 a, int b) {
   return s32x4{vshlq_s32(a.v, vdupq_n_s32(b))};
 }
+YNN_ALWAYS_INLINE s32x4 operator>>(s32x4 a, int b) {
+  return s32x4{vshlq_s32(a.v, vdupq_n_s32(-b))};
+}
 
 #ifdef YNN_ARCH_ARM64
 YNN_ALWAYS_INLINE s64x2 operator&(s64x2 a, s64x2 b) {

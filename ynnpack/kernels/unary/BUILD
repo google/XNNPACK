@@ -47,6 +47,7 @@ ARCHS = [
     "arm_neonbf16",
     "arm_neonfp16",
     "wasm_simd128",
+    "hexagon_hvx",
 ]
 
 [ynn_generate_src_hdr(
@@ -63,11 +64,15 @@ ynn_cc_library(
     srcs = ["unary.cc"],
     hdrs = [
         "kernels.inc",
+        "riscv_rvv.inc",
         "unary.h",
     ] + [arch + ".inc" for arch in ARCHS],
     compatible_with = _COMPATIBLE_WITH,
     copts = ynn_kernel_copts(),
-    per_arch_srcs = {arch: [arch + ".cc"] for arch in ARCHS},
+    per_arch_srcs = dict(
+        {arch: [arch + ".cc"] for arch in ARCHS},
+        riscv_rvv = ["riscv_rvv.cc"],
+    ),
     visibility = ["//ynnpack:__subpackages__"],
     deps = [
         "//ynnpack:ynnpack_h",

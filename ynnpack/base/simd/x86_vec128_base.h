@@ -1071,6 +1071,9 @@ YNN_ALWAYS_INLINE s32x4 operator~(s32x4 a) {
 YNN_ALWAYS_INLINE s32x4 operator<<(s32x4 a, int b) {
   return s32x4{_mm_slli_epi32(a.v, b)};
 }
+YNN_ALWAYS_INLINE s32x4 operator>>(s32x4 a, int b) {
+  return s32x4{_mm_srai_epi32(a.v, b)};
+}
 YNN_ALWAYS_INLINE u8x16 operator&(u8x16 a, u8x16 b) {
   return u8x16{_mm_and_si128(a.v, b.v)};
 }

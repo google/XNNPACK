@@ -170,6 +170,8 @@ TEST_CAST(wasm_simd128, s16, f32x8);
 TEST_CAST(wasm_simd128, s8, f32x16);
 TEST_CAST(wasm_simd128, u8, f32x16);
 
+TEST_UNARY(wasm_simd128, cbrt, f32, 4, std::cbrt, 1);
+TEST_KEEPS_SIGNED_ZERO(wasm_simd128, cbrt, f32, 4);
 TEST_BINARY(wasm_simd128, pow, f32, 4, std::pow, 2);
 
 }  // namespace simd
