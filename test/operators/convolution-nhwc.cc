@@ -2430,4 +2430,37 @@ TEST(DWCONV_CONFIG, valid_configs_and_dwconv_dispatch) {
     EXPECT_EQ(xnn_microkernel_type_dwconv, qc8_op->ukernel.type);
   }
 }
+TEST(CONVOLUTION_NHWC_F32, reshape_zero_batch_writes_output_dims) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  const std::array<float, 4 * 2 * 2> kernel = {};
+  const std::array<float, 2> bias = {};
+  xnn_operator_t convolution_op = nullptr;
+  ASSERT_EQ(xnn_status_success,
+            xnn_create_convolution2d_nhwc_f32(
+                /*input_padding_top=*/0, /*input_padding_right=*/0,
+                /*input_padding_bottom=*/0, /*input_padding_left=*/0,
+                /*kernel_height=*/2, /*kernel_width=*/2,
+                /*subsampling_height=*/1, /*subsampling_width=*/1,
+                /*dilation_height=*/1, /*dilation_width=*/1, /*groups=*/1,
+                /*group_input_channels=*/2, /*group_output_channels=*/2,
+                /*input_channel_stride=*/2, /*output_channel_stride=*/2,
+                kernel.data(), bias.data(),
+                -std::numeric_limits<float>::infinity(),
+                +std::numeric_limits<float>::infinity(), /*flags=*/0,
+                /*weights_cache=*/nullptr, &convolution_op));
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      convolution_op, xnn_delete_operator);
+
+  size_t workspace_size = SIZE_MAX;
+  size_t output_height = SIZE_MAX;
+  size_t output_width = SIZE_MAX;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_convolution2d_nhwc_f32(
+                convolution_op, /*batch_size=*/0, /*input_height=*/5,
+                /*input_width=*/6, &workspace_size, &output_height,
+                &output_width, /*threadpool=*/nullptr));
+  EXPECT_EQ(output_height, 4u);
+  EXPECT_EQ(output_width, 5u);
+}
+
 }  // namespace

@@ -279,3 +279,25 @@ TEST(SPACE_TO_DEPTH_NHWC_X32, overflow_stride) {
                 /*output_width_out=*/nullptr, /*output_channels_out=*/nullptr,
                 /*threadpool=*/nullptr));
 }
+
+TEST(SPACE_TO_DEPTH_NHWC_X32, reshape_zero_batch_writes_output_dims) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  xnn_operator_t space_to_depth_op = nullptr;
+  ASSERT_EQ(xnn_status_success,
+            xnn_create_space_to_depth_nhwc_x32(/*block_size=*/2, /*flags=*/0,
+                                               &space_to_depth_op));
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      space_to_depth_op, xnn_delete_operator);
+
+  size_t output_height = SIZE_MAX;
+  size_t output_width = SIZE_MAX;
+  size_t output_channels = SIZE_MAX;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_space_to_depth_nhwc_x32(
+                space_to_depth_op, /*batch_size=*/0, /*input_height=*/6,
+                /*input_width=*/8, /*input_channels=*/2, &output_height,
+                &output_width, &output_channels, /*threadpool=*/nullptr));
+  EXPECT_EQ(output_height, 3u);
+  EXPECT_EQ(output_width, 4u);
+  EXPECT_EQ(output_channels, 8u);
+}
