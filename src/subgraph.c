@@ -3577,6 +3577,11 @@ static enum xnn_status optimize_common_subgraphs_min_max_to_clamp(
     return xnn_status_success;
   }
 
+  if (arg_value->datatype == xnn_datatype_int32) {
+    // The clamp limits are floats, which can't represent every int32 value.
+    return xnn_status_success;
+  }
+
   // Extract the min/max argument.
   const float arg_as_float = (arg_value->flags & XNN_VALUE_FLAG_IS_ZERO) ? 0.0f
                              : (arg_value->flags & XNN_VALUE_FLAG_IS_ONE)
