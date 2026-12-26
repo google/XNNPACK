@@ -88,13 +88,13 @@ void copy_bias(const Src* b, size_t b_offset, size_t n, Dst* packed_b) {
 
 template <typename Src, typename Dst>
 void copy_bias(const Src* b, size_t b_offset, size_t n, Dst* packed_b,
-               Src zero_point) {
+               uint32_t zero_point) {
   if (b) {
     for (size_t i = 0; i < n; ++i) {
-      *packed_b++ = zero_point + b[b_offset + i];
+      *packed_b++ = (int32_t)(zero_point + (uint32_t)b[b_offset + i]);
     }
   } else {
-    std::fill_n(packed_b, n, zero_point);
+    std::fill_n(packed_b, n, (int32_t)zero_point);
   }
 }
 
@@ -323,8 +323,8 @@ void xnn_pack_qu8_gemm_goi_w(size_t g, size_t nc, size_t kc, size_t nr,
   assert(packed_weights != nullptr);
 
   const size_t skr = sr * kr;
-  const int32_t izp = (int32_t)params->input_zero_point;
-  const int32_t bzp = (int32_t)kc * izp * (int32_t)params->kernel_zero_point;
+  const uint32_t izp = (uint32_t)params->input_zero_point;
+  const uint32_t bzp = (uint32_t)kc * izp * (uint32_t)params->kernel_zero_point;
   do {
     for (size_t nr_block_start = 0; nr_block_start < nc; nr_block_start += nr) {
       const size_t nr_block_size = min(nc - nr_block_start, nr);
@@ -342,7 +342,7 @@ void xnn_pack_qu8_gemm_goi_w(size_t g, size_t nc, size_t kc, size_t nr,
           const size_t kc_end = std::min(kc, kc_begin + kr);
           uint8_t* end = (uint8_t*)packed_weights + kr;
           if (kc_begin < kc_end) {
-            int32_t ksum = copy_n_and_sum(
+            uint32_t ksum = copy_n_and_sum(
                 &k[(nr_block_start + nr_block_offset) * n_stride + kc_begin],
                 kc_end - kc_begin, (uint8_t*)packed_weights);
             packed_weights = (int8_t*)packed_weights + kc_end - kc_begin;
@@ -885,7 +885,7 @@ void xnn_pack_qd8_qc2w_gemm_goi_w(size_t g, size_t nc, size_t kc, size_t nr,
 
   const size_t skr = sr * kr;
   const size_t k4 = round_up_po2(kc, 4);
-  const int32_t izp = static_cast<int32_t>(params->input_zero_point);
+  const uint32_t izp = static_cast<uint32_t>(params->input_zero_point);
   do {
     size_t nr_block_start = 0;
     do {
@@ -912,7 +912,7 @@ void xnn_pack_qd8_qc2w_gemm_goi_w(size_t g, size_t nc, size_t kc, size_t nr,
            kr_block_start += kr * 4) {
         for (size_t nr_block_offset = 0; nr_block_offset < nr_block_size;
              ++nr_block_offset) {
-          int32_t ksum = 0;
+          uint32_t ksum = 0;
           const size_t kc_begin =
               round_down_po2(kr_block_start, skr) +
               ((kr_block_start + nr_block_offset * kr) & (skr - 1));
@@ -1002,7 +1002,7 @@ void xnn_pack_qd8_qc2w_gemm_gio_w(size_t g, size_t nc, size_t kc, size_t nr,
   // row sums, weights, zero points, extra data
   const size_t skr = sr * kr;
   const size_t k4 = round_up_po2(kc, 4);
-  const int32_t izp = static_cast<int32_t>(params->input_zero_point);
+  const uint32_t izp = static_cast<uint32_t>(params->input_zero_point);
   do {
     size_t nr_block_start = 0;
     do {
@@ -1030,7 +1030,7 @@ void xnn_pack_qd8_qc2w_gemm_gio_w(size_t g, size_t nc, size_t kc, size_t nr,
            kr_block_start += kr * 4) {
         for (size_t nr_block_offset = 0; nr_block_offset < nr_block_size;
              ++nr_block_offset) {
-          int32_t ksum = 0;
+          uint32_t ksum = 0;
 
           for (size_t kr_block_offset = 0; kr_block_offset < kr;
                ++kr_block_offset) {
@@ -2259,8 +2259,8 @@ void xnn_pack_qu8_gemm_gio_w(size_t g, size_t nc, size_t kc, size_t nr,
   assert(packed_weights != nullptr);
 
   const size_t skr = sr * kr;
-  const int32_t izp = (int32_t)params->input_zero_point;
-  const int32_t bzp = (int32_t)kc * izp * (int32_t)params->kernel_zero_point;
+  const uint32_t izp = (uint32_t)params->input_zero_point;
+  const uint32_t bzp = (uint32_t)kc * izp * (uint32_t)params->kernel_zero_point;
   do {
     for (size_t nr_block_start = 0; nr_block_start < nc; nr_block_start += nr) {
       const size_t nr_block_size = min(nc - nr_block_start, nr);
@@ -2272,7 +2272,7 @@ void xnn_pack_qu8_gemm_gio_w(size_t g, size_t nc, size_t kc, size_t nr,
            kr_block_start += kr) {
         for (size_t nr_block_offset = 0; nr_block_offset < nr_block_size;
              nr_block_offset++) {
-          int32_t ksum = 0;
+          uint32_t ksum = 0;
           const size_t kc_begin =
               round_down_po2(kr_block_start, skr) +
               ((kr_block_start + nr_block_offset * kr) & (skr - 1));
@@ -2282,7 +2282,7 @@ void xnn_pack_qu8_gemm_gio_w(size_t g, size_t nc, size_t kc, size_t nr,
             if (kc_idx < kc) {
               const uint8_t kv =
                   k[kc_idx * k_stride + (nr_block_start + nr_block_offset)];
-              ksum += (int32_t)kv;
+              ksum += (uint32_t)kv;
               ((uint8_t*)packed_weights)[kr_block_offset] = kv;
             } else {
               ((uint8_t*)packed_weights)[kr_block_offset] =
@@ -4826,9 +4826,9 @@ void xnn_pack_qu8_conv_goki_w(size_t g, size_t nc, size_t ks, size_t kc,
   assert(packed_weights != nullptr);
 
   const size_t skr = sr * kr;
-  const int32_t izp = (int32_t)params->input_zero_point;
-  const int32_t bzp =
-      (int32_t)ks * (int32_t)kc * izp * (int32_t)params->kernel_zero_point;
+  const uint32_t izp = (uint32_t)params->input_zero_point;
+  const uint32_t bzp =
+      (uint32_t)ks * (uint32_t)kc * izp * (uint32_t)params->kernel_zero_point;
   do {
     for (size_t nr_block_start = 0; nr_block_start < nc; nr_block_start += nr) {
       const size_t nr_block_size = min(nc - nr_block_start, nr);
@@ -4848,7 +4848,7 @@ void xnn_pack_qu8_conv_goki_w(size_t g, size_t nc, size_t ks, size_t kc,
             const size_t kc_end = std::min(kc, kc_begin + kr);
             uint8_t* end = (uint8_t*)packed_weights + kr;
             if (kc_begin < kc_end) {
-              int32_t ksum = copy_n_and_sum(
+              uint32_t ksum = copy_n_and_sum(
                   &k[((nr_block_start + nr_block_offset) * ks + ki) * kc +
                      kc_begin],
                   kc_end - kc_begin, (uint8_t*)packed_weights);
@@ -5172,8 +5172,8 @@ void xnn_pack_qu8_conv_kgo_w(size_t g, size_t nc, size_t ks, size_t nr,
   assert(k != nullptr);
   assert(packed_weights != nullptr);
 
-  const int32_t izp = (int32_t)params->input_zero_point;
-  const int32_t bzp = (int32_t)ks * izp * (int32_t)params->kernel_zero_point;
+  const uint32_t izp = (uint32_t)params->input_zero_point;
+  const uint32_t bzp = (uint32_t)ks * izp * (uint32_t)params->kernel_zero_point;
   for (size_t i = 0; i < g; i++) {
     for (size_t nr_block_start = 0; nr_block_start < nc; nr_block_start += nr) {
       const size_t nr_block_size = min(nc - nr_block_start, nr);
@@ -5194,7 +5194,7 @@ void xnn_pack_qu8_conv_kgo_w(size_t g, size_t nc, size_t ks, size_t nr,
                 k[ki * g * nc + (nr_block_start + nr_block_offset)];
             ((uint8_t*)packed_weights)[nr_block_offset * kr] = kv;
             packed_b[nr_block_offset] =
-                packed_b[nr_block_offset] - (int32_t)kv * izp;
+                packed_b[nr_block_offset] - (uint32_t)kv * izp;
           }
           packed_weights = (uint8_t*)packed_weights + nr * kr;
         }
@@ -5617,17 +5617,17 @@ void xnn_pack_qu8_deconv_goki_w(size_t g, size_t nc, size_t kh, size_t kw,
   assert(packed_weights != nullptr);
 
   const size_t skr = sr * kr;
-  const int32_t izp = (int32_t)params->input_zero_point;
-  const int32_t kzp = (int32_t)params->kernel_zero_point;
+  const uint32_t izp = (uint32_t)params->input_zero_point;
+  const uint32_t kzp = (uint32_t)params->kernel_zero_point;
   for (size_t i = 0; i < g; i++) {
     for (size_t oy = 0; oy < sh; oy++) {
       for (size_t ox = 0; ox < sw; ox++) {
         if (i == 0) {
           (*subconv_params++).weights = packed_weights;
         }
-        const int32_t bzp = (int32_t)divide_round_up(kh - oy, sh) *
-                            (int32_t)divide_round_up(kw - ox, sw) *
-                            (int32_t)kc * izp * kzp;
+        const uint32_t bzp = (uint32_t)divide_round_up(kh - oy, sh) *
+                             (uint32_t)divide_round_up(kw - ox, sw) *
+                             (uint32_t)kc * izp * kzp;
         for (size_t nr_block_start = 0; nr_block_start < nc;
              nr_block_start += nr) {
           const size_t nr_block_size = min(nc - nr_block_start, nr);
@@ -5648,7 +5648,7 @@ void xnn_pack_qu8_deconv_goki_w(size_t g, size_t nc, size_t kh, size_t kw,
                   const size_t kc_end = std::min(kc, kc_begin + kr);
                   uint8_t* end = (uint8_t*)packed_weights + kr;
                   if (kc_begin < kc_end) {
-                    int32_t ksum = copy_n_and_sum(
+                    uint32_t ksum = copy_n_and_sum(
                         &k[(((nr_block_start + nr_block_offset) * kh + ky) *
                                 kw +
                             kx) *
@@ -5899,9 +5899,9 @@ void xnn_pack_qu8_dwconv_ghw_w(size_t primary_tile, size_t h, size_t w,
   assert(packed_weights != nullptr);
   size_t kernel_size = h * w;
 
-  const int32_t izp = (int32_t)params->input_zero_point;
-  const int32_t boff =
-      (int32_t)h * (int32_t)w * izp * (int32_t)params->kernel_zero_point;
+  const uint32_t izp = (uint32_t)params->input_zero_point;
+  const uint32_t boff =
+      (uint32_t)h * (uint32_t)w * izp * (uint32_t)params->kernel_zero_point;
   for (size_t cr_block_start = 0; cr_block_start < c;
        cr_block_start += channel_tile) {
     unaligned_int32_t* packed_b = (unaligned_int32_t*)packed_weights;
@@ -5920,7 +5920,7 @@ void xnn_pack_qu8_dwconv_ghw_w(size_t primary_tile, size_t h, size_t w,
           unaligned_indexed_store_s32(
               packed_b, cr_block_offset,
               unaligned_indexed_load_s32(packed_b, cr_block_offset) -
-                  (int32_t)kv * izp);
+                  (uint32_t)kv * izp);
         }
       }
     }
@@ -6218,9 +6218,9 @@ void xnn_pack_qu8_dwconv_hwg_w(size_t primary_tile, size_t h, size_t w,
   assert(packed_weights != nullptr);
   size_t kernel_size = h * w;
 
-  const int32_t izp = (int32_t)params->input_zero_point;
-  const int32_t boff =
-      (int32_t)h * (int32_t)w * izp * (int32_t)params->kernel_zero_point;
+  const uint32_t izp = (uint32_t)params->input_zero_point;
+  const uint32_t boff =
+      (uint32_t)h * (uint32_t)w * izp * (uint32_t)params->kernel_zero_point;
 
   for (size_t cr_block_start = 0; cr_block_start < c;
        cr_block_start += channel_tile) {
@@ -6240,7 +6240,7 @@ void xnn_pack_qu8_dwconv_hwg_w(size_t primary_tile, size_t h, size_t w,
           unaligned_indexed_store_s32(
               packed_b, cr_block_offset,
               unaligned_indexed_load_s32(packed_b, cr_block_offset) -
-                  (int32_t)kv * izp);
+                  (uint32_t)kv * izp);
         }
       }
     }

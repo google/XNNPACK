@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <numeric>
 #include <vector>
 
@@ -2730,6 +2731,32 @@ TEST(PACK_QU8_DWCONV_HWG_W, primary_tile_gt_kernel_size_channels_gt_cr) {
     127, 127, 127, 127, 127, 127, 127, 127, 127, 127,
   };
   EXPECT_THAT(packed_weights, ElementsAreArray(expected));
+}
+
+TEST(PACK_QU8_GEMM_GOI_W, min_bias) {
+  const size_t g = 1;
+  const size_t nc = 1;
+  const size_t kc = 4;
+  const size_t nr = 1;
+  const size_t kr = 1;
+  const size_t sr = 1;
+
+  std::vector<int32_t> b(nc, std::numeric_limits<int32_t>::min());
+  std::vector<uint8_t> k(nc * kc, 255);
+  xnnpack::Buffer<uint8_t> packed_weights(nc * (sizeof(int32_t) + kc));
+
+  xnn_qu8_packing_params params = {};
+  params.input_zero_point = 255;
+  params.kernel_zero_point = 0;
+  xnn_pack_qu8_gemm_goi_w(g, nc, kc, nr, kr, sr, /*n_stride=*/kc, k.data(),
+                          b.data(), /*scale=*/nullptr, packed_weights.data(),
+                          /*extra_bytes=*/0, &params);
+
+  int32_t packed_bias;
+  std::memcpy(&packed_bias, packed_weights.data(), sizeof(packed_bias));
+  const uint32_t expected_bias =
+      (uint32_t) std::numeric_limits<int32_t>::min() - kc * 255 * 255;
+  EXPECT_EQ(packed_bias, (int32_t) expected_bias);
 }
 
 TEST(PACK_QS8_DWCONV_GHW_W, primary_tile_eq_kernel_size) {
