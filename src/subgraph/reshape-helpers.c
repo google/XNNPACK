@@ -25,15 +25,16 @@ enum xnn_status resize_unary_elementwise_output_tensor(
   const uint32_t output_id = opdata->outputs[0];
   struct xnn_runtime_value* output = &values[output_id];
 
-  // Propagate input shape to output.
-  const struct xnn_runtime_value* input = &values[opdata->inputs[0]];
-  output->shape.num_dims = input->shape.num_dims;
   size_t old_dynamic_quant_params_size =
       xnn_tensor_get_dynamic_quant_param_size(output->datatype, &output->shape,
                                               output->quantization.num_nonbatch_dims);
   size_t old_row_sum_size =
       xnn_tensor_get_row_sum_size(output->datatype, &output->shape,
                                   output->quantization.num_nonbatch_dims);
+
+  // Propagate input shape to output.
+  const struct xnn_runtime_value* input = &values[opdata->inputs[0]];
+  output->shape.num_dims = input->shape.num_dims;
   memcpy(&output->shape.dim[0], &input->shape.dim[0], input->shape.num_dims * sizeof(size_t));
   output->quantization.dynamic_params_size =
       xnn_tensor_get_dynamic_quant_param_size(output->datatype, &output->shape,
