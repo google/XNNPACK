@@ -135,6 +135,24 @@ static void xor_int4_bytes_0x88(uint8_t* XNN_RESTRICT dst,
   }
 }
 
+// Returns false for packers that take signed (zero_point == 0) and unsigned
+// (zero_point == 8) int4 weights of any shape directly, so they need neither
+// the scratch copy nor the tiling done by
+// pack_qp8_f32_qb4w_weights_and_biases().
+static bool qp8_qb4w_packer_needs_scratch(
+    const struct xnn_gemm_config* gemm_config) {
+#if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME_ACLE && \
+    (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2)
+  if (gemm_config->pack_weights_and_biases ==
+      xnn_pack_qs8_qb4w_weights_and_biases_sme) {
+    return false;
+  }
+#else
+  (void)gemm_config;
+#endif
+  return true;
+}
+
 static bool supports_native_signed_qb4_nxk(
     const struct xnn_gemm_config* gemm_config, size_t input_channels,
     size_t block_size, const struct xnn_qs8_qc4w_packing_params* qb4_params) {
@@ -498,7 +516,8 @@ static enum xnn_status create_fully_connected_nc(
 
   if (cache_offset == XNN_CACHE_NOT_FOUND) {
     if (operator_type == xnn_operator_type_fully_connected_nc_qp8_f32_qb4w &&
-        gemm_config->pack_weights_and_biases) {
+        gemm_config->pack_weights_and_biases &&
+        qp8_qb4w_packer_needs_scratch(gemm_config)) {
       const struct xnn_qs8_qc4w_packing_params* qb4_params = packing_params;
       const bool signed_weights = qb4_params->kernel_zero_point == 0;
       const bool transpose_weights = (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) != 0;
@@ -598,7 +617,8 @@ static enum xnn_status create_fully_connected_nc(
         pack_init_extra_data0_fn = NULL;
         pack_extra_data0_element_size = sizeof(float);
       }
-      if (operator_type == xnn_operator_type_fully_connected_nc_qp8_f32_qb4w) {
+      if (operator_type == xnn_operator_type_fully_connected_nc_qp8_f32_qb4w &&
+          qp8_qb4w_packer_needs_scratch(gemm_config)) {
         pack_qp8_f32_qb4w_weights_and_biases(
             flags, gemm_config, input_channels, output_channels, block_size,
             num_blocks, weights_stride, accumulator_init, kernel,
