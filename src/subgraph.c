@@ -2654,6 +2654,10 @@ static bool can_convert_value_to_qduint8(
     }
     const enum xnn_datatype consumer_weights_type =
         subgraph->values[consumer->inputs[1]].datatype;
+    if (consumer->type == xnn_node_type_convolution_2d &&
+        (consumer->flags & XNN_FLAG_INLINE_LHS_PACKING)) {
+      return false;
+    }
     if (!convert_gemm_to_qduint8(input_datatype, consumer->type,
                                 consumer_weights_type)) {
       return false;
@@ -4863,6 +4867,21 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
           node->packed_input_datatype = xnn_datatype_pfp16;
           node->flags |= XNN_FLAG_INLINE_LHS_PACKING;
         }
+
+        if (node->type == xnn_node_type_convolution_2d &&
+            !(node->flags & XNN_FLAG_DEPTHWISE_CONVOLUTION) &&
+            input_datatype == xnn_datatype_qdint8 &&
+            kernel_datatype == xnn_datatype_qcint8 &&
+            output_datatype == xnn_datatype_fp32 &&
+            xnn_init_pqd8_f32_qc8w_igemm_config() != NULL &&
+            xnn_init_x8_igemm_pack_lh_config() != NULL &&
+            xnn_init_x8_igemm_pack_lh_config()->pack_lh_for_igemm_fn != NULL &&
+            !(optimization_flags & XNN_FLAG_NO_INLINED_LHS_PACKING)) {
+          xnn_log_debug("Enabling inline LHS packing for qdint8 node #%u (%s).",
+                        node_id, xnn_node_type_to_string(node->type));
+          node->packed_input_datatype = xnn_datatype_qdint8;
+          node->flags |= XNN_FLAG_INLINE_LHS_PACKING;
+        }
       }
         break;
       default:
@@ -5635,7 +5654,8 @@ enum xnn_status xnn_subgraph_optimize(xnn_subgraph_t subgraph,
       case xnn_node_type_convolution_2d:
       case xnn_node_type_deconvolution_2d:
       case xnn_node_type_fully_connected: {
-        if ((node->flags & XNN_FLAG_INLINE_LHS_PACKING) &&
+        if (node->type != xnn_node_type_convolution_2d &&
+            (node->flags & XNN_FLAG_INLINE_LHS_PACKING) &&
             node->packed_input_datatype == xnn_datatype_qdint8) {
           const enum xnn_datatype input_datatype =
               subgraph->values[node->inputs[0]].datatype;
