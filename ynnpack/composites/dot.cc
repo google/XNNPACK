@@ -305,12 +305,31 @@ ynn_status define_blockwise_dot(ynn_subgraph_t subgraph, uint32_t a_id,
   // once from the final result instead of initializing every block's
   // accumulator with it.
   if (a_zero_point_id != YNN_INVALID_VALUE_ID) {
-    int32_t colsum_axis = -2;
-    uint32_t colsum_id = YNN_INVALID_VALUE_ID;
+    // Compute per-block column sums as dot(1, b_inner_id), which reuses
+    // pack_b(b_inner_id) with the main dot/ragged_dot and avoids unpacking
+    // sub-byte weights to reduce over the non-innermost block_size axis.
+    uint32_t one_id = YNN_INVALID_VALUE_ID;
     YNN_RETURN_IF_ERROR(
-        ynn_define_reduce(subgraph, ynn_reduce_sum, 1, &colsum_axis, b_split_id,
-                          YNN_INVALID_VALUE_ID, &colsum_id,
-                          is_ragged ? 0 : YNN_NODE_FLAG_KEEP_DIMS));
+        define_constant(subgraph, static_cast<int8_t>(1), one_id));
+    uint32_t colsum_id = YNN_INVALID_VALUE_ID;
+    YNN_RETURN_IF_ERROR(ynn_define_dot(subgraph, /*num_k_dims=*/1, one_id,
+                                       b_inner_id, YNN_INVALID_VALUE_ID,
+                                       &colsum_id, flags));
+    if (is_ragged) {
+      // colsum_id: [..., num_blocks, G, 1, N] -> [..., num_blocks, G, N] ->
+      // [..., G, num_blocks, N] to match b_scale_aligned_id / b_zp_aligned_id.
+      int32_t slice_axis = -2;
+      int64_t slice_begin = 0;
+      uint32_t colsum_sliced_id = YNN_INVALID_VALUE_ID;
+      YNN_RETURN_IF_ERROR(ynn_define_static_slice(
+          subgraph, 1, &slice_axis, &slice_begin, nullptr, nullptr, colsum_id,
+          &colsum_sliced_id, YNN_NODE_FLAG_SLICE_DIMS));
+      int32_t perm_bg[2] = {-2, -3};
+      colsum_id = YNN_INVALID_VALUE_ID;
+      YNN_RETURN_IF_ERROR(
+          ynn_define_static_transpose(subgraph, 2, perm_bg, colsum_sliced_id,
+                                      &colsum_id, YNN_NODE_FLAG_KEEP_DIMS));
+    }
     if (b_zero_point_id != YNN_INVALID_VALUE_ID) {
       uint32_t block_size_i32_id = YNN_INVALID_VALUE_ID;
       YNN_RETURN_IF_ERROR(define_constant(
