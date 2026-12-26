@@ -158,6 +158,7 @@ xnnpack_cxx_library(
     "f32_qu8_vcvt",
     "f32_vabs",
     "f32_vapproxgelu",
+    "f32_vcbrt",
     "f32_vclamp",
     "f32_vcos",
     "f32_velu",

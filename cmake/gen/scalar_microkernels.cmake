@@ -121,6 +121,7 @@ SET(PROD_SCALAR_MICROKERNEL_SRCS
   src/f32-vbinary/gen/f32-vsqrdiffc-scalar-u8.c
   src/f32-vbinary/gen/f32-vsub-scalar-u8.c
   src/f32-vbinary/gen/f32-vsubc-scalar-u8.c
+  src/f32-vcbrt/gen/f32-vcbrt-scalar-rcbrt.c
   src/f32-vclamp/gen/f32-vclamp-scalar.c
   src/f32-vcmul/gen/f32-vcmul-scalar-u4.c
   src/f32-vcopysign/gen/f32-vcopysign-scalar.c
