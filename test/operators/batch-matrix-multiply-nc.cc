@@ -3,6 +3,8 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -16,13 +18,15 @@
 #include <vector>
 
 #include <gtest/gtest.h>
-#include <pthreadpool.h>
 #include "include/xnnpack.h"
+#include "src/xnnpack/buffer.h"
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/compute.h"
+#include "src/xnnpack/config-types.h"
 #include "src/xnnpack/internal.h"
 #include "src/xnnpack/operator.h"
 #include "test/operators/batch-matrix-multiply-operator-tester.h"
+#include <pthreadpool.h>
 
 struct BatchMatMulTesterParams {
   std::string name;
@@ -615,3 +619,194 @@ TEST(BatchMatMulTest, qd8_packed_lhs_size_overflow_fails) {
           /*m=*/SIZE_MAX / 8, /*k=*/1, /*n=*/1, scale_b, &workspace_size,
           nullptr));
 }
+
+TEST(BatchMatMulTest, inline_lhs_packing_parallelization_check) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  constexpr size_t kK = 32;
+  constexpr size_t kN = 16;
+
+  xnn_operator_t op = nullptr;
+  const xnn_status status = xnn_create_batch_matrix_multiply_nc_qd8_f32_qc8w(
+      XNN_FLAG_INLINE_LHS_PACKING | XNN_FLAG_TRANSPOSE_B, &op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+
+  const std::vector<float> single_scale(kN, 0.05f);
+  const size_t single_batch[1] = {1};
+  size_t probe_workspace = 0;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_batch_matrix_multiply_nc_qd8_f32_qc8w(
+                op, /*num_batch_dims=*/1, single_batch, single_batch, /*m=*/128,
+                kK, kN, single_scale.data(), &probe_workspace,
+                /*threadpool=*/nullptr));
+  if (op->num_compute_invocations != 2u) {
+    GTEST_SKIP()
+        << "Inline LHS packing disabled on this target (no L2 cache info)";
+  }
+
+  std::unique_ptr<pthreadpool, decltype(&pthreadpool_destroy)> threadpool(
+      pthreadpool_create(4), pthreadpool_destroy);
+  ASSERT_NE(threadpool, nullptr);
+
+  auto run_and_verify = [&](size_t batch_a, size_t batch_b, size_t m,
+                            bool expect_inline) {
+    const size_t batch_c = std::max(batch_a, batch_b);
+    const size_t batch_dims_a[1] = {batch_a};
+    const size_t batch_dims_b[1] = {batch_b};
+    std::vector<float> scale_b(batch_b * kN, 0.05f);
+    size_t workspace_size = 0;
+    ASSERT_EQ(xnn_status_success,
+              xnn_reshape_batch_matrix_multiply_nc_qd8_f32_qc8w(
+                  op, /*num_batch_dims=*/1, batch_dims_a, batch_dims_b, m, kK,
+                  kN, scale_b.data(), &workspace_size, threadpool.get()));
+
+    if (expect_inline) {
+      EXPECT_EQ(op->num_compute_invocations, 2u);
+#if XNN_MAX_UARCH_TYPES > 1
+      EXPECT_TRUE(
+          op->compute[1].type ==
+              xnn_parallelization_type_2d_tile_1d_dynamic_with_thread ||
+          op->compute[1].type ==
+              xnn_parallelization_type_2d_tile_1d_dynamic_with_uarch_with_thread);
+#else
+      EXPECT_EQ(op->compute[1].type,
+                xnn_parallelization_type_2d_tile_1d_dynamic_with_thread);
+#endif
+    } else {
+      EXPECT_EQ(op->num_compute_invocations, 3u);
+#if XNN_MAX_UARCH_TYPES > 1
+      EXPECT_TRUE(op->compute[2].type ==
+                      xnn_parallelization_type_3d_tile_2d_dynamic ||
+                  op->compute[2].type ==
+                      xnn_parallelization_type_3d_tile_2d_dynamic_with_uarch);
+#else
+      EXPECT_EQ(op->compute[2].type,
+                xnn_parallelization_type_3d_tile_2d_dynamic);
+#endif
+    }
+
+    std::vector<float> input_a(batch_a * m * kK);
+    for (size_t i = 0; i < input_a.size(); ++i) {
+      input_a[i] = static_cast<float>(static_cast<int>(i % 13) - 6) * 0.125f;
+    }
+    std::vector<int8_t> input_b(batch_b * kN * kK);
+    for (size_t i = 0; i < input_b.size(); ++i) {
+      input_b[i] = static_cast<int8_t>(static_cast<int>((i * 7) % 81) - 40);
+    }
+    xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> workspace(
+        workspace_size);
+    std::vector<float> output(batch_c * m * kN, 0.0f);
+
+    ASSERT_EQ(
+        xnn_status_success,
+        xnn_setup_batch_matrix_multiply_nc_qd8_f32_qc8w(
+            op, workspace.data(),
+            reinterpret_cast<const int8_t*>(input_a.data()), input_b.data(),
+            /*quantization_params=*/nullptr, output.data()));
+    ASSERT_EQ(xnn_status_success, xnn_run_operator(op, threadpool.get()));
+
+    for (size_t b = 0; b < batch_c; ++b) {
+      const size_t b_a = batch_a == 1 ? 0 : b;
+      const size_t b_b = batch_b == 1 ? 0 : b;
+      for (size_t i = 0; i < m; ++i) {
+        for (size_t j = 0; j < kN; ++j) {
+          float expected = 0.0f;
+          for (size_t k = 0; k < kK; ++k) {
+            expected += input_a[(b_a * m + i) * kK + k] *
+                        static_cast<float>(input_b[(b_b * kN + j) * kK + k]) *
+                        scale_b[b_b * kN + j];
+          }
+          EXPECT_NEAR(output[(b * m + i) * kN + j], expected,
+                      0.05f * std::abs(expected) + 0.1f);
+        }
+      }
+    }
+  };
+
+  run_and_verify(/*batch_a=*/1, /*batch_b=*/1, /*m=*/128,
+                 /*expect_inline=*/true);
+  run_and_verify(/*batch_a=*/4, /*batch_b=*/4, /*m=*/2, /*expect_inline=*/true);
+  run_and_verify(/*batch_a=*/1, /*batch_b=*/1, /*m=*/1,
+                 /*expect_inline=*/false);
+  run_and_verify(/*batch_a=*/3, /*batch_b=*/3, /*m=*/1,
+                 /*expect_inline=*/false);
+  run_and_verify(/*batch_a=*/1, /*batch_b=*/4, /*m=*/128,
+                 /*expect_inline=*/false);
+}
+
+#if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME2
+TEST(BatchMatMulTest, sme2_qp8_skips_inline_lhs_packing) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  constexpr size_t kBatch = 4;
+  constexpr size_t kM = 64;
+  constexpr size_t kK = 64;
+  constexpr size_t kN = 64;
+
+  xnn_operator_t op = nullptr;
+  const xnn_status status = xnn_create_batch_matrix_multiply_nc_qp8_f32_qc8w(
+      XNN_FLAG_INLINE_LHS_PACKING | XNN_FLAG_TRANSPOSE_B, &op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+  if (op->gemm_config->arch != xnn_arch_arm_sme2) {
+    GTEST_SKIP() << "QP8 SME2 GEMM is unavailable on this target";
+  }
+
+  std::unique_ptr<pthreadpool, decltype(&pthreadpool_destroy)> threadpool(
+      pthreadpool_create(4), pthreadpool_destroy);
+  ASSERT_NE(threadpool, nullptr);
+
+  const size_t batch_dims[1] = {kBatch};
+  const std::vector<float> scale_b(kBatch * kN, 0.05f);
+  for (pthreadpool_t tp :
+       {static_cast<pthreadpool_t>(nullptr), threadpool.get()}) {
+    size_t workspace_size = 0;
+    ASSERT_EQ(xnn_status_success,
+              xnn_reshape_batch_matrix_multiply_nc_qp8_f32_qc8w(
+                  op, /*num_batch_dims=*/1, batch_dims, batch_dims, kM, kK, kN,
+                  scale_b.data(), &workspace_size, tp));
+    EXPECT_EQ(op->num_compute_invocations, 3u);
+
+    std::vector<float> input_a(kBatch * kM * kK);
+    for (size_t i = 0; i < input_a.size(); ++i) {
+      input_a[i] = static_cast<float>(static_cast<int>(i % 13) - 6) * 0.125f;
+    }
+    std::vector<int8_t> input_b(kBatch * kN * kK);
+    for (size_t i = 0; i < input_b.size(); ++i) {
+      input_b[i] = static_cast<int8_t>(static_cast<int>((i * 7) % 81) - 40);
+    }
+    xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> workspace(
+        workspace_size);
+    std::vector<float> output(kBatch * kM * kN, 0.0f);
+
+    ASSERT_EQ(xnn_status_success,
+              xnn_setup_batch_matrix_multiply_nc_qp8_f32_qc8w(
+                  op, workspace.data(),
+                  reinterpret_cast<const int8_t*>(input_a.data()),
+                  input_b.data(), output.data()));
+    ASSERT_EQ(xnn_status_success, xnn_run_operator(op, tp));
+
+    for (size_t b = 0; b < kBatch; ++b) {
+      for (size_t i = 0; i < kM; ++i) {
+        for (size_t j = 0; j < kN; ++j) {
+          float expected = 0.0f;
+          for (size_t k = 0; k < kK; ++k) {
+            expected += input_a[(b * kM + i) * kK + k] *
+                        static_cast<float>(input_b[(b * kN + j) * kK + k]) *
+                        scale_b[b * kN + j];
+          }
+          EXPECT_NEAR(output[(b * kM + i) * kN + j], expected,
+                      0.05f * std::abs(expected) + 0.1f);
+        }
+      }
+    }
+  }
+}
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME2

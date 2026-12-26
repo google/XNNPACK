@@ -36,6 +36,11 @@ XNN_INIT_ONCE_GUARD(x16_igemm_pack_lh);
 
 static void init_qp8_pack_lh_config(void) {
 #if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
+  // TODO(fbarchard): Wire an SME2 f32->qp8 packq kernel (assembly, or ACLE
+  // behind XNN_ENABLE_ARM_SME_ACLE once m == mr stays in SME2 streaming mode
+  // and CME arbitration counts are verified on shared-CME hardware) and lift
+  // the SME2 qp8 inline-packing guard in batch-matrix-multiply-nc.c (and
+  // enable for fully-connected-nc.c).
   qp8_pack_lh_config.pack_lh_fn =
       xnn_x8_packq_f32qp8_ukernel__aarch64_neon_u2;
 #else

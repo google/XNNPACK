@@ -565,6 +565,9 @@ void xnn_x8_packq_f32qp8_ukernel__sme2(size_t m, size_t k, size_t mr, size_t kr,
   if (m == 0 || k == 0) {
     return;
   }
+  // TODO(fbarchard): Support m == mr (e.g., m >= mr instead of m > 16) so
+  // inline LHS packing tiles stay in SME2 streaming mode instead of falling
+  // back to NEON.
   if (kr == 4 * sr && m > 16) {
     const size_t svl_w = svcntsw();
     if ((mr == svl_w || mr == 2 * svl_w) && (m_idx_start % mr) == 0) {

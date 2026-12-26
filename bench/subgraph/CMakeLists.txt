@@ -30,6 +30,7 @@ IF(XNNPACK_BUILD_LIBRARY)
 
   SET(SUBGRAPH_BENCHMARKS
       attention
+      batch-matrix-multiply
       binary
       convolution
       depthwise-separable

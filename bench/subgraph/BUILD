@@ -12,6 +12,7 @@ load(
 
 BENCHMARKS_SLOW_LARGE = {
     "attention": (True, False),
+    "batch_matrix_multiply": (True, False),
     "binary": (False, True),
     "depthwise_separable": (True, False),
     "convolution": (True, False),

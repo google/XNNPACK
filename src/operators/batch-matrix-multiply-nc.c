@@ -16,6 +16,7 @@
 #include "src/xnnpack/compute.h"
 #include "src/xnnpack/config-types.h"
 #include "src/xnnpack/config.h"
+#include "src/xnnpack/hardware-config.h"
 #include "src/xnnpack/internal.h"
 #include "src/xnnpack/log.h"
 #include "src/xnnpack/math.h"
@@ -1270,6 +1271,18 @@ reshape_batch_matrix_multiply_nc(
           /*cn_stride=*/1 << log2_output_element_size, /*mc=*/m,
           /*nc=*/n);
 
+      bool skip_inline_sme2_qp8 = false;
+#if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME2
+      // TODO(fbarchard): Remove this guard once an SME2 f32->qp8 packq kernel
+      // is wired in pack-lh-config.c (with m == mr in SME2 streaming mode) and
+      // verified on shared-CME hardware. NEON qp8 LHS packing between SME2 GEMM
+      // tiles releases shared CME ownership per tile.
+      skip_inline_sme2_qp8 =
+          batch_matrix_multiply_op->type ==
+              xnn_operator_type_batch_matrix_multiply_nc_qp8_f32_qc8w &&
+          batch_matrix_multiply_op->gemm_config->arch == xnn_arch_arm_sme2;
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME2
+
       if (packed_lh_config->gemv_noop && mr == 1 && m == 1) {
         xnn_log_debug(
             "Skipping inline packing for %s with batch_size=%zu, m=%zu, n=%zu, "
@@ -1277,19 +1290,22 @@ reshape_batch_matrix_multiply_nc(
             xnn_operator_type_to_string(batch_matrix_multiply_op->type),
             batch_size_c, m, n, k);
         inline_lhs_packing = false;
-      } else if (batch_size_a < batch_size_c || !should_inline_lhs_packing ||
-                 num_threads * mr > round_up(batch_size_a, mr)) {
+      } else if (skip_inline_sme2_qp8 || batch_size_a < batch_size_c ||
+                 !should_inline_lhs_packing ||
+                 divide_round_up(num_threads, batch_size_a) >
+                     divide_round_up(m, mr)) {
         xnn_log_debug(
             "Pre-packing LHS of %s with batch_size=%zu, m=%zu, n=%zu, and "
             "k=%zu despite request to inline because %s.",
             xnn_operator_type_to_string(batch_matrix_multiply_op->type),
             batch_size_c, m, n, k,
-            (batch_size_a < batch_size_c)
+            skip_inline_sme2_qp8 ? "SME2 qp8 uses NEON LHS packing"
+            : (batch_size_a < batch_size_c)
                 ? "broadcasting reuses rows of the lhs"
                 : (!should_inline_lhs_packing
                        ? "packed lhs will likely not stay in cache"
-                       : "batch size does not parallelize well over the number "
-                         "of threads"));
+                       : "batch size does not parallelize well over the "
+                         "number of threads"));
 
         // Allocate a workspace for the entire LHS.
         workspace_offset =
