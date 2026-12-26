@@ -1216,7 +1216,9 @@ reshape_batch_matrix_multiply_nc(
       /*num_groups=*/batch_size_c, m, n,
       /*m_stride=*/m_stride,
       /*n_stride=*/batch_matrix_multiply_op->weights_stride,
-      /*cn_stride=*/1 << log2_output_element_size, mr, nr, num_threads);
+      /*cn_stride=*/1 << log2_output_element_size, mr,
+      xnn_gemm_nr_tile(batch_matrix_multiply_op->gemm_config, mr, nr),
+      num_threads);
 
   // If we are packing the LHS, provide a per-thread workspace to do so inline.
   size_t workspace_offset = 0;
