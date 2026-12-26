@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <random>
@@ -927,6 +928,52 @@ TEST(RewriteClamps, DoesNotRewriteDynamicShapePropagatedConstToClamp) {
     }
     ASSERT_EQ(output.extents(), resized_shape);
     ASSERT_THAT(output, testing::ElementsAreArray(expected));
+  }
+}
+
+TEST(RewriteClamps, DoesNotRewriteInt32MinMaxToClamp) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  ReplicableRandomDevice rng;
+
+  // `2^24 + 1` is not representable as a `float`.
+  const int32_t static_value = 16777217;
+  std::vector<int32_t> input = {
+      std::numeric_limits<int32_t>::min(), -5, 0, 16777216, 16777217, 16777218,
+      std::numeric_limits<int32_t>::max()};
+
+  for (xnn_binary_operator op : {xnn_binary_maximum, xnn_binary_minimum}) {
+    std::vector<int32_t> expected;
+    for (int32_t x : input) {
+      expected.push_back(op == xnn_binary_maximum ? std::max(x, static_value)
+                                                  : std::min(x, static_value));
+    }
+
+    SubgraphTester subgraph(num_external_values);
+    subgraph.AddInputTensor({input.size()}, xnn_datatype_int32, input_id)
+        .AddOutputTensor({input.size()}, xnn_datatype_int32, output_id);
+    Tensor<int32_t> static_tensor;
+    uint32_t static_value_id;
+    std::tie(static_tensor, static_value_id) = add_static_tensor<int32_t>(
+        rng, subgraph, /*shape=*/{}, static_value, static_value);
+    subgraph.AddBinary(op, /*params=*/nullptr, input_id, static_value_id,
+                       output_id);
+
+    for (uint32_t flags : {XNN_FLAG_NO_OPERATOR_FUSION, 0u}) {
+      ASSERT_EQ(subgraph.CreateRuntime(/*threadpool=*/nullptr, flags),
+                xnn_status_success);
+      Tensor<int32_t> input_tensor({input.size()}, xnnpack::XnnExtraBytes);
+      std::copy(input.begin(), input.end(), input_tensor.begin());
+      Tensor<int32_t> output({input.size()});
+      subgraph
+          .ReshapeExternalTensor({input.size()}, input_tensor.base(), input_id)
+          .ReshapeRuntime()
+          .SetupExternalTensor(output.base(), output_id)
+          .SetupRuntime()
+          .InvokeRuntime();
+      EXPECT_THAT(output, testing::ElementsAreArray(expected))
+          << (op == xnn_binary_maximum ? "maximum" : "minimum")
+          << ", flags=" << flags;
+    }
   }
 }
 
