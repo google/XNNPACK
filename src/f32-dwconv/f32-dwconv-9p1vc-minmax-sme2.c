@@ -280,16 +280,17 @@ static void f32_dwconv_9p1vc_sme2_width_outer(
     out_base += 4 * output_pixel_stride;
 
     uintptr_t weights_ptr = (uintptr_t) weights;
-    for (size_t c = 0; c < channels; c += 4 * channel_tile) {
+    const uintptr_t weight_tile_bytes = 10 * channel_tile * sizeof(float);
+    size_t c = 0;
+    for (; c + 2 * channel_tile < channels; c += 4 * channel_tile) {
       const svcount_t channel_count_x4 = svwhilelt_c32_u64(c, channels, 4);
-      const svbool_t pred_c0 = svwhilelt_b32_u64(c, channels);
-      const svbool_t pred_c1 = svwhilelt_b32_u64(c + channel_tile, channels);
+      const svbool_t pred_c0 = svptrue_b32();
+      const svbool_t pred_c1 = svptrue_b32();
       const svbool_t pred_c2 = svwhilelt_b32_u64(c + 2 * channel_tile, channels);
       const svbool_t pred_c3 = svwhilelt_b32_u64(c + 3 * channel_tile, channels);
-      const uintptr_t weight_tile_bytes = 10 * channel_tile * sizeof(float);
       const float* w_c0 = (const float*) weights_ptr;
-      const float* w_c1 = c + channel_tile < channels ? (const float*) (weights_ptr + weight_tile_bytes) : w_c0;
-      const float* w_c2 = c + 2 * channel_tile < channels ? (const float*) (weights_ptr + 2 * weight_tile_bytes) : w_c0;
+      const float* w_c1 = (const float*) (weights_ptr + weight_tile_bytes);
+      const float* w_c2 = (const float*) (weights_ptr + 2 * weight_tile_bytes);
       const float* w_c3 = c + 3 * channel_tile < channels ? (const float*) (weights_ptr + 3 * weight_tile_bytes) : w_c0;
       weights_ptr += 4 * weight_tile_bytes;
 
@@ -334,6 +335,46 @@ static void f32_dwconv_9p1vc_sme2_width_outer(
           if (rem_pixels > 3) {
             const svfloat32x4_t vacc_p3 = svclamp_single_f32_x4(svread_za32_f32_vg1x4(3), vmin, vmax);
             svst1_f32_x4(channel_count_x4, (float*) (out_pixel0 + 3 * output_pixel_stride + ch_byte_offset), vacc_p3);
+          }
+        }
+      }
+    }
+
+    for (; c < channels; c += channel_tile) {
+      const svbool_t channel_pred = svwhilelt_b32_u64(c, channels);
+      const float* w = (const float*) weights_ptr;
+      weights_ptr += weight_tile_bytes;
+      const float* zero_ch = zero + c;
+      const size_t ch_byte_offset = c * sizeof(float);
+      const size_t in_byte_offset_p0 = in_offset_p0 + ch_byte_offset;
+      const size_t in_byte_offset_p1 = in_offset_p1 + ch_byte_offset;
+      const size_t in_byte_offset_p2 = in_offset_p2 + ch_byte_offset;
+      const size_t in_byte_offset_p3 = in_offset_p3 + ch_byte_offset;
+
+      const svfloat32_t vbias = svld1_f32(channel_pred, w);
+      svwrite_za32_f32_vg1x4(0, svcreate4_f32(vbias, vbias, vbias, vbias));
+      XNN_PRAGMA_CLANG("clang loop unroll(disable)")
+      for (size_t tap = 0; tap < 9; ++tap) {
+        const svfloat32_t vk = svld1_f32(channel_pred, w + (1 + tap) * channel_tile);
+        const float* i_p0 = indirection_p0[tap];
+        const float* i_p1 = indirection_p1[tap];
+        const float* i_p2 = indirection_p2[tap];
+        const float* i_p3 = indirection_p3[tap];
+        const svfloat32_t vi_p0 = svld1_f32(channel_pred, i_p0 == zero ? zero_ch : (const float*) ((uintptr_t) i_p0 + in_byte_offset_p0));
+        const svfloat32_t vi_p1 = svld1_f32(channel_pred, i_p1 == zero ? zero_ch : (const float*) ((uintptr_t) i_p1 + in_byte_offset_p1));
+        const svfloat32_t vi_p2 = svld1_f32(channel_pred, i_p2 == zero ? zero_ch : (const float*) ((uintptr_t) i_p2 + in_byte_offset_p2));
+        const svfloat32_t vi_p3 = svld1_f32(channel_pred, i_p3 == zero ? zero_ch : (const float*) ((uintptr_t) i_p3 + in_byte_offset_p3));
+        svmla_single_za32_f32_vg1x4(0, svcreate4_f32(vi_p0, vi_p1, vi_p2, vi_p3), vk);
+      }
+
+      const svfloat32x4_t vacc = svclamp_single_f32_x4(svread_za32_f32_vg1x4(0), vmin, vmax);
+      svst1_f32(channel_pred, (float*) (out_pixel0 + ch_byte_offset), svget4_f32(vacc, 0));
+      if (rem_pixels > 1) {
+        svst1_f32(channel_pred, (float*) (out_pixel0 + output_pixel_stride + ch_byte_offset), svget4_f32(vacc, 1));
+        if (rem_pixels > 2) {
+          svst1_f32(channel_pred, (float*) (out_pixel0 + 2 * output_pixel_stride + ch_byte_offset), svget4_f32(vacc, 2));
+          if (rem_pixels > 3) {
+            svst1_f32(channel_pred, (float*) (out_pixel0 + 3 * output_pixel_stride + ch_byte_offset), svget4_f32(vacc, 3));
           }
         }
       }

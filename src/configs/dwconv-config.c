@@ -329,6 +329,9 @@ static void init_f32_dwconv_config(void) {
     f32_dwconv_config[1].primary_tile = 4;
 
     #if XNN_PLATFORM_IOS || XNN_PLATFORM_MAC || XNN_PLATFORM_WINDOWS
+      const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+      assert(hardware_config != NULL);
+      (void) hardware_config;  // May be unused.
       f32_dwconv_config[2].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_f32_dwconv_minmax_ukernel_9p8c__neonfma);
       f32_dwconv_config[2].init.f32 = xnn_init_f32_minmax_scalar_params;
       f32_dwconv_config[2].channel_tile = 8;
@@ -362,6 +365,16 @@ static void init_f32_dwconv_config(void) {
           break;
       }
     #endif  // XNN_PLATFORM_IOS && XNN_PLATFORM_MAC
+
+    #if (XNN_PLATFORM_MAC || XNN_PLATFORM_IOS) && XNN_ENABLE_ARM_SME_ACLE && XNN_ENABLE_ARM_SME2
+      if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
+        f32_dwconv_config[2].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_f32_dwconv_minmax_ukernel_9p1vc__sme2);
+        f32_dwconv_config[2].linear = NULL;
+        f32_dwconv_config[2].init.f32 = xnn_init_f32_minmax_scalar_params;
+        f32_dwconv_config[2].channel_tile = xnn_f32_dwconv_minmax_ukernel_9p1vc__sme2_get_channel_tile();
+        f32_dwconv_config[2].primary_tile = 9;
+      }
+    #endif
 
     f32_dwconv_config[3].minmax = XNN_INIT_DWCONV_UKERNEL(xnn_f32_dwconv_minmax_ukernel_25p8c__neonfma_acc2);
     f32_dwconv_config[3].init.f32 = xnn_init_f32_minmax_scalar_params;
@@ -1264,19 +1277,57 @@ static void init_qu8_dwconv_config(void) {
 static void init_kai_f32_dwconv_config(void) {
   const struct xnn_kai_dwconv_config empty = {0};
   kai_f32_dwconv_config = empty;
-#if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME2
-  const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
+#if XNN_ARCH_ARM64 && ((XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME2) || \
+                       (XNN_ENABLE_ARM_SME_ACLE &&                     \
+                        (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2)))
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
   assert(hardware_config != NULL);
+#if XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME2
   if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
     kai_f32_dwconv_config.ukernel =
         xnn_kai_f32_dwconv_minmax_ukernel_9pvc__neonsme2;
     kai_f32_dwconv_config.init = xnn_init_f32_minmax_scalar_params;
-    kai_f32_dwconv_config.channel_tile = xnn_f32_dwconv_minmax_ukernel_9pvc__neonsme2_get_channel_tile();
+    kai_f32_dwconv_config.channel_tile =
+        xnn_f32_dwconv_minmax_ukernel_9pvc__neonsme2_get_channel_tile();
     kai_f32_dwconv_config.primary_tile = 9;
     kai_f32_dwconv_config.output_height_tile =
         xnn_f32_dwconv_minmax_ukernel_9pvc__neonsme2_get_output_height_tile();
+    xnn_log_info("Using dwconv microkernel '%s'.",
+                 "xnn_kai_f32_dwconv_minmax_ukernel_9pvc__neonsme2");
+    return;
   }
-#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME2
+#endif  // XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME2
+#if XNN_ENABLE_ARM_SME_ACLE && XNN_ENABLE_ARM_SME2
+  if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
+    kai_f32_dwconv_config.ukernel = xnn_f32_dwconv_minmax_ukernel_9p4xvc__sme2;
+    kai_f32_dwconv_config.init = xnn_init_f32_minmax_scalar_params;
+    kai_f32_dwconv_config.channel_tile =
+        xnn_f32_dwconv_minmax_ukernel_9p4xvc__sme2_get_channel_tile();
+    kai_f32_dwconv_config.primary_tile = 9;
+    kai_f32_dwconv_config.output_height_tile =
+        xnn_f32_dwconv_minmax_ukernel_9p4xvc__sme2_get_output_height_tile();
+    xnn_log_info("Using dwconv microkernel '%s'.",
+                 "xnn_f32_dwconv_minmax_ukernel_9p4xvc__sme2");
+    return;
+  }
+#endif  // XNN_ENABLE_ARM_SME_ACLE && XNN_ENABLE_ARM_SME2
+#if XNN_ENABLE_ARM_SME_ACLE && XNN_ENABLE_ARM_SME
+  if (hardware_config->arch_flags & xnn_arch_arm_sme) {
+    kai_f32_dwconv_config.ukernel = xnn_f32_dwconv_minmax_ukernel_9p4xvc__sme;
+    kai_f32_dwconv_config.init = xnn_init_f32_minmax_scalar_params;
+    kai_f32_dwconv_config.channel_tile =
+        xnn_f32_dwconv_minmax_ukernel_9p4xvc__sme_get_channel_tile();
+    kai_f32_dwconv_config.primary_tile = 9;
+    kai_f32_dwconv_config.output_height_tile =
+        xnn_f32_dwconv_minmax_ukernel_9p4xvc__sme_get_output_height_tile();
+    xnn_log_info("Using dwconv microkernel '%s'.",
+                 "xnn_f32_dwconv_minmax_ukernel_9p4xvc__sme");
+    return;
+  }
+#endif  // XNN_ENABLE_ARM_SME_ACLE && XNN_ENABLE_ARM_SME
+#endif  // XNN_ARCH_ARM64 && ((XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME2) ||
+        // (XNN_ENABLE_ARM_SME_ACLE && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2)))
 }
 
 const struct xnn_dwconv_config* xnn_init_f16_dwconv_config() {

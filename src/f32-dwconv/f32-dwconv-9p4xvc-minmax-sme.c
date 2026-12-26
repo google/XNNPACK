@@ -39,8 +39,24 @@ static void f32_dwconv_9p4xvc_sme_impl(
   const svfloat32_t vmax = svdup_n_f32(output_max);
 
   if (input_padding_top == 0 && valid_input_rows >= 6 && valid_output_rows == 4) {
+    const size_t padded_in_width = input_width + input_padding_left;
+    const size_t fast_out_limit =
+        (input_padding_left <= 2 && padded_in_width >= 4)
+            ? (output_width < (padded_in_width - 2) ? output_width : (padded_in_width - 2))
+            : 0;
+
+    const size_t h1 = input_height_stride;
+    const size_t h2 = 2 * h1;
+    const size_t h3 = 3 * h1;
+    const size_t h4 = 4 * h1;
+    const size_t h5 = 5 * h1;
+    const size_t o1 = output_height_stride;
+    const size_t o2 = 2 * o1;
+    const size_t o3 = 3 * o1;
+
     for (size_t c = 0; c < channels; c += channel_tile) {
-      const svbool_t channel_pred = svwhilelt_b32_u64(c, channels);
+      const svbool_t channel_pred =
+          (c + channel_tile <= channels) ? svptrue_b32() : svwhilelt_b32_u64(c, channels);
       const float* w = (const float*) packed_weights + c * 10;
       const svfloat32_t vbias = svld1_f32(channel_pred, w);
       const svfloat32_t vk0 = svld1_f32(channel_pred, w + channel_tile);
@@ -55,6 +71,21 @@ static void f32_dwconv_9p4xvc_sme_impl(
 
       const uint8_t* in_ch_base = (const uint8_t*) ((const float*) input + c);
       uint8_t* out_ch_base = (uint8_t*) ((float*) output + c);
+
+      if (c + channel_tile < channels) {
+        const uint8_t* pf = in_ch_base + channel_tile * sizeof(float);
+        __builtin_prefetch(pf, 0, 3);
+        pf += input_height_stride;
+        __builtin_prefetch(pf, 0, 3);
+        pf += input_height_stride;
+        __builtin_prefetch(pf, 0, 3);
+        pf += input_height_stride;
+        __builtin_prefetch(pf, 0, 3);
+        pf += input_height_stride;
+        __builtin_prefetch(pf, 0, 3);
+        pf += input_height_stride;
+        __builtin_prefetch(pf, 0, 3);
+      }
 
       const bool col_a_init_in_bounds = 0 - input_padding_left < input_width;
       const svbool_t col_a_init_pred = col_a_init_in_bounds ? channel_pred : svpfalse_b();
@@ -77,6 +108,136 @@ static void f32_dwconv_9p4xvc_sme_impl(
       svfloat32_t vi5_col_b = svld1_f32(col_b_init_pred, (const float*) in_col_b);
 
       size_t out_x = 0;
+      if (fast_out_limit >= 2) {
+        const uint8_t* in_col_cur = in_ch_base + (2 - input_padding_left) * input_pixel_stride;
+        XNN_PRAGMA_CLANG("clang loop unroll(disable)")
+        for (; out_x + 2 <= fast_out_limit; out_x += 2) {
+          {
+            svfloat32_t vacc0 = svmla_f32_x(channel_pred, vbias, vi0_col_a, vk0);
+            svfloat32_t vacc1 = svmla_f32_x(channel_pred, vbias, vi1_col_a, vk0);
+            svfloat32_t vacc2 = svmla_f32_x(channel_pred, vbias, vi2_col_a, vk0);
+            svfloat32_t vacc3 = svmla_f32_x(channel_pred, vbias, vi3_col_a, vk0);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi1_col_a, vk3);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi2_col_a, vk3);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi3_col_a, vk3);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi4_col_a, vk3);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi2_col_a, vk6);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi3_col_a, vk6);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi4_col_a, vk6);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi5_col_a, vk6);
+
+            const uint8_t* in_col = in_col_cur;
+            in_col_cur += input_pixel_stride;
+            vi0_col_a = svld1_f32(channel_pred, (const float*) in_col);
+            vi1_col_a = svld1_f32(channel_pred, (const float*) (in_col + h1));
+            vi2_col_a = svld1_f32(channel_pred, (const float*) (in_col + h2));
+            vi3_col_a = svld1_f32(channel_pred, (const float*) (in_col + h3));
+            vi4_col_a = svld1_f32(channel_pred, (const float*) (in_col + h4));
+            vi5_col_a = svld1_f32(channel_pred, (const float*) (in_col + h5));
+
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi0_col_b, vk1);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi1_col_b, vk1);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi2_col_b, vk1);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi3_col_b, vk1);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi1_col_b, vk4);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi2_col_b, vk4);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi3_col_b, vk4);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi4_col_b, vk4);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi2_col_b, vk7);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi3_col_b, vk7);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi4_col_b, vk7);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi5_col_b, vk7);
+
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi0_col_a, vk2);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi1_col_a, vk2);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi2_col_a, vk2);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi3_col_a, vk2);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi1_col_a, vk5);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi2_col_a, vk5);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi3_col_a, vk5);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi4_col_a, vk5);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi2_col_a, vk8);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi3_col_a, vk8);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi4_col_a, vk8);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi5_col_a, vk8);
+
+            vacc0 = svminnm_f32_x(channel_pred, svmaxnm_f32_x(channel_pred, vacc0, vmin), vmax);
+            vacc1 = svminnm_f32_x(channel_pred, svmaxnm_f32_x(channel_pred, vacc1, vmin), vmax);
+            vacc2 = svminnm_f32_x(channel_pred, svmaxnm_f32_x(channel_pred, vacc2, vmin), vmax);
+            vacc3 = svminnm_f32_x(channel_pred, svmaxnm_f32_x(channel_pred, vacc3, vmin), vmax);
+
+            uint8_t* out_col = out_ch_base;
+            svst1_f32(channel_pred, (float*) out_col, vacc0);
+            svst1_f32(channel_pred, (float*) (out_col + o1), vacc1);
+            svst1_f32(channel_pred, (float*) (out_col + o2), vacc2);
+            svst1_f32(channel_pred, (float*) (out_col + o3), vacc3);
+            out_ch_base += output_pixel_stride;
+          }
+          {
+            svfloat32_t vacc0 = svmla_f32_x(channel_pred, vbias, vi0_col_b, vk0);
+            svfloat32_t vacc1 = svmla_f32_x(channel_pred, vbias, vi1_col_b, vk0);
+            svfloat32_t vacc2 = svmla_f32_x(channel_pred, vbias, vi2_col_b, vk0);
+            svfloat32_t vacc3 = svmla_f32_x(channel_pred, vbias, vi3_col_b, vk0);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi1_col_b, vk3);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi2_col_b, vk3);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi3_col_b, vk3);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi4_col_b, vk3);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi2_col_b, vk6);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi3_col_b, vk6);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi4_col_b, vk6);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi5_col_b, vk6);
+
+            const uint8_t* in_col = in_col_cur;
+            in_col_cur += input_pixel_stride;
+            vi0_col_b = svld1_f32(channel_pred, (const float*) in_col);
+            vi1_col_b = svld1_f32(channel_pred, (const float*) (in_col + h1));
+            vi2_col_b = svld1_f32(channel_pred, (const float*) (in_col + h2));
+            vi3_col_b = svld1_f32(channel_pred, (const float*) (in_col + h3));
+            vi4_col_b = svld1_f32(channel_pred, (const float*) (in_col + h4));
+            vi5_col_b = svld1_f32(channel_pred, (const float*) (in_col + h5));
+
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi0_col_a, vk1);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi1_col_a, vk1);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi2_col_a, vk1);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi3_col_a, vk1);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi1_col_a, vk4);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi2_col_a, vk4);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi3_col_a, vk4);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi4_col_a, vk4);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi2_col_a, vk7);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi3_col_a, vk7);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi4_col_a, vk7);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi5_col_a, vk7);
+
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi0_col_b, vk2);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi1_col_b, vk2);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi2_col_b, vk2);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi3_col_b, vk2);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi1_col_b, vk5);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi2_col_b, vk5);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi3_col_b, vk5);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi4_col_b, vk5);
+            vacc0 = svmla_f32_x(channel_pred, vacc0, vi2_col_b, vk8);
+            vacc1 = svmla_f32_x(channel_pred, vacc1, vi3_col_b, vk8);
+            vacc2 = svmla_f32_x(channel_pred, vacc2, vi4_col_b, vk8);
+            vacc3 = svmla_f32_x(channel_pred, vacc3, vi5_col_b, vk8);
+
+            vacc0 = svminnm_f32_x(channel_pred, svmaxnm_f32_x(channel_pred, vacc0, vmin), vmax);
+            vacc1 = svminnm_f32_x(channel_pred, svmaxnm_f32_x(channel_pred, vacc1, vmin), vmax);
+            vacc2 = svminnm_f32_x(channel_pred, svmaxnm_f32_x(channel_pred, vacc2, vmin), vmax);
+            vacc3 = svminnm_f32_x(channel_pred, svmaxnm_f32_x(channel_pred, vacc3, vmin), vmax);
+
+            uint8_t* out_col = out_ch_base;
+            svst1_f32(channel_pred, (float*) out_col, vacc0);
+            svst1_f32(channel_pred, (float*) (out_col + o1), vacc1);
+            svst1_f32(channel_pred, (float*) (out_col + o2), vacc2);
+            svst1_f32(channel_pred, (float*) (out_col + o3), vacc3);
+            out_ch_base += output_pixel_stride;
+          }
+        }
+      }
+
+      XNN_PRAGMA_CLANG("clang loop unroll(disable)")
       for (; out_x + 2 <= output_width; out_x += 2) {
         {
           svfloat32_t vacc0 = svmla_f32_x(channel_pred, vbias, vi0_col_a, vk0);
@@ -337,6 +498,7 @@ static void f32_dwconv_9p4xvc_sme_impl(
     svfloat32_t vi5_col_b = svld1_f32(col_b_init_in_bounds ? row5_pred : svpfalse_b(), (const float*) (in_col_b + in_row5_offset));
 
     size_t out_x = 0;
+    XNN_PRAGMA_CLANG("clang loop unroll(disable)")
     for (; out_x + 2 <= output_width; out_x += 2) {
       {
         svfloat32_t vacc0 = svmla_f32_x(channel_pred, vbias, vi0_col_a, vk0);
