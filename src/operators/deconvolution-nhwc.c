@@ -2142,18 +2142,42 @@ static enum xnn_status reshape_subconv2d_path(
     size_t* workspace_size, size_t num_threads) {
   assert(deconvolution_op->ukernel.type == xnn_microkernel_type_subconv2d);
 
-  const size_t input_height = deconvolution_op->convolution_op->input_height;
-  const size_t input_width = deconvolution_op->convolution_op->input_width;
-  const size_t output_height = deconvolution_op->convolution_op->output_height;
-  const size_t output_width = deconvolution_op->convolution_op->output_width;
-  const size_t kernel_height = deconvolution_op->convolution_op->kernel_height;
-  const size_t kernel_width = deconvolution_op->convolution_op->kernel_width;
+  const size_t orig_input_height =
+      deconvolution_op->convolution_op->input_height;
+  const size_t orig_input_width = deconvolution_op->convolution_op->input_width;
+  const size_t orig_output_height =
+      deconvolution_op->convolution_op->output_height;
+  const size_t orig_output_width =
+      deconvolution_op->convolution_op->output_width;
+  size_t input_height = orig_input_height;
+  size_t input_width = orig_input_width;
+  size_t output_height = orig_output_height;
+  size_t output_width = orig_output_width;
+  size_t kernel_height = deconvolution_op->convolution_op->kernel_height;
+  size_t kernel_width = deconvolution_op->convolution_op->kernel_width;
+  size_t stride_height = deconvolution_op->convolution_op->stride_height;
+  size_t stride_width = deconvolution_op->convolution_op->stride_width;
+  size_t padding_top = deconvolution_op->convolution_op->padding_top;
+  size_t padding_left = deconvolution_op->convolution_op->padding_left;
+  // Subconv2D tiles MR along width; swapping a unit-width 1D deconvolution onto
+  // width preserves packed subkernel order and pixel layout.
+  if (input_width == 1 && output_width == 1 && kernel_width == 1 &&
+      stride_width == 1 && padding_left == 0) {
+    input_width = input_height;
+    input_height = 1;
+    output_width = output_height;
+    output_height = 1;
+    kernel_width = kernel_height;
+    kernel_height = 1;
+    stride_width = stride_height;
+    stride_height = 1;
+    padding_left = padding_top;
+    padding_top = 0;
+  }
   size_t kernel_size;
   if (!xnn_safe_mul(kernel_height, kernel_width, &kernel_size)) {
     return xnn_status_invalid_parameter;
   }
-  const size_t stride_height = deconvolution_op->convolution_op->stride_height;
-  const size_t stride_width = deconvolution_op->convolution_op->stride_width;
   const size_t output_height_positions =
       divide_round_up(output_height, stride_height);
   const size_t output_width_positions =
@@ -2163,7 +2187,7 @@ static enum xnn_status reshape_subconv2d_path(
   const size_t output_size = output_height * output_width;
   const uint32_t nr = deconvolution_op->ukernel.igemm->nr;
   const uint32_t mr = xnn_get_heuristic_mr_igemm(
-      batch_size, deconvolution_op->ukernel.igemm->mr, nr,
+      output_width_positions, deconvolution_op->ukernel.igemm->mr, nr,
       deconvolution_op->ukernel.igemm->igemm_cases);
 
   const size_t input_pixel_stride = deconvolution_op->input_pixel_stride
@@ -2172,10 +2196,13 @@ static enum xnn_status reshape_subconv2d_path(
                                      << log2_output_element_size;
 
   const bool any_size_change =
-      input_height != deconvolution_op->convolution_op->last_input_height ||
-      input_width != deconvolution_op->convolution_op->last_input_width ||
-      output_height != deconvolution_op->convolution_op->last_output_height ||
-      output_width != deconvolution_op->convolution_op->last_output_width ||
+      orig_input_height !=
+          deconvolution_op->convolution_op->last_input_height ||
+      orig_input_width != deconvolution_op->convolution_op->last_input_width ||
+      orig_output_height !=
+          deconvolution_op->convolution_op->last_output_height ||
+      orig_output_width !=
+          deconvolution_op->convolution_op->last_output_width ||
       mr != deconvolution_op->convolution_op->last_mr;
 
   if (deconvolution_op->weights_cache != NULL) {
@@ -2203,10 +2230,8 @@ static enum xnn_status reshape_subconv2d_path(
     // MR.
     struct subconvolution_params* subconvolution_params =
         deconvolution_op->convolution_op->subconvolution_buffer;
-    const size_t modulo_padding_top =
-        deconvolution_op->convolution_op->padding_top % stride_height;
-    const size_t modulo_padding_left =
-        deconvolution_op->convolution_op->padding_left % stride_width;
+    const size_t modulo_padding_top = padding_top % stride_height;
+    const size_t modulo_padding_left = padding_left % stride_width;
     for (size_t offset_y = 0; offset_y < stride_height; offset_y++) {
       for (size_t offset_x = 0; offset_x < stride_width; offset_x++) {
         const size_t output_x_start =
@@ -2262,10 +2287,10 @@ static enum xnn_status reshape_subconv2d_path(
 
     // Update last_* so subsequent reshapes with unchanged dimensions skip
     // recomputing subconvolution_params.
-    deconvolution_op->convolution_op->last_input_height = input_height;
-    deconvolution_op->convolution_op->last_input_width = input_width;
-    deconvolution_op->convolution_op->last_output_height = output_height;
-    deconvolution_op->convolution_op->last_output_width = output_width;
+    deconvolution_op->convolution_op->last_input_height = orig_input_height;
+    deconvolution_op->convolution_op->last_input_width = orig_input_width;
+    deconvolution_op->convolution_op->last_output_height = orig_output_height;
+    deconvolution_op->convolution_op->last_output_width = orig_output_width;
     deconvolution_op->convolution_op->last_mr = mr;
 
     struct compute_parameters* indirection_compute = subconv_compute++;
@@ -2281,8 +2306,8 @@ static enum xnn_status reshape_subconv2d_path(
             .kernel_width = kernel_width,
             .stride_height = stride_height,
             .stride_width = stride_width,
-            .padding_top = deconvolution_op->convolution_op->padding_top,
-            .padding_left = deconvolution_op->convolution_op->padding_left,
+            .padding_top = padding_top,
+            .padding_left = padding_left,
             .mr = mr,
         };
     indirection_compute->type = xnn_parallelization_type_1d_tile_1d_dynamic;
@@ -2336,22 +2361,16 @@ static enum xnn_status reshape_subconv2d_path(
           mr, /*output_y_start=*/0, /*output_y_end=*/output_height_positions,
           deconvolution_op->convolution_op->subconvolution_buffer,
           deconvolution_op->convolution_op->input, input_pixel_stride,
-          deconvolution_op->zero_buffer,
-          deconvolution_op->convolution_op->input_height,
-          deconvolution_op->convolution_op->input_width,
-          deconvolution_op->convolution_op->kernel_height,
-          deconvolution_op->convolution_op->kernel_width,
-          deconvolution_op->convolution_op->stride_height,
-          deconvolution_op->convolution_op->stride_width,
-          deconvolution_op->convolution_op->padding_top,
-          deconvolution_op->convolution_op->padding_left);
+          deconvolution_op->zero_buffer, input_height, input_width,
+          kernel_height, kernel_width, stride_height, stride_width,
+          padding_top, padding_left);
 
       deconvolution_op->convolution_op->last_input =
           deconvolution_op->convolution_op->input;
-      deconvolution_op->convolution_op->last_input_height = input_height;
-      deconvolution_op->convolution_op->last_input_width = input_width;
-      deconvolution_op->convolution_op->last_output_height = output_height;
-      deconvolution_op->convolution_op->last_output_width = output_width;
+      deconvolution_op->convolution_op->last_input_height = orig_input_height;
+      deconvolution_op->convolution_op->last_input_width = orig_input_width;
+      deconvolution_op->convolution_op->last_output_height = orig_output_height;
+      deconvolution_op->convolution_op->last_output_width = orig_output_width;
       deconvolution_op->convolution_op->last_mr = mr;
     }
   }

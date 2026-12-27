@@ -1589,6 +1589,71 @@ static std::vector<DeconvolutionTestCase> CreateDeconvolutionTests(
             .group_output_channels(gemm_config->nr * 2 + 3));
   }
 
+  tests.push_back({"kernel_Kx1sSx1_unit_width", {}});
+  tests.back().second.push_back(
+      DeconvolutionOperatorTester()
+          .input_size(1, 1)
+          .kernel_size(4, 1)
+          .stride_height(2)
+          .group_input_channels(17)
+          .group_output_channels(gemm_config->nr + 3));
+  tests.back().second.push_back(
+      DeconvolutionOperatorTester()
+          .input_size(20, 1)
+          .kernel_size(4, 1)
+          .stride_height(2)
+          .group_input_channels(17)
+          .group_output_channels(gemm_config->nr * 2 + 3));
+  tests.back().second.push_back(
+      DeconvolutionOperatorTester()
+          .input_size(20, 1)
+          .kernel_size(16, 1)
+          .stride_height(4)
+          .group_input_channels(17)
+          .group_output_channels(1));
+  tests.back().second.push_back(
+      DeconvolutionOperatorTester()
+          .input_size(5, 1)
+          .padding_top(1)
+          .padding_bottom(2)
+          .adjustment_height(1)
+          .kernel_size(5, 1)
+          .stride_height(3)
+          .group_input_channels(15)
+          .group_output_channels(gemm_config->nr + 1));
+  tests.back().second.push_back(
+      DeconvolutionOperatorTester()
+          .batch_size(2)
+          .input_size(4, 1)
+          .padding_top(2)
+          .padding_bottom(3)
+          .kernel_size(10, 1)
+          .stride_height(5)
+          .groups(2)
+          .group_input_channels(9)
+          .group_output_channels(1)
+          .input_pixel_stride(23)
+          .output_pixel_stride(7));
+  tests.back().second.push_back(
+      DeconvolutionOperatorTester()
+          .input_size(6, 1)
+          .padding_top(1)
+          .padding_bottom(1)
+          .kernel_size(4, 1)
+          .stride_height(2)
+          .group_input_channels(17)
+          .group_output_channels(gemm_config->nr + 3)
+          .transient_indirection_buffer(true));
+  tests.back().second.push_back(
+      DeconvolutionOperatorTester()
+          .input_size(7, 1)
+          .padding_top(1)
+          .kernel_size(4, 1)
+          .stride_height(2)
+          .group_input_channels(15)
+          .group_output_channels(1)
+          .use_weights_cache(true));
+
   tests.push_back({"kernel_3x3s2_varying_height_padding", {}});
   for (size_t padding_top = 0; padding_top <= 2; padding_top++) {
     for (size_t padding_bottom = 0; padding_bottom <= 2; padding_bottom++) {
@@ -3339,6 +3404,35 @@ static const DeconvolutionTestCase kDeconvolutionSetupTests[] = {
           .kernel_width(5)
           .stride(2)
           .groups(2)
+          .group_input_channels(15)
+          .group_output_channels(17)}},
+    {"kernel_4x1s2x1_setup_unit_width_to_2d",
+     {DeconvolutionOperatorTester()
+          .input_size(6, 1)
+          .next_input_size(1, 6)
+          .padding_top(1)
+          .padding_bottom(1)
+          .kernel_size(4, 1)
+          .stride_height(2)
+          .group_input_channels(15)
+          .group_output_channels(17)}},
+    {"kernel_4x1s2x1_setup_2d_to_unit_width",
+     {DeconvolutionOperatorTester()
+          .input_size(1, 6)
+          .next_input_size(6, 1)
+          .padding_top(1)
+          .padding_bottom(1)
+          .kernel_size(4, 1)
+          .stride_height(2)
+          .group_input_channels(15)
+          .group_output_channels(17)}},
+    {"kernel_4x1s2x1_setup_unit_width_changing_height",
+     {DeconvolutionOperatorTester()
+          .input_size(4, 1)
+          .next_input_size(9, 1)
+          .padding_top(1)
+          .kernel_size(4, 1)
+          .stride_height(2)
           .group_input_channels(15)
           .group_output_channels(17)}},
 
