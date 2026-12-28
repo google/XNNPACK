@@ -122,7 +122,7 @@ PROD_WASMRELAXEDSIMD_MICROKERNEL_SRCS = [
     "src/qu8-vcvt/gen/qu8-vcvt-wasmrelaxedsimd-u32.c",
     "src/qu8-vlrelu/gen/qu8-vlrelu-wasmrelaxedsimd-arm-u32.c",
     "src/qu8-vlrelu/gen/qu8-vlrelu-wasmrelaxedsimd-x86-u32.c",
-    "src/x8-lut/gen/x8-lut-wasmpshufb-u32.c",
+    "src/x8-lut/gen/x8-lut-wasmpshufb-u64.c",
 ]
 
 NON_PROD_WASMRELAXEDSIMD_MICROKERNEL_SRCS = [
@@ -561,8 +561,8 @@ NON_PROD_WASMRELAXEDSIMD_MICROKERNEL_SRCS = [
     "src/qu8-vlrelu/gen/qu8-vlrelu-wasmrelaxedsimd-x86-u8.c",
     "src/qu8-vlrelu/gen/qu8-vlrelu-wasmrelaxedsimd-x86-u16.c",
     "src/x8-lut/gen/x8-lut-wasmpshufb-u16.c",
+    "src/x8-lut/gen/x8-lut-wasmpshufb-u32.c",
     "src/x8-lut/gen/x8-lut-wasmpshufb-u48.c",
-    "src/x8-lut/gen/x8-lut-wasmpshufb-u64.c",
 ]
 
 ALL_WASMRELAXEDSIMD_MICROKERNEL_SRCS = PROD_WASMRELAXEDSIMD_MICROKERNEL_SRCS + NON_PROD_WASMRELAXEDSIMD_MICROKERNEL_SRCS

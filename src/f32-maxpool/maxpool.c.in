@@ -34,7 +34,7 @@ $else:
 #include "src/xnnpack/microparams.h"
 #include "src/xnnpack/simd/${DATATYPE_IMPL}-${ARCH}.h"
 
-$NAN_MASK = DATATYPE == "f32" and ARCH in ("scalar", "sse2", "avx", "hvx")
+$NAN_MASK = DATATYPE == "f32" and ARCH in ("scalar", "sse2", "avx", "hvx", "wasmsimd")
 $CLAMP_UPPER = "xnn_min_" + DATATYPE_IMPL
 $if DATATYPE == "f16" and ARCH != "neonfp16arith":
   $MM = "_mm256" if ARCH == "avx2" else "_mm"
@@ -59,6 +59,8 @@ $elif NAN_MASK:
     $elif ARCH == "hvx":
       const HVX_Vector magnitude = Q6_Vw_vmax_VwVw(xnn_abs_f32(a), xnn_abs_f32(b));
       return Q6_V_vand_QR(Q6_Q_vcmp_gt_VuwVuw(magnitude, Q6_V_vsplat_R(0x7F800000)), -1);
+    $elif ARCH == "wasmsimd":
+      return wasm_v128_or(wasm_f32x4_ne(a, a), wasm_f32x4_ne(b, b));
     $else:
       return uint32_as_float(isunordered(a, b) ? UINT32_MAX : 0);
   }

@@ -33,10 +33,11 @@ void xnn_qu8_vcvt_ukernel__wasmsimd_u16(
   const v128_t vinput_zero_point = wasm_v128_load16_splat(&params->scalar.input_zero_point);
   const v128_t vmultiplier = wasm_i16x8_splat(-params->scalar.multiplier);
   const v128_t voutput_zero_point = wasm_v128_load16_splat(&params->scalar.output_zero_point);
-  const int32_t shift = params->scalar.shift;
+  const v128_t vshift_multiplier = wasm_i16x8_splat((int16_t) (1 << params->scalar.shift));
   XNN_FORCE_REALIZATION(vinput_zero_point);
   XNN_FORCE_REALIZATION(vmultiplier);
   XNN_FORCE_REALIZATION(voutput_zero_point);
+  XNN_FORCE_REALIZATION(vshift_multiplier);
   for (; batch >= 16 * sizeof(uint8_t); batch -= 16 * sizeof(uint8_t)) {
     v128_t vacc0 = wasm_u16x8_load8x8(input);
     v128_t vacc1 = wasm_u16x8_load8x8(input + 8);
@@ -45,8 +46,8 @@ void xnn_qu8_vcvt_ukernel__wasmsimd_u16(
     vacc0 = wasm_i16x8_sub(vinput_zero_point, vacc0);
     vacc1 = wasm_i16x8_sub(vinput_zero_point, vacc1);
 
-    vacc0 = wasm_i16x8_shl(vacc0, shift);
-    vacc1 = wasm_i16x8_shl(vacc1, shift);
+    vacc0 = wasm_i16x8_mul(vacc0, vshift_multiplier);
+    vacc1 = wasm_i16x8_mul(vacc1, vshift_multiplier);
 
     vacc0 = wasm_i16x8_q15mulr_sat(vacc0, vmultiplier);
     vacc1 = wasm_i16x8_q15mulr_sat(vacc1, vmultiplier);
@@ -62,7 +63,7 @@ void xnn_qu8_vcvt_ukernel__wasmsimd_u16(
   for (; batch >= 8 * sizeof(uint8_t); batch -= 8 * sizeof(uint8_t)) {
     v128_t vacc = wasm_u16x8_load8x8(input);
     vacc = wasm_i16x8_sub(vinput_zero_point, vacc);
-    vacc = wasm_i16x8_shl(vacc, shift);
+    vacc = wasm_i16x8_mul(vacc, vshift_multiplier);
     vacc = wasm_i16x8_q15mulr_sat(vacc, vmultiplier);
     vacc = wasm_i16x8_add_sat(vacc, voutput_zero_point);
     input += 8;
@@ -77,7 +78,7 @@ void xnn_qu8_vcvt_ukernel__wasmsimd_u16(
 
     v128_t vacc = wasm_u16x8_load8x8(input);
     vacc = wasm_i16x8_sub(vinput_zero_point, vacc);
-    vacc = wasm_i16x8_shl(vacc, shift);
+    vacc = wasm_i16x8_mul(vacc, vshift_multiplier);
     vacc = wasm_i16x8_q15mulr_sat(vacc, vmultiplier);
     vacc = wasm_i16x8_add_sat(vacc, voutput_zero_point);
 
