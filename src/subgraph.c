@@ -4842,6 +4842,9 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
              kernel_datatype == xnn_datatype_fp32) &&
             output_datatype == xnn_datatype_fp32 &&
             xnn_init_pf32_gemm_config() != NULL &&
+            xnn_init_pf32_gemm_config()->pack_igemm_goki != NULL &&
+            xnn_init_x32_igemm_pack_lh_config() != NULL &&
+            xnn_init_x32_igemm_pack_lh_config()->pack_lh_for_igemm_fn != NULL &&
             !(optimization_flags & XNN_FLAG_NO_INLINED_LHS_PACKING)) {
           // Note that there is currently no option to not use inlining for this
           // iGEMM kernel.
