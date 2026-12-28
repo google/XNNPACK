@@ -217,6 +217,7 @@ TEST_UNARY(arm_neon, erf, f32, 4, std::erf, 2);
 #ifdef YNN_ARCH_ARM64
 TEST_UNARY(arm_neon, tanh, bf16, 8, std::tanh, 1);
 TEST_UNARY(arm_neon, tanh, f32, 4, std::tanh, 2);
+TEST_TANH_SATURATION(arm_neon, f32, 4);
 #else
 // TODO: b/515053903 - 32-bit ARM does something weird here.
 #endif
