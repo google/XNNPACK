@@ -1429,8 +1429,16 @@ struct xnn_hmp_gemm_ukernel {
   xnn_gemm_ukernel_fn function[XNN_MAX_UARCH_TYPES];
 };
 
+typedef void (*xnn_dq_packed_lhs_igemm_ukernel_fn)(
+    size_t mr, size_t nc, size_t kc, size_t ks, const void* packed_lhs,
+    const void* w, void* c, size_t cm_stride, const void* params,
+    const struct xnn_qd8_quantization_params* quantization_params);
+
 struct xnn_hmp_dqigemm_ukernel {
-  xnn_dqigemm_ukernel_fn function[XNN_MAX_UARCH_TYPES];
+  union {
+    xnn_dqigemm_ukernel_fn function[XNN_MAX_UARCH_TYPES];
+    xnn_dq_packed_lhs_igemm_ukernel_fn packed_lhs_function[XNN_MAX_UARCH_TYPES];
+  };
 };
 
 struct xnn_hmp_igemm_ukernel {

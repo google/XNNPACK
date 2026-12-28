@@ -1011,6 +1011,7 @@ def generate_test_cases(
         "pf32",
         "pf16",
         "pqs8",
+        "pqd8",
         "bf16",
     }:
       if input_datatype is None:
@@ -1088,7 +1089,9 @@ def generate_test_cases(
     datatype_suffix += output_datatype.upper()
   if weights_datatype not in {input_datatype, unpacked_input, output_datatype}:
     datatype_suffix += weights_datatype.upper()
-  test_fun_name = f"Test_{datatype_suffix}"
+  test_fun_name = (
+      "Test_PQD8" if input_datatype == "pqd8" else f"Test_{datatype_suffix}"
+  )
   test_args = {
       "TEST_NAME": ukernel_name.upper().replace("UKERNEL_", ""),
       "TEST_ARGS": test_args,
@@ -1113,7 +1116,7 @@ def generate_test_cases(
       "CPP_CHECK": cpp_check,
       "OUTPUT_DATATYPE": output_datatype,
       "ISA": isa,
-      "PACKED_LHS": input_datatype in {"qp8", "pf32", "pf16", "pqs8"},
+      "PACKED_LHS": input_datatype in {"qp8", "pf32", "pf16", "pqs8", "pqd8"},
   }
 
   create_test_case = xngen.preprocess(GEMM_CREATE_TESTS_CODE, test_args)
@@ -1150,7 +1153,13 @@ def generate_test_cases(
           "NR_SCALE": nr_scale,
           "ARCH_FLAGS": arch_flags,
           "CPP_CHECK": cpp_check,
-          "PACKED_LHS": input_datatype in {"qp8", "pf32", "pf16", "pqs8"},
+          "PACKED_LHS": input_datatype in {
+              "qp8",
+              "pf32",
+              "pf16",
+              "pqs8",
+              "pqd8",
+          },
       },
   )
   return create_test_case, test_case, benchmark
