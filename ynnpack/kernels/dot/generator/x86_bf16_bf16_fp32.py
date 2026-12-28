@@ -70,27 +70,111 @@ class x86_avx2_bf16_bf16_fp32(x86_bf16_bf16_fp32, x86_avx):
   def __init__(self, arch="avx2", bits=256, tile_shape=(1, 8, 2)):
     super().__init__(arch, bits, tile_shape)
 
-  def product(self, i, j, k):
-    add = f"{self._mm()}_add_ps"
-    mul = f"{self._mm()}_mul_ps"
-    # This "backwards" reduction order (1 first, then 0) is used to match the
-    # behavior of dpbf16ps, which is documented to do the reduction in this
-    # order, enabling all of these kernels to be numerically consistent.
-    return f"""
-c_{i}_{j} = {add}(c_{i}_{j}, {mul}(a_{i}_{k+1}, b_{k+1}_{j}));
-c_{i}_{j} = {add}(c_{i}_{j}, {mul}(a_{i}_{k+0}, b_{k+0}_{j}));
+  def header(self):
+    return super().header() + """
+
+namespace {
+
+#if defined(__GNUC__)
+YNN_INTRINSIC void compiler_memory_barrier() {
+  __asm__ volatile("" ::: "memory");
+}
+// Non-volatile so the compiler can schedule it adjacent to the shift while
+// blocking slli_epi32(set1_epi32(x), 16) folding into scalar shll + vmovd.
+YNN_INTRINSIC __m256i prevent_vec_fold(__m256i v) {
+  __asm__("" : "+v"(v));
+  return v;
+}
+#else
+YNN_INTRINSIC void compiler_memory_barrier() {}
+YNN_INTRINSIC __m256i prevent_vec_fold(__m256i v) { return v; }
+#endif
+
+}  // namespace
 """
+
+  def _uses_two_pass(self):
+    m_tiles = self.block_shape[0] // self.tile_shape[0]
+    n_tiles = self.block_shape[1] // self.tile_shape[1]
+    return m_tiles * n_tiles >= 8 and n_tiles >= 2
+
+  def begin_func(self, func_name):
+    result = super().begin_func(func_name)
+    if self._uses_two_pass():
+      # Keep the mask opaque so compilers emit vandps instead of vpblendw,
+      # which is restricted to port 5 on Intel Haswell/Skylake.
+      result += (
+          "\n  __m256 bf16_mask = "
+          "_mm256_castsi256_ps(_mm256_set1_epi32(0xffff0000));\n"
+          "  YNN_OPTIMIZATION_BARRIER(bf16_mask);\n"
+      )
+    return result
+
+  def _load_a_half(self, i, k, sub_k):
+    bits = self.bits
+    mm = self._mm()
+    ptr = self.a_ptr(i, k)
+    if sub_k == 1:
+      raw = f"unaligned_load_broadcast_bf16x2({ptr})"
+      val = f"{mm}_and_ps({mm}_castsi{bits}_ps({raw}), bf16_mask)"
+      return f"__m{bits} a_{i}_{k + sub_k} = {val};\n"
+    raw = f"prevent_vec_fold(unaligned_load_broadcast_bf16x2({ptr}))"
+    return (
+        f"__m{bits} a_{i}_{k + sub_k} ="
+        f" {mm}_castsi{bits}_ps({mm}_slli_epi32({raw}, 16));\n"
+    )
+
+  def _load_b_half(self, k, j, sub_k):
+    bits = self.bits
+    mm = self._mm()
+    ptr = self.b_ptr(k, j, f"__m{bits}i")
+    raw = f"{self._mm(bits)}_load_si{bits}({ptr})"
+    if sub_k == 1:
+      val = f"{mm}_and_ps({mm}_castsi{bits}_ps({raw}), bf16_mask)"
+    else:
+      val = f"{mm}_castsi{bits}_ps({mm}_slli_epi32({raw}, 16))"
+    return f"__m{bits} b_{k + sub_k}_{j} = {val};\n"
+
+  def _product_half(self, i, j, k):
+    mm = self._mm()
+    return (
+        f"c_{i}_{j} = {mm}_add_ps(c_{i}_{j}, {mm}_mul_ps(a_{i}_{k},"
+        f" b_{k}_{j}));\n"
+    )
+
+  def generate_block(self, a_tail=False, b_tail=False):
+    if not self._uses_two_pass():
+      return super().generate_block(a_tail=a_tail, b_tail=b_tail)
+    # Run odd (k+1) then even (k+0) to match dpbf16ps reduction order, using a
+    # compiler barrier so compilers reload packed 32-bit inputs instead of
+    # spilling unpacked vectors across passes (avoiding 16-bit vpbroadcastw,
+    # which is slower on Zen 2 and Haswell/Skylake).
+    result = ""
+    for k in range(0, self.block_shape[2], self.tile_shape[2]):
+      for sub_k in (1, 0):
+        kk = k + sub_k
+        if sub_k == 0:
+          result += "compiler_memory_barrier();\n"
+        for j in range(0, self.block_shape[1], self.tile_shape[1]):
+          result += self._load_b_half(k, j, sub_k)
+        for i in range(0, self.block_shape[0], self.tile_shape[0]):
+          result += self._load_a_half(i, k, sub_k)
+          for j in range(0, self.block_shape[1], self.tile_shape[1]):
+            result += self._product_half(i, j, kk)
+    return result
+
+  def product(self, i, j, k):
+    return self._product_half(i, j, k + 1) + self._product_half(i, j, k)
 
 
 class x86_avx2_fma3_bf16_bf16_fp32(x86_avx2_bf16_bf16_fp32):
   def __init__(self, arch="avx2_fma3", bits=256, tile_shape=(1, 8, 2)):
     super().__init__(arch, bits, tile_shape)
 
-  def product(self, i, j, k):
-    return f"""
-c_{i}_{j} = {self._mm()}_fmadd_ps(a_{i}_{k+1}, b_{k+1}_{j}, c_{i}_{j});
-c_{i}_{j} = {self._mm()}_fmadd_ps(a_{i}_{k+0}, b_{k+0}_{j}, c_{i}_{j});
-"""
+  def _product_half(self, i, j, k):
+    return (
+        f"c_{i}_{j} = {self._mm()}_fmadd_ps(a_{i}_{k}, b_{k}_{j}, c_{i}_{j});\n"
+    )
 
 
 class x86_avx512_bf16_bf16_fp32(x86_bf16_bf16_fp32, x86_avx512):
