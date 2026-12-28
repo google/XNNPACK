@@ -65,9 +65,10 @@ std::unique_ptr<T[]> ones(size_t n) {
 
 template <typename A, typename B, typename Output>
 void bench(benchmark::State& state, ynn_threadpool_t threadpool,
-           bool transpose_a, bool transpose_b, bool static_b, int m, int n,
-           int k) {
-  subgraph_ptr subgraph = create_subgraph(3);
+           bool transpose_a, bool transpose_b, bool static_b,
+           bool consistent_arithmetic, int m, int n, int k) {
+  subgraph_ptr subgraph = create_subgraph(
+      3, consistent_arithmetic ? YNN_FLAG_CONSISTENT_ARITHMETIC : 0);
 
   // If we have static shapes, set them now.
   size_t a_shape[2] = {0, 0};
@@ -178,10 +179,11 @@ void bench(benchmark::State& state, ynn_threadpool_t threadpool,
 
 void bench(benchmark::State& state, ynn_threadpool_t threadpool,
            multi_type type, bool transpose_a, bool transpose_b, bool static_b,
-           int m, int n, int k) {
+           bool consistent_arithmetic, int m, int n, int k) {
   SwitchThreeTypes(type, [&](auto a, auto b, auto output) {
     bench<decltype(a), decltype(b), decltype(output)>(
-        state, threadpool, transpose_a, transpose_b, static_b, m, n, k);
+        state, threadpool, transpose_a, transpose_b, static_b,
+        consistent_arithmetic, m, n, k);
   });
 }
 
@@ -226,6 +228,7 @@ Options:
   --transpose_a=b1,... (0, 1, false, true)
   --transpose_b=b1,... (0, 1, false, true)
   --static_b=b1,...    (0, 1, false, true)
+  --consistent_arithmetic=b (0, 1, false, true)
   --shape=m,n,k
   -m=m1,m2,...
   -n=n1,n2,...
@@ -259,6 +262,7 @@ int main(int argc, char** argv) {
   std::vector<bool> transpose_as;
   std::vector<bool> transpose_bs;
   std::vector<bool> static_bs;
+  bool consistent_arithmetic = false;
   benchmark::Initialize(&argc, argv);
 
   for (int i = 1; i < argc;) {
@@ -313,6 +317,14 @@ int main(int argc, char** argv) {
       argc -= 1;
     } else if (strcmp(argv[i], "--static_b") == 0) {
       static_bs.push_back(true);
+      std::copy(argv + i + 1, argv + argc, argv + i);
+      argc -= 1;
+    } else if (strncmp(argv[i], "--consistent_arithmetic=", 24) == 0) {
+      consistent_arithmetic = parse(argv[i] + 24, bool{});
+      std::copy(argv + i + 1, argv + argc, argv + i);
+      argc -= 1;
+    } else if (strcmp(argv[i], "--consistent_arithmetic") == 0) {
+      consistent_arithmetic = true;
       std::copy(argv + i + 1, argv + argc, argv + i);
       argc -= 1;
     } else if (strncmp(argv[i], "--thread_count=", 15) == 0) {
@@ -384,13 +396,17 @@ int main(int argc, char** argv) {
           if (transpose_b) {
             name << "_transpose_b";
           }
+          if (static_b) {
+            name << "_static_b";
+          }
           auto* dot_bench = benchmark::RegisterBenchmark(
               name.str(), [=, &threadpool](benchmark::State& state) {
                 const int m = state.range(0);
                 const int n = state.range(1);
                 const int k = state.range(2);
                 ynn::bench(state, threadpool.get(), type, transpose_a,
-                           transpose_b, static_b, m, n, k);
+                           transpose_b, static_b, consistent_arithmetic, m, n,
+                           k);
               });
           dot_bench->ArgNames({"m", "n", "k"});
           dot_bench->UseRealTime();
