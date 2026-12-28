@@ -151,6 +151,10 @@ declare_args() {
   # Enables XNNPACK debug/DCHECK logging. Disabled by default in Chromium so
   # debug builds do not write directly to stdout/stderr bypassing //base/logging.
   xnnpack_enable_logging = !build_with_chromium
+
+  # Enables sparse inference subgraph rewrites (XNN_ENABLE_SPARSE), matching
+  # Bazel and CMake defaults.
+  xnnpack_enable_sparse = true
 }
 
 if (current_cpu == "arm64") {
@@ -300,12 +304,15 @@ config("xnnpack_private_config") {
   ]
 
   defines = [
-    # TODO: decide if we want to always enable this, or parameterize it
-    "XNN_ENABLE_SPARSE=0",
-
     # Always enable cpuinfo feature detection
     "XNN_ENABLE_CPUINFO=1",
   ]
+
+  if (xnnpack_enable_sparse) {
+    defines += [ "XNN_ENABLE_SPARSE=1" ]
+  } else {
+    defines += [ "XNN_ENABLE_SPARSE=0" ]
+  }
 
   if (xnnpack_enable_assembly) {
     defines += [ "XNN_ENABLE_ASSEMBLY=1" ]
