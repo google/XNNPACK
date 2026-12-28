@@ -4637,19 +4637,28 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
             } else if (output_datatype == xnn_datatype_fp32) {
               switch (kernel_datatype) {
                 case xnn_datatype_qbint4: {
+                  const struct xnn_gemm_config* qb4w_config =
+                      xnn_init_qp8_f32_qb4w_gemm_config();
                   // On macOS, keep signed int4 (zero_point == 0) on
-                  // qd8_f32_qb4w NEON I8MM: KleidiAI SME2 is disabled on macOS
-                  // and qp8 NEON I8MM packing (nr=4) regresses cold init time.
+                  // qd8_f32_qb4w NEON I8MM unless the SME ACLE kernels are
+                  // selected: KleidiAI SME2 is disabled on macOS and qp8 NEON
+                  // I8MM packing (nr=4) regresses cold init time.
 #if XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS
+                  const bool uses_sme_acle =
+                      XNN_ENABLE_ARM_SME_ACLE && qb4w_config != NULL &&
+                      (qb4w_config->arch == xnn_arch_arm_sme2 ||
+                       qb4w_config->arch == xnn_arch_arm_sme);
                   const bool supported_zero_point =
-                      kernel_value->quantization.zero_point == 8;
+                      kernel_value->quantization.zero_point == 8 ||
+                      (uses_sme_acle &&
+                       kernel_value->quantization.zero_point == 0);
 #else
                   const bool supported_zero_point =
                       kernel_value->quantization.zero_point == 8 ||
                       kernel_value->quantization.zero_point == 0;
 #endif
-                  if (supported_zero_point &&
-                      (gemm_config = xnn_init_qp8_f32_qb4w_gemm_config())) {
+                  if (supported_zero_point && qb4w_config != NULL) {
+                    gemm_config = qb4w_config;
                     assumed_datatype = xnn_datatype_qpint8;
                   }
                   break;

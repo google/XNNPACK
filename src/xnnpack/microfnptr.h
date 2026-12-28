@@ -1448,8 +1448,9 @@ struct xnn_hmp_qp8gemm_bl_ukernel {
   xnn_qp8_f32_qb4w_gemm_minmax_ukernel_fn function[XNN_MAX_UARCH_TYPES];
 };
 
-// Largest GEMM/IGEMM MR used in init.c is 32 (ARM64 KleidiAI / Hexagon HMX).
-#if (XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI) || \
+// Largest GEMM/IGEMM MR used in init.c is 32 (ARM64 KleidiAI / SME ACLE /
+// Hexagon HMX).
+#if (XNN_ARCH_ARM64 && (XNN_ENABLE_KLEIDIAI || XNN_ENABLE_ARM_SME_ACLE)) || \
     (XNN_ARCH_HEXAGON && XNN_ENABLE_HMX)
 #define XNN_MAX_MR 32
 #else
