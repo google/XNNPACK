@@ -70,6 +70,22 @@ YNN_GENERATE_UNARY_KERNEL(arm_neonfp16 arm_neonfp16)
 # WASM
 YNN_GENERATE_UNARY_KERNEL(wasm_simd128 wasm_simd128)
 
+# Hexagon
+YNN_GENERATE_UNARY_KERNEL(hexagon_hvx hexagon_hvx)
+
+# RISC-V
+YNN_CHECK_ARCH_ENABLED(riscv_rvv YNN_UNARY_RISCV_RVV_ENABLED)
+IF(YNN_UNARY_RISCV_RVV_ENABLED)
+  ADD_LIBRARY(ynnpack_kernels_unary_riscv_rvv STATIC riscv_rvv.cc)
+  YNN_GET_ARCH_COPTS(riscv_rvv RISCV_RVV_COPTS)
+  YNN_GET_ARCH_DEFINES(riscv_rvv RISCV_RVV_DEFINES)
+  TARGET_COMPILE_OPTIONS(ynnpack_kernels_unary_riscv_rvv PRIVATE ${RISCV_RVV_COPTS})
+  TARGET_COMPILE_DEFINITIONS(ynnpack_kernels_unary_riscv_rvv PUBLIC ${RISCV_RVV_DEFINES})
+  TARGET_INCLUDE_DIRECTORIES(ynnpack_kernels_unary_riscv_rvv PUBLIC . ${CMAKE_BINARY_DIR})
+  TARGET_LINK_LIBRARIES(ynnpack_kernels_unary_riscv_rvv PUBLIC ynnpack_base)
+  TARGET_LINK_LIBRARIES(ynnpack_kernels_unary PUBLIC ynnpack_kernels_unary_riscv_rvv)
+ENDIF()
+
 
 
 IF(YNNPACK_BUILD_TESTS)

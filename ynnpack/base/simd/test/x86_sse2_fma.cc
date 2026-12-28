@@ -19,6 +19,8 @@ class x86_sse2_fma : public ::testing::Test {};
 
 TEST_FMA(x86_sse2_fma, f32, 4);
 
+TEST_UNARY(x86_sse2_fma, cbrt, f32, 4, std::cbrt, 1);
+TEST_KEEPS_SIGNED_ZERO(x86_sse2_fma, cbrt, f32, 4);
 TEST_UNARY(x86_sse2_fma, exp, f32, 4, std::exp, 1);
 TEST_UNARY(x86_sse2_fma, expm1, f32, 4, std::expm1, 1);
 TEST_KEEPS_SIGNED_ZERO(x86_sse2_fma, expm1, f32, 4);

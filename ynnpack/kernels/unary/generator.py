@@ -250,6 +250,7 @@ def main(argv: Sequence[str]) -> None:
           (approx_erf_fp32, (32, 1)),
           (approx_expm1_fp32, (32, 1)),
           (approx_tanh_fp32, (32, 1)),
+          (cbrt_fp32, (32, 1), consistent),
           (cos_fp32, (32, 1), consistent),
           (cos_fp64, (16, 1)),
           (erf_fp32, (32, 1), consistent),
@@ -285,6 +286,7 @@ def main(argv: Sequence[str]) -> None:
           (approx_erf_fp32, (32, 1)),
           (approx_expm1_fp32, (32, 1)),
           (approx_tanh_fp32, (32, 1)),
+          (cbrt_fp32, (32, 1), consistent),
           (ceil_fp32, (32, 1), consistent),
           (ceil_fp64, (16, 1), consistent),
           (convert_bf16_to_fp32, (64, 1), consistent),
@@ -346,6 +348,7 @@ def main(argv: Sequence[str]) -> None:
           (approx_erf_fp32, (16, 1)),
           (approx_expm1_fp32, (16, 1)),
           (approx_tanh_fp32, (16, 1)),
+          (cbrt_fp32, (8, 1)),
           (ceil_fp32, (8, 1), consistent),
           (convert_bf16_to_fp32, (16, 1), consistent),
           (convert_fp32_to_bf16, (16, 1), consistent),
@@ -375,6 +378,7 @@ def main(argv: Sequence[str]) -> None:
           (approx_erf_fp32, (16, 1)),
           (approx_expm1_fp32, (16, 1)),
           (approx_tanh_fp32, (16, 1)),
+          (cbrt_fp32, (16, 1), consistent),
           (cos_fp32, (32, 1), consistent),
           (erf_fp32, (16, 1), consistent),
           (exp_fp32, (16, 1), consistent),
@@ -431,6 +435,7 @@ def main(argv: Sequence[str]) -> None:
           (approx_erf_fp32, (8, 1)),
           (approx_expm1_fp32, (8, 1)),
           (approx_tanh_fp32, (8, 1)),
+          (cbrt_fp32, (4, 1)),
           (ceil_fp32, (8, 1)),
           (cos_fp32, (8, 1)),
           (erf_fp32, (8, 1)),
@@ -447,6 +452,11 @@ def main(argv: Sequence[str]) -> None:
           (square_fp32, (8, 1)),
           (tan_fp32, (8, 1)),
           (tanh_fp32, (8, 1)),
+          # go/keep-sorted end
+      ],
+      "hexagon_hvx": [
+          # go/keep-sorted start
+          (cbrt_fp32, (128, 1)),
           # go/keep-sorted end
       ],
   }[target]

@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <tuple>
 #include <type_traits>
 
@@ -463,19 +464,60 @@ YNN_ALWAYS_INLINE f32x32 operator-(f32x32 a, f32x32 b) {
 YNN_ALWAYS_INLINE f32x32 operator*(f32x32 a, f32x32 b) {
   return f32x32{Q6_Vsf_vmpy_VsfVsf(a.v, b.v)};
 }
+YNN_ALWAYS_INLINE f32x32 operator-(f32x32 a) {
+#if __HVX_ARCH__ >= 81
+  return f32x32{Q6_Vsf_vfneg_Vsf(a.v)};
+#else
+  return f32x32{Q6_V_vxor_VV(a.v, Q6_V_vsplat_R(0x80000000))};
+#endif
+}
+YNN_ALWAYS_INLINE f32x32 abs(f32x32 a) {
+#if __HVX_ARCH__ >= 81
+  return f32x32{Q6_Vsf_vabs_Vsf(a.v)};
+#else
+  return f32x32{Q6_V_vand_VV(a.v, Q6_V_vsplat_R(0x7FFFFFFF))};
+#endif
+}
+YNN_ALWAYS_INLINE f32x32 copysign(f32x32 mag, f32x32 sgn) {
+  HVX_Vector sign_mask = Q6_V_vsplat_R(0x80000000);
+  HVX_Vector mag_bits = Q6_V_vand_VV(mag.v, Q6_V_vsplat_R(0x7FFFFFFF));
+  HVX_Vector sgn_bits = Q6_V_vand_VV(sgn.v, sign_mask);
+  return f32x32{Q6_V_vor_VV(mag_bits, sgn_bits)};
+}
+
+YNN_ALWAYS_INLINE HVX_VectorPred isnan(f32x32 a) {
+  return Q6_Q_vcmp_gt_VuwVuw(abs(a).v, Q6_V_vsplat_R(0x7F800000));
+}
 
 YNN_ALWAYS_INLINE HVX_VectorPred isfinite(f32x32 a) {
-#if __HVX_ARCH__ >= 81
-  return Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(0x7F800000), Q6_Vsf_vabs_Vsf(a.v));
-#else
-  return Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(0x7F800000),
-                           Q6_V_vand_VV(a.v, Q6_V_vsplat_R(0x7FFFFFFF)));
-#endif
+  return Q6_Q_vcmp_gt_VwVw(Q6_V_vsplat_R(0x7F800000), abs(a).v);
+}
+
+YNN_ALWAYS_INLINE HVX_VectorPred operator==(f32x32 a, f32x32 b) {
+  HVX_VectorPred eq_bits = Q6_Q_or_QQ(
+      Q6_Q_vcmp_eq_VwVw(a.v, b.v),
+      Q6_Q_vcmp_eq_VwVw(Q6_V_vor_VV(a.v, b.v), Q6_V_vsplat_R(0x80000000)));
+  return Q6_Q_and_QQn(eq_bits, Q6_Q_or_QQ(isnan(a), isnan(b)));
+}
+YNN_ALWAYS_INLINE HVX_VectorPred operator<(f32x32 a, f32x32 b) {
+  return Q6_Q_vcmp_gt_VsfVsf(b.v, a.v);
+}
+YNN_ALWAYS_INLINE HVX_VectorPred operator>(f32x32 a, f32x32 b) {
+  return Q6_Q_vcmp_gt_VsfVsf(a.v, b.v);
 }
 
 YNN_ALWAYS_INLINE f32x32 select(HVX_VectorPred cond, f32x32 a, f32x32 b) {
   return f32x32{Q6_V_vmux_QVV(cond, a.v, b.v)};
 }
+
+namespace internal {
+YNN_ALWAYS_INLINE HVX_VectorPred mask_and(HVX_VectorPred a, HVX_VectorPred b) {
+  return Q6_Q_and_QQ(a, b);
+}
+YNN_ALWAYS_INLINE HVX_VectorPred mask_or(HVX_VectorPred a, HVX_VectorPred b) {
+  return Q6_Q_or_QQ(a, b);
+}
+}  // namespace internal
 
 YNN_ALWAYS_INLINE s32x32 operator+(s32x32 a, s32x32 b) {
   return s32x32{Q6_Vw_vadd_VwVw(a.v, b.v)};
@@ -509,6 +551,22 @@ YNN_ALWAYS_INLINE s32x32 operator*(s32x32 a, s32x32 b) {
   // multiplication.
   HVX_Vector hi = Q6_Vw_vmpyieo_VhVh(a.v, b.v);
   return s32x32{Q6_Vw_vmpyieacc_VwVwVuh(hi, a.v, b.v)};
+}
+
+YNN_ALWAYS_INLINE s32x32 operator&(s32x32 a, s32x32 b) {
+  return s32x32{Q6_V_vand_VV(a.v, b.v)};
+}
+YNN_ALWAYS_INLINE s32x32 operator|(s32x32 a, s32x32 b) {
+  return s32x32{Q6_V_vor_VV(a.v, b.v)};
+}
+YNN_ALWAYS_INLINE s32x32 operator^(s32x32 a, s32x32 b) {
+  return s32x32{Q6_V_vxor_VV(a.v, b.v)};
+}
+YNN_ALWAYS_INLINE s32x32 operator<<(s32x32 a, int b) {
+  return s32x32{Q6_Vw_vasl_VwR(a.v, b)};
+}
+YNN_ALWAYS_INLINE s32x32 operator>>(s32x32 a, int b) {
+  return s32x32{Q6_Vw_vasr_VwR(a.v, b)};
 }
 
 YNN_ALWAYS_INLINE s16x64 operator&(s16x64 a, s16x64 b) {
@@ -752,5 +810,19 @@ YNN_ALWAYS_INLINE std::tuple<u8x128, u8x128> interleave(
 }  // namespace ynn
 
 #include "ynnpack/base/simd/extend_vec.inc"  // IWYU pragma: export
+#include "ynnpack/base/simd/target_independent.inc"  // IWYU pragma: export
+
+namespace ynn {
+namespace simd {
+
+YNN_ALWAYS_INLINE vec<float, 64> cbrt(vec<float, 64> a) {
+  return concat(cbrt(lo(a)), cbrt(hi(a)));
+}
+YNN_ALWAYS_INLINE vec<float, 128> cbrt(vec<float, 128> a) {
+  return concat(cbrt(lo(a)), cbrt(hi(a)));
+}
+
+}  // namespace simd
+}  // namespace ynn
 
 #endif  // XNNPACK_YNNPACK_BASE_SIMD_HEXAGON_HVX_H_

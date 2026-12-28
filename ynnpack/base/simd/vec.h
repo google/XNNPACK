@@ -166,6 +166,8 @@ template <typename T, size_t N>
 vec<T, N> sub_sat(vec<T, N> a, vec<T, N> b);
 template <typename T, size_t N>
 vec<T, N> operator<<(vec<T, N> a, int b);
+template <typename T, size_t N>
+vec<T, N> operator>>(vec<T, N> a, int b);
 
 // Condition vectors are typed differently depending on the implementation. They
 // should be assigned to `auto` declarations, or just used directly without
@@ -443,6 +445,10 @@ YNN_ALWAYS_INLINE vec<T, 1> operator~(vec<T, 1> a) {
 template <typename T>
 YNN_ALWAYS_INLINE vec<T, 1> operator<<(vec<T, 1> a, int bits) {
   return vec<T, 1>{static_cast<T>(a.v << bits)};
+}
+template <typename T>
+YNN_ALWAYS_INLINE vec<T, 1> operator>>(vec<T, 1> a, int bits) {
+  return vec<T, 1>{static_cast<T>(a.v >> bits)};
 }
 
 template <typename T>

@@ -1555,6 +1555,72 @@ static vec<double, N> pow(vec<double, N> x, vec<double, N> y) {
   return internal::pow_impl<int64_t>(x, y);
 }
 
+template <size_t N>
+static vec<float, N> cbrt(vec<float, N> x) {
+  using f32x = vec<float, N>;
+  using s32x = vec<int32_t, N>;
+
+  const f32x zero(0.0f);
+  const f32x one(1.0f);
+  const f32x neg_one(-1.0f);
+  const s32x exp_mask(0x7F800000);
+  const s32x mantissa_mask(0x007FFFFF);
+  const s32x one_bits = bit_cast<s32x>(one);
+  const s32x c256_bits = bit_cast<s32x>(f32x(256.0f));
+  const f32x inf = bit_cast<f32x>(exp_mask);
+  const f32x magic_exp(8388863.0f);  // 2^23 + 127 + 128.
+  const f32x neg_third(-1.0f / 3.0f);
+  const f32x neg_two_thirds(-2.0f / 3.0f);
+
+  const f32x ax = abs(x);
+  const s32x ax_bits = bit_cast<s32x>(ax);
+  const f32x exp_f = bit_cast<f32x>(ax_bits & exp_mask);
+
+  // Scale subnormals by 2^126 using bit-OR + sub so FTZ/DAZ never flushes.
+  const auto is_sub = exp_f == zero;
+  const f32x xs_sub = bit_cast<f32x>(ax_bits | one_bits) - one;
+  const f32x xs = select(is_sub, xs_sub, ax);
+
+  const s32x xs_bits = bit_cast<s32x>(xs);
+  const f32x eb = bit_cast<f32x>(((xs_bits & exp_mask) >> 8) | c256_bits);
+  const f32x m = bit_cast<f32x>((xs_bits & mantissa_mask) | one_bits);
+
+  const f32x pow2_bits = multiply_add(eb, neg_third, magic_exp);
+  const f32x pow2_nq = bit_cast<f32x>(bit_cast<s32x>(pow2_bits) << 23);
+  const f32x q_biased = magic_exp - pow2_bits;
+  const f32x rb = multiply_add(f32x(-3.0f), q_biased, eb);
+
+  // Exact quadratic interpolation of 2^(-(rb + 1) / 3) on rb in {-1, 0, 1}.
+  const f32x r_rem = multiply_add(
+      rb,
+      multiply_add(rb, f32x(0.0212797364896185f), f32x(-0.1850197375262817f)),
+      f32x(0.7937005259840998f));
+
+  // Degree-2 Chebyshev seed for m^(-1/3) on [1, 2).
+  const f32x r_m = multiply_add(
+      m, multiply_add(m, f32x(0.0912611689f), f32x(-0.4768420564f)),
+      f32x(1.3835059193f));
+
+  f32x r = (pow2_nq * r_m) * r_rem;
+
+  // 1 residual Newton-Raphson step for r ~= xs^(-1/3).
+  const f32x err1 = multiply_add(xs * r, r * r, neg_one);
+  r = multiply_add(r * neg_third, err1, r);
+
+  // Residual finalizer for y ~= xs^(1/3).
+  const f32x y0 = (r * r) * xs;
+  const f32x err2 = multiply_add(y0, r, neg_one);
+  f32x y = multiply_add(y0 * neg_two_thirds, err2, y0);
+
+  const f32x sub_unscale = bit_cast<f32x>(s32x(0x2A800000));  // 2^-42.
+  y = y * select(is_sub, sub_unscale, one);
+
+  // Preserve +/-0, +/-Inf, and NaN.
+  const auto is_special = internal::mask_or(xs == zero, exp_f == inf);
+  y = select(is_special, ax, y);
+  return copysign(y, x);
+}
+
 }  // namespace simd
 
 }  // namespace ynn

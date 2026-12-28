@@ -50,3 +50,11 @@
 #ifdef YNN_ARCH_WASM_SIMD128
 #include "ynnpack/kernels/unary/wasm_simd128.inc"
 #endif  // YNN_ARCH_WASM_SIMD128
+
+#ifdef YNN_ARCH_HEXAGON_HVX
+#include "ynnpack/kernels/unary/hexagon_hvx.inc"
+#endif  // YNN_ARCH_HEXAGON_HVX
+
+#ifdef YNN_ARCH_RISCV_RVV
+#include "ynnpack/kernels/unary/riscv_rvv.inc"
+#endif  // YNN_ARCH_RISCV_RVV

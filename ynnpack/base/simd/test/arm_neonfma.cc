@@ -31,6 +31,8 @@ TEST_CEIL(arm_neonfma, f32, 4);
 TEST_ROUND(arm_neonfma, f32, 4);
 TEST_SQRT(arm_neonfma, f32, 4);
 
+TEST_UNARY(arm_neonfma, cbrt, f32, 4, std::cbrt, 1);
+TEST_KEEPS_SIGNED_ZERO(arm_neonfma, cbrt, f32, 4);
 TEST_UNARY(arm_neonfma, exp, bf16, 8, std::exp, 1);
 TEST_UNARY(arm_neonfma, exp, f32, 4, std::exp, 1);
 TEST_UNARY(arm_neonfma, expm1, bf16, 8, std::expm1, 2);

@@ -232,6 +232,8 @@ TEST_CAST(x86_avx512, u8, f32x64);
 TEST_CAST(x86_avx512, s8, f32x64);
 TEST_CAST(x86_avx512, s16, f32x32);
 
+TEST_UNARY(x86_avx512, cbrt, f32, 16, std::cbrt, 1);
+TEST_KEEPS_SIGNED_ZERO(x86_avx512, cbrt, f32, 16);
 TEST_UNARY(x86_avx512, exp, f16, 16, std::exp, 1);
 TEST_UNARY(x86_avx512, exp, bf16, 16, std::exp, 1);
 TEST_UNARY(x86_avx512, exp, f32, 16, std::exp, 1);

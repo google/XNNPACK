@@ -23,6 +23,8 @@ class x86_avx2_fma3 : public ::testing::Test {
   }
 };
 
+TEST_UNARY(x86_avx2_fma3, cbrt, f32, 8, std::cbrt, 1);
+TEST_KEEPS_SIGNED_ZERO(x86_avx2_fma3, cbrt, f32, 8);
 TEST_UNARY(x86_avx2_fma3, exp, bf16, 16, std::exp, 1);
 TEST_UNARY(x86_avx2_fma3, exp, f32, 8, std::exp, 1);
 TEST_UNARY(x86_avx2_fma3, exp, f64, 4, std::exp, 1);
