@@ -236,6 +236,8 @@ static const struct xnn_unary_elementwise_config* get_config(
         return xnn_init_f32_clamp_config();
       case xnn_unary_cosine:
         return xnn_init_f32_cosine_config(flags);
+      case xnn_unary_cube_root:
+        return xnn_init_f32_cbrt_config(flags);
       case xnn_unary_elu:
         return xnn_init_f32_elu_config();
       case xnn_unary_exp:

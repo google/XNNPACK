@@ -85,6 +85,7 @@ SET(PROD_HVX_MICROKERNEL_SRCS
   src/f32-vbinary/gen/f32-vsqrdiffc-hvx-u128.c
   src/f32-vbinary/gen/f32-vsub-hvx-u128.c
   src/f32-vbinary/gen/f32-vsubc-hvx-u128.c
+  src/f32-vcbrt/gen/f32-vcbrt-hvx-rcbrt.c
   src/f32-vclamp/gen/f32-vclamp-hvx.c
   src/f32-vcopysign/gen/f32-vcopysign-hvx.c
   src/f32-vcopysign/gen/f32-vcopysignc-hvx.c

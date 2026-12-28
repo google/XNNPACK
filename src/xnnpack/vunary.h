@@ -84,6 +84,7 @@ extern "C" {
   DECLARE_F32_UKERNEL_FUNCTION(fn_name, params_type);
 #include "src/f32-vabs/f32-vabs.inc"
 #include "src/f32-vapproxgelu/f32-vapproxgelu.inc"
+#include "src/f32-vcbrt/f32-vcbrt.inc"
 #include "src/f32-vclamp/f32-vclamp.inc"
 #include "src/f32-vcos/f32-vcos.inc"
 #include "src/f32-velu/f32-velu.inc"

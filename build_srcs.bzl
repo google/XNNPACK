@@ -228,6 +228,7 @@ MICROKERNEL_DEFS = [
     "src/f32-vbinary/f32-vsqrdiffc.inc",
     "src/f32-vbinary/f32-vsub.inc",
     "src/f32-vbinary/f32-vsubc.inc",
+    "src/f32-vcbrt/f32-vcbrt.inc",
     "src/f32-vclamp/f32-vclamp.inc",
     "src/f32-vcos/f32-vcos.inc",
     "src/f32-velu/f32-velu.inc",

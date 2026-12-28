@@ -44,6 +44,7 @@ class SpecialValues(NamedTuple):
 OP_TYPES = {
     "vabs": "Abs",
     "vapproxgelu": "ApproxGELU",
+    "vcbrt": "CubeRoot",
     "vclamp": "Clamp",
     "vcos": "Cosine",
     "velu": "ELU",
@@ -79,6 +80,18 @@ SPECIAL_VALUES_BY_OP_TYPE_F32 = types.MappingProxyType({
         num_elements=7,
         inputs="{0.0f, -0.0f, 1.0f, -1.0f, INFINITY, -INFINITY, NAN}",
         expected_outputs="{0.0f, -0.0f, 1.0f, NAN, INFINITY, NAN, NAN}",
+        tolerance_ulp=1,
+    ),
+    "CubeRoot": SpecialValues(
+        num_elements=11,
+        inputs=(
+            "{0.0f, -0.0f, 1.0f, -1.0f, 8.0f, -27.0f, 0x1p-149f,"
+            " 0x1.fffffep127f, INFINITY, -INFINITY, NAN}"
+        ),
+        expected_outputs=(
+            "{0.0f, -0.0f, 1.0f, -1.0f, 2.0f, -3.0f, 1.1190347e-15f,"
+            " 6.9814636e+12f, INFINITY, -INFINITY, NAN}"
+        ),
         tolerance_ulp=1,
     ),
     "ReciprocalSquareRoot": SpecialValues(

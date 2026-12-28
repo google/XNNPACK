@@ -195,6 +195,7 @@ tools/generate-vunary-test.py --ukernel f16-vtanh --output test/f16-vtanh.cc &
 
 tools/generate-vunary-test.py --ukernel f32-vabs --output test/f32-vabs.cc &
 tools/generate-vunary-test.py --ukernel f32-vapproxgelu --output test/f32-vapproxgelu.cc &
+tools/generate-vunary-test.py --ukernel f32-vcbrt --output test/f32-vcbrt.cc &
 tools/generate-vunary-test.py --ukernel f32-vclamp --output test/f32-vclamp.cc &
 tools/generate-vunary-test.py --ukernel f32-vcos --output test/f32-vcos.cc &
 tools/generate-vunary-test.py --ukernel f32-velu --output test/f32-velu.cc &

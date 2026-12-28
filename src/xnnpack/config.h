@@ -175,6 +175,8 @@ xnn_init_f32_abs_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f32_approxgelu_config(uint32_t flags);
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
+xnn_init_f32_cbrt_config(uint32_t flags);
+XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f32_clamp_config();
 XNN_INTERNAL const struct xnn_unary_elementwise_config*
 xnn_init_f32_cosine_config(uint32_t flags);

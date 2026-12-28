@@ -65,6 +65,7 @@ SET(PROD_RVV_MICROKERNEL_SRCS
   src/f32-vbinary/gen/f32-vsqrdiffc-rvv-u8v.c
   src/f32-vbinary/gen/f32-vsub-rvv-u8v.c
   src/f32-vbinary/gen/f32-vsubc-rvv-u8v.c
+  src/f32-vcbrt/gen/f32-vcbrt-rvv-rcbrt-u4v.c
   src/f32-vclamp/gen/f32-vclamp-rvv-u8v.c
   src/f32-vcmul/gen/f32-vcmul-rvv-u2v.c
   src/f32-vcopysign/gen/f32-vcopysign-rvv-u8v.c

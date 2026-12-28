@@ -209,6 +209,7 @@ void vunary(benchmark::State& state, uint64_t arch_flags,
 #include "src/f16-vtanh/f16-vtanh.inc"
 #include "src/f32-vabs/f32-vabs.inc"
 #include "src/f32-vapproxgelu/f32-vapproxgelu.inc"
+#include "src/f32-vcbrt/f32-vcbrt.inc"
 #include "src/f32-vcos/f32-vcos.inc"
 #include "src/f32-vexp/f32-vexp.inc"
 #include "src/f32-vgelu/f32-vgelu.inc"

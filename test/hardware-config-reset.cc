@@ -739,6 +739,7 @@ TEST(HardwareConfigResetTest, RiscvWithoutVectorFallsBackToScalar) {
 
   // Unary elementwise.
   check_unary("f32_abs", xnn_init_f32_abs_config);
+  check_unary_flags("f32_cbrt", xnn_init_f32_cbrt_config);
   check_unary("f32_clamp", xnn_init_f32_clamp_config);
   check_unary_flags("f32_hswish", xnn_init_f32_hswish_config);
   check_unary("f32_lrelu", xnn_init_f32_lrelu_config);
