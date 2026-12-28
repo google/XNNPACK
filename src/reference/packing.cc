@@ -7533,6 +7533,147 @@ void xnn_pack_kai_qs8_qc8w_weights_and_biases_sme(
     }
   }
 }
+
+static inline void xnn_neon_transpose_4x4_u32(uint32x4_t r0, uint32x4_t r1,
+                                              uint32x4_t r2, uint32x4_t r3,
+                                              void* d0, void* d1, void* d2,
+                                              void* d3) {
+  const uint32x4_t t0 = vtrn1q_u32(r0, r1);
+  const uint32x4_t t1 = vtrn2q_u32(r0, r1);
+  const uint32x4_t t2 = vtrn1q_u32(r2, r3);
+  const uint32x4_t t3 = vtrn2q_u32(r2, r3);
+  vst1q_u8(static_cast<uint8_t*>(d0),
+           vreinterpretq_u8_u64(vtrn1q_u64(vreinterpretq_u64_u32(t0),
+                                           vreinterpretq_u64_u32(t2))));
+  vst1q_u8(static_cast<uint8_t*>(d1),
+           vreinterpretq_u8_u64(vtrn1q_u64(vreinterpretq_u64_u32(t1),
+                                           vreinterpretq_u64_u32(t3))));
+  vst1q_u8(static_cast<uint8_t*>(d2),
+           vreinterpretq_u8_u64(vtrn2q_u64(vreinterpretq_u64_u32(t0),
+                                           vreinterpretq_u64_u32(t2))));
+  vst1q_u8(static_cast<uint8_t*>(d3),
+           vreinterpretq_u8_u64(vtrn2q_u64(vreinterpretq_u64_u32(t1),
+                                           vreinterpretq_u64_u32(t3))));
+}
+
+size_t xnn_packed_stride_kai_f32_weights_and_biases_sme(
+    const struct xnn_gemm_config* gemm_config, size_t k,
+    size_t unused_block_size, size_t unused_k_stride, size_t extra_bytes) {
+  (void)gemm_config;
+  (void)unused_block_size;
+  (void)unused_k_stride;
+  (void)extra_bytes;
+  return sizeof(float) + k * sizeof(float);
+}
+
+void xnn_pack_kai_f32_weights_and_biases_sme(
+    uint32_t flags, const struct xnn_gemm_config* gemm_config,
+    size_t input_channels, size_t output_channels, size_t groups,
+    size_t unused_block_size, size_t k_stride, const void* accumulator_init,
+    const void* weights, xnn_init_scale_params_fn init_extra_data0_fn,
+    const void* extra_data0, size_t extra_data0_element_size,
+    xnn_init_scale_params_fn init_extra_data1_fn, const void* extra_data1,
+    size_t extra_data1_element_size, void* packed_weights_ptr,
+    const void* params) {
+  (void)unused_block_size;
+  (void)init_extra_data0_fn;
+  (void)extra_data0;
+  (void)extra_data0_element_size;
+  (void)init_extra_data1_fn;
+  (void)extra_data1;
+  (void)extra_data1_element_size;
+  (void)params;
+  const size_t n_step = gemm_config->nr;
+  if (output_channels == 0 || n_step == 0) {
+    return;
+  }
+  const size_t block_stride =
+      n_step * (sizeof(float) + input_channels * sizeof(float));
+  const size_t n_stride = round_up(output_channels, n_step);
+  const size_t packed_weights_group_stride =
+      n_stride * (sizeof(float) + input_channels * sizeof(float));
+  const bool is_kxn = (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) != 0;
+  const size_t rhs_row_stride =
+      k_stride != 0 ? k_stride : (is_kxn ? output_channels : input_channels);
+  const size_t weights_group_stride =
+      sizeof(float) * (is_kxn ? input_channels : output_channels) *
+      rhs_row_stride;
+
+  for (size_t group = 0; group < groups; ++group) {
+    const float* rhs_grp = reinterpret_cast<const float*>(
+        reinterpret_cast<uintptr_t>(weights) + group * weights_group_stride);
+    const float* bias_grp =
+        accumulator_init == nullptr
+            ? nullptr
+            : reinterpret_cast<const float*>(accumulator_init) +
+                  group * output_channels;
+    uint8_t* dst_grp = reinterpret_cast<uint8_t*>(
+        reinterpret_cast<uintptr_t>(packed_weights_ptr) +
+        group * packed_weights_group_stride);
+
+    for (size_t n_base = 0; n_base < output_channels; n_base += n_step) {
+      float* dst_bias = reinterpret_cast<float*>(dst_grp);
+      float* dst_w = reinterpret_cast<float*>(dst_grp + n_step * sizeof(float));
+      for (size_t j = 0; j < n_step; ++j) {
+        const size_t n_idx = n_base + j;
+        unaligned_store_f32(dst_bias + j,
+                            (bias_grp != nullptr && n_idx < output_channels)
+                                ? bias_grp[n_idx]
+                                : 0.0f);
+      }
+      if (is_kxn) {
+        const size_t valid_n = std::min(n_step, output_channels - n_base);
+        for (size_t k_idx = 0; k_idx < input_channels; ++k_idx) {
+          float* w_row = dst_w + k_idx * n_step;
+          memcpy(w_row, rhs_grp + k_idx * rhs_row_stride + n_base,
+                 valid_n * sizeof(float));
+          if (valid_n < n_step) {
+            memset(w_row + valid_n, 0, (n_step - valid_n) * sizeof(float));
+          }
+        }
+      } else {
+        size_t j = 0;
+        for (; j + 4 <= n_step && n_base + j + 4 <= output_channels; j += 4) {
+          const size_t n_idx = n_base + j;
+          const float* r0 = rhs_grp + (n_idx + 0) * rhs_row_stride;
+          const float* r1 = rhs_grp + (n_idx + 1) * rhs_row_stride;
+          const float* r2 = rhs_grp + (n_idx + 2) * rhs_row_stride;
+          const float* r3 = rhs_grp + (n_idx + 3) * rhs_row_stride;
+          size_t k_idx = 0;
+          for (; k_idx + 4 <= input_channels; k_idx += 4) {
+            xnn_neon_transpose_4x4_u32(
+                vld1q_u32(reinterpret_cast<const uint32_t*>(r0 + k_idx)),
+                vld1q_u32(reinterpret_cast<const uint32_t*>(r1 + k_idx)),
+                vld1q_u32(reinterpret_cast<const uint32_t*>(r2 + k_idx)),
+                vld1q_u32(reinterpret_cast<const uint32_t*>(r3 + k_idx)),
+                dst_w + (k_idx + 0) * n_step + j,
+                dst_w + (k_idx + 1) * n_step + j,
+                dst_w + (k_idx + 2) * n_step + j,
+                dst_w + (k_idx + 3) * n_step + j);
+          }
+          for (; k_idx < input_channels; ++k_idx) {
+            float* w_row = dst_w + k_idx * n_step + j;
+            unaligned_store_f32(w_row + 0, r0[k_idx]);
+            unaligned_store_f32(w_row + 1, r1[k_idx]);
+            unaligned_store_f32(w_row + 2, r2[k_idx]);
+            unaligned_store_f32(w_row + 3, r3[k_idx]);
+          }
+        }
+        for (; j < n_step; ++j) {
+          const size_t n_idx = n_base + j;
+          for (size_t k_idx = 0; k_idx < input_channels; ++k_idx) {
+            unaligned_store_f32(
+                dst_w + k_idx * n_step + j,
+                (n_idx < output_channels)
+                    ? rhs_grp[n_idx * rhs_row_stride + k_idx]
+                    : 0.0f);
+          }
+        }
+      }
+      dst_grp += block_stride;
+    }
+  }
+}
 #endif  // XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) &&
         // XNN_ENABLE_ARM_SME_ACLE && !XNN_ENABLE_KLEIDIAI
 

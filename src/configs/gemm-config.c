@@ -630,12 +630,13 @@ static void init_pf32_gemm_config(void) {
   pf32_gemm_config.bias_element_size = sizeof(float);
 
   // Arch-specific parameters.
-#if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
+#if XNN_ARCH_ARM64 && (XNN_ENABLE_KLEIDIAI || XNN_ENABLE_ARM_SME_ACLE)
   const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
   assert(hardware_config != NULL);
   (void) hardware_config;  // May be unused.
   if (XNN_ENABLE_ARM_SME2 && (hardware_config->arch_flags & xnn_arch_arm_sme2)) {
     #if XNN_ENABLE_ARM_SME2
+    #if XNN_ENABLE_KLEIDIAI
       const size_t mr = xnn_pf32_gemm_minmax_ukernel_32x32__neonsme2_get_mr();
       const size_t nr = xnn_pf32_gemm_minmax_ukernel_32x32__neonsme2_get_nr();
       pf32_gemm_config.arch = xnn_arch_arm_sme2;
@@ -651,10 +652,35 @@ static void init_pf32_gemm_config(void) {
       pf32_gemm_config.mr_packed = mr;
       pf32_gemm_config.nr = nr;
       pf32_gemm_config.log2_kr = 0;
+    #elif XNN_ENABLE_ARM_SME_ACLE
+      const struct xnn_pack_lh_config* pack_lh_config =
+          xnn_init_x32_pack_lh_config();
+      const size_t mr = xnn_pf32_gemm_minmax_ukernel_32x32__sme2_get_mr();
+      const size_t nr = xnn_pf32_gemm_minmax_ukernel_32x32__sme2_get_nr();
+      if (mr > 0 && mr <= XNN_MAX_MR && pack_lh_config != NULL &&
+          pack_lh_config->pack_lh_fn != NULL) {
+        pf32_gemm_config.arch = xnn_arch_arm_sme2;
+        pf32_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(1)] =
+            XNN_INIT_HMP_QP8GEMM_UKERNEL(
+                xnn_pf32_gemm_minmax_ukernel_1x32__sme2);
+        pf32_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(mr)] =
+            XNN_INIT_HMP_QP8GEMM_UKERNEL(
+                xnn_pf32_gemm_minmax_ukernel_32x32__sme2);
+        pf32_gemm_config.init.f32 = xnn_init_f32_minmax_scalar_params;
+        pf32_gemm_config.pack_weights_and_biases =
+            xnn_pack_kai_f32_weights_and_biases_sme;
+        pf32_gemm_config.packed_stride_weights_and_biases =
+            xnn_packed_stride_kai_f32_weights_and_biases_sme;
+        pf32_gemm_config.mr = mr;
+        pf32_gemm_config.mr_packed = mr;
+        pf32_gemm_config.nr = nr;
+        pf32_gemm_config.log2_kr = 0;
+      }
+    #endif  // XNN_ENABLE_KLEIDIAI
     #endif  // XNN_ENABLE_ARM_SME2
-  } else if (XNN_ENABLE_ARM_SME &&
+  } else if (XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME &&
              (hardware_config->arch_flags & xnn_arch_arm_sme)) {
-#if XNN_ENABLE_ARM_SME
+#if XNN_ENABLE_KLEIDIAI && XNN_ENABLE_ARM_SME
     const size_t mr = xnn_pf32_gemm_minmax_ukernel_32x32__neonsme_get_mr();
     const size_t nr = xnn_pf32_gemm_minmax_ukernel_32x32__neonsme_get_nr();
     pf32_gemm_config.arch = xnn_arch_arm_sme;

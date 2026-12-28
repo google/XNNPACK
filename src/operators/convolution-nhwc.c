@@ -2809,7 +2809,7 @@ enum xnn_status xnn_create_convolution2d_nhwc_pf32(
     float output_min, float output_max, uint32_t flags,
     xnn_weights_cache_t weights_cache, xnn_operator_t* convolution_op_out) {
   const struct xnn_gemm_config* gemm_config = xnn_init_pf32_gemm_config();
-  if (gemm_config == NULL) {
+  if (gemm_config == NULL || gemm_config->pack_igemm_goki == NULL) {
     xnn_log_error(
         "failed to create %s operator: unsupported hardware configuration",
         xnn_operator_type_to_string(xnn_operator_type_convolution_nhwc_f32));
@@ -2952,7 +2952,7 @@ enum xnn_status xnn_create_convolution2d_nhwc_pf32_f16(
     float output_min, float output_max, uint32_t flags,
     xnn_weights_cache_t weights_cache, xnn_operator_t* convolution_op_out) {
   const struct xnn_gemm_config* gemm_config = xnn_init_pf32_gemm_config();
-  if (gemm_config == NULL) {
+  if (gemm_config == NULL || gemm_config->pack_igemm_goki == NULL) {
     xnn_log_error(
         "failed to create %s operator: unsupported hardware configuration",
         xnn_operator_type_to_string(xnn_operator_type_convolution_nhwc_pf32));
