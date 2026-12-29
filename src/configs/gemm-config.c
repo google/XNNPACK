@@ -2377,6 +2377,7 @@ static void init_f32_qc8w_gemm_config(void) {
       } else
     #endif  // XNN_ENABLE_ARM_SVE2
     {
+      f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__aarch64_neonfma_lane_ld128);
       switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
         case xnn_uarch_cortex_a72:
         case xnn_uarch_cortex_a57:
@@ -2400,7 +2401,6 @@ static void init_f32_qc8w_gemm_config(void) {
         case xnn_uarch_cortex_a520:
         case xnn_uarch_neoverse_v1:
           f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_1x8__aarch64_neonfma_lane_ld128_acc4);
-          f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__aarch64_neonfma_lane_ld128);
           break;
         case xnn_uarch_neoverse_n1:
         case xnn_uarch_neoverse_n2:
@@ -2412,14 +2412,12 @@ static void init_f32_qc8w_gemm_config(void) {
         case xnn_uarch_cortex_x4:
         case xnn_uarch_oryon:
         default:
-          // The int8 -> f32 weight conversion is the bottleneck of this GEMM
-          // on NEON (f32 GEMM already saturates the FMLA pipes).  The fmagic
-          // kernels convert with TBL + FSUB instead of SXTL/SSHLL + SCVTF and
-          // the 8x8 tile hides the FMLA latency on 4-pipe cores:
-          // +11% (Neoverse-V2) and +18% (Neoverse-N1) over the 6x8 assembly,
-          // +14..18% at M=1.
+          // At M=1, int8 -> f32 weight conversion is the bottleneck and 1x8
+          // fmagic (TBL + FSUB) fits in 32 NEON registers without spilling.
+          // At M=8, 8x8 fmagic exceeds 32 registers and spills in the inner
+          // k-loop (causing store-to-load stalls on Oryon and regressions on
+          // Cortex-X4/A720), so use 0-spill 8x8 SXTL above.
           f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_1x8__aarch64_neonfma_lane_ld128_fmagic_acc4);
-          f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__aarch64_neonfma_lane_ld128_fmagic);
           break;
       }
       #if XNN_MAX_UARCH_TYPES > 1
@@ -2440,11 +2438,9 @@ static void init_f32_qc8w_gemm_config(void) {
             case xnn_uarch_cortex_a520:
             case xnn_uarch_kryo:
               // In-order little cores and older big/mid cores: TBL is a 2-cycle
-              // op and the fmagic kernels are slower than SXTL + SCVTF
-              // (Cortex-A53: -9% at 1x8, -37% at 8x8; Cortex-A510: -21% at 8x8),
-              // so use the SXTL kernels at the big core's tile size.
+              // op and 1x8 fmagic is slower than SXTL + SCVTF (Cortex-A53: -9%,
+              // Cortex-A520: -47%), so use 1x8 SXTL on little/mid cores.
               f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(1)].function[i] = XNN_INIT_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_1x8__aarch64_neonfma_lane_ld128_acc4);
-              f32_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(8)].function[i] = XNN_INIT_GEMM_UKERNEL(xnn_f32_qc8w_gemm_minmax_ukernel_8x8__aarch64_neonfma_lane_ld128);
               break;
             default:
               break;
