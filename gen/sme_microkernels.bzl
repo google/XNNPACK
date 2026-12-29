@@ -13,6 +13,8 @@ PROD_SME_MICROKERNEL_SRCS = [
 
 NON_PROD_SME_MICROKERNEL_SRCS = [
     "src/f32-dwconv/f32-dwconv-9p1vc-minmax-sme.c",
+    "src/pf16-gemm/pf16-gemm-1x32c2-minmax-sme.c",
+    "src/pf16-gemm/pf16-gemm-32x32c2-minmax-sme.c",
     "src/pf32-qc4w-gemm/pf32-qc4w-gemm-1x32-minmax-sme.c",
     "src/pf32-qc4w-gemm/pf32-qc4w-gemm-32x32-minmax-sme.c",
     "src/pf32-qc8w-gemm/pf32-qc8w-gemm-1x32-minmax-sme.c",
@@ -25,6 +27,7 @@ NON_PROD_SME_MICROKERNEL_SRCS = [
     "src/qp8-f32-qb4w-gemm/qp8-f32-qb4w-gemm-32x16c8s2-minmax-sme.c",
     "src/x8-pack-lh/x8-packlh-sme.c",
     "src/x8-packq/x8-packq-f32qp8-sme.c",
+    "src/x16-pack-lh/x16-packlh-sme.c",
     "src/x32-pack-lh/x32-packlh-sme.c",
 ]
 
