@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 #include "src/xnnpack/allocator.h"
 #include "src/xnnpack/buffer.h"
+#include "src/xnnpack/common.h"
 #include "src/xnnpack/config-types.h"
 #include "src/xnnpack/gemm.h"
 #include "src/xnnpack/isa-checks.h"
@@ -27,6 +28,10 @@
 #include "src/xnnpack/microparams-init.h"
 #include "src/xnnpack/pack.h"
 #include "src/xnnpack/params.h"
+
+#if XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
+#include <string>
+#endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
 
 namespace {
 
@@ -1604,6 +1609,241 @@ TEST(PACK_KAI_QB4_WEIGHTS_AND_BIASES,
   EXPECT_TRUE(std::all_of(sentinel.begin(), sentinel.end(),
                           [](uint8_t v) { return v == 0xA5; }));
 }
+
+struct PackKaiQs8Config {
+  uint32_t nr;
+  uint32_t log2_kr;
+};
+
+class PackKaiQs8Test : public testing::TestWithParam<PackKaiQs8Config> {
+ protected:
+  xnn_gemm_config GemmConfig() const {
+    struct xnn_gemm_config gemm_config = {};
+    gemm_config.nr = GetParam().nr;
+    gemm_config.log2_kr = GetParam().log2_kr;
+    gemm_config.log2_sr = 0;
+    return gemm_config;
+  }
+};
+
+std::string PackKaiQs8TestName(
+    const testing::TestParamInfo<PackKaiQs8Config>& info) {
+  return "nr" + std::to_string(info.param.nr) + "_kr" +
+         std::to_string(1u << info.param.log2_kr);
+}
+
+constexpr PackKaiQs8Config kPackKaiQs8Configs[] = {
+    {/*nr=*/4, /*log2_kr=*/3},
+    {/*nr=*/8, /*log2_kr=*/3},
+    {/*nr=*/12, /*log2_kr=*/3},
+    {/*nr=*/16, /*log2_kr=*/3},
+    {/*nr=*/32, /*log2_kr=*/3},
+    {/*nr=*/4, /*log2_kr=*/2},
+    {/*nr=*/8, /*log2_kr=*/2},
+    {/*nr=*/12, /*log2_kr=*/2},
+    {/*nr=*/16, /*log2_kr=*/2},
+    {/*nr=*/20, /*log2_kr=*/2},
+    {/*nr=*/24, /*log2_kr=*/2},
+    {/*nr=*/28, /*log2_kr=*/2},
+    {/*nr=*/32, /*log2_kr=*/2},
+    {/*nr=*/36, /*log2_kr=*/2},
+    {/*nr=*/64, /*log2_kr=*/2},
+};
+
+TEST_P(PackKaiQs8Test, nxk_matches_kxn) {
+  const xnn_gemm_config gemm_config = GemmConfig();
+
+  for (const size_t kc : {size_t{0}, size_t{1}, size_t{3}, size_t{4},
+                          size_t{7}, size_t{8}, size_t{15}, size_t{16},
+                          size_t{17}, size_t{31}, size_t{32}, size_t{33},
+                          size_t{48}, size_t{63}, size_t{64}, size_t{65},
+                          size_t{101}}) {
+    const size_t stride = xnn_packed_stride_kai_qs8_weights_and_biases(
+        &gemm_config, kc, /*block_size=*/0, /*k_stride=*/kc,
+        /*extra_bytes=*/0);
+    ASSERT_GT(stride, 0u);
+
+    for (const size_t nc : {size_t{1}, size_t{3}, size_t{4}, size_t{5},
+                            size_t{7}, size_t{8}, size_t{17}, size_t{33},
+                            size_t{65}}) {
+      const size_t packed_size = round_up(nc, gemm_config.nr) * stride;
+      xnnpack::Buffer<int8_t> weights_nxk(nc * kc);
+      xnnpack::Buffer<int8_t> weights_kxn(kc * nc);
+      xnnpack::Buffer<float> scales(nc);
+      xnnpack::Buffer<float> biases(nc);
+
+      for (size_t n = 0; n < nc; ++n) {
+        scales[n] = 0.125f * static_cast<float>((n % 17) + 1);
+        biases[n] = -2.5f + 0.375f * static_cast<float>(n);
+        for (size_t k = 0; k < kc; ++k) {
+          const int8_t v =
+              static_cast<int8_t>(((n * 31 + k * 17 + 5) & 0xFF) - 128);
+          weights_nxk[n * kc + k] = v;
+          weights_kxn[k * nc + n] = v;
+        }
+      }
+
+      for (const int8_t izp :
+           {int8_t{1}, int8_t{0}, int8_t{-128}, int8_t{127}}) {
+        const xnn_qs8_qc8w_packing_params params = {izp, 1.0f};
+        for (const bool with_bias : {true, false}) {
+          const float* bias_ptr = with_bias ? biases.data() : nullptr;
+
+          xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_kxn(
+              packed_size, uint8_t{0xCC});
+          xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_nxk(
+              packed_size, uint8_t{0xAA});
+
+          xnn_pack_kai_qs8_weights_and_biases(
+              XNN_FLAG_TRANSPOSE_WEIGHTS, &gemm_config, kc, nc, /*groups=*/1,
+              /*block_size=*/0, /*k_stride=*/nc, /*accumulator_init=*/nullptr,
+              weights_kxn.data(), /*init_extra_data0_fn=*/nullptr, bias_ptr,
+              sizeof(float), /*init_extra_data1_fn=*/nullptr, scales.data(),
+              sizeof(float), packed_kxn.data(), &params);
+          xnn_pack_kai_qs8_weights_and_biases(
+              /*flags=*/0, &gemm_config, kc, nc, /*groups=*/1,
+              /*block_size=*/0, /*k_stride=*/kc, /*accumulator_init=*/nullptr,
+              weights_nxk.data(), /*init_extra_data0_fn=*/nullptr, bias_ptr,
+              sizeof(float), /*init_extra_data1_fn=*/nullptr, scales.data(),
+              sizeof(float), packed_nxk.data(), &params);
+
+          ASSERT_TRUE(std::equal(packed_nxk.begin(), packed_nxk.end(),
+                                 packed_kxn.begin()))
+              << "Mismatch for nr=" << gemm_config.nr
+              << " kr=" << (1u << gemm_config.log2_kr) << " nc=" << nc
+              << " kc=" << kc << " izp=" << static_cast<int>(izp)
+              << " with_bias=" << with_bias;
+        }
+      }
+    }
+  }
+}
+
+TEST_P(PackKaiQs8Test, large_k_no_int16_overflow) {
+  const xnn_gemm_config gemm_config = GemmConfig();
+  constexpr size_t nc = 5;
+
+  for (const size_t kc : {size_t{1024}, size_t{1056}, size_t{2048},
+                          size_t{2063}, size_t{4096}}) {
+    const size_t stride = xnn_packed_stride_kai_qs8_weights_and_biases(
+        &gemm_config, kc, /*block_size=*/0, /*k_stride=*/kc,
+        /*extra_bytes=*/0);
+    const size_t packed_size = round_up(nc, gemm_config.nr) * stride;
+
+    xnnpack::Buffer<int8_t> weights_nxk(nc * kc);
+    xnnpack::Buffer<int8_t> weights_kxn(kc * nc);
+    xnnpack::Buffer<float> scales(nc, 1.0f);
+    xnnpack::Buffer<float> biases(nc, 0.5f);
+
+    for (size_t n = 0; n < nc; ++n) {
+      const int8_t val = (n % 2 == 0) ? int8_t{-128} : int8_t{127};
+      for (size_t k = 0; k < kc; ++k) {
+        weights_nxk[n * kc + k] = val;
+        weights_kxn[k * nc + n] = val;
+      }
+    }
+
+    const xnn_qs8_qc8w_packing_params params = {/*input_zero_point=*/1, 1.0f};
+    xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_kxn(
+        packed_size, uint8_t{0xCC});
+    xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_nxk(
+        packed_size, uint8_t{0xAA});
+
+    xnn_pack_kai_qs8_weights_and_biases(
+        XNN_FLAG_TRANSPOSE_WEIGHTS, &gemm_config, kc, nc, /*groups=*/1,
+        /*block_size=*/0, /*k_stride=*/nc, /*accumulator_init=*/nullptr,
+        weights_kxn.data(), /*init_extra_data0_fn=*/nullptr, biases.data(),
+        sizeof(float), /*init_extra_data1_fn=*/nullptr, scales.data(),
+        sizeof(float), packed_kxn.data(), &params);
+    xnn_pack_kai_qs8_weights_and_biases(
+        /*flags=*/0, &gemm_config, kc, nc, /*groups=*/1, /*block_size=*/0,
+        /*k_stride=*/kc, /*accumulator_init=*/nullptr, weights_nxk.data(),
+        /*init_extra_data0_fn=*/nullptr, biases.data(), sizeof(float),
+        /*init_extra_data1_fn=*/nullptr, scales.data(), sizeof(float),
+        packed_nxk.data(), &params);
+
+    EXPECT_TRUE(std::equal(packed_nxk.begin(), packed_nxk.end(),
+                           packed_kxn.begin()))
+        << "Overflow mismatch for nr=" << gemm_config.nr
+        << " kr=" << (1u << gemm_config.log2_kr) << " kc=" << kc;
+  }
+}
+
+TEST_P(PackKaiQs8Test, unaligned_and_groups) {
+  const xnn_gemm_config gemm_config = GemmConfig();
+  constexpr size_t nc = 7;
+  constexpr size_t kc = 45;
+  constexpr size_t groups = 3;
+
+  const size_t stride = xnn_packed_stride_kai_qs8_weights_and_biases(
+      &gemm_config, kc, /*block_size=*/0, /*k_stride=*/kc, /*extra_bytes=*/0);
+  const size_t packed_size = groups * round_up(nc, gemm_config.nr) * stride;
+
+  xnnpack::Buffer<int8_t> weights_nxk(groups * nc * kc);
+  xnnpack::Buffer<int8_t> weights_kxn(groups * kc * nc);
+  xnnpack::Buffer<float> scales(groups * nc);
+  xnnpack::Buffer<float> biases(groups * nc);
+  for (size_t g = 0; g < groups; ++g) {
+    for (size_t n = 0; n < nc; ++n) {
+      scales[g * nc + n] = 0.25f * static_cast<float>(g * nc + n + 1);
+      biases[g * nc + n] = -1.0f + 0.5f * static_cast<float>(g * nc + n);
+      for (size_t k = 0; k < kc; ++k) {
+        const int8_t v =
+            static_cast<int8_t>(((g * 53 + n * 13 + k * 7) & 0xFF) - 128);
+        weights_nxk[(g * nc + n) * kc + k] = v;
+        weights_kxn[(g * kc + k) * nc + n] = v;
+      }
+    }
+  }
+
+  const xnn_qs8_qc8w_packing_params params = {/*input_zero_point=*/-17, 1.0f};
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> packed_kxn(
+      packed_size, uint8_t{0xCC});
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> unaligned_nxk(
+      packed_size + 4, uint8_t{0x55});
+
+  xnn_pack_kai_qs8_weights_and_biases(
+      XNN_FLAG_TRANSPOSE_WEIGHTS, &gemm_config, kc, nc, groups,
+      /*block_size=*/0, /*k_stride=*/nc, /*accumulator_init=*/nullptr,
+      weights_kxn.data(), /*init_extra_data0_fn=*/nullptr, biases.data(),
+      sizeof(float), /*init_extra_data1_fn=*/nullptr, scales.data(),
+      sizeof(float), packed_kxn.data(), &params);
+  xnn_pack_kai_qs8_weights_and_biases(
+      /*flags=*/0, &gemm_config, kc, nc, groups, /*block_size=*/0,
+      /*k_stride=*/kc, /*accumulator_init=*/nullptr, weights_nxk.data(),
+      /*init_extra_data0_fn=*/nullptr, biases.data(), sizeof(float),
+      /*init_extra_data1_fn=*/nullptr, scales.data(), sizeof(float),
+      unaligned_nxk.data() + 1, &params);
+
+  EXPECT_EQ(unaligned_nxk[0], 0x55);
+  EXPECT_EQ(unaligned_nxk[1 + packed_size], 0x55);
+  EXPECT_TRUE(std::equal(packed_kxn.begin(), packed_kxn.end(),
+                         unaligned_nxk.begin() + 1))
+      << "Unaligned mismatch for nr=" << gemm_config.nr
+      << " kr=" << (1u << gemm_config.log2_kr);
+}
+
+TEST_P(PackKaiQs8Test, zero_output_channels) {
+  const xnn_gemm_config gemm_config = GemmConfig();
+  constexpr size_t kc = 45;
+  constexpr size_t groups = 3;
+  const xnn_qs8_qc8w_packing_params params = {/*input_zero_point=*/-17, 1.0f};
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> sentinel(64,
+                                                              uint8_t{0xA5});
+  xnn_pack_kai_qs8_weights_and_biases(
+      /*flags=*/0, &gemm_config, kc, /*output_channels=*/0, groups,
+      /*block_size=*/0, /*k_stride=*/kc, /*accumulator_init=*/nullptr,
+      /*weights=*/nullptr, /*init_extra_data0_fn=*/nullptr,
+      /*extra_data0=*/nullptr, /*extra_data0_element_size=*/0,
+      /*init_extra_data1_fn=*/nullptr, /*extra_data1=*/nullptr,
+      /*extra_data1_element_size=*/0, sentinel.data(), &params);
+  EXPECT_TRUE(std::all_of(sentinel.begin(), sentinel.end(),
+                          [](uint8_t v) { return v == 0xA5; }));
+}
+
+INSTANTIATE_TEST_SUITE_P(PACK_KAI_QS8_WEIGHTS_AND_BIASES, PackKaiQs8Test,
+                         testing::ValuesIn(kPackKaiQs8Configs),
+                         PackKaiQs8TestName);
 #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
 
 TEST(PACK_QD8_F32_QC4W_GEMM_GOI_W, kr_eq_4_nr_eq_2) {
