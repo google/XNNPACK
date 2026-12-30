@@ -7206,6 +7206,9 @@ DECLARE_PF16_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pf16_gemm_minmax_ukernel_1x32c2__sme2)
 DECLARE_PF16_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pf16_gemm_minmax_ukernel_32x32c2__sme2)
+XNN_INTERNAL void xnn_pf16_gemm_minmax_32x32c2_sme2_impl(
+    size_t mr, size_t nc, size_t kc, const void* a, const void* w_fp16, void* c,
+    size_t cm_stride, size_t cn_stride, float min, float max);
 
 DECLARE_PF32_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pf32_gemm_minmax_ukernel_1x32__sme2)
@@ -7226,6 +7229,10 @@ DECLARE_PQS8_QC8W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pqs8_qc8w_gemm_minmax_ukernel_1x32c4__sme2)
 DECLARE_PQS8_QC8W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pqs8_qc8w_gemm_minmax_ukernel_32x32c4__sme2)
+XNN_INTERNAL void xnn_pqs8_qc8w_gemm_minmax_32x32c4_sme2_impl(
+    size_t mr, size_t nc, size_t kc, const void* lhs_packed, const void* w,
+    void* dst, size_t dst_stride_row, size_t dst_stride_col,
+    const void* minmax_params_ptr);
 
 DECLARE_PQS8_QC8W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme2)
@@ -7248,6 +7255,10 @@ DECLARE_PQS8_QC8W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pqs8_qc8w_gemm_minmax_ukernel_1x32c4__sme)
 DECLARE_PQS8_QC8W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pqs8_qc8w_gemm_minmax_ukernel_32x32c4__sme)
+XNN_INTERNAL void xnn_pqs8_qc8w_gemm_minmax_32x32c4_sme_impl(
+    size_t mr, size_t nc, size_t kc, const void* lhs_packed, const void* w,
+    void* dst, size_t dst_stride_row, size_t dst_stride_col,
+    const void* minmax_params_ptr);
 
 DECLARE_PQS8_QC8W_GEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme)

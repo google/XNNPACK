@@ -29,7 +29,7 @@ size_t xnn_pf16_gemm_minmax_ukernel_32x32c2__sme2_get_nr() {
 #define PREFETCH_W_MATRIX
 
 __arm_locally_streaming __arm_new("za")
-static void pf16_gemm_32x32c2_sme2_impl(
+void xnn_pf16_gemm_minmax_32x32c2_sme2_impl(
     size_t mr,
     size_t nc,
     size_t kc,
@@ -769,7 +769,7 @@ void xnn_pf16_gemm_minmax_ukernel_32x32c2__sme2(
     return;
   }
 
-  pf16_gemm_32x32c2_sme2_impl(mr, nc, kc / sizeof(xnn_float16), a, w_fp16, c, cm_stride, sizeof(xnn_float16),
+  xnn_pf16_gemm_minmax_32x32c2_sme2_impl(mr, nc, kc / sizeof(xnn_float16), a, w_fp16, c, cm_stride, sizeof(xnn_float16),
       xnn_float16_to_float(params->scalar.min), xnn_float16_to_float(params->scalar.max));
 
 }
