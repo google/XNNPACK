@@ -22,3 +22,14 @@
   cpp-check: XNN_ENABLE_ARM_SME && XNN_ENABLE_KLEIDIAI
   k-block: 2
   mr-packed: 32
+
+# SME2 ACLE kernels
+- name: xnn_pf16_f16_igemm_minmax_fp16_ukernel_32x32c2__sme2
+  init: xnn_init_f16_minmax_scalar_params
+  pack-lh-fn: xnn_x16_pack_lh_ukernel__igemm_sme
+  pack-lh-size-fn: xnn_x16_pack_lh_size__igemm_sme
+  pack: xnn_pack_kai_f16_weights_and_biases
+  packed-stride: xnn_packed_stride_kai_f16_weights_and_biases
+  cpp-check: XNN_ENABLE_ARM_SME && XNN_ENABLE_KLEIDIAI
+  k-block: 2
+  mr-packed: 32

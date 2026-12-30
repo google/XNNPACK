@@ -11,3 +11,7 @@
 XNN_UKERNEL(xnn_arch_arm_sme, xnn_x32_pack_lh_ukernel__igemm_neonsme, xnn_x32_pack_lh_size__igemm_neonsme, xnn_x32_pack_lh_offset__igemm_neonsme)
 XNN_UKERNEL(xnn_arch_arm_sme2, xnn_x32_pack_lh_ukernel__igemm_neonsme2, xnn_x32_pack_lh_size__igemm_neonsme2, xnn_x32_pack_lh_offset__igemm_neonsme2)
 #endif  // XNN_ENABLE_KLEIDIAI
+
+#if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+XNN_UKERNEL(xnn_arch_arm_sme, xnn_x32_pack_lh_ukernel__igemm_sme, xnn_x32_pack_lh_size__igemm_sme, xnn_x32_pack_lh_offset__igemm_sme)
+#endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE

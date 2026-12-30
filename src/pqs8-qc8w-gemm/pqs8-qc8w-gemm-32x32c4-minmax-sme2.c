@@ -29,7 +29,7 @@ size_t xnn_pqs8_qc8w_gemm_minmax_ukernel_32x32c4__sme2_get_nr(void) {
 #endif
 
 __arm_locally_streaming __arm_new("za")
-void xnn_pqs8_qc8w_gemm_minmax_ukernel_32x32c4__sme2(
+void xnn_pqs8_qc8w_gemm_minmax_32x32c4_sme2_impl(
     size_t mr,
     size_t nc,
     size_t kc,
@@ -614,6 +614,22 @@ void xnn_pqs8_qc8w_gemm_minmax_ukernel_32x32c4__sme2(
       nc = 0;
     }
   } while (nc != 0);
+}
+
+void xnn_pqs8_qc8w_gemm_minmax_ukernel_32x32c4__sme2(
+    size_t mr,
+    size_t nc,
+    size_t kc,
+    const void* lhs_packed,
+    const void* w,
+    void* dst,
+    size_t dst_stride_row,
+    size_t dst_stride_col,
+    const void* minmax_params_ptr)
+{
+  xnn_pqs8_qc8w_gemm_minmax_32x32c4_sme2_impl(
+      mr, nc, kc, lhs_packed, w, dst, dst_stride_row, dst_stride_col,
+      minmax_params_ptr);
 }
 
 #undef PREFETCH_W_MATRIX

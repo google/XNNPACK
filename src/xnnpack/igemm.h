@@ -3102,6 +3102,20 @@ DECLARE_PF16_F16_PACKED_IGEMM_MINMAX_UKERNEL_FUNCTION(
     xnn_pf16_f16_igemm_minmax_fp16_ukernel_32x32c2__neonsme)
 #endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_KLEIDIAI
 
+#if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE
+DECLARE_PF32_IGEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_pf32_igemm_minmax_ukernel_32x32__sme2)
+DECLARE_PQS8_QC8W_PACKED_IGEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_pqs8_qc8w_igemm_minmax_fp32_ukernel_32x32c4__sme2)
+DECLARE_PF16_F16_PACKED_IGEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_pf16_f16_igemm_minmax_fp16_ukernel_32x32c2__sme2)
+#endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE
+
+#if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+DECLARE_PQS8_QC8W_PACKED_IGEMM_MINMAX_UKERNEL_FUNCTION(
+    xnn_pqs8_qc8w_igemm_minmax_fp32_ukernel_32x32c4__sme)
+#endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+
 #define DECLARE_PQD8_F32_QC8W_PACKED_IGEMM_MINMAX_UKERNEL_FUNCTION(fn_name)    \
   XNN_INTERNAL size_t fn_name##_get_mr(void);                                  \
   XNN_INTERNAL size_t fn_name##_get_nr(void);                                  \
