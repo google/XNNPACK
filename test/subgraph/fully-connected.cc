@@ -2130,6 +2130,25 @@ TEST_F(FullyConnectedDefine, StaticFP32FilterWithFP16) {
             xnn_status_success);
 }
 
+TEST_F(FullyConnectedDefine, StaticBiasShorterThanOutputChannelsIsInvalid) {
+  for (const uint32_t flags : {0, XNN_FLAG_TRANSPOSE_WEIGHTS}) {
+    const std::vector<size_t> filter_dims =
+        flags ? std::vector<size_t>{kInputChannels, kOutputChannels}
+              : kFilterDims;
+    const uint32_t input_id =
+        DefineTensor(xnn_datatype_fp32, kInputDims, /*is_static=*/false);
+    const uint32_t filter_id =
+        DefineTensor(xnn_datatype_fp32, filter_dims, /*is_static=*/true);
+    const uint32_t bias_id = DefineTensor(
+        xnn_datatype_fp32, {kOutputChannels - 1}, /*is_static=*/true);
+    const uint32_t output_id =
+        DefineTensor(xnn_datatype_fp32, kOutputDims, /*is_static=*/false);
+    EXPECT_EQ(
+        DefineFullyConnected(input_id, filter_id, bias_id, output_id, flags),
+        xnn_status_invalid_parameter);
+  }
+}
+
 class FullyConnectedSparseDefine : public FullyConnectedDefine {
  protected:
   xnn_status DefineFullyConnectedSparse(uint32_t input_id, uint32_t filter_id,

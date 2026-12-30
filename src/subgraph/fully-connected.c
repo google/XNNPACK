@@ -2224,6 +2224,20 @@ enum xnn_status xnn_define_fully_connected(xnn_subgraph_t subgraph,
                       bias_value->datatype);
         return xnn_status_unsupported_parameter;
     }
+
+    const size_t output_channels =
+        kernel_value->shape.dim[(flags & XNN_FLAG_TRANSPOSE_WEIGHTS) ? 1 : 0];
+    const size_t num_bias_elements =
+        xnn_shape_multiply_all_dims(&bias_value->shape);
+    if (kernel_value->data != NULL && bias_value->data != NULL &&
+        num_bias_elements < output_channels) {
+      xnn_log_error("failed to define %s operator with bias ID #%" PRIu32
+                    ": number of bias elements %zu is less than the number "
+                    "of output channels %zu",
+                    xnn_node_type_to_string(xnn_node_type_fully_connected),
+                    bias_id, num_bias_elements, output_channels);
+      return xnn_status_invalid_parameter;
+    }
   }
 
   status = xnn_subgraph_check_output_node_id(xnn_node_type_fully_connected,
