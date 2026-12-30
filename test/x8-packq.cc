@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 
 #include <gtest/gtest.h>
@@ -160,10 +161,8 @@ TEST_P(XnnTest, mr_kr_sr_mixed) {
 INSTANTIATE_TEST_SUITE_P(x8_packq, XnnTest, testing::ValuesIn(xnn_test_params),
                          GetTestName);
 
-#if XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) && \
-    XNN_ENABLE_ARM_SME_ACLE
-void TestSmeOverflowSaturation(xnn_x8_packq_f32qp8_ukernel_fn ukernel,
-                               size_t mr) {
+void TestOverflowSaturation(xnn_x8_packq_f32qp8_ukernel_fn ukernel,
+                            size_t mr) {
   const size_t m = std::max<size_t>(mr, 32);
   const size_t k = 129;
   const size_t k_internal = k_roundedup(k, /*kr=*/4, /*sr=*/1);
@@ -189,8 +188,92 @@ void TestSmeOverflowSaturation(xnn_x8_packq_f32qp8_ukernel_fn ukernel,
     }
   }
 }
-#endif  // XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) &&
-        // XNN_ENABLE_ARM_SME_ACLE
+
+TEST(x8_packq_scalar, overflow_saturation) {
+  TestOverflowSaturation(xnn_x8_packq_f32qp8_ukernel__scalar_u1, /*mr=*/1);
+  TestOverflowSaturation(xnn_x8_packq_f32qp8_ukernel__scalar_u1, /*mr=*/4);
+
+  // Also verify a zero element when scale overflows to +inf (0.0f * +inf = NaN)
+  // does not trigger float-to-int UB and produces zero_point (matching ARM
+  // fcvtas(NaN) == 0).
+  const float input[4] = {-2e-38f, 0.0f, 2e-38f, 0.0f};
+  const size_t packed_size = xnn_x8_packq_f32qp8_packed_size(
+      /*m=*/1, /*k=*/4, /*mr=*/1, /*kr=*/4, /*sr=*/1);
+  xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> packed(packed_size);
+  xnn_x8_packq_f32qp8_ukernel__scalar_u1(
+      /*m=*/1, /*k=*/4, /*mr=*/1, /*kr=*/4, /*sr=*/1, /*m_idx_start=*/0, input,
+      sizeof(input), packed.data());
+  const int32_t zero_point = -static_cast<int32_t>(
+      xnn_x8_packq_f32qp8_get_neg_nudged_zp(0, packed.data(), 4, 1, 4, 1));
+  EXPECT_EQ(zero_point, INT8_MIN);
+  EXPECT_EQ(xnn_x8_packq_f32qp8_get_quantized(0, 0, packed.data(), 4, 1, 4, 1),
+            INT8_MIN);
+  EXPECT_EQ(xnn_x8_packq_f32qp8_get_quantized(0, 1, packed.data(), 4, 1, 4, 1),
+            zero_point);
+  EXPECT_EQ(xnn_x8_packq_f32qp8_get_quantized(0, 2, packed.data(), 4, 1, 4, 1),
+            INT8_MAX);
+  EXPECT_EQ(xnn_x8_packq_f32qp8_get_quantized(0, 3, packed.data(), 4, 1, 4, 1),
+            zero_point);
+}
+
+TEST(x8_packq_scalar, k_eq_0) {
+  xnn_x8_packq_f32qp8_ukernel__scalar_u1(
+      /*m=*/1, /*k=*/0, /*mr=*/1, /*kr=*/4, /*sr=*/1, /*m_idx_start=*/0,
+      /*lhs=*/nullptr, /*lhs_stride=*/0, /*lhs_packed=*/nullptr);
+  xnn_x8_packq_f32qp8_ukernel__scalar_u1(
+      /*m=*/4, /*k=*/0, /*mr=*/4, /*kr=*/4, /*sr=*/1, /*m_idx_start=*/0,
+      /*lhs=*/nullptr, /*lhs_stride=*/0, /*lhs_packed=*/nullptr);
+}
+
+TEST(x8_packq_scalar, unaligned_output) {
+  for (size_t packed_offset : {size_t{1}, size_t{2}, size_t{3}}) {
+    for (size_t mr : {size_t{1}, size_t{4}}) {
+      for (size_t m : {size_t{1}, mr}) {
+        for (size_t k : {size_t{1}, size_t{16}, size_t{33}}) {
+          xnnpack::PackQMicrokernelTester()
+              .m(m)
+              .k(k)
+              .mr(mr)
+              .kr(4)
+              .packed_offset(packed_offset)
+              .Test(xnn_x8_packq_f32qp8_ukernel__scalar_u1);
+        }
+      }
+    }
+  }
+}
+
+TEST(x8_packq_scalar, unaligned_lhs_stride) {
+  const size_t m = 3;
+  const size_t k = 5;
+  const size_t mr = 2;
+  const size_t kr = 4;
+  const size_t sr = 1;
+  const size_t unaligned_stride = k * sizeof(float) + 1;
+  xnnpack::Buffer<float> aligned_input(m * k);
+  xnnpack::Buffer<uint8_t> strided_input(m * unaligned_stride);
+  for (size_t r = 0; r < m; ++r) {
+    for (size_t c = 0; c < k; ++c) {
+      aligned_input[r * k + c] =
+          static_cast<float>(static_cast<int>(r * k + c) - 7) * 0.5f;
+    }
+    std::memcpy(strided_input.data() + r * unaligned_stride,
+                aligned_input.data() + r * k, k * sizeof(float));
+  }
+  const size_t packed_size =
+      xnn_x8_packq_f32qp8_packed_size(m, k, mr, kr, sr);
+  xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> expected(packed_size);
+  xnnpack::Buffer<int8_t, XNN_ALLOCATION_ALIGNMENT> actual(packed_size);
+  std::fill(expected.begin(), expected.end(), int8_t{0x5A});
+  std::fill(actual.begin(), actual.end(), int8_t{0x5A});
+  xnn_x8_packq_f32qp8_ukernel__scalar_u1(
+      m, k, mr, kr, sr, /*m_idx_start=*/0, aligned_input.data(),
+      k * sizeof(float), expected.data());
+  xnn_x8_packq_f32qp8_ukernel__scalar_u1(
+      m, k, mr, kr, sr, /*m_idx_start=*/0, strided_input.data(),
+      unaligned_stride, actual.data());
+  ASSERT_EQ(actual, expected);
+}
 
 #if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
 void TestSmeKr4(size_t m, size_t k, size_t mr) {
@@ -269,7 +352,7 @@ TEST(x8_packq_sme, m_idx_start) {
 
 TEST(x8_packq_sme, overflow_saturation) {
   TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme);
-  TestSmeOverflowSaturation(xnn_x8_packq_f32qp8_ukernel__sme, Kr4Mr());
+  TestOverflowSaturation(xnn_x8_packq_f32qp8_ukernel__sme, Kr4Mr());
 }
 
 TEST(x8_packq_sme, k_eq_0) {
@@ -380,7 +463,7 @@ TEST(x8_packq_sme2, m_idx_start) {
 
 TEST(x8_packq_sme2, overflow_saturation) {
   TEST_REQUIRES_ARCH_FLAGS(xnn_arch_arm_sme2);
-  TestSmeOverflowSaturation(xnn_x8_packq_f32qp8_ukernel__sme2, Kr4Mr());
+  TestOverflowSaturation(xnn_x8_packq_f32qp8_ukernel__sme2, Kr4Mr());
 }
 
 TEST(x8_packq_sme2, k_eq_0) {
