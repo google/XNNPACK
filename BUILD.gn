@@ -1403,6 +1403,7 @@ xnnpack_source_set("xnnpack_core") {
     "src/reference/unary-elementwise.cc",
     "src/sanitizers.c",
     "src/xnnpack/fingerprint_check.c",
+    "src/xnnpack/pack-neon.h",
     "src/xx-pad/xx-pad.inc",
   ]
   public_deps = [ ":xnnpack_headers" ]
