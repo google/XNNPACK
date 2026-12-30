@@ -1136,6 +1136,24 @@ static bool is_depthwise_convolution_2d_fp16_compatible(
           output_datatype == xnn_datatype_fp16);
 }
 
+static bool is_batch_matrix_multiply_fp16_compatible(
+    xnn_subgraph_t subgraph, const struct xnn_node* node) {
+  const enum xnn_datatype input1_datatype =
+      subgraph->values[node->inputs[0]].datatype;
+  const enum xnn_datatype input2_datatype =
+      subgraph->values[node->inputs[1]].datatype;
+  const enum xnn_datatype output_datatype =
+      subgraph->values[node->outputs[0]].datatype;
+  return (input1_datatype == xnn_datatype_fp32 ||
+          input1_datatype == xnn_datatype_fp16 ||
+          input1_datatype == xnn_datatype_pfp32 ||
+          input1_datatype == xnn_datatype_pfp16) &&
+         (input2_datatype == xnn_datatype_fp32 ||
+          input2_datatype == xnn_datatype_fp16) &&
+         (output_datatype == xnn_datatype_fp32 ||
+          output_datatype == xnn_datatype_fp16);
+}
+
 bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
   xnn_log_info("Analyzing subgraph for FP16 compatibility");
 
@@ -1212,8 +1230,22 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
           return false;
         }
         break;
-      case xnn_node_type_average_pooling_2d:
       case xnn_node_type_batch_matrix_multiply:
+        if (!is_batch_matrix_multiply_fp16_compatible(subgraph, node)) {
+          xnn_log_warning(
+              "FP16 rewrite aborted: node #%" PRIu32
+              " (%s). Invalid compute type (input1=%s, input2=%s, output=%s)",
+              n, xnn_node_type_to_string(node->type),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[0]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->inputs[1]].datatype),
+              xnn_datatype_to_string(
+                  subgraph->values[node->outputs[0]].datatype));
+          return false;
+        }
+        break;
+      case xnn_node_type_average_pooling_2d:
       case xnn_node_type_binary_elementwise:
       case xnn_node_type_concatenate:
       case xnn_node_type_convert:
@@ -4631,6 +4663,7 @@ enum xnn_status xnn_subgraph_optimize_packed_lhs(xnn_subgraph_t subgraph,
                         xnn_datatype_fp16;
                 const bool has_qc8w_weights =
                     kernel_datatype == xnn_datatype_qcint8 &&
+                    xnn_value_is_static(kernel_value->allocation_type) &&
                     (node->flags & XNN_FLAG_TRANSPOSE_WEIGHTS) == 0;
                 if (converts_from_fp16 && has_qc8w_weights &&
                     (gemm_config = xnn_init_qp8_f16_qc8w_gemm_config()) !=
@@ -4961,32 +4994,38 @@ static bool rewrite_dequant_bmm_at(xnn_subgraph_t subgraph, uint32_t node_id) {
   const uint32_t input_b_id = node->inputs[1];
   const uint32_t output_id = node->outputs[0];
   const struct xnn_value* a_value = &subgraph->values[input_a_id];
-  const struct xnn_value* b_dequant_value = &subgraph->values[input_b_id];
+  const struct xnn_value* b_value = &subgraph->values[input_b_id];
   const struct xnn_value* output_value = &subgraph->values[output_id];
 
-  if (a_value->datatype != xnn_datatype_fp32 ||
-      b_dequant_value->datatype != xnn_datatype_fp32 ||
-      output_value->datatype != xnn_datatype_fp32) {
+  uint32_t b_qint8_id = XNN_INVALID_VALUE_ID;
+  if (a_value->datatype == xnn_datatype_fp32 &&
+      b_value->datatype == xnn_datatype_fp32 &&
+      output_value->datatype == xnn_datatype_fp32) {
+    // The b input must be the unique consumer of a qint8 -> fp32 convert.
+    const uint32_t dequant_id = b_value->producer;
+    if (dequant_id == XNN_INVALID_NODE_ID ||
+        dequant_id >= subgraph->num_nodes) {
+      return false;
+    }
+
+    const struct xnn_node* dequant = &subgraph->nodes[dequant_id];
+    if (!is_qs8_to_f32_dequant(subgraph, dequant)) {
+      return false;
+    }
+
+    if (b_value->num_consumers != 1 || b_value->first_consumer != node_id) {
+      return false;
+    }
+
+    b_qint8_id = dequant->inputs[0];
+  } else if (a_value->datatype == xnn_datatype_qdint8 &&
+             b_value->datatype == xnn_datatype_qint8 &&
+             output_value->datatype == xnn_datatype_fp32) {
+    b_qint8_id = input_b_id;
+  } else {
     return false;
   }
 
-  // The b input must be the unique consumer of a qint8 -> fp32 convert.
-  const uint32_t dequant_id = b_dequant_value->producer;
-  if (dequant_id == XNN_INVALID_NODE_ID || dequant_id >= subgraph->num_nodes) {
-    return false;
-  }
-
-  const struct xnn_node* dequant = &subgraph->nodes[dequant_id];
-  if (!is_qs8_to_f32_dequant(subgraph, dequant)) {
-    return false;
-  }
-
-  if (b_dequant_value->num_consumers != 1 ||
-      b_dequant_value->first_consumer != node_id) {
-    return false;
-  }
-
-  const uint32_t b_qint8_id = dequant->inputs[0];
   const struct xnn_value* b_qint8_value = &subgraph->values[b_qint8_id];
 
   if (b_qint8_value->shape.num_dims < 2) {
@@ -5045,8 +5084,8 @@ static bool rewrite_dequant_bmm_at(xnn_subgraph_t subgraph, uint32_t node_id) {
   node = &subgraph->nodes[node_id];
   node->inputs[1] = b_qcint8_id;
 
-  xnn_log_info("Rewrote bmm Node #%" PRIu32 ": dequant(qint8 #%" PRIu32
-               ") -> qcint8 #%" PRIu32,
+  xnn_log_info("Rewrote bmm Node #%" PRIu32 ": qint8 #%" PRIu32
+               " -> qcint8 #%" PRIu32,
                node_id, b_qint8_id, b_qcint8_id);
   return true;
 }
