@@ -762,7 +762,11 @@ static void init_pqs8_qc8w_gemm_config(void) {
         xnn_pqs8_qc8w_gemm_minmax_ukernel_32x32c4__neonsme2_get_nr();
     pqs8_qc8w_gemm_config.arch = xnn_arch_arm_sme2;
     pqs8_qc8w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(mr)] = XNN_INIT_HMP_QP8GEMM_UKERNEL(xnn_pqs8_qc8w_gemm_minmax_ukernel_32x32c4__neonsme2);
+#if XNN_ENABLE_ARM_SME_ACLE
+    pqs8_qc8w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_UKERNEL(xnn_pqs8_qc8w_gemm_minmax_ukernel_1x32c4__sme2);
+#else
     pqs8_qc8w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_UKERNEL(xnn_pqs8_qc8w_gemm_minmax_ukernel_1x32c4__neonsme2);
+#endif  // XNN_ENABLE_ARM_SME_ACLE
     pqs8_qc8w_gemm_config.minmax.igemm[XNN_MR_TO_INDEX(mr)] =
         XNN_INIT_HMP_PACKED_IGEMM_UKERNEL(xnn_pqs8_qc8w_igemm_minmax_fp32_ukernel_32x32c4__neonsme2);
     pqs8_qc8w_gemm_config.init.qs8_qc8w =
@@ -790,6 +794,9 @@ static void init_pqs8_qc8w_gemm_config(void) {
         xnn_pqs8_qc8w_gemm_minmax_ukernel_32x32c4__neonsme_get_nr();
     pqs8_qc8w_gemm_config.arch = xnn_arch_arm_sme;
     pqs8_qc8w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(mr)] = XNN_INIT_HMP_QP8GEMM_UKERNEL(xnn_pqs8_qc8w_gemm_minmax_ukernel_32x32c4__neonsme);
+#if XNN_ENABLE_ARM_SME_ACLE
+    pqs8_qc8w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_UKERNEL(xnn_pqs8_qc8w_gemm_minmax_ukernel_1x32c4__sme);
+#endif  // XNN_ENABLE_ARM_SME_ACLE
     pqs8_qc8w_gemm_config.minmax.igemm[XNN_MR_TO_INDEX(mr)] =
         xnn_init_hmp_packed_igemm_ukernel(
             xnn_pqs8_qc8w_igemm_minmax_fp32_ukernel_32x32c4__neonsme);
@@ -840,6 +847,11 @@ static void init_pqs8_qc4w_gemm_config(void) {
       return;
     }
     pqs8_qc4w_gemm_config.arch = xnn_arch_arm_sme2;
+#if XNN_ENABLE_ARM_SME_ACLE
+    pqs8_qc4w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(1)] =
+        XNN_INIT_HMP_QP8GEMM_UKERNEL(
+            xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme2);
+#endif  // XNN_ENABLE_ARM_SME_ACLE
     pqs8_qc4w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(mr)] =
         XNN_INIT_HMP_QP8GEMM_UKERNEL(
             xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__neonsme2);
@@ -856,6 +868,35 @@ static void init_pqs8_qc4w_gemm_config(void) {
     pqs8_qc4w_gemm_config.log2_sr = 0;
     pqs8_qc4w_gemm_config.planes = 1;
 #endif  // XNN_ENABLE_ARM_SME2
+  } else if (XNN_ENABLE_ARM_SME && (hardware_config->arch_flags & xnn_arch_arm_sme)) {
+#if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+    const size_t mr =
+        xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__sme_get_mr();
+    const size_t nr =
+        xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__sme_get_nr();
+    if (mr == 0 || mr > XNN_MAX_MR) {
+      return;
+    }
+    pqs8_qc4w_gemm_config.arch = xnn_arch_arm_sme;
+    pqs8_qc4w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(1)] =
+        XNN_INIT_HMP_QP8GEMM_UKERNEL(
+            xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_1x32c4__sme);
+    pqs8_qc4w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(mr)] =
+        XNN_INIT_HMP_QP8GEMM_UKERNEL(
+            xnn_pqs8_qc4w_gemm_minmax_fp32_ukernel_32x32c4__sme);
+    pqs8_qc4w_gemm_config.init.qs8_qc8w =
+        xnn_init_qs8_qc8w_conv_minmax_fp32_scalar_params;
+    pqs8_qc4w_gemm_config.pack_weights_and_biases =
+        xnn_pack_kai_qs8_qc4w_weights_and_biases_sme2;
+    pqs8_qc4w_gemm_config.packed_stride_weights_and_biases =
+        xnn_packed_stride_kai_qs8_qc4w_weights_and_biases_sme2;
+    pqs8_qc4w_gemm_config.mr = mr;
+    pqs8_qc4w_gemm_config.mr_packed = mr;
+    pqs8_qc4w_gemm_config.nr = nr;
+    pqs8_qc4w_gemm_config.log2_kr = 2;
+    pqs8_qc4w_gemm_config.log2_sr = 0;
+    pqs8_qc4w_gemm_config.planes = 1;
+#endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
   } else {
     /* No action. */
   }
@@ -3680,6 +3721,23 @@ static void init_qp8_f32_qc8w_gemm_config(void) {
   assert(hardware_config != NULL);
   if (XNN_ENABLE_ARM_SME2 && (hardware_config->arch_flags & xnn_arch_arm_sme2)) {
     #if XNN_ENABLE_ARM_SME2
+    #if XNN_ENABLE_ARM_SME_ACLE
+    const size_t mr_acle = xnn_qp8_f32_qc8w_gemm_minmax_ukernel_32x32c4__sme2_get_mr();
+    const size_t nr_acle = xnn_qp8_f32_qc8w_gemm_minmax_ukernel_32x32c4__sme2_get_nr();
+    if (mr_acle > 0 && mr_acle <= XNN_MAX_MR) {
+      qp8_f32_qc8w_gemm_config.arch = xnn_arch_arm_sme2;
+      qp8_f32_qc8w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_UKERNEL(xnn_qp8_f32_qc8w_gemm_minmax_ukernel_1x32c4__sme2);
+      qp8_f32_qc8w_gemm_config.minmax.qp8gemm[XNN_MR_TO_INDEX(mr_acle)] = XNN_INIT_HMP_QP8GEMM_UKERNEL(xnn_qp8_f32_qc8w_gemm_minmax_ukernel_32x32c4__sme2);
+      qp8_f32_qc8w_gemm_config.init.f32 = xnn_init_f32_minmax_scalar_params;
+      qp8_f32_qc8w_gemm_config.pack_weights_and_biases = xnn_pack_kai_qs8_weights_and_biases;
+      qp8_f32_qc8w_gemm_config.packed_stride_weights_and_biases = xnn_packed_stride_kai_qs8_weights_and_biases;
+      qp8_f32_qc8w_gemm_config.mr = mr_acle;
+      qp8_f32_qc8w_gemm_config.nr = nr_acle;
+      qp8_f32_qc8w_gemm_config.log2_kr = 2;
+      qp8_f32_qc8w_gemm_config.mr_packed = mr_acle;
+      return;
+    }
+    #endif  // XNN_ENABLE_ARM_SME_ACLE
     qp8_f32_qc8w_gemm_config.arch = xnn_arch_arm_sme2;
     const size_t mr = xnn_qp8_f32_qc8w_gemm_minmax_ukernel_16x64c4__neonsme2_get_mr();
     const size_t nr = xnn_qp8_f32_qc8w_gemm_minmax_ukernel_16x64c4__neonsme2_get_nr();
@@ -3811,6 +3869,24 @@ static void init_qp8_f32_qb4w_gemm_config(void) {
     // K-elements, regressing multi-threaded throughput vs NEON I8MM.
     #if XNN_ENABLE_ARM_SME2 && !(XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS)
     if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
+        #if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
+        const size_t mr_acle = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2_get_mr();
+        const size_t nr_acle = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2_get_nr();
+        if (mr_acle > 0 && mr_acle <= XNN_MAX_MR) {
+          qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme);
+          qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(mr_acle)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme2);
+          qp8_f32_qb4w_gemm_config.init.f32_qb4w = xnn_init_f32_qb4w_minmax_scalar_params;
+          qp8_f32_qb4w_gemm_config.pack_weights_and_biases = xnn_pack_qs8_qb4w_weights_and_biases_sme;
+          qp8_f32_qb4w_gemm_config.packed_stride_weights_and_biases = xnn_packed_stride_qs8_qb4w_weights_and_biases_sme;
+          qp8_f32_qb4w_gemm_config.mr = mr_acle;
+          qp8_f32_qb4w_gemm_config.nr = nr_acle;
+          qp8_f32_qb4w_gemm_config.log2_kr = 3;
+          qp8_f32_qb4w_gemm_config.log2_sr = 1;
+          qp8_f32_qb4w_gemm_config.planes = 2;
+          qp8_f32_qb4w_gemm_config.mr_packed = mr_acle;
+          return;
+        }
+        #endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE
         const size_t mr = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_16x64c8s2__neonsme2_get_mr();
         const size_t nr = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_16x64c8s2__neonsme2_get_nr();
         if (mr > 0 && mr <= XNN_MAX_MR) {
@@ -3829,6 +3905,26 @@ static void init_qp8_f32_qb4w_gemm_config(void) {
         }
     }
     #endif  // XNN_ENABLE_ARM_SME2 && !(XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS)
+    #if XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE && !(XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS)
+    if (hardware_config->arch_flags & xnn_arch_arm_sme) {
+        const size_t mr = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme_get_mr();
+        const size_t nr = xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme_get_nr();
+        if (mr > 0 && mr <= XNN_MAX_MR) {
+          qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x16c8s2__sme);
+          qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(mr)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_32x16c8s2__sme);
+          qp8_f32_qb4w_gemm_config.init.f32_qb4w = xnn_init_f32_qb4w_minmax_scalar_params;
+          qp8_f32_qb4w_gemm_config.pack_weights_and_biases = xnn_pack_qs8_qb4w_weights_and_biases_sme;
+          qp8_f32_qb4w_gemm_config.packed_stride_weights_and_biases = xnn_packed_stride_qs8_qb4w_weights_and_biases_sme;
+          qp8_f32_qb4w_gemm_config.mr = mr;
+          qp8_f32_qb4w_gemm_config.nr = nr;
+          qp8_f32_qb4w_gemm_config.log2_kr = 3;
+          qp8_f32_qb4w_gemm_config.log2_sr = 1;
+          qp8_f32_qb4w_gemm_config.planes = 2;
+          qp8_f32_qb4w_gemm_config.mr_packed = mr;
+          return;
+        }
+    }
+    #endif  // XNN_ENABLE_ARM_SME && XNN_ENABLE_ARM_SME_ACLE && !(XNN_PLATFORM_MAC && !XNN_PLATFORM_IOS)
     if (XNN_ENABLE_ARM_I8MM && (hardware_config->arch_flags & xnn_arch_arm_neon_i8mm)) {
       #if XNN_ENABLE_ARM_I8MM && XNN_ENABLE_ARM_DOTPROD
         qp8_f32_qb4w_gemm_config.minmax.qp8gemm_bl[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_QP8GEMM_BL_UKERNEL(xnn_qp8_f32_qb4w_gemm_minmax_ukernel_1x4c16s2__aarch64_neondot);
@@ -5639,18 +5735,37 @@ static void init_qd8_f32_qc8w_gemm_config(void) {
     #if XNN_ENABLE_AVX2
       if (hardware_config->arch_flags & xnn_arch_x86_avx2) {
         qd8_f32_qc8w_gemm_config.arch = xnn_arch_x86_avx2;
-        qd8_f32_qc8w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc8w_gemm_minmax_ukernel_1x8c8__avx2);
-        qd8_f32_qc8w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(4)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc8w_gemm_minmax_ukernel_4x8c8__avx2);
-        qd8_f32_qc8w_gemm_config.minmax.dqigemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQIGEMM_UKERNEL(xnn_qd8_f32_qc8w_igemm_minmax_ukernel_1x8c8__avx2);
-        qd8_f32_qc8w_gemm_config.minmax.dqigemm[XNN_MR_TO_INDEX(4)] = XNN_INIT_HMP_DQIGEMM_UKERNEL(xnn_qd8_f32_qc8w_igemm_minmax_ukernel_4x8c8__avx2);
-        qd8_f32_qc8w_gemm_config.init.f32 = xnn_init_f32_minmax_scalar_params;
-        qd8_f32_qc8w_gemm_config.pack_weights_and_biases = NULL;
-        qd8_f32_qc8w_gemm_config.packed_stride_weights_and_biases = NULL;
-        qd8_f32_qc8w_gemm_config.pack_gemm_goi = xnn_qs8_packw_gemm_goi_ukernel_x8c8__avx2_madd;
-        qd8_f32_qc8w_gemm_config.pack_gemm_gio = xnn_qs8_packw_gemm_gio_ukernel_x8c8__scalar;
-        qd8_f32_qc8w_gemm_config.mr = 4;
-        qd8_f32_qc8w_gemm_config.nr = 8;
-        qd8_f32_qc8w_gemm_config.log2_kr = 3;
+        switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+          case xnn_uarch_zen2:
+          case xnn_uarch_zen3:
+            qd8_f32_qc8w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc8w_gemm_minmax_ukernel_1x8c8__avx2);
+            qd8_f32_qc8w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(2)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc8w_gemm_minmax_ukernel_2x8c8__avx2);
+            qd8_f32_qc8w_gemm_config.minmax.dqigemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQIGEMM_UKERNEL(xnn_qd8_f32_qc8w_igemm_minmax_ukernel_1x8c8__avx2);
+            qd8_f32_qc8w_gemm_config.minmax.dqigemm[XNN_MR_TO_INDEX(2)] = XNN_INIT_HMP_DQIGEMM_UKERNEL(xnn_qd8_f32_qc8w_igemm_minmax_ukernel_2x8c8__avx2);
+            qd8_f32_qc8w_gemm_config.init.f32 = xnn_init_f32_minmax_scalar_params;
+            qd8_f32_qc8w_gemm_config.pack_weights_and_biases = NULL;
+            qd8_f32_qc8w_gemm_config.packed_stride_weights_and_biases = NULL;
+            qd8_f32_qc8w_gemm_config.pack_gemm_goi = xnn_qs8_packw_gemm_goi_ukernel_x8c8__avx2_madd;
+            qd8_f32_qc8w_gemm_config.pack_gemm_gio = xnn_qs8_packw_gemm_gio_ukernel_x8c8__scalar;
+            qd8_f32_qc8w_gemm_config.mr = 2;
+            qd8_f32_qc8w_gemm_config.nr = 8;
+            qd8_f32_qc8w_gemm_config.log2_kr = 3;
+            break;
+          default:
+            qd8_f32_qc8w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc8w_gemm_minmax_ukernel_1x8c8__avx2);
+            qd8_f32_qc8w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(3)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc8w_gemm_minmax_ukernel_3x8c8__avx2);
+            qd8_f32_qc8w_gemm_config.minmax.dqigemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQIGEMM_UKERNEL(xnn_qd8_f32_qc8w_igemm_minmax_ukernel_1x8c8__avx2);
+            qd8_f32_qc8w_gemm_config.minmax.dqigemm[XNN_MR_TO_INDEX(3)] = XNN_INIT_HMP_DQIGEMM_UKERNEL(xnn_qd8_f32_qc8w_igemm_minmax_ukernel_3x8c8__avx2);
+            qd8_f32_qc8w_gemm_config.init.f32 = xnn_init_f32_minmax_scalar_params;
+            qd8_f32_qc8w_gemm_config.pack_weights_and_biases = NULL;
+            qd8_f32_qc8w_gemm_config.packed_stride_weights_and_biases = NULL;
+            qd8_f32_qc8w_gemm_config.pack_gemm_goi = xnn_qs8_packw_gemm_goi_ukernel_x8c8__avx2_madd;
+            qd8_f32_qc8w_gemm_config.pack_gemm_gio = xnn_qs8_packw_gemm_gio_ukernel_x8c8__scalar;
+            qd8_f32_qc8w_gemm_config.mr = 3;
+            qd8_f32_qc8w_gemm_config.nr = 8;
+            qd8_f32_qc8w_gemm_config.log2_kr = 3;
+            break;
+        }
       } else
     #endif
     #if XNN_ENABLE_SSE41
