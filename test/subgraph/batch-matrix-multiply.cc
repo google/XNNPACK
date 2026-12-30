@@ -715,6 +715,268 @@ TEST(BatchMatrixMultiplyDequantBmmRewrite, dynamic_b) {
     }
   }
 }
+
+TEST(BatchMatrixMultiplyDequantBmmRewrite, qd8_dynamic_qint8_b) {
+  const uint32_t external_input_a = 0;
+  const uint32_t external_input_b = 1;
+  const uint32_t external_output = 2;
+  uint32_t internal_a_qd8 = XNN_INVALID_VALUE_ID;
+  const uint32_t flags =
+      xnn_test_runtime_flags() | XNN_FLAG_NO_INLINED_LHS_PACKING;
+  SubgraphTester tester(/*external_value_ids=*/3, flags);
+  tester.AddInputTensorF32({1, 4, 8}, external_input_a)
+      .AddInputTensorQS8(/*zero_point=*/0, /*scale=*/0.125f, {1, 6, 8},
+                         external_input_b)
+      .AddInternalDynamicallyQuantizedTensor({1, 4, 8}, xnn_datatype_qdint8,
+                                             /*num_nonbatch_dims=*/1,
+                                             &internal_a_qd8)
+      .AddOutputTensor({1, 4, 6}, xnn_datatype_fp32, external_output)
+      .AddConvert(external_input_a, internal_a_qd8)
+      .AddBatchMatrixMultiply(internal_a_qd8, external_input_b, external_output,
+                              XNN_FLAG_TRANSPOSE_B)
+      .Optimize(flags);
+
+  const xnn_node* bmm_node = nullptr;
+  for (size_t i = 0; i < tester.NumNodes(); i++) {
+    const xnn_node* n = tester.Node(i);
+    if (n->type == xnn_node_type_batch_matrix_multiply) {
+      bmm_node = n;
+      break;
+    }
+  }
+  ASSERT_NE(bmm_node, nullptr);
+  const xnn_datatype a_datatype = tester.Value(bmm_node->inputs[0])->datatype;
+  EXPECT_TRUE(a_datatype == xnn_datatype_qdint8 ||
+              a_datatype == xnn_datatype_qduint8 ||
+              a_datatype == xnn_datatype_qpint8);
+  const xnn_value* b_qcint8 = tester.Value(bmm_node->inputs[1]);
+  ASSERT_EQ(b_qcint8->datatype, xnn_datatype_qcint8);
+  ASSERT_EQ(b_qcint8->quantization.channel_dimension, 1);
+}
+#endif  // XNNPACK_USE_YNNPACK
+
+TEST(BatchMatrixMultiplyQD8Qint8, dynamic_b_transpose_and_reshape) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr));
+
+  xnn_subgraph_t subgraph = nullptr;
+  ASSERT_EQ(xnn_status_success, xnn_create_subgraph(3, 0, &subgraph));
+  std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+      subgraph, xnn_delete_subgraph);
+
+  const float b_scale = 0.05f;
+  const size_t init_a_dims[3] = {1, 4, 16};
+  const size_t init_b_dims[3] = {1, 12, 16};
+  const size_t init_out_dims[3] = {1, 4, 12};
+
+  uint32_t a_id = XNN_INVALID_VALUE_ID;
+  uint32_t b_id = XNN_INVALID_VALUE_ID;
+  uint32_t out_id = XNN_INVALID_VALUE_ID;
+  uint32_t dq_a_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 3, init_a_dims,
+                                    nullptr, 0, XNN_VALUE_FLAG_EXTERNAL_INPUT,
+                                    &a_id));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_quantized_tensor_value(
+                subgraph, xnn_datatype_qint8, /*zero_point=*/0, b_scale, 3,
+                init_b_dims, nullptr, 1, XNN_VALUE_FLAG_EXTERNAL_INPUT, &b_id));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 3,
+                                    init_out_dims, nullptr, 2,
+                                    XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &out_id));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_dynamically_quantized_tensor_value(
+                subgraph, xnn_datatype_qdint8, 3, /*num_nonbatch_dims=*/1,
+                init_a_dims, XNN_INVALID_VALUE_ID, 0, &dq_a_id));
+  ASSERT_EQ(xnn_status_success, xnn_define_unary(subgraph, xnn_unary_convert,
+                                                 nullptr, a_id, dq_a_id, 0));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_batch_matrix_multiply(subgraph, dq_a_id, b_id, out_id,
+                                             XNN_FLAG_TRANSPOSE_B));
+
+  xnn_runtime_t runtime = nullptr;
+  const xnn_status status = xnn_create_runtime_v4(
+      subgraph, nullptr, nullptr, nullptr, xnn_test_runtime_flags(), &runtime);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_runtime, decltype(&xnn_delete_runtime)> auto_runtime(
+      runtime, xnn_delete_runtime);
+
+  for (size_t n : {size_t{12}, size_t{5}, size_t{9}}) {
+    const size_t b_dims[3] = {1, n, 16};
+    ASSERT_EQ(xnn_status_success,
+              xnn_reshape_external_value(runtime, b_id, 3, b_dims));
+    ASSERT_EQ(xnn_status_success, xnn_reshape_runtime(runtime));
+
+    std::vector<float> a_data(4 * 16);
+    std::vector<int8_t> b_data(n * 16);
+    std::vector<float> out_data(4 * n, 0.0f);
+    for (size_t i = 0; i < a_data.size(); ++i) {
+      a_data[i] = static_cast<float>(static_cast<int>(i % 13) - 6) * 0.15f;
+    }
+    for (size_t i = 0; i < b_data.size(); ++i) {
+      b_data[i] = static_cast<int8_t>(static_cast<int>((i * 7) % 101) - 50);
+    }
+
+    const xnn_external_value externals[3] = {
+        {a_id, a_data.data()},
+        {b_id, b_data.data()},
+        {out_id, out_data.data()},
+    };
+    ASSERT_EQ(xnn_status_success, xnn_setup_runtime_v2(runtime, 3, externals));
+    ASSERT_EQ(xnn_status_success, xnn_invoke_runtime(runtime));
+
+    for (size_t m = 0; m < 4; ++m) {
+      for (size_t j = 0; j < n; ++j) {
+        float expected = 0.0f;
+        for (size_t k = 0; k < 16; ++k) {
+          expected += a_data[m * 16 + k] *
+                      (static_cast<float>(b_data[j * 16 + k]) * b_scale);
+        }
+        EXPECT_NEAR(out_data[m * n + j], expected, 0.2f);
+      }
+    }
+  }
+}
+
+TEST(BatchMatrixMultiplyQD8Qint8, dynamic_k_reshape_and_non_transposed_b) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr));
+
+  xnn_subgraph_t subgraph = nullptr;
+  ASSERT_EQ(xnn_status_success, xnn_create_subgraph(3, 0, &subgraph));
+  std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+      subgraph, xnn_delete_subgraph);
+
+  const float b_scale = 0.05f;
+  const size_t init_a_dims[3] = {1, 3, 16};
+  const size_t init_b_dims[3] = {1, 16, 8};
+  const size_t init_out_dims[3] = {1, 3, 8};
+
+  uint32_t a_id = XNN_INVALID_VALUE_ID;
+  uint32_t b_id = XNN_INVALID_VALUE_ID;
+  uint32_t out_id = XNN_INVALID_VALUE_ID;
+  uint32_t dq_a_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 3, init_a_dims,
+                                    nullptr, 0, XNN_VALUE_FLAG_EXTERNAL_INPUT,
+                                    &a_id));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_quantized_tensor_value(
+                subgraph, xnn_datatype_qint8, /*zero_point=*/0, b_scale, 3,
+                init_b_dims, nullptr, 1, XNN_VALUE_FLAG_EXTERNAL_INPUT, &b_id));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 3,
+                                    init_out_dims, nullptr, 2,
+                                    XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &out_id));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_dynamically_quantized_tensor_value(
+                subgraph, xnn_datatype_qdint8, 3, /*num_nonbatch_dims=*/1,
+                init_a_dims, XNN_INVALID_VALUE_ID, 0, &dq_a_id));
+  ASSERT_EQ(xnn_status_success, xnn_define_unary(subgraph, xnn_unary_convert,
+                                                 nullptr, a_id, dq_a_id, 0));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_batch_matrix_multiply(subgraph, dq_a_id, b_id, out_id,
+                                             /*flags=*/0));
+
+  xnn_runtime_t runtime = nullptr;
+  const xnn_status status = xnn_create_runtime_v4(
+      subgraph, nullptr, nullptr, nullptr,
+      xnn_test_runtime_flags() | XNN_FLAG_HINT_FP16_INFERENCE, &runtime);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP();
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_runtime, decltype(&xnn_delete_runtime)> auto_runtime(
+      runtime, xnn_delete_runtime);
+
+  for (size_t k : {size_t{16}, size_t{5}, size_t{11}}) {
+    const size_t a_dims[3] = {1, 3, k};
+    const size_t b_dims[3] = {1, k, 8};
+    ASSERT_EQ(xnn_status_success,
+              xnn_reshape_external_value(runtime, a_id, 3, a_dims));
+    ASSERT_EQ(xnn_status_success,
+              xnn_reshape_external_value(runtime, b_id, 3, b_dims));
+    ASSERT_EQ(xnn_status_success, xnn_reshape_runtime(runtime));
+
+    std::vector<float> a_data(3 * k);
+    std::vector<int8_t> b_data(k * 8);
+    std::vector<float> out_data(3 * 8, 0.0f);
+    for (size_t i = 0; i < a_data.size(); ++i) {
+      a_data[i] = static_cast<float>(static_cast<int>(i % 11) - 5) * 0.2f;
+    }
+    for (size_t i = 0; i < b_data.size(); ++i) {
+      b_data[i] = static_cast<int8_t>(static_cast<int>((i * 5) % 97) - 48);
+    }
+
+    const xnn_external_value externals[3] = {
+        {a_id, a_data.data()},
+        {b_id, b_data.data()},
+        {out_id, out_data.data()},
+    };
+    ASSERT_EQ(xnn_status_success, xnn_setup_runtime_v2(runtime, 3, externals));
+    ASSERT_EQ(xnn_status_success, xnn_invoke_runtime(runtime));
+
+    for (size_t m = 0; m < 3; ++m) {
+      for (size_t n = 0; n < 8; ++n) {
+        float expected = 0.0f;
+        for (size_t kk = 0; kk < k; ++kk) {
+          expected += a_data[m * k + kk] *
+                      (static_cast<float>(b_data[kk * 8 + n]) * b_scale);
+        }
+        EXPECT_NEAR(out_data[m * 8 + n], expected, 0.25f);
+      }
+    }
+  }
+}
+
+#ifndef XNNPACK_USE_YNNPACK
+TEST(BatchMatrixMultiplyQD8Qint8, force_fp16_unsupported) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr));
+
+  xnn_subgraph_t subgraph = nullptr;
+  ASSERT_EQ(xnn_status_success, xnn_create_subgraph(3, 0, &subgraph));
+  std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> auto_subgraph(
+      subgraph, xnn_delete_subgraph);
+
+  const size_t dims[3] = {1, 4, 8};
+  uint32_t a_id = XNN_INVALID_VALUE_ID;
+  uint32_t b_id = XNN_INVALID_VALUE_ID;
+  uint32_t out_id = XNN_INVALID_VALUE_ID;
+  uint32_t dq_a_id = XNN_INVALID_VALUE_ID;
+  ASSERT_EQ(
+      xnn_status_success,
+      xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 3, dims, nullptr, 0,
+                              XNN_VALUE_FLAG_EXTERNAL_INPUT, &a_id));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_quantized_tensor_value(
+                subgraph, xnn_datatype_qint8, /*zero_point=*/0, 0.1f, 3, dims,
+                nullptr, 1, XNN_VALUE_FLAG_EXTERNAL_INPUT, &b_id));
+  ASSERT_EQ(
+      xnn_status_success,
+      xnn_define_tensor_value(subgraph, xnn_datatype_fp32, 3, dims, nullptr, 2,
+                              XNN_VALUE_FLAG_EXTERNAL_OUTPUT, &out_id));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_dynamically_quantized_tensor_value(
+                subgraph, xnn_datatype_qdint8, 3, /*num_nonbatch_dims=*/1, dims,
+                XNN_INVALID_VALUE_ID, 0, &dq_a_id));
+  ASSERT_EQ(xnn_status_success, xnn_define_unary(subgraph, xnn_unary_convert,
+                                                 nullptr, a_id, dq_a_id, 0));
+  ASSERT_EQ(xnn_status_success,
+            xnn_define_batch_matrix_multiply(subgraph, dq_a_id, b_id, out_id,
+                                             XNN_FLAG_TRANSPOSE_B));
+
+  xnn_runtime_t runtime = nullptr;
+  const xnn_status status = xnn_create_runtime_v4(
+      subgraph, nullptr, nullptr, nullptr,
+      xnn_test_runtime_flags() | XNN_FLAG_FORCE_FP16_INFERENCE, &runtime);
+  EXPECT_TRUE(status == xnn_status_unsupported_parameter ||
+              status == xnn_status_unsupported_hardware);
+  if (runtime != nullptr) {
+    xnn_delete_runtime(runtime);
+  }
+}
 #endif  // XNNPACK_USE_YNNPACK
 
 #ifndef XNNPACK_USE_YNNPACK
@@ -766,6 +1028,24 @@ TEST_F(BatchMatrixMultiplyDefine, UnsupportedDatatypeCombination) {
   const uint32_t input1_id = DefineTensor(xnn_datatype_fp32);
   const uint32_t input2_id = DefineTensor(xnn_datatype_fp16);
   const uint32_t output_id = DefineTensor(xnn_datatype_fp32);
+  EXPECT_EQ(DefineBatchMatrixMultiply(input1_id, input2_id, output_id),
+            xnn_status_unsupported_parameter);
+}
+
+TEST_F(BatchMatrixMultiplyDefine, Qd8Qint8NonZeroZeroPointUnsupported) {
+  uint32_t input1_id = XNN_INVALID_VALUE_ID;
+  uint32_t input2_id = XNN_INVALID_VALUE_ID;
+  uint32_t output_id = XNN_INVALID_VALUE_ID;
+  const size_t dims[3] = {1, 2, 2};
+  ASSERT_EQ(xnn_define_dynamically_quantized_tensor_value(
+                tester_.Subgraph(), xnn_datatype_qdint8, 3, 1, dims,
+                XNN_INVALID_VALUE_ID, 0, &input1_id),
+            xnn_status_success);
+  ASSERT_EQ(xnn_define_quantized_tensor_value(
+                tester_.Subgraph(), xnn_datatype_qint8, /*zero_point=*/3, 0.1f,
+                3, dims, nullptr, XNN_INVALID_VALUE_ID, 0, &input2_id),
+            xnn_status_success);
+  output_id = DefineTensor(xnn_datatype_fp32);
   EXPECT_EQ(DefineBatchMatrixMultiply(input1_id, input2_id, output_id),
             xnn_status_unsupported_parameter);
 }
