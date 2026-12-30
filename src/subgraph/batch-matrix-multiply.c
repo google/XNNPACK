@@ -609,8 +609,10 @@ static inline bool validate_datatypes(enum xnn_datatype input1_datatype,
       }
       break;
     case xnn_datatype_qint8:
-      if (input1_datatype == xnn_datatype_qint8 &&
-          output_datatype == xnn_datatype_qint8) {
+      if ((input1_datatype == xnn_datatype_qint8 &&
+           output_datatype == xnn_datatype_qint8) ||
+          (input1_datatype == xnn_datatype_qdint8 &&
+           output_datatype == xnn_datatype_fp32)) {
         return true;
       }
       break;
@@ -750,6 +752,38 @@ enum xnn_status xnn_define_batch_matrix_multiply(xnn_subgraph_t subgraph,
                   xnn_datatype_to_string(input2_value->datatype),
                   xnn_datatype_to_string(output_value->datatype));
     return xnn_status_unsupported_parameter;
+  }
+
+  if (input1_value->datatype == xnn_datatype_qdint8 &&
+      input2_value->datatype == xnn_datatype_qint8) {
+    if (input1_value->shape.num_dims < 2 || input2_value->shape.num_dims < 2) {
+      xnn_log_error(
+          "failed to define %s operator with input1 ID #%" PRIu32
+          " and input2 ID #%" PRIu32
+          ": number of dimensions must be at least 2",
+          xnn_node_type_to_string(xnn_node_type_batch_matrix_multiply),
+          input1_id, input2_id);
+      return xnn_status_invalid_parameter;
+    }
+    if (input2_value->quantization.zero_point != 0) {
+      xnn_log_error(
+          "failed to define %s operator with input2 ID #%" PRIu32
+          ": unsupported non-zero zero-point %" PRId32,
+          xnn_node_type_to_string(xnn_node_type_batch_matrix_multiply),
+          input2_id, input2_value->quantization.zero_point);
+      return xnn_status_unsupported_parameter;
+    }
+    const size_t channel_dim = (flags & XNN_FLAG_TRANSPOSE_B)
+                                   ? input2_value->shape.num_dims - 2
+                                   : input2_value->shape.num_dims - 1;
+    if (input2_value->shape.dim[channel_dim] == 0) {
+      xnn_log_error(
+          "failed to define %s operator with input2 ID #%" PRIu32
+          ": channel dimension %zu must be non-zero",
+          xnn_node_type_to_string(xnn_node_type_batch_matrix_multiply),
+          input2_id, channel_dim);
+      return xnn_status_invalid_parameter;
+    }
   }
 
   struct xnn_node* node = xnn_subgraph_new_node(subgraph);
