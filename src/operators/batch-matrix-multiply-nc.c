@@ -986,23 +986,56 @@ reshape_batch_matrix_multiply_nc(
     }
   }
 
+  const struct xnn_pack_lh_config* packed_lh_config = NULL;
+  bool inline_lhs_packing =
+      batch_matrix_multiply_op->flags & XNN_FLAG_INLINE_LHS_PACKING;
+  bool has_fixed_lhs_packing =
+      batch_matrix_multiply_op->gemm_config->mr_packed != 0;
+  switch (batch_matrix_multiply_op->type) {
+    case xnn_operator_type_batch_matrix_multiply_nc_qd8_f32_qc8w:
+      if (inline_lhs_packing) {
+        packed_lh_config = xnn_init_f32_qdint8_pack_lh_config();
+      }
+      break;
+    case xnn_operator_type_batch_matrix_multiply_nc_qdu8_f32_qc8w:
+      if (inline_lhs_packing) {
+        packed_lh_config = xnn_init_f32_qduint8_pack_lh_config();
+      }
+      break;
+    case xnn_operator_type_batch_matrix_multiply_nc_qp8_f32_qc8w:
+      packed_lh_config = xnn_init_qp8_pack_lh_config();
+      has_fixed_lhs_packing = true;
+      break;
+    case xnn_operator_type_batch_matrix_multiply_nc_pf16:
+      packed_lh_config = xnn_init_x16_pack_lh_config();
+      has_fixed_lhs_packing = true;
+      break;
+    case xnn_operator_type_batch_matrix_multiply_nc_pf32:
+      packed_lh_config = xnn_init_x32_pack_lh_config();
+      has_fixed_lhs_packing = true;
+      break;
+    default:
+      break;
+  }
+
   const uint32_t nr = batch_matrix_multiply_op->ukernel.gemm_ukernels->gemm.nr;
   const uint32_t kr = batch_matrix_multiply_op->ukernel.gemm_ukernels->gemm.kr;
   const uint32_t sr = batch_matrix_multiply_op->ukernel.gemm_ukernels->gemm.sr;
 
   uint32_t mr = batch_matrix_multiply_op->ukernel.gemm_ukernels->gemm.mr;
+  uint32_t mr_packed =
+      m > 1 ? batch_matrix_multiply_op->ukernel.gemm_ukernels->gemm.mr_packed
+            : 1;
   struct xnn_hmp_gemm_ukernel* gemm_cases =
       batch_matrix_multiply_op->ukernel.gemm_ukernels->gemm.gemm_cases;
 
-  if (m == 1 &&
-      batch_matrix_multiply_op->ukernel.gemm_ukernels->gemm.gemm_cases[0]
-              .function[XNN_UARCH_DEFAULT] != NULL) {
+  if (!has_fixed_lhs_packing) {
+    mr = xnn_get_heuristic_mr_gemm(m, mr, nr, gemm_cases);
+    mr_packed = mr;
+  } else if (m == 1 && gemm_cases[0].function[XNN_UARCH_DEFAULT] != NULL) {
     mr = 1;
+    mr_packed = 1;
   }
-
-  const uint32_t mr_packed =
-      m > 1 ? batch_matrix_multiply_op->ukernel.gemm_ukernels->gemm.mr_packed
-            : 1;
 
   assert(mr != 0 && mr <= XNN_MAX_MR);
   struct xnn_hmp_gemm_ukernel gemm_ukernel = gemm_cases[mr - 1];
@@ -1173,33 +1206,6 @@ reshape_batch_matrix_multiply_nc(
     batch_matrix_multiply_op->compute[0].tile[0] = nr;
   } else if (workspace_size != NULL) {
     *workspace_size = 0;
-  }
-
-  const struct xnn_pack_lh_config* packed_lh_config = NULL;
-  bool inline_lhs_packing =
-      batch_matrix_multiply_op->flags & XNN_FLAG_INLINE_LHS_PACKING;
-  switch (batch_matrix_multiply_op->type) {
-    case xnn_operator_type_batch_matrix_multiply_nc_qd8_f32_qc8w:
-      if (inline_lhs_packing) {
-        packed_lh_config = xnn_init_f32_qdint8_pack_lh_config();
-      }
-      break;
-    case xnn_operator_type_batch_matrix_multiply_nc_qdu8_f32_qc8w:
-      if (inline_lhs_packing) {
-        packed_lh_config = xnn_init_f32_qduint8_pack_lh_config();
-      }
-      break;
-    case xnn_operator_type_batch_matrix_multiply_nc_qp8_f32_qc8w:
-      packed_lh_config = xnn_init_qp8_pack_lh_config();
-      break;
-    case xnn_operator_type_batch_matrix_multiply_nc_pf16:
-      packed_lh_config = xnn_init_x16_pack_lh_config();
-      break;
-    case xnn_operator_type_batch_matrix_multiply_nc_pf32:
-      packed_lh_config = xnn_init_x32_pack_lh_config();
-      break;
-    default:
-      break;
   }
 
   // Compute the optimal tile size for this GEMM.

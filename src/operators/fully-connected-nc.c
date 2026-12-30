@@ -3584,20 +3584,6 @@ reshape_fully_connected_nc_with_pack_lh_config(
       fully_connected_op->ukernel.gemm_ukernels->gemm.gemm_cases;
   const size_t num_threads = pthreadpool_get_threads_count(threadpool);
 
-  if (batch_size == 1 &&
-      fully_connected_op->ukernel.gemm_ukernels->gemm.gemm_cases[0]
-              .function[XNN_UARCH_DEFAULT] != NULL) {
-    mr = 1;
-    mr_packed = 1;
-  }
-
-  assert(mr != 0 && mr <= XNN_MAX_MR);
-  struct xnn_hmp_gemm_ukernel gemm_ukernel = gemm_cases[mr - 1];
-  if (filter_is_nibble || filter_is_crumb) {
-    const uint32_t planes = fully_connected_op->ukernel.gemm_ukernels->gemm.kp;
-    input_channels = round_up_po2(input_channels, planes);
-  }
-
   bool inline_lhs_packing =
       fully_connected_op->flags & XNN_FLAG_INLINE_LHS_PACKING;
   switch (fully_connected_op->type) {
@@ -3679,6 +3665,28 @@ reshape_fully_connected_nc_with_pack_lh_config(
       break;
     default:
       break;
+  }
+
+  // Packed-LHS operators with fixed external/config mr_packed layouts only
+  // support switching to mr = 1 for batch_size == 1.
+  const bool has_fixed_lhs_packing =
+      packed_lh_config != NULL &&
+      (!inline_lhs_packing || !dynamic_quantization ||
+       fully_connected_op->gemm_config->mr_packed != 0);
+  if (!has_fixed_lhs_packing) {
+    mr = xnn_get_heuristic_mr_gemm(batch_size, mr, nr, gemm_cases);
+    mr_packed = mr;
+  } else if (batch_size == 1 &&
+             gemm_cases[0].function[XNN_UARCH_DEFAULT] != NULL) {
+    mr = 1;
+    mr_packed = 1;
+  }
+
+  assert(mr != 0 && mr <= XNN_MAX_MR);
+  struct xnn_hmp_gemm_ukernel gemm_ukernel = gemm_cases[mr - 1];
+  if (filter_is_nibble || filter_is_crumb) {
+    const uint32_t planes = fully_connected_op->ukernel.gemm_ukernels->gemm.kp;
+    input_channels = round_up_po2(input_channels, planes);
   }
 
   // Clear the operator's compute data to avoid accidentally reusing values from

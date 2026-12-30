@@ -425,12 +425,30 @@ reshape_dynamic_fully_connected_nc(
     ukernel = ukernel_nr2;
   }
 
+  const struct xnn_pack_lh_config* packed_lh_config = NULL;
+  bool inline_lhs_packing =
+      dynamic_fully_connected_op->flags & XNN_FLAG_INLINE_LHS_PACKING;
+  switch (dynamic_fully_connected_op->type) {
+    case xnn_operator_type_dynamic_fully_connected_nc_pf16:
+      packed_lh_config = xnn_init_x16_pack_lh_config();
+      break;
+    case xnn_operator_type_dynamic_fully_connected_nc_pf32:
+      packed_lh_config = xnn_init_x32_pack_lh_config();
+      break;
+    default:
+      break;
+  }
+
   const uint32_t nr = ukernel->nr;
   uint32_t mr = ukernel->mr;
   uint32_t mr_packed = ukernel->mr_packed;
 
-  if (batch_size == 1 &&
-      ukernel->gemm_cases[0].function[XNN_UARCH_DEFAULT] != NULL) {
+  if (packed_lh_config == NULL &&
+      dynamic_fully_connected_op->gemm_config->mr_packed == 0) {
+    mr = xnn_get_heuristic_mr_gemm(batch_size, mr, nr, ukernel->gemm_cases);
+    mr_packed = mr;
+  } else if (batch_size == 1 &&
+             ukernel->gemm_cases[0].function[XNN_UARCH_DEFAULT] != NULL) {
     mr = 1;
     mr_packed = 1;
   }
@@ -534,20 +552,6 @@ reshape_dynamic_fully_connected_nc(
   packw_compute->type = xnn_parallelization_type_1d_tile_1d_dynamic;
   packw_compute->range[0] = output_channels;
   packw_compute->tile[0] = nr;
-
-  const struct xnn_pack_lh_config* packed_lh_config = NULL;
-  bool inline_lhs_packing =
-      dynamic_fully_connected_op->flags & XNN_FLAG_INLINE_LHS_PACKING;
-  switch (dynamic_fully_connected_op->type) {
-    case xnn_operator_type_dynamic_fully_connected_nc_pf16:
-      packed_lh_config = xnn_init_x16_pack_lh_config();
-      break;
-    case xnn_operator_type_dynamic_fully_connected_nc_pf32:
-      packed_lh_config = xnn_init_x32_pack_lh_config();
-      break;
-    default:
-      break;
-  }
 
   // Compute the optimal tile size for this GEMM.
   const size_t nc = xnn_gemm_best_tile_size(
