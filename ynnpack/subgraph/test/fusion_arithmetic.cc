@@ -1545,6 +1545,63 @@ TEST(fusion, rsqrt_transpose_fusion) {
   EXPECT_NEAR(unary.params.rsqrt.input_multiplier, 2.0f, 1e-6f);
 }
 
+TEST(fusion, rsqrt_transpose_multi_consumer) {
+  // z = transpose(mul(x, A)) has another consumer, so don't fold mul.
+  const uint32_t x_id = 0;
+  const uint32_t a_id = 1;
+  const uint32_t out_id = 2;
+  SubgraphBuilder builder(3);
+  uint32_t y_id = YNN_INVALID_VALUE_ID;
+  uint32_t z_id = YNN_INVALID_VALUE_ID;
+  uint32_t w_id = YNN_INVALID_VALUE_ID;
+  builder.AddInput(ynn_type_fp32, 2, x_id)
+      .AddScalar(2.0f, a_id)
+      .AddOutput(ynn_type_fp32, 2, out_id)
+      .AddTensor(ynn_type_fp32, 2, y_id)
+      .AddTensor(ynn_type_fp32, 2, z_id)
+      .AddTensor(ynn_type_fp32, 2, w_id);
+
+  builder.AddBinary(ynn_binary_multiply, x_id, a_id, y_id)
+      .AddTranspose({1, 0}, y_id, z_id)
+      .AddUnary(ynn_unary_rsqrt, z_id, w_id)
+      .AddBinary(ynn_binary_add, w_id, z_id, out_id);
+
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+
+  subgraph.fusion();
+  subgraph.invalidate_dead_values();
+
+  EXPECT_THAT(subgraph, HasValidNodeCount(4));
+  EXPECT_EQ(ProducerOf(z_id, subgraph).inputs[0], y_id);
+}
+
+TEST(fusion, rsqrt_transpose_external_output) {
+  // z = transpose(mul(x, A)) is an external output, so don't fold mul.
+  const uint32_t x_id = 0;
+  const uint32_t a_id = 1;
+  const uint32_t z_id = 2;
+  const uint32_t out_id = 3;
+  SubgraphBuilder builder(4);
+  uint32_t y_id = YNN_INVALID_VALUE_ID;
+  builder.AddInput(ynn_type_fp32, 2, x_id)
+      .AddScalar(2.0f, a_id)
+      .AddOutput(ynn_type_fp32, 2, z_id)
+      .AddOutput(ynn_type_fp32, 2, out_id)
+      .AddTensor(ynn_type_fp32, 2, y_id);
+
+  builder.AddBinary(ynn_binary_multiply, x_id, a_id, y_id)
+      .AddTranspose({1, 0}, y_id, z_id)
+      .AddUnary(ynn_unary_rsqrt, z_id, out_id);
+
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+
+  subgraph.fusion();
+  subgraph.invalidate_dead_values();
+
+  EXPECT_THAT(subgraph, HasValidNodeCount(3));
+  EXPECT_EQ(ProducerOf(z_id, subgraph).inputs[0], y_id);
+}
+
 TEST(fusion, rsqrt_transpose_input_fusion) {
   // rsqrt(add(mul(transpose(x), A), B)) -> rsqrt(transpose(x), multiplier = A,
   // offset = B)

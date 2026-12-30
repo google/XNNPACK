@@ -112,7 +112,9 @@ std::optional<scalar_arithmetic> is_scalar_arithmetic(
     if (!producer) return std::nullopt;
     uint32_t output_id = producer->outputs[0];
     if (analysis.consumers[output_id].size() != 1 ||
-        subgraph.value(output_id).is_external_output()) {
+        subgraph.value(output_id).is_external_output() ||
+        analysis.consumers[node.outputs[0]].size() != 1 ||
+        subgraph.value(node.outputs[0]).is_external_output()) {
       return std::nullopt;
     }
     return is_scalar_arithmetic(subgraph, analysis, *producer,
