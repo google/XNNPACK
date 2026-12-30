@@ -393,3 +393,26 @@ TEST(UNPOOLING_NHWC_X32, batch_stride_overflow) {
                 &output_height, &output_width, /*threadpool=*/nullptr));
 }
 
+TEST(UNPOOLING_NHWC_X32, reshape_zero_batch_writes_output_dims) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  xnn_operator_t unpooling_op = nullptr;
+  ASSERT_EQ(xnn_status_success,
+            xnn_create_unpooling2d_nhwc_x32(
+                /*input_padding_top=*/0, /*input_padding_right=*/0,
+                /*input_padding_bottom=*/0, /*input_padding_left=*/0,
+                /*pooling_height=*/2, /*pooling_width=*/3, /*flags=*/0,
+                &unpooling_op));
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      unpooling_op, xnn_delete_operator);
+
+  size_t output_height = SIZE_MAX;
+  size_t output_width = SIZE_MAX;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_unpooling2d_nhwc_x32(
+                unpooling_op, /*batch_size=*/0, /*input_height=*/3,
+                /*input_width=*/4, /*channels=*/2, /*input_pixel_stride=*/2,
+                /*output_pixel_stride=*/2, &output_height, &output_width,
+                /*threadpool=*/nullptr));
+  EXPECT_EQ(output_height, 6u);
+  EXPECT_EQ(output_width, 12u);
+}
