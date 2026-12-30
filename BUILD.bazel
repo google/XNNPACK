@@ -262,6 +262,15 @@ xnnpack_cc_library(
 )
 
 xnnpack_cc_library(
+    name = "pack_neon",
+    hdrs = ["src/xnnpack/pack-neon.h"],
+    deps = [
+        ":common",
+        ":unaligned",
+    ],
+)
+
+xnnpack_cc_library(
     name = "microparams_init",
     srcs = ["src/microparams-init.c"],
     hdrs = ["src/xnnpack/microparams-init.h"],
@@ -572,6 +581,8 @@ xnnpack_cxx_library(
         ":microfnptr_h",
         ":microparams_h",
         ":microparams_init",
+        ":pack_neon",
+        ":prefetch",
         ":unaligned",
         ":xnnpack_h",
         "//src/configs:config_hdrs",
