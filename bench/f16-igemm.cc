@@ -238,6 +238,81 @@ namespace {
 #endif  // XNN_ENABLE_AVX512AMXFP16 && XNN_ARCH_X86_64
 
 
+#if XNN_ENABLE_AVX10_2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+  static void f16_igemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2(benchmark::State& state) {
+    IGEMMBenchmark(
+        state,
+        xnn_f16_igemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_f16_conv_goki_w,
+        /*mr=*/1, /*nr=*/32, /*kr=*/2, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_x86_avx10_2);
+  }
+
+  BENCHMARK_CONV(f16_igemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2)
+
+  static void f16_igemm_minmax_ukernel_4x32c2__avx10_2_broadcast(benchmark::State& state) {
+    IGEMMBenchmark(
+        state,
+        xnn_f16_igemm_minmax_ukernel_4x32c2__avx10_2_broadcast,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_f16_conv_goki_w,
+        /*mr=*/4, /*nr=*/32, /*kr=*/2, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_x86_avx10_2);
+  }
+
+  BENCHMARK_CONV(f16_igemm_minmax_ukernel_4x32c2__avx10_2_broadcast)
+
+  static void f16_igemm_minmax_ukernel_10x32c2__avx10_2_broadcast(benchmark::State& state) {
+    IGEMMBenchmark(
+        state,
+        xnn_f16_igemm_minmax_ukernel_10x32c2__avx10_2_broadcast,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_f16_conv_goki_w,
+        /*mr=*/10, /*nr=*/32, /*kr=*/2, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_x86_avx10_2);
+  }
+
+  BENCHMARK_CONV(f16_igemm_minmax_ukernel_10x32c2__avx10_2_broadcast)
+
+  static void f16_igemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2(benchmark::State& state) {
+    IGEMMBenchmark(
+        state,
+        xnn_f16_igemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_f16_conv_goki_w,
+        /*mr=*/1, /*nr=*/64, /*kr=*/2, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_x86_avx10_2);
+  }
+
+  BENCHMARK_CONV(f16_igemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2)
+
+  static void f16_igemm_minmax_ukernel_4x64c2__avx10_2_broadcast(benchmark::State& state) {
+    IGEMMBenchmark(
+        state,
+        xnn_f16_igemm_minmax_ukernel_4x64c2__avx10_2_broadcast,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_f16_conv_goki_w,
+        /*mr=*/4, /*nr=*/64, /*kr=*/2, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_x86_avx10_2);
+  }
+
+  BENCHMARK_CONV(f16_igemm_minmax_ukernel_4x64c2__avx10_2_broadcast)
+
+  static void f16_igemm_minmax_ukernel_8x64c2__avx10_2_broadcast(benchmark::State& state) {
+    IGEMMBenchmark(
+        state,
+        xnn_f16_igemm_minmax_ukernel_8x64c2__avx10_2_broadcast,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_pack_f16_conv_goki_w,
+        /*mr=*/8, /*nr=*/64, /*kr=*/2, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_x86_avx10_2);
+  }
+
+  BENCHMARK_CONV(f16_igemm_minmax_ukernel_8x64c2__avx10_2_broadcast)
+#endif  // XNN_ENABLE_AVX10_2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+
+
 #if XNN_ENABLE_AVX512FP16 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
   static void f16_igemm_minmax_ukernel_1x32__avx512fp16_broadcast(benchmark::State& state) {
     IGEMMBenchmark(

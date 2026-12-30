@@ -1614,6 +1614,95 @@ std::vector<GemmTestParams> CreateHmxGemmTests(
 #endif  // XNN_ENABLE_AVX512AMXFP16 && XNN_ARCH_X86_64
 
 
+#if XNN_ENABLE_AVX10_2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+  #if XNN_ENABLE_AVX512SKX
+  INSTANTIATE_TEST_SUITE_P(
+      F16_GEMM_MINMAX_1X32C2__AVX10_2_BROADCAST_ACC2, GemmTest,
+      testing::ValuesIn(CreateTests1(
+          /*k_block=*/4,
+          /*adj_k_block=*/4,
+          /*mr=*/1, /*nr=*/32, /*kr=*/2, /*sr=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test_F16(
+                xnn_f16_gemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2,
+                xnn_init_f16_minmax_scalar_params,
+                xnn_x16_packw_gemm_goi_ukernel_x32c2__avx512skx_u16);
+          },
+          xnn_arch_x86_avx10_2)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+
+
+  INSTANTIATE_TEST_SUITE_P(
+      F16_GEMM_MINMAX_4X32C2__AVX10_2_BROADCAST, GemmTest,
+      testing::ValuesIn(CreateTests1(
+          /*k_block=*/2,
+          /*adj_k_block=*/2,
+          /*mr=*/4, /*nr=*/32, /*kr=*/2, /*sr=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test_F16(
+                xnn_f16_gemm_minmax_ukernel_4x32c2__avx10_2_broadcast,
+                xnn_init_f16_minmax_scalar_params,
+                xnn_x16_packw_gemm_goi_ukernel_x32c2__avx512skx_u16);
+          },
+          xnn_arch_x86_avx10_2)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+
+
+  INSTANTIATE_TEST_SUITE_P(
+      F16_GEMM_MINMAX_10X32C2__AVX10_2_BROADCAST, GemmTest,
+      testing::ValuesIn(CreateTests1(
+          /*k_block=*/2,
+          /*adj_k_block=*/2,
+          /*mr=*/10, /*nr=*/32, /*kr=*/2, /*sr=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test_F16(
+                xnn_f16_gemm_minmax_ukernel_10x32c2__avx10_2_broadcast,
+                xnn_init_f16_minmax_scalar_params,
+                xnn_x16_packw_gemm_goi_ukernel_x32c2__avx512skx_u16);
+          },
+          xnn_arch_x86_avx10_2)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+
+
+  INSTANTIATE_TEST_SUITE_P(
+      F16_GEMM_MINMAX_1X64C2__AVX10_2_BROADCAST_ACC2, GemmTest,
+      testing::ValuesIn(CreateTests1(
+          /*k_block=*/4,
+          /*adj_k_block=*/4,
+          /*mr=*/1, /*nr=*/64, /*kr=*/2, /*sr=*/1,
+          /*is_igemm=*/false,
+          /*unsigned_inputs=*/false,
+          /*planes=*/1,
+          [](GemmMicrokernelTester& tester) {
+            tester.Test_F16(
+                xnn_f16_gemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2,
+                xnn_init_f16_minmax_scalar_params,
+                xnn_x16_packw_gemm_goi_ukernel_x64c2__avx512skx_u16);
+          },
+          xnn_arch_x86_avx10_2)),
+      [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
+        return info.param.test_name;
+      });
+
+  #endif  // XNN_ENABLE_AVX512SKX
+#endif  // XNN_ENABLE_AVX10_2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+
+
 #if XNN_ENABLE_AVX2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
   INSTANTIATE_TEST_SUITE_P(
       F16_GEMM_MINMAX_1X8__AVX2_BROADCAST, GemmTest,

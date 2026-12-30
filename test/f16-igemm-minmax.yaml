@@ -192,6 +192,32 @@
   pack: xnn_pack_f16_conv_goki_w
   k-block: 2
 
+# x86 AVX10.2
+- name: xnn_f16_igemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2
+  init: xnn_init_f16_minmax_scalar_params
+  pack: xnn_pack_f16_conv_goki_w
+  k-block: 4
+- name: xnn_f16_igemm_minmax_ukernel_4x32c2__avx10_2_broadcast
+  init: xnn_init_f16_minmax_scalar_params
+  pack: xnn_pack_f16_conv_goki_w
+  k-block: 2
+- name: xnn_f16_igemm_minmax_ukernel_10x32c2__avx10_2_broadcast
+  init: xnn_init_f16_minmax_scalar_params
+  pack: xnn_pack_f16_conv_goki_w
+  k-block: 2
+- name: xnn_f16_igemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2
+  init: xnn_init_f16_minmax_scalar_params
+  pack: xnn_pack_f16_conv_goki_w
+  k-block: 4
+- name: xnn_f16_igemm_minmax_ukernel_4x64c2__avx10_2_broadcast
+  init: xnn_init_f16_minmax_scalar_params
+  pack: xnn_pack_f16_conv_goki_w
+  k-block: 2
+- name: xnn_f16_igemm_minmax_ukernel_8x64c2__avx10_2_broadcast
+  init: xnn_init_f16_minmax_scalar_params
+  pack: xnn_pack_f16_conv_goki_w
+  k-block: 2
+
 # x86 AVX512SKX
 - name: xnn_f16_igemm_minmax_ukernel_1x16__avx512skx_broadcast
   init: xnn_init_f16_minmax_scalar_params

@@ -266,6 +266,59 @@ namespace {
 #endif  // XNN_ENABLE_AVX512AMXFP16 && XNN_ARCH_X86_64
 
 
+#if XNN_ENABLE_AVX10_2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+  #if XNN_ENABLE_AVX512SKX
+  static void f16_gemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2(benchmark::State& state) {
+    GEMMBenchmark_F16(
+        state,
+        xnn_f16_gemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_x16_packw_gemm_goi_ukernel_x32c2__avx512skx_u16,
+        /*mr=*/1, /*nr=*/32, /*kr=*/2, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_x86_avx10_2);
+  }
+
+  BENCHMARK_GEMM(f16_gemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2)
+
+  static void f16_gemm_minmax_ukernel_4x32c2__avx10_2_broadcast(benchmark::State& state) {
+    GEMMBenchmark_F16(
+        state,
+        xnn_f16_gemm_minmax_ukernel_4x32c2__avx10_2_broadcast,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_x16_packw_gemm_goi_ukernel_x32c2__avx512skx_u16,
+        /*mr=*/4, /*nr=*/32, /*kr=*/2, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_x86_avx10_2);
+  }
+
+  BENCHMARK_GEMM(f16_gemm_minmax_ukernel_4x32c2__avx10_2_broadcast)
+
+  static void f16_gemm_minmax_ukernel_10x32c2__avx10_2_broadcast(benchmark::State& state) {
+    GEMMBenchmark_F16(
+        state,
+        xnn_f16_gemm_minmax_ukernel_10x32c2__avx10_2_broadcast,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_x16_packw_gemm_goi_ukernel_x32c2__avx512skx_u16,
+        /*mr=*/10, /*nr=*/32, /*kr=*/2, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_x86_avx10_2);
+  }
+
+  BENCHMARK_GEMM(f16_gemm_minmax_ukernel_10x32c2__avx10_2_broadcast)
+
+  static void f16_gemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2(benchmark::State& state) {
+    GEMMBenchmark_F16(
+        state,
+        xnn_f16_gemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2,
+        xnn_init_f16_minmax_scalar_params,
+        xnn_x16_packw_gemm_goi_ukernel_x64c2__avx512skx_u16,
+        /*mr=*/1, /*nr=*/64, /*kr=*/2, /*sr=*/1,
+        /*arch_flags=*/xnn_arch_x86_avx10_2);
+  }
+
+  BENCHMARK_GEMM(f16_gemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2)
+  #endif  // XNN_ENABLE_AVX512SKX
+#endif  // XNN_ENABLE_AVX10_2 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
+
+
 #if XNN_ENABLE_AVX512FP16 && (XNN_ARCH_X86 || XNN_ARCH_X86_64)
   static void f16_gemm_minmax_ukernel_1x32__avx512fp16_broadcast(benchmark::State& state) {
     GEMMBenchmark_F16(

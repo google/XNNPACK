@@ -452,3 +452,24 @@ alias(
     actual = ":always_false",
 )
 
+# Only allow opt-in on x86 toolchains that receive gcc_x86_copts.
+selects.config_setting_group(
+    name = "avx10_2_supported",
+    match_any = [
+        ":android_x86",
+        ":android_x86_64",
+        ":linux_k8",
+        ":windows_x86_64_clangcl",
+        ":windows_x86_64_clang",
+        ":windows_x86_64_mingw",
+        ":windows_x86_64_msys",
+    ],
+)
+
+# Open-source Bazel consumers may use Clang < 20 or GCC < 15 (lacking
+# -mavx10.2), so AVX10.2 is opt-in by default.
+alias(
+    name = "avx10_2_default_enabled",
+    actual = ":always_false",
+)
+

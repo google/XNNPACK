@@ -1157,8 +1157,8 @@ TEST(HardwareConfigResetTest, F16GemmConsistentArithmeticAcrossX86Isas) {
             f32acc_default->minmax.igemm[0].function[XNN_UARCH_DEFAULT]);
 
   xnn_hardware_config mock_full{};
-  mock_full.arch_flags =
-      kF32AccIsas | xnn_arch_x86_avx512fp16 | xnn_arch_x86_avx512amxfp16;
+  mock_full.arch_flags = kF32AccIsas | xnn_arch_x86_avx512fp16 |
+                         xnn_arch_x86_avx10_2 | xnn_arch_x86_avx512amxfp16;
   xnn_set_hardware_config(&mock_full);
 
   const xnn_gemm_config* full_gemm = xnn_init_f16_gemm_config(kConsistent);
@@ -1179,7 +1179,8 @@ TEST(HardwareConfigResetTest, F16GemmConsistentArithmeticAcrossX86Isas) {
   EXPECT_EQ(full_gemm->minmax.igemm[0].function[XNN_UARCH_DEFAULT],
             f32acc_gemm_copy.minmax.igemm[0].function[XNN_UARCH_DEFAULT]);
 
-#if XNN_ENABLE_AVX512FP16 || (XNN_ARCH_X86_64 && XNN_ENABLE_AVX512AMXFP16)
+#if XNN_ENABLE_AVX512FP16 || XNN_ENABLE_AVX10_2 || \
+    (XNN_ARCH_X86_64 && XNN_ENABLE_AVX512AMXFP16)
   const xnn_gemm_config* full_gemm_default =
       xnn_init_f16_gemm_config(/*flags=*/0);
   ASSERT_NE(full_gemm_default, nullptr);
@@ -1187,6 +1188,83 @@ TEST(HardwareConfigResetTest, F16GemmConsistentArithmeticAcrossX86Isas) {
       full_gemm_default->minmax.gemm[full_gemm_default->mr - 1]
           .function[XNN_UARCH_DEFAULT],
       full_gemm->minmax.gemm[full_gemm->mr - 1].function[XNN_UARCH_DEFAULT]);
+#endif
+#else
+  GTEST_SKIP();
+#endif
+}
+
+TEST(HardwareConfigResetTest, F16GemmAvx10_2Dispatch) {
+#if (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_AVX && XNN_ENABLE_F16C && \
+    XNN_ENABLE_AVX10_2
+  HardwareConfigResetGuard reset_guard;
+  constexpr uint64_t kAvx10_2Base =
+      xnn_arch_x86_avx | xnn_arch_x86_f16c | xnn_arch_x86_fma3 |
+      xnn_arch_x86_avx2 | xnn_arch_x86_avx512f | xnn_arch_x86_avx512skx |
+      xnn_arch_x86_avx512fp16 | xnn_arch_x86_avx10_2;
+
+  xnn_hardware_config mock_avx10_2{};
+  mock_avx10_2.arch_flags = kAvx10_2Base;
+  xnn_set_hardware_config(&mock_avx10_2);
+
+  const xnn_gemm_config* avx10_2_cfg = xnn_init_f16_gemm_config(/*flags=*/0);
+  ASSERT_NE(avx10_2_cfg, nullptr);
+  EXPECT_EQ(avx10_2_cfg->mr, 10u);
+  EXPECT_EQ(avx10_2_cfg->nr, 32u);
+  EXPECT_EQ(avx10_2_cfg->log2_kr, 1u);
+  EXPECT_EQ(avx10_2_cfg->minmax.gemm[0].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_gemm_ukernel_fn>(
+                xnn_f16_gemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2));
+  EXPECT_EQ(avx10_2_cfg->minmax.gemm[3].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_gemm_ukernel_fn>(
+                xnn_f16_gemm_minmax_ukernel_4x32c2__avx10_2_broadcast));
+  EXPECT_EQ(avx10_2_cfg->minmax.gemm[9].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_gemm_ukernel_fn>(
+                xnn_f16_gemm_minmax_ukernel_10x32c2__avx10_2_broadcast));
+  EXPECT_EQ(avx10_2_cfg->minmax.igemm[0].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_igemm_ukernel_fn>(
+                xnn_f16_igemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2));
+  EXPECT_EQ(avx10_2_cfg->minmax.igemm[3].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_igemm_ukernel_fn>(
+                xnn_f16_igemm_minmax_ukernel_4x32c2__avx10_2_broadcast));
+  EXPECT_EQ(avx10_2_cfg->minmax.igemm[9].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_igemm_ukernel_fn>(
+                xnn_f16_igemm_minmax_ukernel_10x32c2__avx10_2_broadcast));
+
+  const xnn_gemm_config* consistent_cfg =
+      xnn_init_f16_gemm_config(XNN_FLAG_SLOW_CONSISTENT_ARITHMETIC);
+  ASSERT_NE(consistent_cfg, nullptr);
+  EXPECT_EQ(consistent_cfg->log2_kr, 0u);
+
+#if XNN_ARCH_X86_64 && XNN_ENABLE_AVX512AMXFP16
+  xnn_hardware_config mock_amx_avx10_2{};
+  mock_amx_avx10_2.arch_flags = kAvx10_2Base | xnn_arch_x86_avx512amxfp16;
+  xnn_set_hardware_config(&mock_amx_avx10_2);
+
+  const xnn_gemm_config* amx_avx10_2_cfg =
+      xnn_init_f16_gemm_config(/*flags=*/0);
+  ASSERT_NE(amx_avx10_2_cfg, nullptr);
+  EXPECT_EQ(amx_avx10_2_cfg->mr, 16u);
+  EXPECT_EQ(amx_avx10_2_cfg->nr, 64u);
+  EXPECT_EQ(amx_avx10_2_cfg->log2_kr, 1u);
+  EXPECT_EQ(amx_avx10_2_cfg->minmax.gemm[0].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_gemm_ukernel_fn>(
+                xnn_f16_gemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2));
+  EXPECT_EQ(amx_avx10_2_cfg->minmax.gemm[15].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_gemm_ukernel_fn>(
+                xnn_f16_gemm_minmax_ukernel_16x64c2__avx512amxfp16));
+  EXPECT_EQ(amx_avx10_2_cfg->minmax.igemm[0].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_igemm_ukernel_fn>(
+                xnn_f16_igemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2));
+  EXPECT_EQ(amx_avx10_2_cfg->minmax.igemm[3].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_igemm_ukernel_fn>(
+                xnn_f16_igemm_minmax_ukernel_4x64c2__avx10_2_broadcast));
+  EXPECT_EQ(amx_avx10_2_cfg->minmax.igemm[7].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_igemm_ukernel_fn>(
+                xnn_f16_igemm_minmax_ukernel_8x64c2__avx10_2_broadcast));
+  EXPECT_EQ(amx_avx10_2_cfg->minmax.igemm[15].function[XNN_UARCH_DEFAULT],
+            reinterpret_cast<xnn_igemm_ukernel_fn>(
+                xnn_f16_igemm_minmax_ukernel_16x64c2__avx512amxfp16));
 #endif
 #else
   GTEST_SKIP();
