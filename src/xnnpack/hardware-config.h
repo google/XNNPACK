@@ -81,6 +81,10 @@ enum xnn_arch_flags {
   xnn_arch_hvx = 1 << 0,
   xnn_arch_hmx = 1 << 1,
 #endif
+#if XNN_ARCH_LOONGARCH
+  xnn_arch_loongarch_sx = 1 << 0,
+  xnn_arch_loongarch_asx = 1 << 1,
+#endif
 };
 
 enum xnn_uarch {
