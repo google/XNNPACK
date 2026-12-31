@@ -286,6 +286,35 @@ TEST(fusion, fold_unary_input_mixed_types) {
   EXPECT_NEAR(unary.params.approx_erf.input_multiplier, c, 1e-6f);
 }
 
+TEST(fusion, fold_unary_input_mixed_types_external_output) {
+  const uint32_t x_id = 0;
+  const uint32_t c_id = 1;
+  const uint32_t xc_id = 2;
+  const uint32_t y_id = 3;
+
+  SubgraphBuilder builder(4, YNN_FLAG_FAST_MATH);
+  builder.AddInput(ynn_type_bf16, 2, x_id)
+      .AddScalar(0.707107f, c_id)
+      .AddOutput(ynn_type_fp32, 2, xc_id)
+      .AddOutput(ynn_type_fp32, 2, y_id);
+
+  builder.AddBinary(ynn_binary_multiply, x_id, c_id, xc_id)
+      .AddUnary(ynn_unary_erf, xc_id, y_id);
+
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+  subgraph.fusion();
+  subgraph.invalidate_dead_values();
+
+  const ynn_node& mul_node = ProducerOf(xc_id, subgraph);
+  EXPECT_THAT(mul_node, IsBinary(ynn_binary_multiply));
+
+  const ynn_node& erf_node = ProducerOf(y_id, subgraph);
+  EXPECT_THAT(erf_node, IsUnary(ynn_unary_approx_erf));
+  EXPECT_EQ(erf_node.inputs[0], xc_id);
+  const auto& unary = std::get<ynn_node::unary_elementwise>(erf_node.op);
+  EXPECT_NEAR(unary.params.approx_erf.input_multiplier, 1.0f, 1e-6f);
+}
+
 TEST(fusion, subtract_multiply) {
   // subtract(a, mul(b, c) -> subtract_multiply(a, b, c)
   const uint32_t a_id = 0;
@@ -1543,6 +1572,71 @@ TEST(fusion, rsqrt_transpose_fusion) {
   EXPECT_THAT(rsqrt_node, IsUnary(ynn_unary_rsqrt));
   const auto& unary = std::get<ynn_node::unary_elementwise>(rsqrt_node.op);
   EXPECT_NEAR(unary.params.rsqrt.input_multiplier, 2.0f, 1e-6f);
+}
+
+TEST(fusion, rsqrt_transpose_shared_no_fusion) {
+  const uint32_t x_id = 0;
+  const uint32_t a_id = 1;
+  const uint32_t out_id = 2;
+  SubgraphBuilder builder(3);
+  uint32_t y_id = YNN_INVALID_VALUE_ID;
+  uint32_t z_id = YNN_INVALID_VALUE_ID;
+  uint32_t r_id = YNN_INVALID_VALUE_ID;
+  builder.AddInput(ynn_type_fp32, 2, x_id)
+      .AddScalar(2.0f, a_id)
+      .AddOutput(ynn_type_fp32, 2, out_id)
+      .AddTensor(ynn_type_fp32, 2, y_id)
+      .AddTensor(ynn_type_fp32, 2, z_id)
+      .AddTensor(ynn_type_fp32, 2, r_id);
+
+  builder.AddBinary(ynn_binary_multiply, x_id, a_id, y_id)
+      .AddTranspose({1, 0}, y_id, z_id)
+      .AddUnary(ynn_unary_rsqrt, z_id, r_id)
+      .AddBinary(ynn_binary_divide, r_id, z_id, out_id);
+
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+  subgraph.fusion();
+  subgraph.invalidate_dead_values();
+
+  const ynn_node& transpose_node = ProducerOf(z_id, subgraph);
+  EXPECT_EQ(transpose_node.inputs[0], y_id);
+  const ynn_node& mul_node = ProducerOf(y_id, subgraph);
+  EXPECT_THAT(mul_node, IsBinary(ynn_binary_multiply));
+  const ynn_node& rsqrt_node = ProducerOf(r_id, subgraph);
+  EXPECT_THAT(rsqrt_node, IsUnary(ynn_unary_rsqrt));
+  const auto& unary = std::get<ynn_node::unary_elementwise>(rsqrt_node.op);
+  EXPECT_NEAR(unary.params.rsqrt.input_multiplier, 1.0f, 1e-6f);
+}
+
+TEST(fusion, rsqrt_transpose_external_output_no_fusion) {
+  const uint32_t x_id = 0;
+  const uint32_t a_id = 1;
+  const uint32_t z_id = 2;
+  const uint32_t out_id = 3;
+  SubgraphBuilder builder(4);
+  uint32_t y_id = YNN_INVALID_VALUE_ID;
+  builder.AddInput(ynn_type_fp32, 2, x_id)
+      .AddScalar(2.0f, a_id)
+      .AddOutput(ynn_type_fp32, 2, z_id)
+      .AddOutput(ynn_type_fp32, 2, out_id)
+      .AddTensor(ynn_type_fp32, 2, y_id);
+
+  builder.AddBinary(ynn_binary_multiply, x_id, a_id, y_id)
+      .AddTranspose({1, 0}, y_id, z_id)
+      .AddUnary(ynn_unary_rsqrt, z_id, out_id);
+
+  ynn_subgraph& subgraph = *builder.GetSubgraph();
+  subgraph.fusion();
+  subgraph.invalidate_dead_values();
+
+  const ynn_node& transpose_node = ProducerOf(z_id, subgraph);
+  EXPECT_EQ(transpose_node.inputs[0], y_id);
+  const ynn_node& mul_node = ProducerOf(y_id, subgraph);
+  EXPECT_THAT(mul_node, IsBinary(ynn_binary_multiply));
+  const ynn_node& rsqrt_node = ProducerOf(out_id, subgraph);
+  EXPECT_THAT(rsqrt_node, IsUnary(ynn_unary_rsqrt));
+  const auto& unary = std::get<ynn_node::unary_elementwise>(rsqrt_node.op);
+  EXPECT_NEAR(unary.params.rsqrt.input_multiplier, 1.0f, 1e-6f);
 }
 
 TEST(fusion, rsqrt_transpose_input_fusion) {

@@ -108,6 +108,11 @@ std::optional<scalar_arithmetic> is_scalar_arithmetic(
     if (!allow_layout_transform) return std::nullopt;
     // If this is a layout transform, scalar arithmetic is invariant, so we can
     // skip it.
+    uint32_t layout_output_id = node.outputs[0];
+    if (analysis.consumers[layout_output_id].size() != 1 ||
+        subgraph.value(layout_output_id).is_external_output()) {
+      return std::nullopt;
+    }
     ynn_node* producer = analysis.producer_of(node.inputs[0]);
     if (!producer) return std::nullopt;
     uint32_t output_id = producer->outputs[0];
@@ -1744,9 +1749,11 @@ bool fold_unary_input(ynn_subgraph& subgraph, ynn_node& node,
     ynn_type input_type = subgraph.value(x_id).type;
     ynn_type folded_type = subgraph.value(node.inputs[0]).type;
 
+    uint32_t output_id = mul->producer->outputs[0];
     unary_kernel_fn convert_kernel = nullptr;
     if (input_type != folded_type) {
-      if (analysis.consumers[node.inputs[0]].size() != 1) {
+      if (analysis.consumers[output_id].size() != 1 ||
+          subgraph.value(output_id).is_external_output()) {
         return false;
       }
       convert_kernel =
@@ -1774,7 +1781,6 @@ bool fold_unary_input(ynn_subgraph& subgraph, ynn_node& node,
 
     // We folded the scalar arithmetic. We need to skip the scalar arithmetic
     // nodes. This may not be the immediate producers of this op.
-    uint32_t output_id = mul->producer->outputs[0];
     if (input_type != folded_type) {
       analysis.update_node(*mul->producer, [&]() {
         define_unary(subgraph, *mul->producer, x_id, output_id,
