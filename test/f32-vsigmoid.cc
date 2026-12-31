@@ -34,7 +34,14 @@ using TestInfo = Sigmoid;
   TEST(ukernel, batch_div) { TestBatchDiv<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }\
   TEST(ukernel, batch_lt) { TestBatchLT<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }  \
   TEST(ukernel, batch_gt) { TestBatchGT<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }  \
-  TEST(ukernel, inplace) { TestInPlace<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }
+  TEST(ukernel, inplace) { TestInPlace<TestInfo, datatype, datatype>(arch_flags, batch_tile, ukernel, init_params); }   \
+TEST(ukernel, special_values) {                                                                                         \
+  TEST_REQUIRES_ARCH_FLAGS(arch_flags);                                                                                 \
+  VUnaryMicrokernelTester().Test<TestInfo, datatype, datatype>(ukernel, init_params,                                    \
+    /*inputs=*/{1e16f, -1e16f, 1e30f, -1e30f, 0x1.FFFFFEp127f, -0x1.FFFFFEp127f, INFINITY, -INFINITY, NAN},             \
+    /*outputs=*/{1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, NAN},                                                  \
+    /*tolerance_ulp=*/1);                                                                                               \
+}
 #include "src/f32-vsigmoid/f32-vsigmoid.inc"
 #undef XNN_UKERNEL
 #undef XNN_QUANTIZED

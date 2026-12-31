@@ -34,6 +34,8 @@ void xnn_f32_vsigmoid_ukernel__avx512f_rr1_p5_scalef_div_u16(
   assert(output != NULL);
 
   const __m512i vsign_mask = _mm512_set1_epi32(UINT32_C(0x80000000));
+  // sigmoid(x) rounds to zero below this value, and larger |x| would overflow in the polynomial.
+  const __m512 vsat_cutoff = _mm512_set1_ps(-0x1.A00000p6f);
   const __m512 vlog2e = _mm512_set1_ps(0x1.715476p0f);
   const __m512 vminus_ln2 = _mm512_set1_ps(-0x1.62E430p-1f);
   const __m512 vc5 = _mm512_set1_ps(0x1.0F9F9Cp-7f);
@@ -44,6 +46,7 @@ void xnn_f32_vsigmoid_ukernel__avx512f_rr1_p5_scalef_div_u16(
   const __m512 vone = _mm512_set1_ps(1.0f);
 
   XNN_FORCE_REALIZATION(vsign_mask);
+  XNN_FORCE_REALIZATION(vsat_cutoff);
   XNN_FORCE_REALIZATION(vlog2e);
   XNN_FORCE_REALIZATION(vminus_ln2);
   XNN_FORCE_REALIZATION(vc5);
@@ -57,7 +60,7 @@ void xnn_f32_vsigmoid_ukernel__avx512f_rr1_p5_scalef_div_u16(
     const __m512 vx = _mm512_loadu_ps(input);
     input += 16;
 
-    const __m512 vz = _mm512_castsi512_ps(_mm512_or_epi32(_mm512_castps_si512(vx), vsign_mask));
+    const __m512 vz = _mm512_max_ps(vsat_cutoff, _mm512_castsi512_ps(_mm512_or_epi32(_mm512_castps_si512(vx), vsign_mask)));
 
     const __m512 vn = _mm512_roundscale_ps(_mm512_mul_ps(vz, vlog2e), 0);
 
@@ -88,7 +91,7 @@ void xnn_f32_vsigmoid_ukernel__avx512f_rr1_p5_scalef_div_u16(
     const __mmask16 vmask = _cvtu32_mask16((uint32_t) ((UINT32_C(1) << batch) - UINT32_C(1)));
 
     const __m512 vx = _mm512_maskz_loadu_ps(vmask, input);
-    const __m512 vz = _mm512_castsi512_ps(_mm512_or_epi32(_mm512_castps_si512(vx), vsign_mask));
+    const __m512 vz = _mm512_max_ps(vsat_cutoff, _mm512_castsi512_ps(_mm512_or_epi32(_mm512_castps_si512(vx), vsign_mask)));
 
     const __m512 vn = _mm512_roundscale_ps(_mm512_mul_ps(vz, vlog2e), 0);
 
