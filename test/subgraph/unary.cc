@@ -24,6 +24,7 @@
 #include "src/xnnpack/datatype.h"
 #include "src/xnnpack/hardware-config.h"
 #include "src/xnnpack/math.h"
+#include "src/xnnpack/microparams-init.h"
 #include "src/xnnpack/operator-utils.h"
 #include "src/xnnpack/reference-utils.h"
 #include "src/xnnpack/subgraph.h"
@@ -756,5 +757,29 @@ TEST(UnaryF16, chained_zero_batch) {
   TestChainedUnaryZeroBatchImpl<xnn_float16>();
 }
 #endif  // XNN_EXCLUDE_F16_TESTS
+
+TEST(MicroparamsInitTest, IgnoresInvalidScalePackingArguments) {
+  xnn_init_qs8_qc8w_scale_fp32_params(0, 0, 0, nullptr, nullptr);
+  xnn_init_qs8_to_qs8_qc8w_scale_fp32_params(0, 0, 0, nullptr, nullptr);
+  xnn_init_blockwise_scale_fp32_params(0, 0, 0, 0, 0, nullptr, nullptr);
+  xnn_init_blockwise_scale_bf16_params(0, 0, 0, 0, 0, nullptr, nullptr);
+}
+
+TEST(MicroparamsInitTest, AllowsNullScalarParams) {
+  EXPECT_EQ(xnn_init_f16_scale_scalar_params(nullptr, 0),
+            sizeof(struct xnn_f16_scale_params));
+  EXPECT_EQ(xnn_init_f16_f32acc_scale_scalar_params(nullptr, 0.0f),
+            sizeof(struct xnn_f16_f32acc_scale_params));
+  EXPECT_EQ(xnn_init_f32_scale_scalar_params(nullptr, 0.0f),
+            sizeof(struct xnn_f32_scale_params));
+  EXPECT_EQ(xnn_init_f16_scaleminmax_scalar_params(nullptr, 0, 0, 0),
+            sizeof(struct xnn_f16_scaleminmax_params));
+  EXPECT_EQ(
+      xnn_init_f32_scaleminmax_scalar_params(nullptr, 0.0f, 0.0f, 0.0f),
+      sizeof(struct xnn_f32_scaleminmax_params));
+
+  xnn_update_f16_scaleminmax_scalar_params(nullptr, 0);
+  xnn_update_f32_scaleminmax_scalar_params(nullptr, 0.0f);
+}
 
 }  // namespace xnnpack
