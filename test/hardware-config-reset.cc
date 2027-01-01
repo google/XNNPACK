@@ -26,6 +26,24 @@
 
 namespace {
 
+TEST(Arm32GemmUarchTest, SkipAarch64OnlyCores) {
+  const xnn_uarch exynos[] = {xnn_uarch_cortex_x2, xnn_uarch_cortex_a710,
+                              xnn_uarch_cortex_a510};
+  EXPECT_EQ(xnn_select_arm32_gemm_uarch(exynos, 3), xnn_uarch_cortex_a710);
+  const xnn_uarch snapdragon[] = {xnn_uarch_cortex_x3, xnn_uarch_cortex_a715,
+                                  xnn_uarch_cortex_a710};
+  EXPECT_EQ(xnn_select_arm32_gemm_uarch(snapdragon, 3), xnn_uarch_cortex_a710);
+  EXPECT_EQ(xnn_select_arm32_gemm_uarch(snapdragon, 1), xnn_uarch_unknown);
+}
+
+TEST(Arm32GemmUarchTest, PreserveArm32BigCore) {
+  const xnn_uarch tensor[] = {xnn_uarch_cortex_x1, xnn_uarch_cortex_a78,
+                              xnn_uarch_cortex_a55};
+  EXPECT_EQ(xnn_select_arm32_gemm_uarch(tensor, 3), xnn_uarch_cortex_x1);
+  const xnn_uarch single[] = {xnn_uarch_cortex_a53};
+  EXPECT_EQ(xnn_select_arm32_gemm_uarch(single, 1), xnn_uarch_cortex_a53);
+}
+
 TEST(HardwareConfigResetTest, HardwareConfigResetAndInitialization) {
   xnn_hardware_config mock_supported{};
 #if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_FP16_VECTOR
