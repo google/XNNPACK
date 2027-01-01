@@ -53,6 +53,7 @@ import("gen/sme_microkernels.bzl")
 
 import("gen/ace_microkernels.bzl")
 import("gen/amd64_microkernels.bzl")
+import("gen/avx10_2_microkernels.bzl")
 import("gen/avx256skx_microkernels.bzl")
 import("gen/avx256vnni_microkernels.bzl")
 import("gen/avx256vnnigfni_microkernels.bzl")
@@ -124,6 +125,9 @@ declare_args() {
   # Enables x86 ACE microkernels (disabled by default)
   xnnpack_enable_ace = false
 
+  # Enables Intel AVX10.2 microkernels (disabled by default)
+  xnnpack_enable_avx10_2 = false
+
   # Experimental: import external kernels from KleidiAI
   xnnpack_enable_arm_kleidiai = false
 
@@ -163,6 +167,8 @@ if (current_cpu == "arm64") {
 }
 if (current_cpu == "x64") {
   assert(!xnnpack_enable_ace || !is_win, "xnnpack_enable_ace requires !is_win")
+  assert(!xnnpack_enable_avx10_2 || !is_win,
+         "xnnpack_enable_avx10_2 requires !is_win")
   assert(!xnnpack_enable_avx512amx || !is_win,
          "xnnpack_enable_avx512amx requires !is_win")
 }
@@ -175,6 +181,7 @@ if (xnnpack_build_all_microkernels) {
   BUILT_ACE_MICROKERNEL_SRCS = ALL_ACE_MICROKERNEL_SRCS
   BUILT_ARMSIMD32_MICROKERNEL_SRCS = ALL_ARMSIMD32_MICROKERNEL_SRCS
   BUILT_AVX_MICROKERNEL_SRCS = ALL_AVX_MICROKERNEL_SRCS
+  BUILT_AVX10_2_MICROKERNEL_SRCS = ALL_AVX10_2_MICROKERNEL_SRCS
   BUILT_AVX2_MICROKERNEL_SRCS = ALL_AVX2_MICROKERNEL_SRCS
   BUILT_AVX256SKX_MICROKERNEL_SRCS = ALL_AVX256SKX_MICROKERNEL_SRCS
   BUILT_AVX256VNNI_MICROKERNEL_SRCS = ALL_AVX256VNNI_MICROKERNEL_SRCS
@@ -226,6 +233,7 @@ if (xnnpack_build_all_microkernels) {
   BUILT_ACE_MICROKERNEL_SRCS = PROD_ACE_MICROKERNEL_SRCS
   BUILT_ARMSIMD32_MICROKERNEL_SRCS = PROD_ARMSIMD32_MICROKERNEL_SRCS
   BUILT_AVX_MICROKERNEL_SRCS = PROD_AVX_MICROKERNEL_SRCS
+  BUILT_AVX10_2_MICROKERNEL_SRCS = PROD_AVX10_2_MICROKERNEL_SRCS
   BUILT_AVX2_MICROKERNEL_SRCS = PROD_AVX2_MICROKERNEL_SRCS
   BUILT_AVX256SKX_MICROKERNEL_SRCS = PROD_AVX256SKX_MICROKERNEL_SRCS
   BUILT_AVX256VNNI_MICROKERNEL_SRCS = PROD_AVX256VNNI_MICROKERNEL_SRCS
@@ -453,6 +461,13 @@ config("xnnpack_private_config") {
       defines += [ "XNN_ENABLE_ACE=1" ]
     } else {
       defines += [ "XNN_ENABLE_ACE=0" ]
+    }
+
+    if (current_cpu == "x64" && xnnpack_enable_avx512 &&
+        xnnpack_enable_avx10_2) {
+      defines += [ "XNN_ENABLE_AVX10_2=1" ]
+    } else {
+      defines += [ "XNN_ENABLE_AVX10_2=0" ]
     }
   }
 
@@ -1236,6 +1251,21 @@ if (current_cpu == "x64" || current_cpu == "x86") {
       cflags = _avx512vnnigfni_cflags + [ "-mavx512bf16" ]
     }
 
+    if (xnnpack_enable_avx512 && xnnpack_enable_avx10_2) {
+      xnnpack_source_set("avx10_2_microkernels") {
+        deps = [
+          ":microkernel_defs",
+          ":microkernel_headers",
+          ":xnnpack_headers",
+        ]
+        sources = BUILT_AVX10_2_MICROKERNEL_SRCS
+        cflags = _avx512vnnigfni_cflags + [
+                   "-mavx512fp16",
+                   "-mavx10.2",
+                 ]
+      }
+    }
+
     if (xnnpack_enable_avx512amx) {
       xnnpack_source_set("avx512amx_microkernels") {
         deps = [
@@ -1512,6 +1542,9 @@ xnnpack_source_set("xnnpack_core") {
           ":avx512amx_microkernels",
           ":avx512amxfp16_microkernels",
         ]
+      }
+      if (current_cpu == "x64" && xnnpack_enable_avx10_2) {
+        deps += [ ":avx10_2_microkernels" ]
       }
     }
     if (current_cpu == "x64" && xnnpack_enable_ace) {

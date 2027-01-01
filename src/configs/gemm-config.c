@@ -320,16 +320,27 @@ static void init_f16_gemm_config_impl(struct xnn_gemm_config* f16_gemm_config, b
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
     (void) hardware_config;  // May be unused.
-    // Skip AMX-FP16 (pairwise K-reduction) and AVX-512 FP16 (native FP16
-    // accumulation) under consistent arithmetic. The f32acc microkernels below
-    // (AVX-512 SKX, AVX2, FMA3, F16C) are bit-identical because FP16 products
-    // are exact in FP32 and share the same sequential K-loop order.
+    // Skip AMX-FP16 (pairwise K-reduction), AVX10.2 (pairwise K-reduction),
+    // and AVX-512 FP16 (native FP16 accumulation) under consistent arithmetic.
+    // The f32acc microkernels below (AVX-512 SKX, AVX2, FMA3, F16C) are
+    // bit-identical because FP16 products are exact in FP32 and share the same
+    // sequential K-loop order.
     #if XNN_ARCH_X86_64 && XNN_ENABLE_AVX512AMXFP16
       if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx512amxfp16)) {
-        f16_gemm_config->minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f16_gemm_minmax_ukernel_1x64c2__avx512amxfp16);
         f16_gemm_config->minmax.gemm[XNN_MR_TO_INDEX(16)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f16_gemm_minmax_ukernel_16x64c2__avx512amxfp16);
-        f16_gemm_config->minmax.igemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_IGEMM_UKERNEL(xnn_f16_igemm_minmax_ukernel_1x64c2__avx512amxfp16);
         f16_gemm_config->minmax.igemm[XNN_MR_TO_INDEX(16)] = XNN_INIT_HMP_IGEMM_UKERNEL(xnn_f16_igemm_minmax_ukernel_16x64c2__avx512amxfp16);
+        #if XNN_ENABLE_AVX10_2
+        if (hardware_config->arch_flags & xnn_arch_x86_avx10_2) {
+          f16_gemm_config->minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f16_gemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2);
+          f16_gemm_config->minmax.igemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_IGEMM_UKERNEL(xnn_f16_igemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2);
+          f16_gemm_config->minmax.igemm[XNN_MR_TO_INDEX(4)] = XNN_INIT_HMP_IGEMM_UKERNEL(xnn_f16_igemm_minmax_ukernel_4x64c2__avx10_2_broadcast);
+          f16_gemm_config->minmax.igemm[XNN_MR_TO_INDEX(8)] = XNN_INIT_HMP_IGEMM_UKERNEL(xnn_f16_igemm_minmax_ukernel_8x64c2__avx10_2_broadcast);
+        } else
+        #endif
+        {
+          f16_gemm_config->minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f16_gemm_minmax_ukernel_1x64c2__avx512amxfp16);
+          f16_gemm_config->minmax.igemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_IGEMM_UKERNEL(xnn_f16_igemm_minmax_ukernel_1x64c2__avx512amxfp16);
+        }
         f16_gemm_config->init.f16 = xnn_init_f16_minmax_scalar_params;
         #if XNN_ENABLE_AVX512SKX
         f16_gemm_config->pack_gemm_gio = xnn_x16_packw_gemm_gio_ukernel_x64c2__avx512skx_u2_prfm;
@@ -340,6 +351,27 @@ static void init_f16_gemm_config_impl(struct xnn_gemm_config* f16_gemm_config, b
         #endif
         f16_gemm_config->mr = 16;
         f16_gemm_config->nr = 64;
+        f16_gemm_config->log2_kr = 1;
+      } else
+    #endif
+    #if XNN_ENABLE_AVX10_2
+      if (!consistent_arithmetic && (hardware_config->arch_flags & xnn_arch_x86_avx10_2)) {
+        f16_gemm_config->minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f16_gemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2);
+        f16_gemm_config->minmax.gemm[XNN_MR_TO_INDEX(4)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f16_gemm_minmax_ukernel_4x32c2__avx10_2_broadcast);
+        f16_gemm_config->minmax.gemm[XNN_MR_TO_INDEX(10)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_f16_gemm_minmax_ukernel_10x32c2__avx10_2_broadcast);
+        f16_gemm_config->minmax.igemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_IGEMM_UKERNEL(xnn_f16_igemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2);
+        f16_gemm_config->minmax.igemm[XNN_MR_TO_INDEX(4)] = XNN_INIT_HMP_IGEMM_UKERNEL(xnn_f16_igemm_minmax_ukernel_4x32c2__avx10_2_broadcast);
+        f16_gemm_config->minmax.igemm[XNN_MR_TO_INDEX(10)] = XNN_INIT_HMP_IGEMM_UKERNEL(xnn_f16_igemm_minmax_ukernel_10x32c2__avx10_2_broadcast);
+        f16_gemm_config->init.f16 = xnn_init_f16_minmax_scalar_params;
+        #if XNN_ENABLE_AVX512SKX
+        f16_gemm_config->pack_gemm_gio = xnn_x16_packw_gemm_gio_ukernel_x32c2__avx512skx_u2_prfm;
+        f16_gemm_config->pack_gemm_goi = xnn_x16_packw_gemm_goi_ukernel_x32c2__avx512skx_u16_prfm;
+        #else
+        f16_gemm_config->pack_gemm_gio = xnn_pack_f16_gemm_gio_w;
+        f16_gemm_config->pack_gemm_goi = xnn_pack_f16_gemm_goi_w;
+        #endif
+        f16_gemm_config->mr = 10;
+        f16_gemm_config->nr = 32;
         f16_gemm_config->log2_kr = 1;
       } else
     #endif

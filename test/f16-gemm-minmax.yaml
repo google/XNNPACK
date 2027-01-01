@@ -181,6 +181,28 @@
   cpp-check: XNN_ENABLE_AVX512SKX
   k-block: 2
 
+# x86 AVX10.2
+- name: xnn_f16_gemm_minmax_ukernel_1x32c2__avx10_2_broadcast_acc2
+  init: xnn_init_f16_minmax_scalar_params
+  pack: xnn_x16_packw_gemm_goi_ukernel_x32c2__avx512skx_u16
+  cpp-check: XNN_ENABLE_AVX512SKX
+  k-block: 4
+- name: xnn_f16_gemm_minmax_ukernel_4x32c2__avx10_2_broadcast
+  init: xnn_init_f16_minmax_scalar_params
+  pack: xnn_x16_packw_gemm_goi_ukernel_x32c2__avx512skx_u16
+  cpp-check: XNN_ENABLE_AVX512SKX
+  k-block: 2
+- name: xnn_f16_gemm_minmax_ukernel_10x32c2__avx10_2_broadcast
+  init: xnn_init_f16_minmax_scalar_params
+  pack: xnn_x16_packw_gemm_goi_ukernel_x32c2__avx512skx_u16
+  cpp-check: XNN_ENABLE_AVX512SKX
+  k-block: 2
+- name: xnn_f16_gemm_minmax_ukernel_1x64c2__avx10_2_broadcast_acc2
+  init: xnn_init_f16_minmax_scalar_params
+  pack: xnn_x16_packw_gemm_goi_ukernel_x64c2__avx512skx_u16
+  cpp-check: XNN_ENABLE_AVX512SKX
+  k-block: 4
+
 # x86 AVX2
 - name: xnn_f16_gemm_minmax_ukernel_1x8__avx2_broadcast
   init: xnn_init_f16_minmax_scalar_params

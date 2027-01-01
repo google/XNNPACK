@@ -94,6 +94,15 @@ tools/xngen src/f16-igemm/c2-avx512amxfp16.c.in -D PREFETCH=0 -D MR=1  -D NR=64 
 tools/xngen src/f16-igemm/c2-avx512amxfp16.c.in -D PREFETCH=0 -D MR=16 -D NR=64 -D DATATYPE=f16 -o src/f16-igemm/gen/f16-igemm-16x64c2-minmax-avx512amxfp16.c &
 tools/xngen src/f16-igemm/c2-avx512amxfp16.c.in -D PREFETCH=1 -D MR=16 -D NR=64 -D DATATYPE=f16 -o src/f16-igemm/gen/f16-igemm-16x64c2-minmax-avx512amxfp16-prfm.c &
 
+################################### x86 AVX10.2 ##################################
+### AVX10.2+BROADCAST C2 micro-kernels
+tools/xngen src/f16-igemm/c2-avx10_2-broadcast.c.in -D MR=1  -D NR=32 -o src/f16-igemm/gen/f16-igemm-1x32c2-minmax-avx10_2-broadcast-acc2.c &
+tools/xngen src/f16-igemm/c2-avx10_2-broadcast.c.in -D MR=4  -D NR=32 -o src/f16-igemm/gen/f16-igemm-4x32c2-minmax-avx10_2-broadcast.c &
+tools/xngen src/f16-igemm/c2-avx10_2-broadcast.c.in -D MR=10 -D NR=32 -o src/f16-igemm/gen/f16-igemm-10x32c2-minmax-avx10_2-broadcast.c &
+tools/xngen src/f16-igemm/c2-avx10_2-broadcast.c.in -D MR=1 -D NR=64 -o src/f16-igemm/gen/f16-igemm-1x64c2-minmax-avx10_2-broadcast-acc2.c &
+tools/xngen src/f16-igemm/c2-avx10_2-broadcast.c.in -D MR=4 -D NR=64 -o src/f16-igemm/gen/f16-igemm-4x64c2-minmax-avx10_2-broadcast.c &
+tools/xngen src/f16-igemm/c2-avx10_2-broadcast.c.in -D MR=8 -D NR=64 -o src/f16-igemm/gen/f16-igemm-8x64c2-minmax-avx10_2-broadcast.c &
+
 ################################# x86 AVX-512 SKX #################################
 tools/xngen src/f16-igemm/avx512skx-broadcast.c.in -D MR=1 -D NR=16 -D ACCTYPE=F16 -o src/f16-igemm/gen/f16-igemm-1x16-minmax-avx512skx-broadcast.c &
 tools/xngen src/f16-igemm/avx512skx-broadcast.c.in -D MR=4 -D NR=16 -D ACCTYPE=F16 -o src/f16-igemm/gen/f16-igemm-4x16-minmax-avx512skx-broadcast.c &
