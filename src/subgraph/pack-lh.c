@@ -256,6 +256,35 @@ enum xnn_status xnn_define_pack_lh(
     return status;
   }
 
+  // Validate the output datatype before checking input/output compatibility or
+  // coercing the output datatype below.
+  switch (output_value->datatype) {
+    case xnn_datatype_qint8:
+    case xnn_datatype_fp16:
+    case xnn_datatype_fp32:
+      break;
+    default:
+      xnn_log_error(
+        "failed to define %s operator with output ID #%" PRIu32 ": unsupported Value datatype %s (%d)",
+        xnn_node_type_to_string(xnn_node_type_pack_lh), output_id,
+        xnn_datatype_to_string(output_value->datatype), output_value->datatype);
+      return xnn_status_unsupported_parameter;
+  }
+
+  status = xnn_subgraph_check_datatype_matches(
+    xnn_node_type_pack_lh, input_id, input_value, output_id, output_value);
+  if (status != xnn_status_success) {
+    return status;
+  }
+
+  if (input_value->datatype == xnn_datatype_qint8) {
+    status = xnn_subgraph_check_quantization_parameter_matches(
+      xnn_node_type_pack_lh, input_id, input_value, output_id, output_value);
+    if (status != xnn_status_success) {
+      return status;
+    }
+  }
+
   switch (output_value->datatype) {
     case xnn_datatype_qint8:
       // Coerce the output from `xnn_datatype_qint8` to `xnn_datatype_pqint8` so
