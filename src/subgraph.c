@@ -3609,12 +3609,22 @@ static enum xnn_status optimize_common_subgraphs_min_max_to_clamp(
   return xnn_status_success;
 }
 
+static bool is_rescaling_clamp(xnn_subgraph_t subgraph,
+                               const struct xnn_node* node) {
+  const struct xnn_value* input = &subgraph->values[node->inputs[0]];
+  const struct xnn_value* output = &subgraph->values[node->outputs[0]];
+  return (output->datatype == xnn_datatype_qint8 ||
+          output->datatype == xnn_datatype_quint8) &&
+         (input->quantization.scale != output->quantization.scale ||
+          input->quantization.zero_point != output->quantization.zero_point);
+}
+
 // Folds unary clamp operations into the previous operator's activation, if
 // possible.
 static enum xnn_status optimize_common_subgraphs_merge_clamps(
     xnn_subgraph_t subgraph, uint32_t node_id, size_t* changes) {
   struct xnn_node* node = &subgraph->nodes[node_id];
-  if (!is_clamp(node)) {
+  if (!is_clamp(node) || is_rescaling_clamp(subgraph, node)) {
     return xnn_status_success;
   }
 
@@ -3675,8 +3685,7 @@ static enum xnn_status optimize_common_subgraphs_spurious_clamps(
   XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
 
   struct xnn_node* node = &subgraph->nodes[node_id];
-  if (node->type != xnn_node_type_unary_elementwise ||
-      node->unary_operator != xnn_unary_clamp) {
+  if (!is_clamp(node) || is_rescaling_clamp(subgraph, node)) {
     return xnn_status_success;
   }
 
