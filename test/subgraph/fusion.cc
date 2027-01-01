@@ -506,6 +506,32 @@ TEST(MAX_POOLING_THEN_CLAMP, fusion) {
   ASSERT_EQ(unoptimized_output, optimized_output);
 }
 
+TEST(QS8_MAX_POOLING_THEN_RESCALING_CLAMP, not_fused) {
+  const float inf = std::numeric_limits<float>::infinity();
+  for (float output_max : {7.0f, inf}) {
+    RuntimeTester tester(3);
+    uint32_t input_id = 0;
+    uint32_t intermediate_id = 1;
+    uint32_t output_id = 2;
+    tester.AddInputTensorQS8(0, 0.5f, {1, 10, 10, 3}, input_id)
+        .AddDynamicTensorQS8(0, 0.5f, {1, 9, 9, 3}, intermediate_id)
+        .AddOutputTensor({1, 9, 9, 3}, xnn_datatype_qint8, {1, 0.25f},
+                         output_id)
+        .AddMaxPooling2D(0, 0, 0, 0, 2, 2, 1, 1, 1, 1, input_id,
+                         intermediate_id)
+        .AddClamp(-output_max, output_max, intermediate_id, output_id);
+
+    xnnpack::Buffer<int8_t> unoptimized_output =
+        tester.RunWithoutFusion<int8_t>();
+    ASSERT_EQ(tester.NumOperators(), 2);
+
+    xnnpack::Buffer<int8_t> optimized_output = tester.RunWithFusion<int8_t>();
+    ASSERT_EQ(tester.NumOperators(), 2);
+
+    ASSERT_EQ(unoptimized_output, optimized_output);
+  }
+}
+
 TEST(CONSTANT_PAD_THEN_CONVOLUTION, fusion) {
   RuntimeTester tester(5);
   uint32_t input_id = 0;
