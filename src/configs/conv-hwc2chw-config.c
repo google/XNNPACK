@@ -98,7 +98,8 @@ static void init_f32_conv_hwc2chw_3x3c3s2_config(void) {
   #elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR
     const struct xnn_hardware_config* hardware_config = xnn_init_hardware_config();
     assert(hardware_config != NULL);
-    if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
+    if (hardware_config != NULL && hardware_config->vlenb > 0 &&
+        (hardware_config->arch_flags & xnn_arch_riscv_vector)) {
       f32_conv_hwc2chw_3x3c3s2_config.ukernel_with_symm_padding =
         XNN_INIT_CONV_UKERNEL(xnn_f32_conv_hwc2chw_ukernel_3x3s2p1c3x2v__rvv_2x2);
       f32_conv_hwc2chw_3x3c3s2_config.init.f32 = xnn_init_f32_minmax_scalar_params;
