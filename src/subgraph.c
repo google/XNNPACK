@@ -1378,7 +1378,12 @@ bool xnn_subgraph_rewrite_for_fp16(xnn_subgraph_t subgraph) {
               "FP16 rewrite aborted: static tensor size overflows size_t");
           goto error;
         }
-        const size_t fp16_size = tensor_size / 2 + XNN_EXTRA_BYTES;
+        size_t fp16_size = 0;
+        if (!xnn_safe_add(tensor_size / 2, XNN_EXTRA_BYTES, &fp16_size)) {
+          xnn_log_error(
+              "FP16 rewrite aborted: static tensor size overflows size_t");
+          goto error;
+        }
         value->fp16_rewrite.fp16_temp_data =
             xnn_allocate_zero_memory(fp16_size);
         if (value->fp16_rewrite.fp16_temp_data == NULL) {
@@ -2907,6 +2912,8 @@ static enum xnn_status convert_static_value_to_fp32(struct xnn_value* value) {
   }
   void* new_data = xnn_allocate_memory(sizeof(float) + XNN_EXTRA_BYTES);
   if (new_data == NULL) {
+    xnn_log_error("failed to allocate %zu bytes for fp32 static value",
+                  sizeof(float) + XNN_EXTRA_BYTES);
     return xnn_status_out_of_memory;
   }
   if (value->fp16_rewrite.fp16_compatible ||
@@ -2973,7 +2980,6 @@ static enum xnn_status widen_fp16_accumulators(xnn_subgraph_t subgraph,
                                                size_t* changes) {
   XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_nodes(subgraph, 1));
   XNN_RETURN_IF_ERROR(xnn_subgraph_reserve_values(subgraph, 2));
-
   struct xnn_node* node = &subgraph->nodes[node_id];
 
   if (node->type != xnn_node_type_binary_elementwise ||
@@ -3062,6 +3068,10 @@ static enum xnn_status widen_fp16_accumulators(xnn_subgraph_t subgraph,
   subgraph->values[output_fp32_id].num_consumers = 1;
   subgraph->values[output_id].producer = subgraph->num_nodes - 1;
 
+  node = &subgraph->nodes[node_id];
+  reduced_value = &subgraph->values[node->inputs[0]];
+  arg_value = &subgraph->values[node->inputs[1]];
+  reduce_node = &subgraph->nodes[reduced_value->producer];
   xnn_log_info(
       "Converted %s[#%u](reduce_sum%s[#%u](v%03u), v%03u) to fp32.",
       (node->binary_operator == xnn_binary_multiply) ? "mul" : "div", node_id,
@@ -3331,7 +3341,7 @@ static enum xnn_status optimize_common_subgraphs_broadcast(
       return xnn_status_out_of_memory;
     }
     uint32_t new_value_id;
-    XNN_RETURN_IF_ERROR(
+    const enum xnn_status define_status =
         xnn_datatype_is_quantized(input_value->datatype)
             ? xnn_define_quantized_tensor_value(
                   subgraph, input_value->datatype,
@@ -3346,8 +3356,11 @@ static enum xnn_status optimize_common_subgraphs_broadcast(
                                       /*external_id=*/XNN_INVALID_VALUE_ID,
                                       /*flags=*/XNN_VALUE_FLAG_NEEDS_CLEANUP |
                                           XNN_VALUE_FLAG_IS_ZERO,
-                                      &new_value_id),
-        "Failed to create static zero tensor.");
+                                      &new_value_id);
+    if (define_status != xnn_status_success) {
+      xnn_release_memory(data);
+      return define_status;
+    }
 
     // Replace the broadcast node with a binary add.
     XNN_RETURN_IF_ERROR(
@@ -5323,7 +5336,13 @@ enum xnn_status xnn_subgraph_pack_static_values_to_fp16(
             n);
         return xnn_status_out_of_memory;
       }
-      const size_t fp16_size = tensor_size / 2 + XNN_EXTRA_BYTES;
+      size_t fp16_size = 0;
+      if (!xnn_safe_add(tensor_size / 2, XNN_EXTRA_BYTES, &fp16_size)) {
+        xnn_log_error(
+            "failed to pack value #%" PRIu32 " to FP16: size overflows size_t",
+            n);
+        return xnn_status_out_of_memory;
+      }
       void* fp16_data = xnn_allocate_zero_memory(fp16_size);
       if (fp16_data == NULL) {
         xnn_log_error(
