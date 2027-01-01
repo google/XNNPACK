@@ -26,6 +26,8 @@
 #include "ynnpack/base/test/util.h"
 #include "ynnpack/base/type.h"
 #include "ynnpack/include/ynnpack.h"
+#include "ynnpack/kernels/dot/dot.h"
+#include "ynnpack/subgraph/test/matchers.h"
 #include "ynnpack/subgraph/test/scheduler.h"
 #include "ynnpack/subgraph/test/subgraph_builder.h"
 
@@ -882,6 +884,100 @@ void TestBroadcastAM(A, B, C) {
       }
     }
   }
+}
+
+TEST(DotTest, DynamicASmallNDoesNotTransposeA) {
+  ReplicableRandomDevice rng;
+  const float max_abs_value = 10.0f;
+
+  const size_t m = 256;
+  const size_t k = 128;
+  const size_t n = 2;
+  const uint32_t a_id = 0;
+  const uint32_t b_id = 1;
+  const uint32_t output_id = 2;
+  SubgraphBuilder subgraph(3);
+  subgraph.AddInput(ynn_type_fp32, {m, k}, a_id)
+      .AddInput(ynn_type_fp32, {k, n}, b_id)
+      .AddOutput(ynn_type_fp32, {m, n}, output_id)
+      .AddDot(/*num_k_dims=*/1, a_id, b_id, YNN_INVALID_VALUE_ID, output_id);
+
+  EXPECT_THAT(ProducerOf(output_id, *subgraph.GetSubgraph()),
+              testing::AllOf(IsDot(), InputsInclude(a_id)));
+
+  Runtime runtime(subgraph.GetSubgraph());
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+
+  Tensor<float> a({m, k});
+  Tensor<float> b({k, n});
+  fill_random(a.data(), a.size(), rng, -max_abs_value, max_abs_value);
+  fill_random(b.data(), b.size(), rng, -max_abs_value, max_abs_value);
+  Tensor<float> output({m, n});
+  Tensor<float> expected({m, n});
+  expected.fill(0.0f);
+  runtime.SetupExternalTensor(a.data(), a_id)
+      .SetupExternalTensor(b.data(), b_id)
+      .SetupExternalTensor(output.data(), output_id)
+      .ReshapeRuntime()
+      .InvokeRuntime();
+  ASSERT_EQ(runtime.Status(), ynn_status_success);
+
+  VerifyDotResults(a, b, output, expected, /*batch_dims=*/{}, {m, k}, {k, n},
+                   /*num_k_dims=*/1, max_abs_value);
+}
+
+TEST(DotTest, DynamicAFullTransposeBlockKeepsTransposeA) {
+  constexpr size_t m = 480;
+  constexpr size_t k = 256;
+  const dot_type type{ynn_type_fp32, ynn_type_fp32, ynn_type_fp32};
+  const dot_cost_models& cost_models = get_dot_cost_models();
+  dot_kernel selected{};
+  size_t n = 1;
+  // Match define_dot's clamped selection shape and find a full transpose block.
+  for (; n <= 384; ++n) {
+    const dot_shape shape{m, n, k, 1, 1};
+    const dot_kernel kernel = get_dot_kernel(type, cost_models, shape);
+    if (!kernel.kernel || !(kernel.flags & dot_flag::transpose_a) ||
+        n != static_cast<size_t>(kernel.block_n)) {
+      continue;
+    }
+    const dot_kernel alternative =
+        get_dot_kernel(type, cost_models, shape, {}, 0, /*transpose_a=*/false);
+    if (alternative.kernel && n > static_cast<size_t>(alternative.block_n)) {
+      selected = kernel;
+      break;
+    }
+  }
+  if (!selected.kernel) {
+    GTEST_SKIP() << "No selected FP32 transpose kernel with a full block "
+                    "that spans multiple blocks of its alternative";
+  }
+
+  const uint32_t a_id = 0;
+  const uint32_t b_id = 1;
+  const uint32_t output_id = 2;
+  Tensor<float> b({k, n});
+  b.fill(1.0f);
+  SubgraphBuilder subgraph(3);
+  subgraph.AddInput(ynn_type_fp32, {m, k}, a_id)
+      .AddTensor(b, b_id)
+      .AddOutput(ynn_type_fp32, {m, n}, output_id);
+  if (&get_dot_cost_models() != &cost_models) {
+    GTEST_SKIP() << "Core cost model changed before dot definition";
+  }
+  subgraph.AddDot(/*num_k_dims=*/1, a_id, b_id, YNN_INVALID_VALUE_ID,
+                  output_id);
+  if (&get_dot_cost_models() != &cost_models) {
+    GTEST_SKIP() << "Core cost model changed during dot definition";
+  }
+
+  const auto& graph = *subgraph.GetSubgraph();
+  const ynn_node& dot = ProducerOf(output_id, graph);
+  ASSERT_THAT(dot, IsDot());
+  ASSERT_NE(dot.inputs[0], a_id);
+  EXPECT_THAT(ProducerOf(dot.inputs[0], graph),
+              testing::AllOf(IsTransposeA(selected.tile_m, selected.tile_k, 1),
+                             InputsInclude(a_id)));
 }
 
 class Dot : public testing::TestWithParam<multi_type> {};
