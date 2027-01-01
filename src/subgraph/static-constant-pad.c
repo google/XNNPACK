@@ -220,6 +220,15 @@ enum xnn_status xnn_define_static_constant_pad_v2(
     return xnn_status_unsupported_parameter;
   }
 
+  if (num_padding_dims > 0 &&
+      (pre_paddings == NULL || post_paddings == NULL)) {
+    xnn_log_error(
+      "failed to define %s operator: "
+      "pre_paddings and post_paddings cannot be NULL",
+      xnn_node_type_to_string(xnn_node_type_static_constant_pad));
+    return xnn_status_invalid_parameter;
+  }
+
   if (input_id >= subgraph->num_values) {
     xnn_log_error(
       "failed to define %s operator with input ID #%" PRIu32 ": invalid Value ID",
@@ -313,8 +322,12 @@ enum xnn_status xnn_define_static_constant_pad_v2(
   node->params.static_pad.num_padding_dims = num_padding_dims;
   memset(&node->params.static_pad.pre_paddings, 0, XNN_MAX_TENSOR_DIMS * sizeof(size_t));
   memset(&node->params.static_pad.post_paddings, 0, XNN_MAX_TENSOR_DIMS * sizeof(size_t));
-  memcpy(&node->params.static_pad.pre_paddings, pre_paddings, num_padding_dims * sizeof(size_t));
-  memcpy(&node->params.static_pad.post_paddings, post_paddings, num_padding_dims * sizeof(size_t));
+  if (num_padding_dims > 0) {
+    memcpy(&node->params.static_pad.pre_paddings, pre_paddings,
+           num_padding_dims * sizeof(size_t));
+    memcpy(&node->params.static_pad.post_paddings, post_paddings,
+           num_padding_dims * sizeof(size_t));
+  }
   node->params.static_pad.padding_value = padding_value_bits;
 
   node->type = xnn_node_type_static_constant_pad;
