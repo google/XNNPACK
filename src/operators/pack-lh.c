@@ -107,6 +107,13 @@ enum xnn_status reshape_pack_lh(
   }
   pack_lh_op->state = xnn_run_state_invalid;
 
+  if (gemm_config == NULL) {
+    xnn_log_error(
+        "failed to reshape %s operator: unsupported hardware configuration",
+        xnn_operator_type_to_string(expected_operator_type));
+    return xnn_status_unsupported_hardware;
+  }
+
   if (num_groups == 0 || batch_size == 0) {
     pack_lh_op->state = xnn_run_state_skip;
     return xnn_status_success;

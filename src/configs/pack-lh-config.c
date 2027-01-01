@@ -43,6 +43,24 @@ static void init_qp8_pack_lh_config(void) {
   // enable for fully-connected-nc.c).
   qp8_pack_lh_config.pack_lh_fn =
       xnn_x8_packq_f32qp8_ukernel__aarch64_neon_u2;
+#elif XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME_ACLE
+  qp8_pack_lh_config.pack_lh_fn = xnn_x8_packq_f32qp8_ukernel__aarch64_neon_u2;
+#if defined(__APPLE__) && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2)
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  assert(hardware_config != NULL);
+  (void)hardware_config;
+#if XNN_ENABLE_ARM_SME
+  if (hardware_config->arch_flags & xnn_arch_arm_sme) {
+    qp8_pack_lh_config.pack_lh_fn = xnn_x8_packq_f32qp8_ukernel__sme;
+  }
+#endif  // XNN_ENABLE_ARM_SME
+#if XNN_ENABLE_ARM_SME2
+  if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
+    qp8_pack_lh_config.pack_lh_fn = xnn_x8_packq_f32qp8_ukernel__sme2;
+  }
+#endif  // XNN_ENABLE_ARM_SME2
+#endif  // defined(__APPLE__) && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2)
 #else
   qp8_pack_lh_config.pack_lh_fn =
       xnn_x8_packq_f32qp8_ukernel__scalar_u1;
@@ -127,6 +145,26 @@ static void init_x32_pack_lh_config(void) {
         xnn_x32_pack_lh_offset__neonsme;
   }
 #endif  // XNN_ENABLE_ARM_SME
+#elif XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME_ACLE
+  const struct xnn_hardware_config* hardware_config =
+      xnn_init_hardware_config();
+  assert(hardware_config != NULL);
+  (void)hardware_config;
+#if XNN_ENABLE_ARM_SME2
+  if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
+    x32_pack_lh_config.pack_lh_fn = xnn_x32_pack_lh_ukernel__sme2;
+    x32_pack_lh_config.size_fn = xnn_x32_pack_lh_size__sme2;
+    x32_pack_lh_config.offset_fn = xnn_x32_pack_lh_offset__sme2;
+  }
+#endif  // XNN_ENABLE_ARM_SME2
+#if XNN_ENABLE_ARM_SME
+  if ((hardware_config->arch_flags & xnn_arch_arm_sme) &&
+      x32_pack_lh_config.pack_lh_fn == NULL) {
+    x32_pack_lh_config.pack_lh_fn = xnn_x32_pack_lh_ukernel__sme;
+    x32_pack_lh_config.size_fn = xnn_x32_pack_lh_size__sme;
+    x32_pack_lh_config.offset_fn = xnn_x32_pack_lh_offset__sme;
+  }
+#endif  // XNN_ENABLE_ARM_SME
 #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
   x32_pack_lh_config.log2_input_element_size = 2;
   x32_pack_lh_config.log2_packed_element_size = 2;
@@ -205,6 +243,14 @@ static void init_x16_pack_lh_config(void) {
         xnn_x16_pack_lh_offset__neonsme2;
   }
 #endif  // XNN_ENABLE_ARM_SME2
+#elif XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME_ACLE
+#if XNN_ENABLE_ARM_SME2
+  if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
+    x16_pack_lh_config.pack_lh_fn = xnn_x16_pack_lh_ukernel__sme2;
+    x16_pack_lh_config.size_fn = xnn_x16_pack_lh_size__sme2;
+    x16_pack_lh_config.offset_fn = xnn_x16_pack_lh_offset__sme2;
+  }
+#endif  // XNN_ENABLE_ARM_SME2
 #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI
   x16_pack_lh_config.log2_input_element_size = 1;
   x16_pack_lh_config.log2_packed_element_size = 1;
@@ -239,6 +285,21 @@ static void init_x8_pack_lh_config(void) {
     x8_pack_lh_config.pack_lh_fn = xnn_x8_pack_lh_ukernel__neonsme2;
     x8_pack_lh_config.size_fn = xnn_x8_pack_lh_size__neonsme2;
     x8_pack_lh_config.offset_fn = xnn_x8_pack_lh_offset__neonsme2;
+  }
+#endif  // XNN_ENABLE_ARM_SME2
+#elif XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME_ACLE
+#if XNN_ENABLE_ARM_SME
+  if (hardware_config->arch_flags & xnn_arch_arm_sme) {
+    x8_pack_lh_config.pack_lh_fn = xnn_x8_pack_lh_ukernel__sme;
+    x8_pack_lh_config.size_fn = xnn_x8_pack_lh_size__sme;
+    x8_pack_lh_config.offset_fn = xnn_x8_pack_lh_offset__sme;
+  }
+#endif  // XNN_ENABLE_ARM_SME
+#if XNN_ENABLE_ARM_SME2
+  if (hardware_config->arch_flags & xnn_arch_arm_sme2) {
+    x8_pack_lh_config.pack_lh_fn = xnn_x8_pack_lh_ukernel__sme2;
+    x8_pack_lh_config.size_fn = xnn_x8_pack_lh_size__sme2;
+    x8_pack_lh_config.offset_fn = xnn_x8_pack_lh_offset__sme2;
   }
 #endif  // XNN_ENABLE_ARM_SME2
 #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_KLEIDIAI

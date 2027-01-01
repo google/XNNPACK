@@ -23,7 +23,15 @@ size_t xnn_x32_pack_lh_size__sme2(size_t m, size_t k, size_t mr_packed,
   assert(mr_packed == 1 || mr_packed == 2 * svcntsw());
   (void) kr;
   (void) sr;
-  return round_up(m, mr_packed) * k * sizeof(float);
+  size_t m_rounded;
+  size_t num_elements;
+  size_t packed_size;
+  if (!xnn_safe_mul(divide_round_up(m, mr_packed), mr_packed, &m_rounded) ||
+      !xnn_safe_mul(m_rounded, k, &num_elements) ||
+      !xnn_safe_mul(num_elements, sizeof(float), &packed_size)) {
+    return SIZE_MAX;
+  }
+  return packed_size;
 }
 
 size_t xnn_x32_pack_lh_offset__sme2(size_t m, size_t k, size_t mr_packed,
