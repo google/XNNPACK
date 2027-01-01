@@ -315,6 +315,23 @@ xnn_init_f16_ibilinear_chw_config();
 XNN_INTERNAL const struct xnn_ibilinear_chw_config*
 xnn_init_f32_ibilinear_chw_config();
 
+// On asymmetric Armv9 systems, cpuinfo can rank AArch64-only cores
+// ahead of the Cortex-A710. Keep the original indices for HMP workers.
+static inline enum xnn_uarch xnn_select_arm32_gemm_uarch(
+    const enum xnn_uarch* uarchs, size_t count) {
+  for (size_t i = 0; i < count; i++) {
+    switch (uarchs[i]) {
+      case xnn_uarch_cortex_x2:
+      case xnn_uarch_cortex_x3:
+      case xnn_uarch_cortex_a715:
+        continue;
+      default:
+        return uarchs[i];
+    }
+  }
+  return xnn_uarch_unknown;
+}
+
 static inline struct xnn_hmp_dqgemm_ukernel xnn_init_hmp_dqgemm_ukernel(
     xnn_dqgemm_ukernel_fn function) {
   struct xnn_hmp_dqgemm_ukernel ukernel = {{function}};

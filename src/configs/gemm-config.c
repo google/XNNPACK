@@ -29,9 +29,16 @@
 #endif
 
 #define XNN_MR_TO_INDEX(MR) (MR-1)
-// UARCH 0 is big core.  1 is medium or little core.
-#ifndef XNN_UARCH_INDEX
-#define XNN_UARCH_INDEX 0
+#if XNN_ARCH_ARM
+static inline enum xnn_uarch arm32_gemm_uarch(const struct xnn_hardware_config* hardware_config) {
+  #ifdef XNN_UARCH_INDEX
+    return hardware_config->uarch[XNN_UARCH_INDEX];
+  #else
+    return xnn_select_arm32_gemm_uarch(hardware_config->uarch, XNN_MAX_UARCH_TYPES);
+  #endif
+}
+#elif !defined(XNN_UARCH_INDEX)
+  #define XNN_UARCH_INDEX 0
 #endif
 
 static const int default_config = 0;
@@ -876,7 +883,7 @@ static void init_f32_gemm_config_impl(struct xnn_gemm_config* f32_gemm_config, b
     (void) hardware_config;  // May be unused.
     if (hardware_config->arch_flags & xnn_arch_arm_neon) {
       #if XNN_ENABLE_ASSEMBLY
-        switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+        switch (arm32_gemm_uarch(hardware_config)) {
           case xnn_uarch_cortex_a5:
           case xnn_uarch_cortex_a7:
           case xnn_uarch_krait:
@@ -1411,7 +1418,7 @@ static void init_f32_igemm_config(void) {
     (void) hardware_config;  // May be unused.
     if (hardware_config->arch_flags & xnn_arch_arm_neon) {
       #if XNN_ENABLE_ASSEMBLY
-        switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+        switch (arm32_gemm_uarch(hardware_config)) {
           case xnn_uarch_cortex_a5:
           case xnn_uarch_cortex_a7:
           case xnn_uarch_krait:
@@ -3365,7 +3372,7 @@ static void init_qd8_f32_qc4w_gemm_config(void) {
       } else
     #endif  // XNN_ENABLE_ARM_DOTPROD
       if (hardware_config->arch_flags & xnn_arch_arm_neon) {
-        switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+        switch (arm32_gemm_uarch(hardware_config)) {
           #if XNN_ENABLE_ASSEMBLY
             case xnn_uarch_cortex_a53:
             case xnn_uarch_cortex_a55r0:
@@ -4127,7 +4134,7 @@ static void init_qd8_f16_qc8w_gemm_config(void) {
         } else
       #endif  // XNN_ENABLE_ARM_DOTPROD
         if (hardware_config->arch_flags & xnn_arch_arm_neon_fp16_arith) {
-          switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+          switch (arm32_gemm_uarch(hardware_config)) {
             case xnn_uarch_cortex_a53:
             case xnn_uarch_cortex_a55:
               qd8_f16_qc8w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f16_qc8w_gemm_minmax_ukernel_1x8__asm_aarch32_neonfp16arith_ld64_2);
@@ -5156,7 +5163,7 @@ static void init_qd8_f32_qc8w_gemm_config(void) {
     #if XNN_ENABLE_ASSEMBLY
       #if XNN_ENABLE_ARM_DOTPROD
         if (hardware_config->arch_flags & xnn_arch_arm_neon_dot) {
-          switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+          switch (arm32_gemm_uarch(hardware_config)) {
             case xnn_uarch_cortex_a55:
               qd8_f32_qc8w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc8w_gemm_minmax_ukernel_1x8c4__neondot);
               qd8_f32_qc8w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(4)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc8w_gemm_minmax_ukernel_4x8c4__asm_aarch32_neondot_cortex_a55);
@@ -5189,7 +5196,7 @@ static void init_qd8_f32_qc8w_gemm_config(void) {
         } else
       #endif  // XNN_ENABLE_ARM_DOTPROD
         if (hardware_config->arch_flags & xnn_arch_arm_neon) {
-          switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+          switch (arm32_gemm_uarch(hardware_config)) {
             case xnn_uarch_cortex_a53:
             case xnn_uarch_cortex_a55:
               qd8_f32_qc8w_gemm_config.minmax.dqgemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_DQGEMM_UKERNEL(xnn_qd8_f32_qc8w_gemm_minmax_ukernel_1x8__asm_aarch32_neonmlal_ld64_2);
@@ -6267,7 +6274,7 @@ static void init_qs8_qc8w_gemm_config(void) {
     #if XNN_ENABLE_ASSEMBLY
       #if XNN_ENABLE_ARM_DOTPROD
         if (hardware_config->arch_flags & xnn_arch_arm_neon_dot) {
-          switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+          switch (arm32_gemm_uarch(hardware_config)) {
             case xnn_uarch_cortex_a55:
               qs8_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(1)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_qs8_qc8w_gemm_minmax_fp32_ukernel_1x8c4__neondot);
               qs8_qc8w_gemm_config.minmax.gemm[XNN_MR_TO_INDEX(4)] = XNN_INIT_HMP_GEMM_UKERNEL(xnn_qs8_qc8w_gemm_minmax_fp32_ukernel_4x8c4__asm_aarch32_neondot_cortex_a55);
@@ -6306,7 +6313,7 @@ static void init_qs8_qc8w_gemm_config(void) {
         } else
       #endif  // XNN_ENABLE_ARM_DOTPROD
         if (hardware_config->arch_flags & xnn_arch_arm_neon) {
-          switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+          switch (arm32_gemm_uarch(hardware_config)) {
             case xnn_uarch_cortex_a5:
             case xnn_uarch_cortex_a7:
             case xnn_uarch_krait:
@@ -7319,7 +7326,7 @@ static void init_qu8_gemm_config(void) {
     (void) hardware_config;  // May be unused.
     if (hardware_config->arch_flags & xnn_arch_arm_neon) {
       #if XNN_ENABLE_ASSEMBLY
-        switch (hardware_config->uarch[XNN_UARCH_INDEX]) {
+        switch (arm32_gemm_uarch(hardware_config)) {
           case xnn_uarch_cortex_a5:
           case xnn_uarch_cortex_a7:
           case xnn_uarch_krait:
