@@ -777,6 +777,15 @@ TEST_F(BatchMatrixMultiplyDefine, InvalidInput2Id) {
             xnn_status_invalid_parameter);
 }
 
+TEST_F(BatchMatrixMultiplyDefine, RankOneInput2) {
+  const uint32_t input1_id = DefineTensor(xnn_datatype_fp32);
+  uint32_t input2_id = XNN_INVALID_VALUE_ID;
+  tester_.AddInternalDynamicTensor({2}, xnn_datatype_fp32, &input2_id);
+  const uint32_t output_id = DefineTensor(xnn_datatype_fp32);
+  EXPECT_EQ(DefineBatchMatrixMultiply(input1_id, input2_id, output_id),
+            xnn_status_invalid_parameter);
+}
+
 TEST(BatchMatrixMultiply, ReshapeOverflowInputAElements) {
   ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
 
