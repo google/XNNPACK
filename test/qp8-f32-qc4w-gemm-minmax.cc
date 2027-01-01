@@ -670,7 +670,6 @@ std::vector<GemmTestParams> CreateTests1(
 
 
 #if XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
-  #if XNN_ENABLE_KLEIDIAI
   INSTANTIATE_TEST_SUITE_P(
       QP8_F32_QC4W_GEMM_MINMAX_1X32C4__SME2, GemmTest,
       testing::ValuesIn(CreateTests1(
@@ -720,7 +719,6 @@ std::vector<GemmTestParams> CreateTests1(
         return info.param.test_name;
       });
 
-
   INSTANTIATE_TEST_SUITE_P(
       QP8_F32_QC4W_GEMM_MINMAX_32X32C4__SME2, GemmTest,
       testing::ValuesIn(CreateTests1(
@@ -769,8 +767,6 @@ std::vector<GemmTestParams> CreateTests1(
       [](const testing::TestParamInfo<GemmTest::ParamType>& info) {
         return info.param.test_name;
       });
-
-  #endif  // XNN_ENABLE_KLEIDIAI
 #endif  // XNN_ENABLE_ARM_SME2 && XNN_ENABLE_ARM_SME_ACLE && XNN_ARCH_ARM64
 
 

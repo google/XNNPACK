@@ -8336,6 +8336,317 @@ void xnn_pack_kai_qs8_qc8w_weights_and_biases_sme(
     }
   }
 }
+
+static inline void xnn_neon_transpose_4x8_u16(uint8x16_t s0, uint8x16_t s1,
+                                              uint8x16_t s2, uint8x16_t s3,
+                                              uint8_t* dst,
+                                              size_t slice_stride) {
+  const uint16x8_t u0 = vreinterpretq_u16_u8(s0);
+  const uint16x8_t u1 = vreinterpretq_u16_u8(s1);
+  const uint16x8_t u2 = vreinterpretq_u16_u8(s2);
+  const uint16x8_t u3 = vreinterpretq_u16_u8(s3);
+  const uint32x4_t s01_lo = vreinterpretq_u32_u16(vzip1q_u16(u0, u1));
+  const uint32x4_t s23_lo = vreinterpretq_u32_u16(vzip1q_u16(u2, u3));
+  const uint32x4_t s01_hi = vreinterpretq_u32_u16(vzip2q_u16(u0, u1));
+  const uint32x4_t s23_hi = vreinterpretq_u32_u16(vzip2q_u16(u2, u3));
+  const uint8x16_t str01 = vreinterpretq_u8_u32(vzip1q_u32(s01_lo, s23_lo));
+  const uint8x16_t str23 = vreinterpretq_u8_u32(vzip2q_u32(s01_lo, s23_lo));
+  const uint8x16_t str45 = vreinterpretq_u8_u32(vzip1q_u32(s01_hi, s23_hi));
+  const uint8x16_t str67 = vreinterpretq_u8_u32(vzip2q_u32(s01_hi, s23_hi));
+  vst1_u8(dst, vget_low_u8(str01));
+  vst1_u8(dst + slice_stride, vget_high_u8(str01));
+  vst1_u8(dst + slice_stride * 2, vget_low_u8(str23));
+  vst1_u8(dst + slice_stride * 3, vget_high_u8(str23));
+  vst1_u8(dst + slice_stride * 4, vget_low_u8(str45));
+  vst1_u8(dst + slice_stride * 5, vget_high_u8(str45));
+  vst1_u8(dst + slice_stride * 6, vget_low_u8(str67));
+  vst1_u8(dst + slice_stride * 7, vget_high_u8(str67));
+}
+
+static inline int8_t xnn_ext_sign_i8_i4(int8_t val) {
+  return static_cast<int8_t>((val ^ 0x8) - 8);
+}
+
+size_t xnn_packed_stride_kai_qs4_weights_and_biases_sme(
+    const struct xnn_gemm_config* gemm_config, size_t k, size_t unused_k_stride,
+    size_t unused_block_size, size_t extra_bytes) {
+  (void)gemm_config;
+  (void)unused_k_stride;
+  (void)unused_block_size;
+  (void)extra_bytes;
+  const size_t k_internal = round_up_po2(k, 32);
+  size_t stride = 0;
+  if (k_internal < k ||
+      !xnn_safe_add(k_internal / 2, sizeof(int32_t) + 2 * sizeof(float),
+                    &stride)) {
+    return SIZE_MAX;
+  }
+  return stride;
+}
+
+void xnn_pack_kai_qs4_weights_and_biases_sme(
+    uint32_t flags, const struct xnn_gemm_config* gemm_config,
+    size_t input_channels, size_t output_channels, size_t groups,
+    size_t unused_block_size, size_t unused_k_stride,
+    const void* accumulator_init, const void* weights,
+    xnn_init_scale_params_fn init_extra_data0_fn, const void* extra_data0,
+    size_t extra_data0_element_size,
+    xnn_init_scale_params_fn init_extra_data1_fn, const void* extra_data1,
+    size_t extra_data1_element_size, void* packed_weights_ptr,
+    const void* params) {
+  (void)unused_block_size;
+  (void)unused_k_stride;
+  (void)accumulator_init;
+  (void)init_extra_data0_fn;
+  (void)extra_data0_element_size;
+  (void)init_extra_data1_fn;
+  (void)extra_data1_element_size;
+  if (gemm_config == nullptr || params == nullptr) {
+    xnn_log_error("QS4 SME RHS packing received null config or params");
+    return;
+  }
+  const size_t nr = gemm_config->nr;
+  const size_t kr = UINT32_C(1) << gemm_config->log2_kr;
+  const size_t block_length_in_bytes = kr / 2;
+  const size_t n = output_channels;
+  const size_t k = input_channels;
+  if (n == 0 || k == 0 || groups == 0 || nr == 0 ||
+      block_length_in_bytes == 0) {
+    return;
+  }
+  const struct xnn_qs8_qc4w_packing_params* xnn_params =
+      reinterpret_cast<const struct xnn_qs8_qc4w_packing_params*>(params);
+  const int32_t lhs_zero_point = xnn_params->input_zero_point;
+  const uint8_t rhs_zero_point = xnn_params->kernel_zero_point;
+  if (rhs_zero_point != 0 && rhs_zero_point != 8) {
+    xnn_log_error(
+        "QS4 SME RHS packing requires a kernel zero point of "
+        "0 (signed weights) or 8 (unsigned weights)");
+    return;
+  }
+
+  const bool is_kxn = (flags & XNN_FLAG_TRANSPOSE_WEIGHTS) != 0;
+  const size_t k_internal = round_up_po2(k, 32);
+  size_t stride_per_channel = 0;
+  size_t rhs_packed_stride = 0;
+  size_t dst_num_bytes_per_row = 0;
+  if (k_internal < k ||
+      !xnn_safe_add(k_internal / 2, sizeof(int32_t) + 2 * sizeof(float),
+                    &stride_per_channel) ||
+      !xnn_safe_mul(nr, stride_per_channel, &rhs_packed_stride) ||
+      !xnn_safe_mul(nr, k_internal / 2, &dst_num_bytes_per_row)) {
+    xnn_log_error("QS4 SME RHS packing stride overflow");
+    return;
+  }
+  const size_t dst_num_rows = divide_round_up(n, nr);
+  const size_t rhs_stride =
+      is_kxn ? divide_round_up(n, 2) : divide_round_up(k, 2);
+  const size_t rhs_group_stride = is_kxn ? (k * rhs_stride) : (n * rhs_stride);
+
+  const uint8_t* rhs_group = reinterpret_cast<const uint8_t*>(weights);
+  const float* bias_group = reinterpret_cast<const float*>(extra_data0);
+  const float* scale_group = reinterpret_cast<const float*>(extra_data1);
+  uint8_t* packed_group = reinterpret_cast<uint8_t*>(packed_weights_ptr);
+
+  for (size_t group = 0; group < groups; ++group) {
+    for (size_t dst_row_idx = 0; dst_row_idx < dst_num_rows; ++dst_row_idx) {
+      const size_t n_base = dst_row_idx * nr;
+      uint8_t* dst_row = packed_group + dst_row_idx * rhs_packed_stride;
+      unaligned_int32_t* sums =
+          reinterpret_cast<unaligned_int32_t*>(dst_row + nr * (k_internal / 2));
+      memset(sums, 0, nr * sizeof(int32_t));
+
+      if (!is_kxn && block_length_in_bytes == 2) {
+        const size_t block_width = std::min(n - n_base, nr);
+        const size_t slice_stride = nr * 2;
+        const size_t k_simd = k & ~size_t(31);
+        const uint8x16_t v_sign = vdupq_n_u8(0x88);
+        const uint8x16_t v_mask = vdupq_n_u8(0x0F);
+
+        for (size_t k_base = 0; k_base < k_simd; k_base += 32) {
+          uint8_t* group_out = dst_row + (k_base / 2) * nr;
+          size_t col = 0;
+          for (; col + 4 <= block_width; col += 4) {
+            uint8x16_t src[4];
+            for (size_t r = 0; r < 4; ++r) {
+              const uint8x16_t input =
+                  vld1q_u8(rhs_group + (n_base + col + r) * rhs_stride +
+                           k_base / 2);
+              const uint8x16_t signed_u =
+                  rhs_zero_point == 0 ? veorq_u8(input, v_sign) : input;
+              const int32_t ksum =
+                  static_cast<int32_t>(vaddlvq_u8(vaddq_u8(
+                      vandq_u8(signed_u, v_mask), vshrq_n_u8(signed_u, 4)))) -
+                  32 * 8;
+              sums[col + r] =
+                  static_cast<int32_t>(sums[col + r]) + ksum * lhs_zero_point;
+              src[r] = rhs_zero_point == 0 ? input : veorq_u8(input, v_sign);
+            }
+            xnn_neon_transpose_4x8_u16(src[0], src[1], src[2], src[3],
+                                       group_out + col * 2, slice_stride);
+          }
+          for (; col < block_width; ++col) {
+            const uint8x16_t input = vld1q_u8(
+                rhs_group + (n_base + col) * rhs_stride + k_base / 2);
+            const uint8x16_t signed_u =
+                rhs_zero_point == 0 ? veorq_u8(input, v_sign) : input;
+            const int32_t ksum =
+                static_cast<int32_t>(vaddlvq_u8(vaddq_u8(
+                    vandq_u8(signed_u, v_mask), vshrq_n_u8(signed_u, 4)))) -
+                32 * 8;
+            sums[col] = static_cast<int32_t>(sums[col]) + ksum * lhs_zero_point;
+            const uint8x16_t out_v =
+                rhs_zero_point == 0 ? input : veorq_u8(input, v_sign);
+            uint16_t tmp[8];
+            vst1q_u16(tmp, vreinterpretq_u16_u8(out_v));
+            uint8_t* dst = group_out + col * 2;
+            for (size_t s = 0; s < 8; ++s) {
+              memcpy(dst + s * slice_stride, &tmp[s], sizeof(uint16_t));
+            }
+          }
+          for (; col < nr; ++col) {
+            uint8_t* dst = group_out + col * 2;
+            for (size_t s = 0; s < 8; ++s) {
+              dst[s * slice_stride] = 0;
+              dst[s * slice_stride + 1] = 0;
+            }
+          }
+        }
+        if (k_simd < k_internal) {
+          uint8_t* group_out = dst_row + (k_simd / 2) * nr;
+          for (size_t col = 0; col < nr; ++col) {
+            const size_t n0_idx = n_base + col;
+            uint8_t* dst = group_out + col * 2;
+            if (n0_idx >= n) {
+              for (size_t s = 0; s < 8; ++s) {
+                dst[s * slice_stride] = 0;
+                dst[s * slice_stride + 1] = 0;
+              }
+              continue;
+            }
+            int32_t psum = 0;
+            for (size_t s = 0; s < 8; ++s) {
+              for (size_t p = 0; p < 2; ++p) {
+                const size_t k0_idx = k_simd + s * 4 + p * 2;
+                uint8_t byte0 =
+                    rhs_zero_point | static_cast<uint8_t>(rhs_zero_point << 4);
+                if (k0_idx < k) {
+                  byte0 = rhs_group[n0_idx * rhs_stride + k0_idx / 2];
+                  if (k0_idx + 1 >= k) {
+                    byte0 = (byte0 & 0x0F) |
+                            static_cast<uint8_t>(rhs_zero_point << 4);
+                  }
+                }
+                const uint8_t lo = byte0 & 0x0F;
+                const uint8_t hi = (byte0 >> 4) & 0x0F;
+                if (rhs_zero_point == 8) {
+                  dst[s * slice_stride + p] = byte0 ^ 0x88;
+                  psum += static_cast<int32_t>(lo) + static_cast<int32_t>(hi) -
+                          16;
+                } else {
+                  dst[s * slice_stride + p] = byte0;
+                  psum += static_cast<int32_t>(
+                              xnn_ext_sign_i8_i4(static_cast<int8_t>(lo))) +
+                          static_cast<int32_t>(
+                              xnn_ext_sign_i8_i4(static_cast<int8_t>(hi)));
+                }
+              }
+            }
+            sums[col] = static_cast<int32_t>(sums[col]) + psum * lhs_zero_point;
+          }
+        }
+        dst_row += dst_num_bytes_per_row;
+      } else {
+        for (size_t dst_byte_idx = 0; dst_byte_idx < dst_num_bytes_per_row;
+             dst_byte_idx += block_length_in_bytes) {
+          const size_t block_idx = dst_byte_idx / block_length_in_bytes;
+          const size_t nr_idx = block_idx % nr;
+          const size_t super_block_idx = block_idx / nr;
+          const size_t n0_idx = n_base + nr_idx;
+          if (n0_idx >= n) {
+            memset(dst_row, 0, block_length_in_bytes);
+            dst_row += block_length_in_bytes;
+            continue;
+          }
+          size_t k0_idx = super_block_idx * kr;
+          int32_t partial_sum = 0;
+          for (size_t i = 0; i < block_length_in_bytes; ++i) {
+            uint8_t src_x0_lo = rhs_zero_point;
+            uint8_t src_x0_hi = rhs_zero_point;
+            if (k0_idx < k) {
+              if (is_kxn) {
+                src_x0_lo = (rhs_group[k0_idx * rhs_stride + n0_idx / 2] >>
+                             ((n0_idx & 1) * 4)) &
+                            0x0F;
+              } else {
+                src_x0_lo =
+                    rhs_group[n0_idx * rhs_stride + k0_idx / 2] & 0x0F;
+              }
+            }
+            if (k0_idx + 1 < k) {
+              if (is_kxn) {
+                src_x0_hi =
+                    (rhs_group[(k0_idx + 1) * rhs_stride + n0_idx / 2] >>
+                     ((n0_idx & 1) * 4)) &
+                    0x0F;
+              } else {
+                src_x0_hi =
+                    (rhs_group[n0_idx * rhs_stride + k0_idx / 2] >> 4) & 0x0F;
+              }
+            }
+            k0_idx += 2;
+            const uint8_t dst_qs0 =
+                src_x0_lo | static_cast<uint8_t>(src_x0_hi << 4);
+            if (rhs_zero_point == 8) {
+              dst_row[i] = dst_qs0 ^ 0x88;
+              partial_sum += static_cast<int32_t>(src_x0_lo) +
+                             static_cast<int32_t>(src_x0_hi) - 16;
+            } else {
+              dst_row[i] = dst_qs0;
+              partial_sum +=
+                  static_cast<int32_t>(
+                      xnn_ext_sign_i8_i4(static_cast<int8_t>(src_x0_lo))) +
+                  static_cast<int32_t>(
+                      xnn_ext_sign_i8_i4(static_cast<int8_t>(src_x0_hi)));
+            }
+          }
+          sums[nr_idx] =
+              static_cast<int32_t>(sums[nr_idx]) + partial_sum * lhs_zero_point;
+          dst_row += block_length_in_bytes;
+        }
+      }
+
+      dst_row += nr * sizeof(int32_t);
+      for (size_t i = 0; i < nr; ++i) {
+        const size_t src_row_idx = n_base + i;
+        unaligned_store_f32(dst_row + i * sizeof(float),
+                            (src_row_idx < n)
+                                ? (scale_group ? scale_group[src_row_idx] : 1.0f)
+                                : 0.0f);
+      }
+      dst_row += nr * sizeof(float);
+
+      if (bias_group == nullptr) {
+        memset(dst_row, 0, nr * sizeof(float));
+      } else {
+        for (size_t i = 0; i < nr; ++i) {
+          const size_t src_row_idx = n_base + i;
+          unaligned_store_f32(dst_row + i * sizeof(float),
+                              (src_row_idx < n) ? bias_group[src_row_idx]
+                                                : 0.0f);
+        }
+      }
+    }
+    rhs_group += rhs_group_stride;
+    if (bias_group != nullptr) {
+      bias_group += n;
+    }
+    if (scale_group != nullptr) {
+      scale_group += n;
+    }
+    packed_group += dst_num_rows * rhs_packed_stride;
+  }
+}
 #endif  // XNN_ARCH_ARM64 && (XNN_ENABLE_ARM_SME || XNN_ENABLE_ARM_SME2) &&
         // XNN_ENABLE_ARM_SME_ACLE && !XNN_ENABLE_KLEIDIAI
 
