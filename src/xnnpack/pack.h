@@ -671,9 +671,10 @@ XNN_INTERNAL size_t xnn_packed_size_kai_f16_conv_goki_w(size_t nc,  //
 );
 #endif  // XNN_ENABLE_KLEIDIAI
 
-#if XNN_ENABLE_ACE && !XNN_ENABLE_KLEIDIAI
-// Portable implementations of the KleidiAI qsi8cxp RHS packing layout used by
-// the x86 ACE qp8 GEMM microkernels.
+#if (XNN_ENABLE_ACE || (XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME_ACLE)) && \
+    !XNN_ENABLE_KLEIDIAI
+// Implementations of the KleidiAI qsi8cxp RHS packing layout used by the x86
+// ACE and ARM SME/SME2 ACLE qp8 GEMM microkernels.
 XNN_INTERNAL void xnn_pack_kai_qs8_weights_and_biases(
     uint32_t flags,                                //
     const struct xnn_gemm_config* gemm_config,     //
@@ -699,7 +700,8 @@ XNN_INTERNAL size_t xnn_packed_stride_kai_qs8_weights_and_biases(
     size_t unused_block_size,                   //
     size_t k_stride,                            //
     size_t extra_bytes);
-#endif  // XNN_ENABLE_ACE && !XNN_ENABLE_KLEIDIAI
+#endif  // (XNN_ENABLE_ACE || (XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME_ACLE)) &&
+        // !XNN_ENABLE_KLEIDIAI
 
 #if XNN_ENABLE_ARM_SME_ACLE && !XNN_ENABLE_KLEIDIAI
 // Portable implementations of the KleidiAI qsi4cxp / qsi8cxp RHS packing
