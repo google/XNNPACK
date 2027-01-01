@@ -452,3 +452,10 @@ alias(
     actual = ":always_false",
 )
 
+# Open-source Bazel consumers may use Clang < 20 or GCC < 15 (lacking
+# -mavx10.2), so AVX10.2 is opt-in by default.
+alias(
+    name = "avx10_2_default_enabled",
+    actual = ":always_false",
+)
+

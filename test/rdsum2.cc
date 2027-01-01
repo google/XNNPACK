@@ -161,6 +161,7 @@ KernelInfo kernels[] = {
    channel_tile,                                                              \
    vector_tile,                                                               \
    sizeof(datatype_in)},
+#include "src/bf16-f32acc-rdsum2/bf16-f32acc-rdsum2.inc"
 #include "src/f16-f32acc-rdsum2/f16-f32acc-rdsum2.inc"
 #include "src/f32-rdsum2/f32-rdsum2.inc"
 #undef XNN_UKERNEL

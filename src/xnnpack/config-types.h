@@ -79,6 +79,7 @@ struct xnn_reduce_config {
   } init;
   xnn_update_reduce_params_fn update;
   uint32_t rd_width;
+  bool is_scalar;
 };
 
 struct xnn_xx_fill_config {

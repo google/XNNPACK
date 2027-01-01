@@ -20,6 +20,7 @@ extern "C" {
                     datatype_out, params_type, init_params)                    \
   XNN_INTERNAL void ukernel(size_t batch, const void* input, void* output,     \
                             const void* params);
+#include "src/bf16-f32acc-rsum2/bf16-f32acc-rsum2.inc"
 #include "src/bf16-rminmax/bf16-rmax.inc"
 #include "src/bf16-rminmax/bf16-rmin.inc"
 #include "src/bf16-rminmax/bf16-rminmax.inc"
@@ -50,6 +51,7 @@ extern "C" {
       size_t channels, size_t k1, size_t k2, size_t k3, const void* input,  \
       size_t input_stride1, size_t input_stride2, size_t input_stride3,     \
       const void* zero, void* output, const void* params);
+#include "src/bf16-f32acc-rdsum2/bf16-f32acc-rdsum2.inc"
 #include "src/f16-f32acc-rdsum/f16-f32acc-rdsum.inc"
 #include "src/f16-f32acc-rdsum2/f16-f32acc-rdsum2.inc"
 #include "src/f32-rdsum/f32-rdsum.inc"

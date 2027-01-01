@@ -416,6 +416,13 @@ static void init_hardware_config(void) {
 #endif
 
 #if XNN_ARCH_ARM64 && XNN_ENABLE_CPUINFO
+#if XNN_PLATFORM_WINDOWS
+  set_arch_flag(xnn_arch_arm_neon_fp16_fmlal, false);
+#else
+  set_arch_flag(xnn_arch_arm_neon_fp16_fmlal,
+                XNN_ENABLE_ARM_FP16_FMLAL && cpuinfo_has_arm_neon_fp16_arith() &&
+                    cpuinfo_has_arm_fhm());
+#endif
   set_arch_flag(xnn_arch_arm_neon_dot,
                 XNN_ENABLE_ARM_DOTPROD && cpuinfo_has_arm_neon_dot());
   set_arch_flag(xnn_arch_arm_neon_i8mm,
@@ -470,6 +477,12 @@ static void init_hardware_config(void) {
   set_arch_flag(xnn_arch_x86_avx512vnnigfni, use_x86_avx512vnnigfni);
   set_arch_flag(xnn_arch_x86_avx512fp16, XNN_ENABLE_AVX512FP16 && cpuinfo_has_x86_avx512fp16());
   set_arch_flag(xnn_arch_x86_avx512bf16, XNN_ENABLE_AVX512BF16 && cpuinfo_has_x86_avx512bf16());
+#if defined(__clang__) || defined(__GNUC__)
+  set_arch_flag(xnn_arch_x86_avx10_2, XNN_ENABLE_AVX10_2 && use_x86_avx512skx && cpuinfo_has_x86_avx10_2());
+#else
+  // Do not dispatch AVX10.2 on unsupported compilers.
+  set_arch_flag(xnn_arch_x86_avx10_2, false);
+#endif
   set_arch_flag(xnn_arch_x86_avx512amx, use_x86_avx512amx);
   set_arch_flag(xnn_arch_x86_avx512amxfp16, use_x86_avx512amxfp16);
   set_arch_flag(xnn_arch_x86_ace, use_x86_ace);

@@ -5,6 +5,10 @@
 // LICENSE file in the root directory of this source tree.
 
 
+#if XNN_ARCH_ARM || XNN_ARCH_ARM64
+XNN_UKERNEL(xnn_arch_arm_neon_fp16, xnn_f16_f32acc_rdsum2_ukernel_7p7x__neonfp16_u16, 7, 16, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
+#endif  // XNN_ARCH_ARM || XNN_ARCH_ARM64
+
 #if XNN_ENABLE_ARM_FP16_VECTOR && (XNN_ARCH_ARM || XNN_ARCH_ARM64)
 XNN_UKERNEL(xnn_arch_arm_neon_fp16_arith, xnn_f16_f32acc_rdsum2_ukernel_7p7x__neonfp16arith_u16, 7, 16, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
 XNN_UKERNEL(xnn_arch_arm_neon_fp16_arith, xnn_f16_f32acc_rdsum2_ukernel_7p7x__neonfp16arith_u32, 7, 32, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
@@ -29,3 +33,5 @@ XNN_UKERNEL(xnn_arch_x86_avx512skx, xnn_f16_f32acc_rdsum2_ukernel_7p7x__avx512sk
 XNN_UKERNEL(xnn_arch_riscv_vector_fp16_arith, xnn_f16_f32acc_rdsum2_ukernel_7p7x__rvvfp16arith_u2v, 7, 2, true, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
 XNN_UKERNEL(xnn_arch_riscv_vector_fp16_arith, xnn_f16_f32acc_rdsum2_ukernel_7p7x__rvvfp16arith_u4v, 7, 4, true, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)
 #endif  // XNN_ENABLE_RISCV_FP16_VECTOR && XNN_ARCH_RISCV
+
+XNN_UKERNEL(xnn_arch_none, xnn_f16_f32acc_rdsum2_ukernel_7p7x__scalar_u4, 7, 4, false, xnn_float16, float, struct xnn_f16_f32acc_scale_params, xnn_init_f16_f32acc_scale_scalar_params)

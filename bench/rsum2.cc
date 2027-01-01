@@ -3,6 +3,7 @@
 // This source code is licensed under the BSD-style license found in the
 // LICENSE file in the root directory of this source tree.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -29,16 +30,17 @@ static void reduce(benchmark::State& state, uint64_t arch_flags,
 
   xnnpack::Buffer<Input, XNN_ALLOCATION_ALIGNMENT> input(
       channels * rows, xnnpack::XnnExtraBytes);
-  xnnpack::fill_uniform_random_bits(input.data(), input.size(), rng);
+  xnnpack::DatatypeGenerator<Input> generate(-1.0f, 1.0f);
+  std::generate_n(input.data(), input.size(), [&]() { return generate(rng); });
 
-  UKernelParams params;
-  memset(&params, 0, sizeof(params));
+  UKernelParams params{};
+  params.scalar.scale = 1.0f / static_cast<float>(channels);
 
-  Output output = 0;
+  xnnpack::Buffer<Output, XNN_ALLOCATION_ALIGNMENT> output(rows, 0.0f);
   for (auto _ : state) {
     for (size_t r = 0; r < rows; ++r) {
-      ukernel(channels * sizeof(Input), input.data() + r * channels, &output,
-              &params);
+      ukernel(channels * sizeof(Input), input.data() + r * channels,
+              output.data() + r, &params);
     }
   }
 
@@ -65,6 +67,7 @@ static void reduce(benchmark::State& state, uint64_t arch_flags,
                         ukernel)                                               \
       ->Apply(benchmark::utils::ReduceParameters<datatype_in>)                 \
       ->UseRealTime();
+#include "src/bf16-f32acc-rsum2/bf16-f32acc-rsum2.inc"
 #include "src/f16-f32acc-rsum2/f16-f32acc-rsum2.inc"
 #include "src/f32-rsum2/f32-rsum2.inc"
 #undef XNN_UKERNEL

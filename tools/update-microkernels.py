@@ -38,6 +38,7 @@ _ISA_LIST = frozenset({
     'armsimd32',
     'avx',
     'avx2',
+    'avx10_2',
     'avx512bf16',
     'avx512f',
     'avx512skx',
@@ -67,6 +68,7 @@ _ISA_LIST = frozenset({
     'neonfma',
     'neonfp16',
     'neonfp16arith',
+    'neonfp16fmlal',
     'neonsme',
     'neonsme2',
     'neonv8',
@@ -388,6 +390,19 @@ def main(args):
     for key in keys:
       arch_microkernels_bzl_filename = key + '_microkernels.bzl'
       with io.StringIO() as arch_microkernels_bzl:
+        if key in ('avx10_2', 'hmx', 'sve2'):
+          module_docstring = f'\n"""Microkernel filenames lists for {key}."""\n'
+        elif key in (
+            'ace',
+            'neonfp16fmlal',
+            'neonsme',
+            'neonsme2',
+            'sme',
+            'sme2',
+        ):
+          module_docstring = '\n# buildifier: disable=module-docstring'
+        else:
+          module_docstring = ''
         arch_microkernels_bzl.write(f'''\
 #
 # Microkernel filenames lists for {key}.
@@ -395,13 +410,7 @@ def main(args):
 # Auto-generated file. Do not edit!
 #   Generator: tools/update-microkernels.py
 #
-''' + (
-            f'\n"""Microkernel filenames lists for {key}."""\n'
-            if key in ('hmx', 'sve2')
-            else '\n# buildifier: disable=module-docstring'
-            if key in ('ace', 'neonsme', 'neonsme2', 'sme', 'sme2')
-            else ''
-        ))
+''' + module_docstring)
         prod_c_vars = write_grouped_microkernels_bzl(
             arch_microkernels_bzl,
             key,
@@ -535,7 +544,9 @@ def all_srcs_for_arch(arch):
     for key in keys:
       arch_microkernels_cmake_filename = key + '_microkernels.cmake'
       with io.StringIO() as arch_microkernels_cmake:
-        copyright_year = 2026 if key in ('ace', 'hmx', 'sme2') else 2022
+        copyright_year = (
+            2026 if key in ('ace', 'hmx', 'neonfp16fmlal', 'sme2') else 2022
+        )
         arch_microkernels_cmake.write(f"""\
 # Copyright {copyright_year} Google LLC
 #

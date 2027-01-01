@@ -8,6 +8,7 @@
 PROD_AVX512BF16_MICROKERNEL_SRCS = [
     "src/bf16-f32-igemm/gen/bf16-f32-igemm-1x32c2-minmax-avx512bf16-broadcast.c",
     "src/bf16-f32-igemm/gen/bf16-f32-igemm-7x32c2-minmax-avx512bf16-broadcast.c",
+    "src/bf16-f32acc-rsum2/gen/bf16-f32acc-rsum2-avx512bf16.c",
     "src/bf16-vbinary/gen/bf16-vadd-avx512bf16-u32.c",
     "src/bf16-vbinary/gen/bf16-vaddc-avx512bf16-u32.c",
     "src/bf16-vbinary/gen/bf16-vdiv-avx512bf16-u32.c",

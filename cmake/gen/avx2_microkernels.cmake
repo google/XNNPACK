@@ -11,6 +11,7 @@
 
 SET(PROD_AVX2_MICROKERNEL_SRCS
   src/bf16-f32-vcvt/gen/bf16-f32-vcvt-avx2-u16.c
+  src/bf16-f32acc-rsum2/gen/bf16-f32acc-rsum2-avx2.c
   src/f16-f32acc-gemm/gen/f16-f32acc-gemm-1x16-minmax-avx2-broadcast.c
   src/f16-f32acc-gemm/gen/f16-f32acc-gemm-4x16-minmax-avx2-broadcast.c
   src/f16-f32acc-igemm/gen/f16-f32acc-igemm-1x16-minmax-avx2-broadcast.c
