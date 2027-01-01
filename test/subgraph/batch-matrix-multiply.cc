@@ -18,6 +18,7 @@
 #include <vector>
 
 #include <gtest/gtest.h>
+#include <pthreadpool.h>
 #include "include/xnnpack.h"
 #include "src/xnnpack/buffer.h"
 #include "src/xnnpack/datatype.h"
@@ -31,6 +32,10 @@
 #include "test/subgraph/quantization-helpers.h"
 #include "test/subgraph/runtime-flags.h"
 #include "test/subgraph/subgraph-tester.h"
+
+#ifndef XNNPACK_USE_YNNPACK
+#include "src/xnnpack/config.h"
+#endif  // XNNPACK_USE_YNNPACK
 
 namespace xnnpack {
 
@@ -1042,6 +1047,54 @@ TEST(BatchMatrixMultiplyF32, static_b_reshape_does_not_grow_workspace) {
   for (int i = 0; i < 4; ++i) {
     subgraph.ReshapeRuntime();
     ASSERT_EQ(workspace->size, workspace_size) << "reshape #" << i;
+  }
+}
+
+TEST(BatchMatrixMultiplyF32, pf32_output_does_not_depend_on_num_threads) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  if (xnn_init_pf32_gemm_config() == nullptr) {
+    GTEST_SKIP() << "Requires a pf32 GEMM config.";
+  }
+
+  ReplicableRandomDevice rng;
+  auto random_value = [&]() { return rng.NextFloat() - 0.5f; };
+  const size_t k = 256;
+  const size_t n = 1536;
+  Tensor<float> input_b({k, n}, XnnExtraBytes);
+  input_b.generate(random_value);
+
+  for (bool static_b : {true, false}) {
+    for (size_t m : {2, 12, 16, 17, 40}) {
+      Tensor<float> input_a({m, k}, XnnExtraBytes);
+      input_a.generate(random_value);
+      Tensor<float> expected({m, n}, XnnExtraBytes);
+      for (size_t num_threads : {1, 2, 4, 8}) {
+        std::unique_ptr<pthreadpool, decltype(&pthreadpool_destroy)> threadpool(
+            pthreadpool_create(num_threads), pthreadpool_destroy);
+        Tensor<float> output({m, n}, XnnExtraBytes);
+        SubgraphTester subgraph(3);
+        subgraph.AddInputTensor(input_a.shape(), input_a.base(), 0);
+        if (static_b) {
+          subgraph.AddStaticTensor(input_b.shape(), 1, input_b.base());
+        } else {
+          subgraph.AddInputTensor(input_b.shape(), input_b.base(), 1);
+        }
+        subgraph.AddOutputTensor(output.shape(), output.base(), 2)
+            .AddBatchMatrixMultiply(0, 1, 2, /*flags=*/0);
+        ASSERT_EQ(xnn_status_success, subgraph.CreateRuntime(threadpool.get()));
+        subgraph.ReshapeRuntime().SetupRuntime();
+        ASSERT_EQ(xnn_status_success, subgraph.InvokeRuntime());
+
+        if (num_threads == 1) {
+          std::copy(output.begin(), output.end(), expected.begin());
+        } else {
+          ASSERT_TRUE(
+              std::equal(output.begin(), output.end(), expected.begin()))
+              << "static_b=" << static_b << ", m=" << m
+              << ", num_threads=" << num_threads;
+        }
+      }
+    }
   }
 }
 

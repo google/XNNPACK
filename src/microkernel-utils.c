@@ -147,6 +147,13 @@ size_t xnn_gemm_best_tile_size(size_t num_groups, size_t m, size_t n,
   return nc;
 }
 
+size_t xnn_gemm_nr_tile(const struct xnn_gemm_config* gemm_config, size_t mr,
+                        size_t nr) {
+  return mr > 1 && gemm_config != NULL && gemm_config->nr_tile != 0
+             ? gemm_config->nr_tile
+             : nr;
+}
+
 // Checks whether to use the `nr2` config or not.
 bool xnn_use_nr2(size_t nr, size_t nr2, size_t output_channels) {
   size_t nr_overcompute = (nr - output_channels % nr) % nr;
