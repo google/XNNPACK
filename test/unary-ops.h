@@ -276,7 +276,14 @@ struct ApproxGELU : public UnaryOpInfo {
     }
   }
 
-  Interval Domain(xnn_datatype) const override { return {-10.0f, 10.0f}; }
+  Interval Domain(xnn_datatype datatype) const override {
+    switch (datatype) {
+      case xnn_datatype_fp16:
+        return {-100.0f, 100.0f};
+      default:
+        return {-10.0f, 10.0f};
+    }
+  }
 };
 
 struct HardSwish : public UnaryOpInfo {

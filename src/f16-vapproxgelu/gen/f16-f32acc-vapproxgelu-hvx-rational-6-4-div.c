@@ -51,14 +51,9 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__hvx_rational_6_4_div_u32(
   const xnn_float16* i = (const xnn_float16*) input;
   xnn_float16* o = (xnn_float16*) output;
 
-  // Cap the inputs to this value as `erf(x/sqrt(2))` will always be `+/-1.0f`
-  // beyond this point. This value is chosen as the first floating point
-  // number as of which the interpolation returns +/-1.0f.
-#if XNN_SIMD_HAS_NATIVE_FMA
-  XNN_SIMD_CONST_F32(vmax_abs_x, 3.26367188e+00f);
-#else
-  XNN_SIMD_CONST_F32(vmax_abs_x, 3.26953125e+00f);
-#endif  // XNN_SIMD_HAS_NATIVE_FMA
+  // Cap the inputs to this value, where the interpolation returns exactly
+  // `+/-1.0f` when evaluated in f32.
+  XNN_SIMD_CONST_F32(vmax_abs_x, 3.539711f);
 
   // The monomial coefficients of the numerator polynomial (odd).
   XNN_SIMD_CONST_F32(valpha_1, 7.9763704538e-01f);
@@ -138,14 +133,9 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__hvx_rational_6_4_div_u64(
   const xnn_float16* i = (const xnn_float16*) input;
   xnn_float16* o = (xnn_float16*) output;
 
-  // Cap the inputs to this value as `erf(x/sqrt(2))` will always be `+/-1.0f`
-  // beyond this point. This value is chosen as the first floating point
-  // number as of which the interpolation returns +/-1.0f.
-#if XNN_SIMD_HAS_NATIVE_FMA
-  XNN_SIMD_CONST_F32(vmax_abs_x, 3.26367188e+00f);
-#else
-  XNN_SIMD_CONST_F32(vmax_abs_x, 3.26953125e+00f);
-#endif  // XNN_SIMD_HAS_NATIVE_FMA
+  // Cap the inputs to this value, where the interpolation returns exactly
+  // `+/-1.0f` when evaluated in f32.
+  XNN_SIMD_CONST_F32(vmax_abs_x, 3.539711f);
 
   // The monomial coefficients of the numerator polynomial (odd).
   XNN_SIMD_CONST_F32(valpha_1, 7.9763704538e-01f);
@@ -269,14 +259,9 @@ void xnn_f16_f32acc_vapproxgelu_ukernel__hvx_rational_6_4_div_u128(
   const xnn_float16* i = (const xnn_float16*) input;
   xnn_float16* o = (xnn_float16*) output;
 
-  // Cap the inputs to this value as `erf(x/sqrt(2))` will always be `+/-1.0f`
-  // beyond this point. This value is chosen as the first floating point
-  // number as of which the interpolation returns +/-1.0f.
-#if XNN_SIMD_HAS_NATIVE_FMA
-  XNN_SIMD_CONST_F32(vmax_abs_x, 3.26367188e+00f);
-#else
-  XNN_SIMD_CONST_F32(vmax_abs_x, 3.26953125e+00f);
-#endif  // XNN_SIMD_HAS_NATIVE_FMA
+  // Cap the inputs to this value, where the interpolation returns exactly
+  // `+/-1.0f` when evaluated in f32.
+  XNN_SIMD_CONST_F32(vmax_abs_x, 3.539711f);
 
   // The monomial coefficients of the numerator polynomial (odd).
   XNN_SIMD_CONST_F32(valpha_1, 7.9763704538e-01f);
