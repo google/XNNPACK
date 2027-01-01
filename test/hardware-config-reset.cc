@@ -17,7 +17,9 @@
 #include "src/xnnpack/common.h"
 #include "src/xnnpack/config-types.h"
 #include "src/xnnpack/config.h"
+#include "src/xnnpack/gemm.h"
 #include "src/xnnpack/hardware-config.h"
+#include "src/xnnpack/igemm.h"
 #include "src/xnnpack/math.h"
 #include "src/xnnpack/microfnptr.h"
 #include "src/xnnpack/microparams.h"
@@ -791,6 +793,63 @@ TEST(HardwareConfigResetTest, RiscvWithoutVectorFallsBackToScalar) {
 struct HardwareConfigResetGuard {
   ~HardwareConfigResetGuard() { xnn_reset_hardware_config(); }
 };
+
+TEST(HardwareConfigResetTest, F16GemmConfigResetToScalarFallback) {
+  HardwareConfigResetGuard reset_guard;
+  xnn_hardware_config mock_supported{};
+#if XNN_ARCH_ARM64 && XNN_ENABLE_ARM_FP16_VECTOR
+  mock_supported.arch_flags |= xnn_arch_arm_neon_fp16_arith;
+#elif XNN_ARCH_X86_64 && XNN_ENABLE_AVX512AMXFP16
+  mock_supported.arch_flags |= xnn_arch_x86_avx512amxfp16;
+#elif (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_AVX512SKX
+  mock_supported.arch_flags |= xnn_arch_x86_avx512skx;
+#elif (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_F16C
+  mock_supported.arch_flags |= xnn_arch_x86_avx | xnn_arch_x86_f16c;
+#elif XNN_ARCH_RISCV && XNN_ENABLE_RISCV_VECTOR && \
+    XNN_ENABLE_RISCV_FP16_VECTOR
+  mock_supported.arch_flags |= xnn_arch_riscv_vector_fp16_arith;
+  mock_supported.vlenb = 16;
+#else
+  GTEST_SKIP();
+#endif
+
+  xnn_set_hardware_config(&mock_supported);
+  const struct xnn_gemm_config* simd_config =
+      xnn_init_f16_gemm_config(/*flags=*/0);
+  ASSERT_NE(simd_config, nullptr);
+  EXPECT_GT(simd_config->nr, 4u);
+  const uint32_t simd_mr = simd_config->mr;
+  const xnn_gemm_ukernel_fn simd_ukernel =
+      simd_config->minmax.gemm[0].function[0];
+  ASSERT_NE(simd_ukernel, nullptr);
+
+  xnn_hardware_config mock_no_support{};
+  xnn_set_hardware_config(&mock_no_support);
+  const struct xnn_gemm_config* scalar_config =
+      xnn_init_f16_gemm_config(/*flags=*/0);
+  ASSERT_NE(scalar_config, nullptr);
+  EXPECT_EQ(scalar_config->mr, 4u);
+  EXPECT_EQ(scalar_config->nr, 4u);
+  EXPECT_EQ(scalar_config->log2_kr, 0u);
+  EXPECT_EQ(scalar_config->minmax.gemm[0].function[0],
+            xnn_f16_f32acc_gemm_minmax_ukernel_1x4__scalar);
+  EXPECT_EQ(scalar_config->minmax.gemm[3].function[0],
+            xnn_f16_f32acc_gemm_minmax_ukernel_4x4__scalar);
+  EXPECT_EQ(scalar_config->minmax.igemm[0].function[0],
+            xnn_f16_f32acc_igemm_minmax_ukernel_1x4__scalar);
+  EXPECT_EQ(scalar_config->minmax.igemm[3].function[0],
+            xnn_f16_f32acc_igemm_minmax_ukernel_4x4__scalar);
+  if (simd_mr != 1u && simd_mr != 4u) {
+    EXPECT_EQ(scalar_config->minmax.gemm[simd_mr - 1].function[0], nullptr);
+    EXPECT_EQ(scalar_config->minmax.igemm[simd_mr - 1].function[0], nullptr);
+  }
+
+  xnn_set_hardware_config(&mock_supported);
+  const struct xnn_gemm_config* restored_config =
+      xnn_init_f16_gemm_config(/*flags=*/0);
+  ASSERT_NE(restored_config, nullptr);
+  EXPECT_EQ(restored_config->minmax.gemm[0].function[0], simd_ukernel);
+}
 
 #if (XNN_ARCH_X86 || XNN_ARCH_X86_64) && XNN_ENABLE_AVX && XNN_ENABLE_F16C
 struct AlignedF16Deleter {

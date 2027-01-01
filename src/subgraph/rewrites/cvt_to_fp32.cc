@@ -94,6 +94,20 @@ bool IsValidPackedLhs(const xnn_gemm_config* config) {
   return config && config->minmax.qp8gemm[0].function[0];
 }
 
+bool IsValidDqGemm(const xnn_gemm_config* config) {
+  return config && config->minmax.dqgemm[0].function[0];
+}
+
+bool IsValidDqGemmQc2w(const xnn_gemm_config* config) {
+  return config && config->minmax.dqgemm_qc2w[0].function[0];
+}
+
+bool IsAcceleratedF16Gemm(const xnn_gemm_config* config) {
+  // Reject the scalar fallback (nr == 4) so subgraphs use vectorized FP32;
+  // all SIMD/HMX f16 GEMM configs have nr >= 8.
+  return IsValid(config) && config->nr > 4;
+}
+
 #define XNN_EXPAND(x) x
 
 #define XNN_OP_ACTION_CASE(prefix, ...)                                    \
@@ -226,15 +240,76 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node,
       XNN_OP_ACTION_CASE_FLAGS(node_type, global_sum_pooling_2d, f32acc_rsum);
       XNN_OP_ACTION_CASE(node_type, static_reduce_max, rmax);
       XNN_OP_ACTION_CASE(node_type, static_reduce_min, rmin);
-      XNN_OP_ACTION_CASE_FLAGS(node_type, deconvolution_2d, gemm);
-    case xnn_node_type_fully_connected:
+    case xnn_node_type_deconvolution_2d: {
+      if (IsAcceleratedF16Gemm(xnn_init_f16_gemm_config(flags))) {
+        return OpAction::kTransparent;
+      }
+      break;
+    }
+    case xnn_node_type_fully_connected: {
+      const xnn_value& input = subgraph->values[node.inputs[0]];
+      const xnn_value& filter = subgraph->values[node.inputs[1]];
+      const xnn_datatype input_datatype =
+          node.flags & XNN_FLAG_INLINE_LHS_PACKING ? node.packed_input_datatype
+                                                   : input.datatype;
+      if (filter.datatype != xnn_datatype_fp16 &&
+          filter.datatype != xnn_datatype_fp32) {
+        bool supported = false;
+        switch (input_datatype) {
+          case xnn_datatype_qdint8:
+            switch (filter.datatype) {
+              case xnn_datatype_qcint2:
+                supported =
+                    IsValidDqGemmQc2w(xnn_init_qd8_f16_qc2w_gemm_config());
+                break;
+              case xnn_datatype_qcint4:
+                supported = IsValidDqGemm(xnn_init_qd8_f16_qc4w_gemm_config());
+                break;
+              case xnn_datatype_qbint4:
+                supported = IsValidDqGemm(xnn_init_qd8_f16_qb4w_gemm_config());
+                break;
+              case xnn_datatype_qcint8:
+                supported = IsValidDqGemm(xnn_init_qd8_f16_qc8w_gemm_config());
+                break;
+              default:
+                break;
+            }
+            break;
+          case xnn_datatype_qduint8:
+            switch (filter.datatype) {
+              case xnn_datatype_qcint2:
+                supported =
+                    IsValidDqGemmQc2w(xnn_init_qdu8_f16_qc2w_gemm_config());
+                break;
+              case xnn_datatype_qcint4:
+                supported = IsValidDqGemm(xnn_init_qdu8_f16_qc4w_gemm_config());
+                break;
+              case xnn_datatype_qcint8:
+                supported = IsValidDqGemm(xnn_init_qdu8_f16_qc8w_gemm_config());
+                break;
+              default:
+                break;
+            }
+            break;
+          case xnn_datatype_qpint8:
+            if (filter.datatype == xnn_datatype_qcint8) {
+              supported = IsValidPackedLhs(xnn_init_qp8_f16_qc8w_gemm_config());
+            }
+            break;
+          default:
+            break;
+        }
+        return supported ? OpAction::kTransparent : OpAction::kRewrite;
+      }
+      [[fallthrough]];
+    }
     case xnn_node_type_batch_matrix_multiply: {
       if (node.flags & XNN_FLAG_INLINE_LHS_PACKING) {
         if (IsValidPackedLhs(xnn_init_pf16_gemm_config())) {
           return OpAction::kTransparent;
         }
       } else {
-        if (IsValid(xnn_init_f16_gemm_config(flags))) {
+        if (IsAcceleratedF16Gemm(xnn_init_f16_gemm_config(flags))) {
           // Convert rewritten FP32 inputs back to FP16 so GEMMs stay in FP16
           // when an upstream op fell back to FP32.
           if (subgraph->values[node.inputs[1]].datatype == xnn_datatype_fp16 &&
@@ -254,7 +329,7 @@ OpAction GetOpActionFp16(const xnn_subgraph_t subgraph, const xnn_node& node,
           return OpAction::kTransparent;
         }
       } else {
-        if (IsValid(xnn_init_f16_gemm_config(flags)) &&
+        if (IsAcceleratedF16Gemm(xnn_init_f16_gemm_config(flags)) &&
             IsValid(xnn_init_f16_vmulcaddc_config()) &&
             IsValid(xnn_init_f16_dwconv_config())) {
           return OpAction::kTransparent;

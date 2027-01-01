@@ -1167,7 +1167,10 @@ struct Qd8FcSubgraph {
   std::vector<int8_t> weights_data = {1, 2, 3, 4, 5, 6, 7, 8};
 
   void Build(enum xnn_datatype input_datatype,
-             enum xnn_datatype output_datatype) {
+             enum xnn_datatype output_datatype,
+             enum xnn_datatype quantized_datatype = xnn_datatype_qdint8,
+             bool inline_lhs_packing = false) {
+    ASSERT_EQ(xnn_initialize(nullptr), xnn_status_success);
     ASSERT_EQ(
         xnn_create_subgraph(/*external_value_ids=*/2, /*flags=*/0, &subgraph),
         xnn_status_success);
@@ -1218,8 +1221,71 @@ struct Qd8FcSubgraph {
                   subgraph, -INFINITY, INFINITY, convert_output_id, weights_id,
                   XNN_INVALID_VALUE_ID, output_id, /*flags=*/0),
               xnn_status_success);
+
+    subgraph->values[convert_output_id].datatype = quantized_datatype;
+    if (inline_lhs_packing) {
+      xnn_node& fully_connected = subgraph->nodes[1];
+      fully_connected.inputs[0] = input_id;
+      fully_connected.flags |= XNN_FLAG_INLINE_LHS_PACKING;
+      fully_connected.packed_input_datatype = quantized_datatype;
+      subgraph->nodes[0].type = xnn_node_type_invalid;
+    }
   }
 };
+
+TEST_F(Fp16ToFp32FallbackTest, QuantizedFullyConnectedWithoutNativeFp16) {
+  for (xnn_datatype datatype :
+       {xnn_datatype_qdint8, xnn_datatype_qduint8, xnn_datatype_qpint8}) {
+    SCOPED_TRACE(datatype);
+    for (bool inline_lhs_packing : {false, true}) {
+      SCOPED_TRACE(inline_lhs_packing);
+      Qd8FcSubgraph builder;
+      ASSERT_NO_FATAL_FAILURE(builder.Build(xnn_datatype_fp32,
+                                            xnn_datatype_fp16, datatype,
+                                            inline_lhs_packing));
+      std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)>
+          subgraph_guard(builder.subgraph, xnn_delete_subgraph);
+
+      ASSERT_EQ(xnn_subgraph_fallback_from_fp16_to_fp32(builder.subgraph, 0),
+                xnn_status_success);
+
+      size_t fully_connected_count = 0;
+      for (size_t node_id = 0; node_id < builder.subgraph->num_nodes;
+           ++node_id) {
+        const xnn_node& node = builder.subgraph->nodes[node_id];
+        if (node.type == xnn_node_type_fully_connected) {
+          ++fully_connected_count;
+          EXPECT_EQ(builder.subgraph->values[node.outputs[0]].datatype,
+                    xnn_datatype_fp32);
+        }
+      }
+      EXPECT_EQ(fully_connected_count, 1);
+      EXPECT_EQ(builder.subgraph->values[builder.output_id].datatype,
+                xnn_datatype_fp16);
+    }
+  }
+}
+
+TEST_F(Fp16ToFp32FineGrainedOpSupportTest,
+       InlineQdint8FullyConnectedKeepsFp16) {
+  xnn_set_hardware_config(&mock_config_);
+
+  Qd8FcSubgraph builder;
+  ASSERT_NO_FATAL_FAILURE(builder.Build(xnn_datatype_fp32, xnn_datatype_fp16,
+                                        xnn_datatype_qdint8, true));
+  std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)> subgraph_guard(
+      builder.subgraph, xnn_delete_subgraph);
+
+  Qd8FcSubgraph expected_builder;
+  ASSERT_NO_FATAL_FAILURE(expected_builder.Build(
+      xnn_datatype_fp32, xnn_datatype_fp16, xnn_datatype_qdint8, true));
+  std::unique_ptr<xnn_subgraph, decltype(&xnn_delete_subgraph)>
+      expected_subgraph_guard(expected_builder.subgraph, xnn_delete_subgraph);
+
+  ASSERT_EQ(xnn_subgraph_fallback_from_fp16_to_fp32(builder.subgraph, 0),
+            xnn_status_success);
+  EXPECT_THAT(builder.subgraph, IsIsomorphicTo(expected_builder.subgraph));
+}
 
 TEST_F(Fp16ToFp32FineGrainedOpSupportTest, Fp16ToQdint8Convert) {
   xnn_set_hardware_config(&mock_config_);
