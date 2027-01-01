@@ -87,6 +87,12 @@ SPECIAL_VALUES_BY_OP_TYPE_F32 = types.MappingProxyType({
         expected_outputs="{INFINITY, -INFINITY, NAN, 0.0f, NAN, NAN}",
         tolerance_ulp=1,
     ),
+    "Sigmoid": SpecialValues(
+        num_elements=9,
+        inputs="{1e16f, -1e16f, 1e30f, -1e30f, 0x1.FFFFFEp127f, -0x1.FFFFFEp127f, INFINITY, -INFINITY, NAN}",
+        expected_outputs="{1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, NAN}",
+        tolerance_ulp=1,
+    ),
     "TanH": SpecialValues(
         num_elements=7,
         inputs="{0.0f, -0.0f, 10.0f, -10.0f, INFINITY, -INFINITY, NAN}",
