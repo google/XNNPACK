@@ -810,3 +810,17 @@ TEST(BatchMatMulTest, sme2_qp8_skips_inline_lhs_packing) {
   }
 }
 #endif  // XNN_ARCH_ARM64 && XNN_ENABLE_ARM_SME2
+
+TEST(BATCH_MATRIX_MULTIPLY_NC_QD8_F32_QC8W, null_workspace_size_inline_lhs) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr));
+  xnn_operator_t op = nullptr;
+  ASSERT_EQ(xnn_create_batch_matrix_multiply_nc_qd8_f32_qc8w(
+                XNN_FLAG_INLINE_LHS_PACKING, &op),
+            xnn_status_success);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+  static float scale[1] = {1.0f};
+  EXPECT_EQ(xnn_reshape_batch_matrix_multiply_nc_qd8_f32_qc8w(
+                op, 0, nullptr, nullptr, 2, 8, 4, scale, nullptr, nullptr),
+            xnn_status_success);
+}
