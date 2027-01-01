@@ -12,7 +12,8 @@
 SET(PROD_SME2_MICROKERNEL_SRCS
   src/f32-dwconv/f32-dwconv-9p1vc-minmax-sme2.c
   src/f32-dwconv/f32-dwconv-9p4xvc-minmax-sme2.c
-  src/pqd8-f32-qc8w-igemm/pqd8-f32-qc8w-igemm-32x32c4-minmax-sme2.c)
+  src/pqd8-f32-qc8w-igemm/pqd8-f32-qc8w-igemm-32x32c4-minmax-sme2.c
+  src/qp8-f32-qb4w-gemm/qp8-f32-qb4w-gemm-32x16c8s2-minmax-sme2.c)
 
 SET(NON_PROD_SME2_MICROKERNEL_SRCS
   src/pf16-gemm/pf16-gemm-1x32c2-minmax-sme2.c
@@ -27,7 +28,6 @@ SET(NON_PROD_SME2_MICROKERNEL_SRCS
   src/pqs8-qc4w-gemm/pqs8-qc4w-gemm-32x32c4-minmax-sme2.c
   src/pqs8-qc8w-gemm/pqs8-qc8w-gemm-1x32c4-minmax-sme2.c
   src/pqs8-qc8w-gemm/pqs8-qc8w-gemm-32x32c4-minmax-sme2.c
-  src/qp8-f32-qb4w-gemm/qp8-f32-qb4w-gemm-32x16c8s2-minmax-sme2.c
   src/qp8-f32-qc4w-gemm/qp8-f32-qc4w-gemm-1x32c4-minmax-sme2.c
   src/qp8-f32-qc4w-gemm/qp8-f32-qc4w-gemm-32x32c4-minmax-sme2.c
   src/qp8-f32-qc8w-gemm/qp8-f32-qc8w-gemm-1x32c4-minmax-sme2.c
