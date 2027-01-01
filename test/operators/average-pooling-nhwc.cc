@@ -5234,3 +5234,13 @@ TEST(AVERAGE_POOLING_NHWC_QU8, create_rejects_underflow_requantization_scale) {
                 /*output_min=*/0, /*output_max=*/255, 0, &average_pooling_op));
   EXPECT_EQ(nullptr, average_pooling_op);
 }
+
+TEST(AVERAGE_POOLING_NHWC_F32, null_operator_out) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  EXPECT_EQ(xnn_status_invalid_parameter,
+            xnn_create_average_pooling2d_nhwc_f32(
+                0, 0, 0, 0, 2, 2, 1, 1,
+                -std::numeric_limits<float>::infinity(),
+                +std::numeric_limits<float>::infinity(),
+                0, nullptr));
+}

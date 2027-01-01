@@ -1992,3 +1992,13 @@ TEST(MAX_POOLING_NHWC_F32, reshape_zero_batch_writes_output_dims) {
   EXPECT_EQ(output_height, 5u);
   EXPECT_EQ(output_width, 11u);
 }
+
+TEST(MAX_POOLING_NHWC_F32, null_operator_out) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  EXPECT_EQ(xnn_status_invalid_parameter,
+            xnn_create_max_pooling2d_nhwc_f32(
+                0, 0, 0, 0, 2, 2, 1, 1, 1, 1,
+                -std::numeric_limits<float>::infinity(),
+                +std::numeric_limits<float>::infinity(),
+                0, nullptr));
+}

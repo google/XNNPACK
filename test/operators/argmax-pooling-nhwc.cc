@@ -455,3 +455,10 @@ TEST(ARGMAX_POOLING_NHWC_F32, setup_zero_output_dimensions) {
   ASSERT_EQ(xnn_status_success,
             xnn_delete_operator(auto_argmax_pooling_op.release()));
 }
+
+TEST(ARGMAX_POOLING_NHWC_F32, null_operator_out) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  EXPECT_EQ(xnn_status_invalid_parameter,
+            xnn_create_argmax_pooling2d_nhwc_f32(
+                0, 0, 0, 0, 2, 2, 0, nullptr));
+}
