@@ -5,13 +5,20 @@
 
 #include "src/xnnpack/memory-planner.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
+#include <random>
+#include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
 #include "src/xnnpack/node-type.h"
 #include "src/xnnpack/subgraph.h"
+#include "test/replicable_random_device.h"
 #include "test/subgraph/runtime-flags.h"
 #include "test/subgraph/runtime-tester.h"
 #include "test/subgraph/subgraph-tester.h"
@@ -1093,6 +1100,171 @@ TEST(MemoryPlanner, LiveMemoryBlocksOverflow) {
             xnn_plan_value_allocation_tracker(&tracker));
 
   xnn_release_value_allocation_tracker(&tracker);
+}
+
+namespace {
+
+struct ReferenceAllocation {
+  std::vector<size_t> offsets;
+  size_t arena_size;
+};
+
+// Brute-force reference implementation of the allocation policy: place values
+// in order of decreasing size, and give each value the smallest gap between
+// already placed values whose lifetimes overlap its own.
+ReferenceAllocation ReferenceAllocate(const std::vector<size_t>& sizes,
+                                      const std::vector<uint32_t>& first_nodes,
+                                      const std::vector<uint32_t>& last_nodes) {
+  const size_t num_values = sizes.size();
+  std::vector<size_t> order(num_values);
+  std::iota(order.begin(), order.end(), 0);
+  std::sort(order.begin(), order.end(),
+            [&](size_t a, size_t b) { return sizes[a] > sizes[b]; });
+
+  ReferenceAllocation allocation;
+  allocation.offsets.assign(num_values, 0);
+  allocation.arena_size = 0;
+  for (size_t i = 0; i < num_values; i++) {
+    const size_t value = order[i];
+    std::vector<std::pair<size_t, size_t>> blocks;
+    for (size_t j = 0; j < i; j++) {
+      const size_t other = order[j];
+      if (first_nodes[other] <= last_nodes[value] &&
+          last_nodes[other] >= first_nodes[value]) {
+        blocks.emplace_back(allocation.offsets[other],
+                            allocation.offsets[other] + sizes[other]);
+      }
+    }
+
+    size_t offset = 0;
+    if (!blocks.empty()) {
+      std::sort(blocks.begin(), blocks.end());
+      std::vector<std::pair<size_t, size_t>> merged;
+      for (const auto& block : blocks) {
+        if (merged.empty() || block.first > merged.back().second) {
+          merged.push_back(block);
+        } else if (block.second > merged.back().second) {
+          merged.back().second = block.second;
+        }
+      }
+
+      offset = merged.back().second;
+      size_t smallest_gap = SIZE_MAX;
+      if (merged[0].first >= sizes[value]) {
+        smallest_gap = merged[0].first;
+        offset = 0;
+      }
+      for (size_t k = 0; k + 1 < merged.size(); k++) {
+        const size_t gap = merged[k + 1].first - merged[k].second;
+        if (gap >= sizes[value] && gap < smallest_gap) {
+          smallest_gap = gap;
+          offset = merged[k].second;
+        }
+      }
+    }
+    allocation.offsets[value] = offset;
+    allocation.arena_size =
+        std::max(allocation.arena_size, offset + sizes[value]);
+  }
+  return allocation;
+}
+
+// Runs xnn_plan_value_allocation_tracker and checks that it produces the same
+// offsets and arena size as ReferenceAllocate.
+void ExpectPlannerMatchesReference(const std::vector<size_t>& sizes,
+                                   const std::vector<uint32_t>& first_nodes,
+                                   const std::vector<uint32_t>& last_nodes) {
+  ASSERT_EQ(sizes.size(), first_nodes.size());
+  ASSERT_EQ(sizes.size(), last_nodes.size());
+  const ReferenceAllocation expected =
+      ReferenceAllocate(sizes, first_nodes, last_nodes);
+
+  const size_t num_values = sizes.size();
+  struct xnn_runtime runtime = {};
+  runtime.num_values = num_values;
+  runtime.num_ops = 0;
+  struct xnn_value_allocation_tracker tracker;
+  ASSERT_EQ(xnn_status_success,
+            xnn_init_value_allocation_tracker(&tracker, &runtime));
+  for (size_t i = 0; i < num_values; i++) {
+    tracker.usage[i].first_node = first_nodes[i];
+    tracker.usage[i].last_node = last_nodes[i];
+    xnn_add_value_allocation_tracker(&tracker, static_cast<uint32_t>(i),
+                                     sizes[i]);
+    tracker.usage[i].reuse_value_id = XNN_INVALID_VALUE_ID;
+  }
+  ASSERT_EQ(xnn_status_success, xnn_plan_value_allocation_tracker(&tracker));
+
+  EXPECT_EQ(expected.arena_size, tracker.mem_arena_size);
+  for (size_t i = 0; i < num_values; i++) {
+    EXPECT_EQ(expected.offsets[i], tracker.usage[i].alloc_offset)
+        << "value " << i;
+  }
+  xnn_release_value_allocation_tracker(&tracker);
+}
+
+// Returns num_values distinct sizes in random order, so that the decreasing
+// size order used for placement is unambiguous.
+std::vector<size_t> DistinctSizes(size_t num_values,
+                                  ReplicableRandomDevice& rng) {
+  std::vector<size_t> sizes(num_values);
+  for (size_t i = 0; i < num_values; i++) {
+    sizes[i] = (i + 1) * 8;
+  }
+  std::shuffle(sizes.begin(), sizes.end(), rng);
+  return sizes;
+}
+
+}  // namespace
+
+TEST(MemoryPlanner, MatchesReferenceAllocationOnRandomGraphs) {
+  ReplicableRandomDevice rng;
+  std::uniform_int_distribution<size_t> num_values_dist(1, 200);
+  std::uniform_int_distribution<uint32_t> node_dist(0, 49);
+  std::uniform_int_distribution<uint32_t> lifetime_dist(0, 49);
+
+  EXPECT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+
+  for (auto _ : FuzzTest(std::chrono::milliseconds(100))) {
+    const size_t num_values = num_values_dist(rng);
+    const std::vector<size_t> sizes = DistinctSizes(num_values, rng);
+    std::vector<uint32_t> first_nodes(num_values);
+    std::vector<uint32_t> last_nodes(num_values);
+    for (size_t i = 0; i < num_values; i++) {
+      first_nodes[i] = node_dist(rng);
+      last_nodes[i] = first_nodes[i] + lifetime_dist(rng);
+    }
+    ExpectPlannerMatchesReference(sizes, first_nodes, last_nodes);
+  }
+}
+
+// Every value is live at every node, so the placement query must consider all
+// previously placed values.
+TEST(MemoryPlanner, MatchesReferenceAllocationWhenAllValuesOverlap) {
+  EXPECT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  constexpr size_t kNumValues = 500;
+  std::vector<size_t> sizes(kNumValues);
+  for (size_t i = 0; i < kNumValues; i++) {
+    sizes[i] = (i + 1) * 8;
+  }
+  const std::vector<uint32_t> first_nodes(kNumValues, 0);
+  const std::vector<uint32_t> last_nodes(kNumValues, 1);
+  ExpectPlannerMatchesReference(sizes, first_nodes, last_nodes);
+}
+
+// Each value is live across a single pair of adjacent nodes.
+TEST(MemoryPlanner, MatchesReferenceAllocationOnLongChain) {
+  EXPECT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  constexpr size_t kNumValues = 2000;
+  std::vector<size_t> sizes(kNumValues);
+  std::vector<uint32_t> first_nodes(kNumValues);
+  std::vector<uint32_t> last_nodes(kNumValues);
+  for (size_t i = 0; i < kNumValues; i++) {
+    sizes[i] = (i + 1) * 8;
+    first_nodes[i] = static_cast<uint32_t>(i);
+    last_nodes[i] = static_cast<uint32_t>(i + 1);
+  }
+  ExpectPlannerMatchesReference(sizes, first_nodes, last_nodes);
 }
 
 }  // namespace xnnpack
