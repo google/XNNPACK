@@ -31,7 +31,10 @@ $PARAMS_TYPE = {"QC8": "union xnn_qs8_qc8w_conv_minmax_params", "QS8": "union xn
 $XINT8_T = "uint8_t" if DATATYPE == "QU8" else "int8_t"
 $OUT_T = {"QC8": "int8_t", "QD8_F16": "xnn_float16", "QD8_F32": "float", "QC4_F16": "xnn_float16", "QC4_F32": "float", "QS8": "int8_t", "QU8": "uint8_t"}[DATATYPE]
 $ISA = "avx2" if AVX == 2 else "avx256skx"
-void xnn_${DATATYPE_SPEC}_igemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__${ISA}${"_prfm" if PREFETCH else ""}(
+$ACCUMULATORS = locals().get("ACCUMULATORS", 1)
+$assert ACCUMULATORS == 1 or (ACCUMULATORS == 2 and MR == 1)
+$ACC_POSTFIX = f"_acc{ACCUMULATORS}" if ACCUMULATORS > 1 else ""
+void xnn_${DATATYPE_SPEC}_igemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__${ISA}${ACC_POSTFIX}${"_prfm" if PREFETCH else ""}(
     size_t mr,
     size_t nc,
     size_t kc,
@@ -132,6 +135,9 @@ void xnn_${DATATYPE_SPEC}_igemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__
           __m256i vacc${M}x${N}${N+1} = vacc0x${N}${N+1};
     w = (const int32_t*) w + 8;
 
+    $if ACCUMULATORS == 2:
+      $for N in range(0, 8, 2):
+        __m256i vacc0x${ABC[N:N+2]}_1 = _mm256_setzero_si256();
     size_t p = ks;
     do {
       $for M in range(MR):
@@ -144,34 +150,100 @@ void xnn_${DATATYPE_SPEC}_igemm_minmax${REQUANTIZATION_SPEC}_ukernel_${MR}x8c8__
         }
       a += ${MR};
 
-      size_t k = 0;
-      while (k < kc) {
-        $for M in range(MR):
-          const __m128i va${M} = _mm_broadcastq_epi64(_mm_loadl_epi64((const __m128i*) a${M}));
+      $if ACCUMULATORS == 2:
+        size_t k = kc;
+        while (k >= 16 * sizeof(${XINT8_T})) {
+          $if PREFETCH:
+            xnn_prefetch_to_l1((const ${XINT8_T}*) w + 512);
+            xnn_prefetch_to_l1((const ${XINT8_T}*) w + 576);
+          const __m128i va0_0 = _mm_broadcastq_epi64(_mm_loadl_epi64((const __m128i*) a0));
+          const __m128i va0_1 = _mm_broadcastq_epi64(_mm_loadl_epi64((const __m128i*) (a0 + 8)));
           $if DATATYPE == "QU8":
-            const __m256i vxa${M} = _mm256_cvtepu8_epi16(va${M});
+            const __m256i vxa0_0 = _mm256_cvtepu8_epi16(va0_0);
+            const __m256i vxa0_1 = _mm256_cvtepu8_epi16(va0_1);
           $else:
-            const __m256i vxa${M} = _mm256_cvtepi8_epi16(va${M});
-          a${M} += 8;
+            const __m256i vxa0_0 = _mm256_cvtepi8_epi16(va0_0);
+            const __m256i vxa0_1 = _mm256_cvtepi8_epi16(va0_1);
+          a0 += 16;
 
-        $for N in range(0, 8, 2):
-          $if N == 0:
-            const __m128i vb${N}${N+1} = _mm_load_si128((const __m128i*) w);
-          $else:
-            const __m128i vb${N}${N+1} = _mm_load_si128((const __m128i*) ((const ${XINT8_T}*) w + ${N * 8}));
+          $for N in range(0, 8, 2):
+            $if N == 0:
+              const __m128i vb${N}${N+1}_0 = _mm_load_si128((const __m128i*) w);
+            $else:
+              const __m128i vb${N}${N+1}_0 = _mm_load_si128((const __m128i*) ((const ${XINT8_T}*) w + ${N * 8}));
+            $if DATATYPE == "QU8":
+              const __m256i vxb${N}${N+1}_0 = _mm256_sub_epi16(_mm256_cvtepu8_epi16(vb${N}${N+1}_0), vb_zero_point);
+            $else:
+              const __m256i vxb${N}${N+1}_0 = _mm256_cvtepi8_epi16(vb${N}${N+1}_0);
+            vacc0x${N}${N+1} = _mm256_add_epi32(vacc0x${N}${N+1}, _mm256_madd_epi16(vxa0_0, vxb${N}${N+1}_0));
+
+          $for N in range(0, 8, 2):
+            const __m128i vb${N}${N+1}_1 = _mm_load_si128((const __m128i*) ((const ${XINT8_T}*) w + ${64 + N * 8}));
+            $if DATATYPE == "QU8":
+              const __m256i vxb${N}${N+1}_1 = _mm256_sub_epi16(_mm256_cvtepu8_epi16(vb${N}${N+1}_1), vb_zero_point);
+            $else:
+              const __m256i vxb${N}${N+1}_1 = _mm256_cvtepi8_epi16(vb${N}${N+1}_1);
+            vacc0x${N}${N+1}_1 = _mm256_add_epi32(vacc0x${N}${N+1}_1, _mm256_madd_epi16(vxa0_1, vxb${N}${N+1}_1));
+
+          w = (const void*) ((const ${XINT8_T}*) w + 128);
+          k -= 16 * sizeof(${XINT8_T});
+        }
+        while (k >= 8 * sizeof(${XINT8_T})) {
+          const __m128i va0 = _mm_broadcastq_epi64(_mm_loadl_epi64((const __m128i*) a0));
           $if DATATYPE == "QU8":
-            const __m256i vxb${N}${N+1} = _mm256_sub_epi16(_mm256_cvtepu8_epi16(vb${N}${N+1}), vb_zero_point);
+            const __m256i vxa0 = _mm256_cvtepu8_epi16(va0);
           $else:
-            const __m256i vxb${N}${N+1} = _mm256_cvtepi8_epi16(vb${N}${N+1});
+            const __m256i vxa0 = _mm256_cvtepi8_epi16(va0);
+          a0 += 8;
 
+          $for N in range(0, 8, 2):
+            $if N == 0:
+              const __m128i vb${N}${N+1} = _mm_load_si128((const __m128i*) w);
+            $else:
+              const __m128i vb${N}${N+1} = _mm_load_si128((const __m128i*) ((const ${XINT8_T}*) w + ${N * 8}));
+            $if DATATYPE == "QU8":
+              const __m256i vxb${N}${N+1} = _mm256_sub_epi16(_mm256_cvtepu8_epi16(vb${N}${N+1}), vb_zero_point);
+            $else:
+              const __m256i vxb${N}${N+1} = _mm256_cvtepi8_epi16(vb${N}${N+1});
+            vacc0x${N}${N+1} = _mm256_add_epi32(vacc0x${N}${N+1}, _mm256_madd_epi16(vxa0, vxb${N}${N+1}));
+
+          w = (const void*) ((const ${XINT8_T}*) w + 64);
+          k -= 8 * sizeof(${XINT8_T});
+        }
+      $else:
+        size_t k = 0;
+        while (k < kc) {
+          $if PREFETCH:
+            xnn_prefetch_to_l1((const ${XINT8_T}*) w + 512);
           $for M in range(MR):
-            vacc${M}x${N}${N+1} = _mm256_add_epi32(vacc${M}x${N}${N+1}, _mm256_madd_epi16(vxa${M}, vxb${N}${N+1}));
+            const __m128i va${M} = _mm_broadcastq_epi64(_mm_loadl_epi64((const __m128i*) a${M}));
+            $if DATATYPE == "QU8":
+              const __m256i vxa${M} = _mm256_cvtepu8_epi16(va${M});
+            $else:
+              const __m256i vxa${M} = _mm256_cvtepi8_epi16(va${M});
+            a${M} += 8;
 
-        w = (const void*) ((const ${XINT8_T}*) w + 64);
-        k += 8 * sizeof(${XINT8_T});
-      }
+          $for N in range(0, 8, 2):
+            $if N == 0:
+              const __m128i vb${N}${N+1} = _mm_load_si128((const __m128i*) w);
+            $else:
+              const __m128i vb${N}${N+1} = _mm_load_si128((const __m128i*) ((const ${XINT8_T}*) w + ${N * 8}));
+            $if DATATYPE == "QU8":
+              const __m256i vxb${N}${N+1} = _mm256_sub_epi16(_mm256_cvtepu8_epi16(vb${N}${N+1}), vb_zero_point);
+            $else:
+              const __m256i vxb${N}${N+1} = _mm256_cvtepi8_epi16(vb${N}${N+1});
+
+            $for M in range(MR):
+              vacc${M}x${N}${N+1} = _mm256_add_epi32(vacc${M}x${N}${N+1}, _mm256_madd_epi16(vxa${M}, vxb${N}${N+1}));
+
+          w = (const void*) ((const ${XINT8_T}*) w + 64);
+          k += 8 * sizeof(${XINT8_T});
+        }
       p -= ${MR} * sizeof(void*);
     } while (p != 0);
+    $if ACCUMULATORS == 2:
+      $for N in range(0, 8, 2):
+        vacc0x${ABC[N:N+2]} = _mm256_add_epi32(vacc0x${ABC[N:N+2]}, vacc0x${ABC[N:N+2]}_1);
 
     $for M in range(MR):
       const __m256i vacc${M}x0213 = _mm256_hadd_epi32(vacc${M}x01, vacc${M}x23);
