@@ -154,7 +154,8 @@ static void init_transpose_config(void) {
     transpose_config.x16.tile_size = 32;
     transpose_config.x24.const_size_ukernel = XNN_INIT_TRANSPOSEC_UKERNEL(xnn_x24_transposec_ukernel__1x2_scalar);
     transpose_config.x24.tile_size = 32;
-    if (hardware_config->arch_flags & xnn_arch_riscv_vector) {
+    if (hardware_config != NULL &&
+        (hardware_config->arch_flags & xnn_arch_riscv_vector)) {
       if (hardware_config->vlenb >= 128) {
         transpose_config.x32.const_size_ukernel = XNN_INIT_TRANSPOSEC_UKERNEL(xnn_x32_transposec_ukernel__32x8_rvv);
         transpose_config.x32.tile_size = 32;

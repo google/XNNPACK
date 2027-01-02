@@ -609,18 +609,21 @@ static void init_hardware_config(void) {
     #endif  // defined(__linux__)
 
     #if XNN_ENABLE_RISCV_VECTOR
-      set_arch_flag(xnn_arch_riscv_vector, has_riscv_vector);
-      set_arch_flag(
-          xnn_arch_riscv_vector_fp16_arith,
-          XNN_ENABLE_RISCV_FP16_VECTOR && has_riscv_vector &&
-              has_riscv_vector_fp16);
-
       if (has_riscv_vector) {
         size_t vlenb = 0;
         __asm__ __volatile__("csrr %0, 0xc22" /* vlenb */ : "=r"(vlenb));
         hardware_config.vlenb = (uint32_t) vlenb;
         xnn_log_info("RISC-V VLENB: %" PRIu32, hardware_config.vlenb);
+        if (hardware_config.vlenb == 0) {
+          has_riscv_vector = false;
+        }
       }
+
+      set_arch_flag(xnn_arch_riscv_vector, has_riscv_vector);
+      set_arch_flag(
+          xnn_arch_riscv_vector_fp16_arith,
+          XNN_ENABLE_RISCV_FP16_VECTOR && has_riscv_vector &&
+              has_riscv_vector_fp16);
     #else
       (void) has_riscv_vector;
       (void) has_riscv_vector_fp16;
