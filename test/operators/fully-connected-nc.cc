@@ -4424,3 +4424,179 @@ TEST(FULLY_CONNECTED_NC_QD8_F16_QC8W,
               SIZE_MAX);
   }
 }
+
+namespace {
+
+xnn_gemm_ukernel_fn g_wrapped_f32_gemv = nullptr;
+int g_wrapped_f32_mr2_calls = 0;
+
+void wrapped_f32_gemm_mr2(size_t mr, size_t nc, size_t kc, const void* a,
+                          size_t a_stride, const void* w, void* c,
+                          size_t cm_stride, size_t cn_stride,
+                          const void* params) {
+  ++g_wrapped_f32_mr2_calls;
+  for (size_t i = 0; i < mr; ++i) {
+    g_wrapped_f32_gemv(
+        /*mr=*/1, nc, kc,
+        reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(a) +
+                                      i * a_stride),
+        a_stride, w,
+        reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(c) + i * cm_stride),
+        cm_stride, cn_stride, params);
+  }
+}
+
+xnn_dqgemm_ukernel_fn g_wrapped_qd8_gemv = nullptr;
+int g_wrapped_qd8_mr2_calls = 0;
+
+void wrapped_qd8_gemm_mr2(
+    size_t mr, size_t nc, size_t kc, const void* a, size_t a_stride,
+    const void* w, void* c, size_t cm_stride, size_t cn_stride,
+    const void* params,
+    const struct xnn_qd8_quantization_params* quantization_params) {
+  ++g_wrapped_qd8_mr2_calls;
+  for (size_t i = 0; i < mr; ++i) {
+    g_wrapped_qd8_gemv(
+        /*mr=*/1, nc, kc,
+        reinterpret_cast<const void*>(reinterpret_cast<uintptr_t>(a) +
+                                      i * a_stride),
+        a_stride, w,
+        reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(c) + i * cm_stride),
+        cm_stride, cn_stride, params, &quantization_params[i]);
+  }
+}
+
+}  // namespace
+
+TEST(FULLY_CONNECTED_NC_F32, heuristic_mr_selects_intermediate_kernel) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  constexpr size_t kK = 16;
+  constexpr size_t kN = 16;
+  std::vector<float> kernel(kN * kK, 1.0f);
+  std::vector<float> bias(kN, 0.5f);
+
+  xnn_operator_t op = nullptr;
+  ASSERT_EQ(xnn_status_success,
+            xnn_create_fully_connected_nc_f32(
+                kK, kN, /*input_stride=*/kK, /*output_stride=*/kN,
+                kernel.data(), bias.data(),
+                -std::numeric_limits<float>::infinity(),
+                +std::numeric_limits<float>::infinity(), /*flags=*/0,
+                /*weights_cache=*/nullptr, &op));
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+
+  struct xnn_ukernel_gemm* gemm = &op->ukernel.gemm_ukernels->gemm;
+  if (gemm->mr < 3 ||
+      gemm->gemm_cases[0].function[XNN_UARCH_DEFAULT] == nullptr) {
+    GTEST_SKIP()
+        << "Requires max_mr >= 3 and mr=1 kernel to test intermediate MR";
+  }
+  g_wrapped_f32_gemv = gemm->gemm_cases[0].function[XNN_UARCH_DEFAULT];
+  g_wrapped_f32_mr2_calls = 0;
+  gemm->gemm_cases[1] = xnn_init_hmp_gemm_ukernel(wrapped_f32_gemm_mr2);
+
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_fully_connected_nc_f32(op, /*batch_size=*/2,
+                                               /*threadpool=*/nullptr));
+  EXPECT_EQ(op->dynamic_context.gemm->gemm.mr, 2u);
+
+  std::vector<float> input(2 * kK, 1.0f);
+  std::vector<float> output(2 * kN, 0.0f);
+  ASSERT_EQ(xnn_status_success,
+            xnn_setup_fully_connected_nc_f32(op, input.data(), output.data()));
+  ASSERT_EQ(xnn_status_success, xnn_run_operator(op, /*threadpool=*/nullptr));
+  EXPECT_GT(g_wrapped_f32_mr2_calls, 0);
+  for (float v : output) {
+    EXPECT_FLOAT_EQ(v, static_cast<float>(kK) + 0.5f);
+  }
+}
+
+TEST(FULLY_CONNECTED_NC_QD8_F32_QC8W,
+     heuristic_mr_updates_mr_packed_for_inline_lhs_packing) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  constexpr size_t kK = 16;
+  constexpr size_t kN = 16;
+  std::vector<float> kernel_scale(kN, 1.0f);
+  std::vector<int8_t> kernel(kN * kK, 1);
+  std::vector<float> bias(kN, 0.0f);
+
+  xnn_operator_t op = nullptr;
+  const xnn_status status = xnn_create_fully_connected_nc_qd8_f32_qc8w(
+      kK, kN, /*input_stride=*/kK, /*output_stride=*/kN, kernel_scale.data(),
+      kernel.data(), bias.data(), -std::numeric_limits<float>::infinity(),
+      +std::numeric_limits<float>::infinity(), XNN_FLAG_INLINE_LHS_PACKING,
+      /*weights_cache=*/nullptr, &op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP() << "QD8_F32_QC8W GEMM is unavailable on this target";
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+
+  struct xnn_ukernel_gemm* gemm = &op->ukernel.gemm_ukernels->gemm;
+  if (gemm->mr < 3 ||
+      gemm->gemm_cases[0].function[XNN_UARCH_DEFAULT] == nullptr) {
+    GTEST_SKIP()
+        << "Requires max_mr >= 3 and mr=1 kernel to test intermediate MR";
+  }
+  g_wrapped_qd8_gemv = reinterpret_cast<xnn_dqgemm_ukernel_fn>(
+      gemm->gemm_cases[0].function[XNN_UARCH_DEFAULT]);
+  g_wrapped_qd8_mr2_calls = 0;
+  gemm->gemm_cases[1] = xnn_init_hmp_gemm_ukernel(
+      reinterpret_cast<xnn_gemm_ukernel_fn>(wrapped_qd8_gemm_mr2));
+
+  size_t workspace_size = 0;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_fully_connected_nc_qd8_f32_qc8w(
+                op, /*batch_size=*/2, &workspace_size,
+                /*threadpool=*/nullptr));
+  EXPECT_EQ(op->dynamic_context.gemm->gemm.mr, 2u);
+  EXPECT_EQ(op->dynamic_context.gemm->gemm.mr_packed, 2u);
+
+  std::vector<float> input(2 * kK, 1.0f);
+  std::vector<float> output(2 * kN, 0.0f);
+  xnnpack::Buffer<uint8_t, XNN_ALLOCATION_ALIGNMENT> workspace(workspace_size);
+  ASSERT_EQ(xnn_status_success,
+            xnn_setup_fully_connected_nc_qd8_f32_qc8w(
+                op, reinterpret_cast<const int8_t*>(input.data()),
+                output.data(), workspace.data(),
+                /*quantization_params=*/nullptr));
+  ASSERT_EQ(xnn_status_success, xnn_run_operator(op, /*threadpool=*/nullptr));
+  EXPECT_GT(g_wrapped_qd8_mr2_calls, 0);
+  for (float v : output) {
+    EXPECT_NEAR(v, static_cast<float>(kK), 1e-2f);
+  }
+}
+
+TEST(FULLY_CONNECTED_NC_PF32,
+     heuristic_mr_preserves_mr_packed_for_batch_gt_1) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(/*allocator=*/nullptr));
+  constexpr size_t kK = 16;
+  constexpr size_t kN = 16;
+  std::vector<float> kernel(kN * kK, 1.0f);
+  std::vector<float> bias(kN, 0.0f);
+
+  xnn_operator_t op = nullptr;
+  const xnn_status status = xnn_create_fully_connected_nc_pf32(
+      kK, kN, /*input_stride=*/kK, /*output_stride=*/kN, kernel.data(),
+      bias.data(), -std::numeric_limits<float>::infinity(),
+      +std::numeric_limits<float>::infinity(), /*flags=*/0,
+      /*weights_cache=*/nullptr, &op);
+  if (status == xnn_status_unsupported_hardware) {
+    GTEST_SKIP() << "PF32 GEMM is unavailable on this target";
+  }
+  ASSERT_EQ(xnn_status_success, status);
+  std::unique_ptr<xnn_operator, decltype(&xnn_delete_operator)> auto_op(
+      op, xnn_delete_operator);
+
+  size_t workspace_size = 0;
+  ASSERT_EQ(xnn_status_success,
+            xnn_reshape_fully_connected_nc_pf32(op, /*batch_size=*/2,
+                                                &workspace_size,
+                                                /*threadpool=*/nullptr));
+  EXPECT_EQ(op->dynamic_context.gemm->gemm.mr,
+            op->ukernel.gemm_ukernels->gemm.mr);
+  EXPECT_EQ(op->dynamic_context.gemm->gemm.mr_packed,
+            op->ukernel.gemm_ukernels->gemm.mr_packed);
+}
