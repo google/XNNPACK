@@ -144,14 +144,31 @@ enum xnn_status reshape_pack_lh(
     return xnn_status_out_of_memory;
   }
 
+  size_t lhs_stride = 0;
+  if (!xnn_safe_mul(channels, element_size, &lhs_stride)) {
+    *output_size_bytes = SIZE_MAX;
+    xnn_log_error(
+        "failed to reshape %s operator: lhs stride overflows size_t",
+        xnn_operator_type_to_string(expected_operator_type));
+    return xnn_status_out_of_memory;
+  }
+  size_t gi_stride = 0;
+  if (!xnn_safe_mul(batch_size, lhs_stride, &gi_stride)) {
+    *output_size_bytes = SIZE_MAX;
+    xnn_log_error(
+        "failed to reshape %s operator: group stride overflows size_t",
+        xnn_operator_type_to_string(expected_operator_type));
+    return xnn_status_out_of_memory;
+  }
+
   pack_lh_op->context.pack_lh = (struct pack_lh_context){
       .m = batch_size,
       .k = channels,
       .mr = mr_packed,
       .kr = kr,
       .sr = sr,
-      .lhs_stride = channels * element_size,
-      .gi_stride = batch_size * channels * element_size,
+      .lhs_stride = lhs_stride,
+      .gi_stride = gi_stride,
       .gp_stride = group_size,
       .packed_offset_fn = pack_lh_config->offset_fn,
       .pack_lh_ukernel = pack_lh_config->pack_lh_fn,

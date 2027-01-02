@@ -531,4 +531,26 @@ TEST(x8_packq_ace, kr_eq_4_mr_eq_1) {
 }
 #endif  // XNN_ENABLE_ACE && XNN_ARCH_X86_64
 
+TEST(PackQ, packed_size_overflow) {
+  EXPECT_EQ(SIZE_MAX,
+            xnn_x8_packq_f32qp8_packed_size(SIZE_MAX, 1, 1, 1, 1));
+  EXPECT_EQ(SIZE_MAX,
+            xnn_x8_packq_f32qp8_packed_size(1, SIZE_MAX - 30, 1, 1, 1));
+  EXPECT_EQ(SIZE_MAX,
+            xnn_x8_packq_f32qp8_packed_size(1, SIZE_MAX, 1, 1, 1));
+  EXPECT_EQ(SIZE_MAX,
+            xnn_x8_packq_f32qp8_packed_size(1, 1, 0, 1, 1));
+  EXPECT_EQ(SIZE_MAX,
+            xnn_x8_packq_f32qp8_packed_size(1, SIZE_MAX / 2, 2, 1, 1));
+}
+
+TEST(PackQ, packed_offset_overflow) {
+  EXPECT_EQ(SIZE_MAX,
+            xnn_x8_packq_f32qp8_packed_offset(SIZE_MAX, 1, 1, 1, 1));
+  EXPECT_EQ(SIZE_MAX,
+            xnn_x8_packq_f32qp8_packed_offset(1, SIZE_MAX - 30, 1, 1, 1));
+  EXPECT_EQ(SIZE_MAX,
+            xnn_x8_packq_f32qp8_packed_offset(0, 1, 0, 1, 1));
+}
+
 }  // namespace

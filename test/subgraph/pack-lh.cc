@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 #include "include/xnnpack.h"
+#include "src/xnnpack/config.h"
 #include "src/xnnpack/datatype.h"
 #include "src/xnnpack/internal.h"
 #include "src/xnnpack/subgraph.h"
@@ -62,6 +63,27 @@ TEST(PackLH, ReshapeOverflowInputElements) {
 
   const enum xnn_status reshape_status = xnn_reshape_runtime(runtime);
   EXPECT_EQ(xnn_status_invalid_parameter, reshape_status);
+}
+
+TEST(PackLH, RuntimeTensorSizeOverflow) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr /* allocator */));
+  const struct xnn_gemm_config* gemm_config =
+      xnn_init_qp8_f32_qc8w_gemm_config();
+  if (gemm_config == nullptr) {
+    GTEST_SKIP();
+  }
+
+  xnn_runtime_value value = {};
+  value.type = xnn_value_type_dense_tensor;
+  value.datatype = xnn_datatype_qpint8;
+  value.gemm_config = gemm_config;
+  value.shape.num_dims = 3;
+  value.shape.dim[0] = 2;
+  value.shape.dim[1] = (SIZE_MAX / 2) + 1;
+  value.shape.dim[2] = 1;
+  value.flags = XNN_FLAG_SQUASH_GROUPS;
+
+  EXPECT_EQ(SIZE_MAX, xnn_runtime_tensor_get_size(&value));
 }
 
 TEST(PackLH, DefineRejectsUnsupportedDatatype) {
