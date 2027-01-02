@@ -16,6 +16,7 @@
 #include <random>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -1096,6 +1097,61 @@ TEST(FullyConnectedBF16F32, uses_bf16_f32_operator) {
                     xnn_init_bf16_f32_gemm_config() != nullptr
                 ? xnn_operator_type_fully_connected_nc_bf16_f32
                 : xnn_operator_type_fully_connected_nc_f32);
+}
+
+TEST(FullyConnectedBF16F32,
+     widened_activation_uses_native_gemm_for_large_projections) {
+  ASSERT_EQ(xnn_status_success, xnn_initialize(nullptr));
+  const xnn_hardware_config* hardware = xnn_init_hardware_config();
+  const bool native_bf16 = !(XNN_PLATFORM_IOS || XNN_PLATFORM_MAC) &&
+                           xnn_is_bf16_compatible_config(hardware) &&
+                           xnn_init_bf16_f32_gemm_config() != nullptr;
+
+  for (const auto& [input_channels, channels] :
+       {std::pair<size_t, size_t>{65536, 1}, {8, 128}, {256, 1024}}) {
+    SCOPED_TRACE(input_channels);
+    SCOPED_TRACE(channels);
+    for (bool transpose : {false, true}) {
+      SCOPED_TRACE(transpose);
+      Tensor<xnn_bfloat16> filter({channels, input_channels}, XnnExtraBytes);
+      filter.fill(xnn_bfloat16(0.5f));
+      SubgraphTester graph(2);
+      uint32_t activation, weights;
+      const TensorShape filter_shape =
+          transpose ? TensorShape{input_channels, channels}
+                    : TensorShape{channels, input_channels};
+      graph
+          .AddDynamicTensor({3, input_channels}, 0, xnn_datatype_bf16,
+                            XNN_VALUE_FLAG_EXTERNAL_INPUT)
+          .AddInternalDynamicTensor({3, input_channels}, xnn_datatype_bf16,
+                                    &activation)
+          .AddInternalStaticTensor(filter_shape, xnn_datatype_bf16, &weights,
+                                   filter.base())
+          .AddOutputTensor({3, channels}, xnn_datatype_fp32, 1)
+          .AddUnary(xnn_unary_approxgelu, nullptr, 0, activation)
+          .AddFullyConnected(activation, weights, XNN_INVALID_VALUE_ID, 1,
+                             transpose ? XNN_FLAG_TRANSPOSE_WEIGHTS : 0);
+
+      xnn_runtime_t runtime = nullptr;
+      ASSERT_EQ(xnn_status_success,
+                xnn_create_runtime_v3(graph.Subgraph(), nullptr, nullptr, 0,
+                                      &runtime));
+      std::unique_ptr<xnn_runtime, decltype(&xnn_delete_runtime)> owner(
+          runtime, xnn_delete_runtime);
+      xnn_operator_type type = xnn_operator_type_invalid;
+      for (size_t i = 0; i < runtime->num_ops; ++i) {
+        if (runtime->opdata[i].type == xnn_node_type_fully_connected) {
+          type = runtime->opdata[i].operator_objects[0]->type;
+        }
+      }
+      EXPECT_EQ(type, native_bf16 && channels == 1024 &&
+                              hardware->l1_data_cache_bytes != 0 &&
+                              input_channels * channels * sizeof(float) >
+                                  hardware->l1_data_cache_bytes
+                          ? xnn_operator_type_fully_connected_nc_bf16_f32
+                          : xnn_operator_type_fully_connected_nc_f32);
+    }
+  }
 }
 
 TEST(FullyConnectedBF16F32, dynamic_bias_uses_fp32_fallback) {
