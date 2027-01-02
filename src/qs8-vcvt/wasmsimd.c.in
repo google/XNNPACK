@@ -37,10 +37,11 @@ void xnn_${DATATYPE.lower()}_vcvt_ukernel__${ISA}_u${BATCH_TILE}(
   const v128_t vinput_zero_point = wasm_v128_load16_splat(&params->scalar.input_zero_point);
   const v128_t vmultiplier = wasm_i16x8_splat(-params->scalar.multiplier);
   const v128_t voutput_zero_point = wasm_v128_load16_splat(&params->scalar.output_zero_point);
-  const int32_t shift = params->scalar.shift;
+  const v128_t vshift_multiplier = wasm_i16x8_splat((int16_t) (1 << params->scalar.shift));
   XNN_FORCE_REALIZATION(vinput_zero_point);
   XNN_FORCE_REALIZATION(vmultiplier);
   XNN_FORCE_REALIZATION(voutput_zero_point);
+  XNN_FORCE_REALIZATION(vshift_multiplier);
   $if BATCH_TILE > 8:
     for (; batch >= ${BATCH_TILE} * sizeof(${XINT8_T}); batch -= ${BATCH_TILE} * sizeof(${XINT8_T})) {
       v128_t vacc${ABC[0]} = ${WASM_X16X8_LOAD8X8}(input);
@@ -52,7 +53,7 @@ void xnn_${DATATYPE.lower()}_vcvt_ukernel__${ISA}_u${BATCH_TILE}(
         vacc${ABC[N]} = wasm_i16x8_sub(vinput_zero_point, vacc${ABC[N]});
 
       $for N in range(2*SIMD_TILE):
-        vacc${ABC[N]} = wasm_i16x8_shl(vacc${ABC[N]}, shift);
+        vacc${ABC[N]} = wasm_i16x8_mul(vacc${ABC[N]}, vshift_multiplier);
 
       $for N in range(2*SIMD_TILE):
         vacc${ABC[N]} = ${WASM_I16X8_Q15MULR}(vacc${ABC[N]}, vmultiplier);
@@ -71,7 +72,7 @@ void xnn_${DATATYPE.lower()}_vcvt_ukernel__${ISA}_u${BATCH_TILE}(
   for (; batch >= 8 * sizeof(${XINT8_T}); batch -= 8 * sizeof(${XINT8_T})) {
     v128_t vacc = ${WASM_X16X8_LOAD8X8}(input);
     vacc = wasm_i16x8_sub(vinput_zero_point, vacc);
-    vacc = wasm_i16x8_shl(vacc, shift);
+    vacc = wasm_i16x8_mul(vacc, vshift_multiplier);
     vacc = ${WASM_I16X8_Q15MULR}(vacc, vmultiplier);
     vacc = wasm_i16x8_add_sat(vacc, voutput_zero_point);
     input += 8;
@@ -86,7 +87,7 @@ void xnn_${DATATYPE.lower()}_vcvt_ukernel__${ISA}_u${BATCH_TILE}(
 
     v128_t vacc = ${WASM_X16X8_LOAD8X8}(input);
     vacc = wasm_i16x8_sub(vinput_zero_point, vacc);
-    vacc = wasm_i16x8_shl(vacc, shift);
+    vacc = wasm_i16x8_mul(vacc, vshift_multiplier);
     vacc = ${WASM_I16X8_Q15MULR}(vacc, vmultiplier);
     vacc = wasm_i16x8_add_sat(vacc, voutput_zero_point);
 

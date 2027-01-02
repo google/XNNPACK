@@ -33,10 +33,11 @@ void xnn_qu8_vcvt_ukernel__wasmrelaxedsimd_u32(
   const v128_t vinput_zero_point = wasm_v128_load16_splat(&params->scalar.input_zero_point);
   const v128_t vmultiplier = wasm_i16x8_splat(-params->scalar.multiplier);
   const v128_t voutput_zero_point = wasm_v128_load16_splat(&params->scalar.output_zero_point);
-  const int32_t shift = params->scalar.shift;
+  const v128_t vshift_multiplier = wasm_i16x8_splat((int16_t) (1 << params->scalar.shift));
   XNN_FORCE_REALIZATION(vinput_zero_point);
   XNN_FORCE_REALIZATION(vmultiplier);
   XNN_FORCE_REALIZATION(voutput_zero_point);
+  XNN_FORCE_REALIZATION(vshift_multiplier);
   for (; batch >= 32 * sizeof(uint8_t); batch -= 32 * sizeof(uint8_t)) {
     v128_t vacc0 = wasm_u16x8_load8x8(input);
     v128_t vacc1 = wasm_u16x8_load8x8(input + 8);
@@ -49,10 +50,10 @@ void xnn_qu8_vcvt_ukernel__wasmrelaxedsimd_u32(
     vacc2 = wasm_i16x8_sub(vinput_zero_point, vacc2);
     vacc3 = wasm_i16x8_sub(vinput_zero_point, vacc3);
 
-    vacc0 = wasm_i16x8_shl(vacc0, shift);
-    vacc1 = wasm_i16x8_shl(vacc1, shift);
-    vacc2 = wasm_i16x8_shl(vacc2, shift);
-    vacc3 = wasm_i16x8_shl(vacc3, shift);
+    vacc0 = wasm_i16x8_mul(vacc0, vshift_multiplier);
+    vacc1 = wasm_i16x8_mul(vacc1, vshift_multiplier);
+    vacc2 = wasm_i16x8_mul(vacc2, vshift_multiplier);
+    vacc3 = wasm_i16x8_mul(vacc3, vshift_multiplier);
 
     vacc0 = wasm_i16x8_relaxed_q15mulr(vacc0, vmultiplier);
     vacc1 = wasm_i16x8_relaxed_q15mulr(vacc1, vmultiplier);
@@ -74,7 +75,7 @@ void xnn_qu8_vcvt_ukernel__wasmrelaxedsimd_u32(
   for (; batch >= 8 * sizeof(uint8_t); batch -= 8 * sizeof(uint8_t)) {
     v128_t vacc = wasm_u16x8_load8x8(input);
     vacc = wasm_i16x8_sub(vinput_zero_point, vacc);
-    vacc = wasm_i16x8_shl(vacc, shift);
+    vacc = wasm_i16x8_mul(vacc, vshift_multiplier);
     vacc = wasm_i16x8_relaxed_q15mulr(vacc, vmultiplier);
     vacc = wasm_i16x8_add_sat(vacc, voutput_zero_point);
     input += 8;
@@ -89,7 +90,7 @@ void xnn_qu8_vcvt_ukernel__wasmrelaxedsimd_u32(
 
     v128_t vacc = wasm_u16x8_load8x8(input);
     vacc = wasm_i16x8_sub(vinput_zero_point, vacc);
-    vacc = wasm_i16x8_shl(vacc, shift);
+    vacc = wasm_i16x8_mul(vacc, vshift_multiplier);
     vacc = wasm_i16x8_relaxed_q15mulr(vacc, vmultiplier);
     vacc = wasm_i16x8_add_sat(vacc, voutput_zero_point);
 

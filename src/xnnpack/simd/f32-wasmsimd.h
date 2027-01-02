@@ -33,14 +33,15 @@ static XNN_INLINE xnn_simd_f32_t xnn_fmsub_f32(xnn_simd_f32_t a,
   return wasm_f32x4_sub(wasm_f32x4_mul(a, b), c);
 }
 
+// Pseudo-min/max return their first operand on NaN; swap to match x86/scalar.
 static XNN_INLINE xnn_simd_f32_t xnn_max_f32(xnn_simd_f32_t a,
                                              xnn_simd_f32_t b) {
-  return wasm_f32x4_max(a, b);
+  return wasm_f32x4_pmax(b, a);
 }
 
 static XNN_INLINE xnn_simd_f32_t xnn_min_f32(xnn_simd_f32_t a,
                                              xnn_simd_f32_t b) {
-  return wasm_f32x4_min(a, b);
+  return wasm_f32x4_pmin(b, a);
 }
 
 #endif  // XNNPACK_SRC_XNNPACK_SIMD_F32_WASMSIMD_H_
